@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { dependency, install, launcher, verifyBuild } from './probe.mjs'
+import { dependency, install, launcher, verifyBuild, waitForPlayer } from './probe.mjs'
 import { checkRun } from './checks.mjs'
 import { maps, observed, table } from './results.mjs'
 import { gameSetup, stage, users } from '../runtime/mission.mjs'
@@ -95,8 +95,7 @@ function inspect(peer) {
 
 export async function run(id, arch, goal, test, onViews) {
   if (!Number.isSafeInteger(goal) || goal < 240 || goal > 14400 || goal % 240) throw Error('Expected a frame goal divisible by 240')
-  if (/\bStarCraft\.exe\b/i.test(execFileSync('tasklist.exe', ['/FI', 'IMAGENAME eq StarCraft.exe', '/NH'],
-    { encoding: 'utf8', windowsHide: true }))) throw Error('Close StarCraft before the paired check')
+  waitForPlayer()
   const client = await launcher()
   const views = typeof onViews === 'function'
   const binaries = verifyBuild(arch, views)

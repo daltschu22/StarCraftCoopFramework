@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { dependency, install, launcher, verifyBuild } from './probe.mjs'
+import { dependency, install, launcher, verifyBuild, waitForPlayer } from './probe.mjs'
 import { bridge, maps } from './results.mjs'
 import { guestLink } from './guest-link.mjs'
 
@@ -128,10 +128,7 @@ async function side(index) {
 
 async function audit() {
   const briefingOnly = plan[0][2] === 'BRIEF'
-  if (!briefingOnly && /\bStarCraft\.exe\b/i.test(execFileSync('tasklist.exe',
-    ['/FI', 'IMAGENAME eq StarCraft.exe', '/NH'], { encoding: 'utf8', windowsHide: true }))) {
-    throw Error('Close StarCraft before the paired check')
-  }
+  if (!briefingOnly) waitForPlayer()
   const sides = [await side(0), await side(1)]
   assert.equal(sides[0].multiplayer, sides[1].multiplayer)
   const dir = mkdtempSync(join(local, 'room-'))

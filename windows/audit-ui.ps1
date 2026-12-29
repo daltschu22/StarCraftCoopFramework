@@ -4,15 +4,7 @@ param([ValidateSet("lab","release","preview")][string]$Mode = 'lab', [switch]$Re
       [string]$Install = "C:\Program Files (x86)\StarCraft")
 $ErrorActionPreference='Stop'
 if (($Briefing -and ($Live -or $Report)) -or ($Report -and $Live)) { throw 'Choose one window audit.' }
-if ($Live) {
-    # A player may already be hosting a room before StarCraft starts.
-    # Let them keep the game slot until they close their own launcher.
-    $players = @(Get-Process -Name 'Campaign Co-op' -ErrorAction SilentlyContinue)
-    if ($players.Count) {
-        Write-Output 'Waiting for the open player launcher to close before starting a test game.'
-        Wait-Process -InputObject $players -ErrorAction SilentlyContinue
-    }
-}
+if ($Live) { & "$PSScriptRoot\wait-room.ps1" }
 $local = (Resolve-Path -LiteralPath "$PSScriptRoot\..\local").Path
 $Pack = (Resolve-Path -LiteralPath $Pack).Path
 $prefix = "build-$Mode-"

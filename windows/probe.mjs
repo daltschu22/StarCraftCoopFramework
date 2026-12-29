@@ -15,6 +15,16 @@ const names = readFileSync(join(root, 'evidence', 'locators.tsv'), 'utf8')
   .trimEnd().split(/\r?\n/).slice(1).map(line => line.split('\t')[0])
 const loaded = new Map()
 
+export function waitForPlayer() {
+  const task = name => execFileSync('tasklist.exe', ['/FI', 'IMAGENAME eq ' + name, '/NH'],
+    { encoding: 'utf8', windowsHide: true }).toLowerCase().includes(name.toLowerCase())
+  if (task('Campaign Co-op.exe')) {
+    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', join(root, 'windows', 'wait-room.ps1')],
+      { windowsHide: true, stdio: ['ignore', 'inherit', 'inherit'] })
+  }
+  if (task('StarCraft.exe')) throw Error('Close StarCraft before the paired check')
+}
+
 function check(ok, message) {
   if (!ok) throw new Error(message)
 }
