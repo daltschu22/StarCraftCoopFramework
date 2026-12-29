@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 from zipfile import ZipFile
 
-from balance import DEFENSE, MINERALS
+from balance import BASES, DEFENSE, MINERALS
 from original import campaign, digest, mapping
 from scenario import LOCAL, MAPS, conditions, read, scenario
 from scenes import Mission, indexed, write
@@ -84,8 +84,50 @@ def resources(m):
         if u not in MINERALS | {188}:
             continue
         raw, = struct.unpack_from("<I", rows, offset + 20)
+        if not rows[offset + 14] & 16:
+            raise ValueError("Resource placement has no explicit amount")
         result[x, y, u] = raw
     return result
+
+
+def cash_rules(m):
+    # Check resource setters, deposits, and resource conditions together
+    # with their owners and prerequisites. Keep positions for timing.
+    for n, t in enumerate(m.records):
+        tests = list(conditions(t))
+        edits = [(p, a) for p, a in indexed(t) if a[7] in (26, 52)]
+        if edits or any(c[5] in (4, 10, 20) for c in tests):
+            yield n, t[2368:], tests, edits
+
+
+def economy(m, base, variant):
+    before, after = resources(base), resources(variant)
+    if before.keys() != after.keys():
+        raise ValueError("Changed resource placement in " + m)
+    hubs = [(p, cx, cy) for p, u, (cx, cy) in base.units if u in BASES]
+    changes = Counter()
+    shifts = Counter()
+    for (x, y, u), amount in before.items():
+        other = after[x, y, u]
+        if amount == other:
+            continue
+        nearby = [p for p, cx, cy in hubs if (x-cx)**2 + (y-cy)**2 <= (12*32)**2]
+        human = any(p in base.slots for p in nearby)
+        ai = any(p < 8 and base.chunks[b"OWNR"][p] == 5 for p in nearby)
+        where = "both" if human and ai else "player" if human else "computer" if ai else "other"
+        kind = "gas" if u == 188 else "minerals"
+        changes[kind, where] += 1
+        changes[kind, "delta"] += other - amount
+        changes[kind, "reduced"] += int(other < amount)
+        shifts[kind, amount, other] += 1
+    totals = dict(map=m, resource_rules_equal=int(list(cash_rules(base)) == list(cash_rules(variant))),
+                  bank_actions=sum(a[7] == 26 for t in base.records for _, a in indexed(t)),
+                  deposit_actions=sum(a[7] == 52 for t in base.records for _, a in indexed(t)))
+    for kind in ("minerals", "gas"):
+        for place in ("player", "computer", "both", "other", "delta", "reduced"):
+            totals[kind + "_" + place] = changes[kind, place]
+        totals[kind + "_amounts"] = ",".join(f"{a}>{b}x{n}" for (k, a, b), n in sorted(shifts.items()) if k == kind)
+    return totals
 
 
 def compare(m, edition, original, base, alt):
@@ -142,8 +184,13 @@ def inventory(source=LOCAL / "addons"):
 
 
 if __name__ == "__main__":
-    rows = [compare(*entry) for entry in inventory()]
+    rows, deposits = [], []
+    for m, name, original, base, alt in inventory():
+        rows.append(compare(m, name, original, base, alt))
+        if name == "even-easier":
+            deposits.append(economy(m, base, alt))
     write("addon-comparison", rows)
+    write("addon-economy", deposits)
     for key in ("even-easier", "balanced"):
         subset = [r for r in rows if r["edition"] == key]
         print(key, len(subset))

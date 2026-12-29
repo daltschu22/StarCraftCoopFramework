@@ -11,6 +11,12 @@ The [comparison table](evidence/addon-comparison.tsv) measures the supplied arch
 
 Changing whole maps would also change the triggers and slots used to confirm campaign progress. Our comparison treats the add-ons as independent references. The two extra missions stay outside the normal campaign route.
 
+### Deposits and starting resources
+
+[Even Easier's resource changes](evidence/addon-economy.tsv) affect how much is available to mine. All 298 bank actions match the standard maps, including their positions, owners and conditions. Each increased mineral field holds 1,750 and each increased geyser holds 7,500. T07, for example, gains ten richer mineral fields and two richer geysers while retaining the 170-mineral grant per commander.
+
+Of the changed deposits, 768 mineral fields and 72 geysers lie within 12 tiles of a preplaced player base. A further 23 mineral fields and nine geysers are within 12 tiles of a computer base. The rest lie outside those ranges. Distance describes the opening layout only. Bases can change hands and an expansion can benefit either side. The `amounts` columns show old amount, new amount and number of sites, such as `1500>1750x10`.
+
 To repeat the comparison, follow the [solo reader setup](SINGLE-PLAYER.md#repeat-the-comparison), place the original archive under `local/` and the two optional files `EvenEasierMode.zip` and `Starcraft_Co-Op_Campaign.rar` under `local/addons/`. Run `python windows/addons.py` with a Windows `tar.exe` that reads RAR. The script checks both archive hashes and opens one map at a time. It compares enabled AI IDs as multisets and unit placements by owner, type and position. A move counts as a removal and an addition. Only aggregate measurements enter Git.
 
 ## Starting layout
