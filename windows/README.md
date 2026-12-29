@@ -17,7 +17,9 @@ The first command checks tools and existing checkout revisions. The second prepa
 
 Run [Build Windows release](https://github.com/daltschu22/starcraft-coop/actions/workflows/release.yml) manually to build a candidate from the selected branch or tag. Download **Campaign-Coop-Windows-x64** from the run. It contains the EXE, ZIP and SHA-256 list for 14 days. A manual run leaves Releases unchanged.
 
-Push a new version tag such as `v1.2.0` or `v1.2.0-rc.1` to create a draft GitHub release after a successful build. Use a fresh tag for a different build. The release job attaches the three verified files and leaves publication to the maintainer. Only this job can write a release. The Windows build uses the same `player-build.ps1` command and has read-only repository access.
+Push a new version tag such as `v1.2.0` or `v1.2.0-rc.1` to create a draft GitHub release after a successful build. Use a fresh tag for a different build. The release job attaches the three verified files and leaves publication to the maintainer. Only this job can write a release. The Windows jobs have read-only repository access.
+
+The workflow runs upstream tests, debug builds and x86 release checks in parallel. All three must pass before the x64 job builds and verifies the downloads. Expand any job to see individual timings. Each job reuses its own Cargo downloads and compilation outputs for the pinned Rust toolchain, build scripts, patches and dependency manifests. Every run checks the source, rebuilds the launcher, runs the gates and creates fresh packages. The jobs use `player-build.ps1 -Step` to split the same build you can run locally with a single command.
 
 Before publishing, run the packaged game checks locally on the candidate. The hosted runner checks the build, both extractions and file integrity. It has no StarCraft installation or player maps. To check a clean download folder locally, run `.\windows\verify-downloads.ps1 -Directory <folder>` with only those three files present.
 

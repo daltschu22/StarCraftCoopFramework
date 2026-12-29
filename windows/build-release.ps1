@@ -1,5 +1,8 @@
 param([string]$ShieldBattery = "$PSScriptRoot\..\..\ShieldBattery-coop-dev",
-      [switch]$Offline, [switch]$SkipGates)
+      [switch]$Offline, [switch]$SkipGates,
+      [ValidateSet('all','fmt','clippy','clippy-release','test','build','build-x86',
+                   'clippy-release-x86','helpers','release-x86','release-x64')]
+      [string]$Step = 'all')
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\env.ps1"
 $sb = (Resolve-Path -LiteralPath $ShieldBattery).Path
@@ -24,18 +27,28 @@ Copy-Item -LiteralPath "$sb\LICENSE" -Destination "$dist\ShieldBattery-LICENSE.t
 if (Test-Path -LiteralPath "$sdk\Redist\D3D\x86\d3dcompiler_47.dll") {
     Copy-Item -LiteralPath "$sdk\Redist\D3D\x86\d3dcompiler_47.dll" -Destination $dist.FullName
 }
-if (!$SkipGates) {
+if ($SkipGates -and $Step -ne 'all') { throw 'Select a release step or -SkipGates, not both.' }
+if ($Step -notin 'all','helpers','release-x86','release-x64') {
+    node "$sb\game\gates.mjs" --only $Step
+    if ($LASTEXITCODE) { throw "ShieldBattery gate failed ($Step)." }
+    return
+}
+if ($Step -eq 'all' -and !$SkipGates) {
     node "$sb\game\gates.mjs" --build
     if ($LASTEXITCODE) { throw 'ShieldBattery quality gates failed.' }
 }
 
-& "$PSScriptRoot\build-helpers.ps1" -Offline:$Offline
-Push-Location -LiteralPath "$coopRoot\relay"
-try {
-    cargo about generate --locked --fail -o "$coopTools\RELAY-NOTICES.txt" about.hbs
-    if ($LASTEXITCODE) { throw 'Missing relay license notices' }
-} finally { Pop-Location }
+if ($Step -in 'all','helpers') {
+    & "$PSScriptRoot\build-helpers.ps1" -Offline:$Offline
+    Push-Location -LiteralPath "$coopRoot\relay"
+    try {
+        cargo about generate --locked --fail -o "$coopTools\RELAY-NOTICES.txt" about.hbs
+        if ($LASTEXITCODE) { throw 'Missing relay license notices' }
+    } finally { Pop-Location }
+}
 foreach ($arch in 'x86_64','x86') {
+    $requested = if ($arch -eq 'x86') { 'release-x86' } else { 'release-x64' }
+    if ($Step -ne 'all' -and $Step -ne $requested) { continue }
     & "$sb\game\build.bat" $arch release
     if ($LASTEXITCODE) { throw "ShieldBattery $arch release build failed." }
     $target = if ($arch -eq 'x86') { 'i686' } else { 'x86_64' }

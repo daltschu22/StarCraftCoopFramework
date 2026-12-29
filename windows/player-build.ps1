@@ -1,7 +1,10 @@
 # Build both player downloads from source. No StarCraft files, campaign ZIP,
 # saved profiles or game launches are required by this command.
 [CmdletBinding()]
-param([switch]$CheckOnly)
+param([switch]$CheckOnly,
+      [ValidateSet('all','prepare','fmt','clippy','clippy-release','test','build','build-x86',
+                   'clippy-release-x86','helpers','release-x86','release-x64','package')]
+      [string]$Step = 'all')
 $ErrorActionPreference = 'Stop'
 $initialPath = $env:Path
 . "$PSScriptRoot\env.ps1"
@@ -26,6 +29,15 @@ function Confirm-CoopCheckout {
 }
 
 try {
+    # Each step on the hosted runner starts in a new PowerShell process.
+    if ($env:GITHUB_ACTIONS -eq 'true') {
+        $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+        $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+        if (!$vs) { throw 'Visual Studio with MSVC is required.' }
+        Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+        Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
+        $env:Path = "$env:SystemRoot\System32;$env:Path"
+    }
     if (![Environment]::Is64BitProcess -or ![Environment]::Is64BitOperatingSystem) {
         throw 'Use a 64-bit Windows developer shell.'
     }
@@ -63,12 +75,21 @@ try {
         Write-Output 'Found x64 build tools, both Rust targets and compatible existing checkouts. No downloads or compilation.'
         return
     }
-    & "$PSScriptRoot\get-runtime.ps1"
     $runtime = Join-Path $coopTools 'node-v24.24.0-win-x64'
+    if ($Step -in 'all','prepare') {
+        & "$PSScriptRoot\get-runtime.ps1"
+    }
+    if (!(Test-Path -LiteralPath "$runtime\node.exe")) { throw 'Run the prepare step first.' }
     $env:Path = "$runtime;$env:Path"
-    & "$PSScriptRoot\build-maps.ps1"
-    & "$PSScriptRoot\build-ui.ps1"
-    & "$PSScriptRoot\build-release.ps1" -ShieldBattery $player
+    if ($Step -in 'all','prepare') {
+        & "$PSScriptRoot\build-maps.ps1"
+        & "$PSScriptRoot\build-ui.ps1"
+        if ($Step -eq 'prepare') { return }
+    }
+    if ($Step -ne 'package') {
+        & "$PSScriptRoot\build-release.ps1" -ShieldBattery $player -Step $Step
+        if ($Step -ne 'all') { return }
+    }
     & "$runtime\node.exe" --no-warnings "$PSScriptRoot\package.mjs" release $player
     if ($LASTEXITCODE) { throw 'Player package or extraction audit failed.' }
     Write-Output "Both player downloads and their SHA-256 checksums are under $coopTools\releases."
