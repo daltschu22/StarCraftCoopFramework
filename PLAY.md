@@ -22,6 +22,8 @@ Choose **Join a friend**, paste the entire invitation and select **Join private 
 - The host saves the next mission after both results agree. A disconnect or conflicting result leaves the current mission available. Resuming restarts that mission from the beginning. Use the same host and guest Windows profiles.
 - Start the next episode from setup when an episode ends. Your solo saves are separate.
 
+In **BZ02**, wait for the opening battle to finish. P4 receives an SCV with a psi emitter after about two game minutes. Move it west to the pair of drones. Each commander gets one. This also starts the shared economy. P1 can see the briefing and objectives while waiting.
+
 ## If an objective seems stuck
 
 Use **Save match report…** in the launcher while playing or after the mission ends. Save it before starting another mission or closing the launcher. Each player can do this independently. The tab-separated file contains the mission ID, in-game frames, original trigger numbers, objective IDs, sample counts for both armies and any confirmed outcome. It excludes player names, network addresses, invitations and paths. Nothing is uploaded.

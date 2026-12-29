@@ -74,6 +74,10 @@ internal sealed partial class CampaignWindow {
 
     void ReportState(Message data) {
         latestSample = data;
+        if (!String.IsNullOrEmpty(openingOrder) && Num((Message)((object[])data["players"])[0], "workers") > 0) {
+            openingOrder = "";
+            if (screen == "match") DisplayObjectives();
+        }
         for (int i = 0; i < 2; ++i) {
             ReportEvent(Num(data, "frame"), "sample", commanderSlots[i], null, null,
                 Num(data, "elapsed"), Num(data, "timer"), PerRole((Message)data["state"], "objectives", i),

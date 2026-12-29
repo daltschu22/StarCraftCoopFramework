@@ -10,7 +10,7 @@ internal sealed partial class CampaignWindow {
     Message missionInfo;
     Message[] cues;
     int cue;
-    string liveObjective, partnerObjective;
+    string liveObjective, partnerObjective, openingOrder;
     TextBox transcript, objectiveText;
     Label cueNumber, readyMark, sync, audio;
     Button previous, playAgain, nextCue, ready;
@@ -37,6 +37,9 @@ internal sealed partial class CampaignWindow {
         var slots = (object[])data["slots"];
         liveObjective = Str(brief, "objectives");
         partnerObjective = "";
+        openingOrder = Str(data, "id") != "BZ02" ? "" : role == 1 ?
+            "After the battle, move your SCV with the psi emitter west to the two drones. Each of you gets one." :
+            "P4 gets the first SCV after the battle. When P4 takes the psi emitter west to the two drones, you each get one.";
         cues = Items(brief, "cues").ToArray();
         Caption(body, Str(data, "id") + "    /    MISSION BRIEFING", 0, 0, 574, 23, 15, Accent, true, true);
         Caption(body, Str(data, "title"), 0, 22, 670, 48, 29, Title, true);
@@ -56,7 +59,7 @@ internal sealed partial class CampaignWindow {
         ActionButton(pane, "Skip", 410, 235, 111, 40, false, EndBriefing);
         var objectives = Box(body, 566, 84, 350, 298, Surface);
         Caption(objectives, "Objectives", 23, 13, 290, 36, 19, Gold, true);
-        var goal = CopyText(objectives, liveObjective, 26, 63, 303, 211, Title, 16);
+        var goal = CopyText(objectives, WithOpeningOrder(liveObjective), 26, 63, 303, 211, Title, 16);
         goal.AccessibleName = "Mission objectives";
         readyMark = Caption(body, "Ready when you are", 0, 406, 461, 65, 16, Dim);
         ActionButton(body, "Leave room", 484, 414, 164, 50, false, LeaveRoom);
@@ -132,10 +135,14 @@ internal sealed partial class CampaignWindow {
         if (screen == "match") DisplayObjectives();
     }
 
+    string WithOpeningOrder(string text) {
+        return String.IsNullOrEmpty(openingOrder) ? text : openingOrder + "\n\n" + text;
+    }
+
     void DisplayObjectives() {
         string content = liveObjective;
         if (!String.IsNullOrEmpty(partnerObjective)) content += "\n\nYour friend’s objective\n" + partnerObjective;
-        objectiveText.Text = Lines(content);
+        objectiveText.Text = Lines(WithOpeningOrder(content));
         objectiveText.Select(0, 0);
         objectiveText.ScrollToCaret();
     }
