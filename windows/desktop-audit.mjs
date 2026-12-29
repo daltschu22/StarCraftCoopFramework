@@ -12,10 +12,10 @@ import { install } from './probe.mjs'
 
 const [mode, test = 'files'] = process.argv.slice(2)
 const preview = mode === 'preview'
-assert.ok(preview ? test === 'custom' : ['release', 'lab'].includes(mode) &&
+assert.ok(preview ? ['files', 'custom'].includes(test) : ['release', 'lab'].includes(mode) &&
   ['files', 'reconnect', 'compatibility', 'custom'].includes(test))
 const local = resolve(import.meta.dirname, '..', 'local')
-const kit = test === 'custom' && JSON.parse(readFileSync(join(local, 'custom.json')))
+const kit = (preview || test === 'custom') && JSON.parse(readFileSync(join(local, 'custom.json')))
 const pkg = preview ? { host: kit.app, guest: join(dirname(kit.app), 'verify-Coop-Player-Preview'),
   version: createHash('sha256').update(readFileSync(join(kit.app, 'build.json'))).digest('hex') } :
   JSON.parse(readFileSync(join(local, mode + '-package.json')))
@@ -73,7 +73,17 @@ function launch(index, profileName, dir = index === 0 ? pkg.host : pkg.guest, ve
 async function files(index) {
   const name = 'Commander ' + (index + 1) + ' é'
   let side = launch(index, name)
-  assert.equal((await side.home()).views, true)
+  const first = await side.home()
+  assert.equal(first.views, true)
+  assert.ok(first.missions.every(m => m.easyAvailable === true))
+  side.send('preferences', { muted: true, views: false })
+  side.send('leave')
+  const updated = await side.home()
+  assert.ok(updated.muted && !updated.views)
+  await side.close()
+  side = launch(index, name)
+  const restored = await side.home()
+  assert.ok(restored.muted && !restored.views && !restored.archive && !restored.install)
   for (const [invalid, pattern] of [[{ install: work }, /StarCraft/], [{ archive: work }, /ZIP/]]) {
     side.send('check', { ...config, ...invalid })
     const failure = await side.wait('failure')
@@ -210,6 +220,7 @@ async function custom() {
     side.send('select', { file: i ? zip : folder })
     const pack = await side.wait('home')
     assert.ok(pack.custom && pack.missions.length === 3 && pack.packCode === result.campaignSha256.slice(0, 10))
+    assert.deepEqual(pack.missions.map(m => m.easyAvailable), [true, false, false])
     side.send('check', inputs)
     assert.equal((await side.wait('checked')).maps, 3)
     return pack.multiplayer

@@ -16,6 +16,9 @@ function ensure(ok, why = 'The two launchers disagree on the current mission') {
 
 function consensus(id, attempt, reports, planner) {
   const [a, b] = reports
+  if (reports.every(r => r.trace === 'unknown' && r.reason === 'draw') && a.frame === b.frame) {
+    return { kind: 'HOLD', reason: 'StarCraft recorded a draw. Check which slots receive Victory.' }
+  }
   if (!validHash(a.digest) || a.digest !== b.digest || a.frame !== b.frame ||
       a.samples !== b.samples || a.events !== b.events || a.trace !== b.trace) {
     return { kind: 'HOLD', reason: 'The two results or simulation histories differ' }
@@ -35,12 +38,15 @@ export class Session {
 
   async host(ip, selection) {
     ensure(this.phase === 'new')
+    const id = selection.campaign ? this.store.current(selection.campaign).mission : selection.mission
+    ensure(this.catalog.has(id), 'Choose a mission')
+    if (selection.difficulty !== undefined) {
+      ensure(this.allows(id, selection.difficulty), 'This mission does not offer the selected difficulty.')
+    }
     this.role = 0
     this.ip = ip
     this.phase = 'connecting'
     this.selection = selection
-    if (selection.campaign) this.store.current(selection.campaign)
-    else ensure(this.catalog.has(selection.mission), 'Choose a mission')
     const room = await hostRoom({ protocol: this.protocol, relay: this.relay, ip })
     if (this.closed) return room.close()
     this.room = room
@@ -100,7 +106,9 @@ export class Session {
       this.saved = campaign ? this.store.current(campaign) : this.store.create(mission)
       ensure(!this.saved.guest || this.saved.guest === this.guest, 'This save belongs to another pair of players')
       clearTimeout(this.handshake)
-      return this.offer()
+      // A setup choice applies only to the first briefing. The checkpoint
+      // changes when both players actually start, just like a briefing edit.
+      return this.offer(this.selection.difficulty)
     }
     if (m.type === 'offer' && this.role === 1 && ['handshake', 'complete'].includes(this.phase)) {
       ensure(m.version === this.multiplayer, 'Different co-op versions or campaign packs. Check that both players selected the same campaign and have matching CO-OP codes.')
@@ -164,10 +172,11 @@ export class Session {
     return validDifficulty(level) && (level === 'regular' || this.catalog.get(id)?.easy !== null)
   }
 
-  offer() {
+  offer(initialDifficulty) {
     const { mission: id, digest, attempt } = this.saved
     ensure(validDifficulty(this.saved.difficulty), 'Unsupported saved difficulty')
-    const difficulty = this.allows(id, this.saved.difficulty) ? this.saved.difficulty : 'regular'
+    const requested = initialDifficulty ?? this.saved.difficulty
+    const difficulty = this.allows(id, requested) ? requested : 'regular'
     const data = { id, digest, round: randomUUID(), attempt: attempt + 1, version: this.multiplayer, views: this.views, difficulty }
     this.send('offer', data)
     return this.prepare(data)

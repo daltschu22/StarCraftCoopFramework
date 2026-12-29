@@ -3,36 +3,36 @@
 ## Start on both PCs
 
 1. Install **StarCraft** through the [Battle.net desktop app](https://us.forums.blizzard.com/en/starcraft/t/sc-and-sc-r-installation-guide/27) on 64-bit Windows. The [free edition](https://shieldbattery.net/faq) works. Close the game.
-2. [Download the latest launcher](https://github.com/daltschu22/StarCraftCoopFramework/releases/latest). Save the `.exe` anywhere and open it. You can use an existing folder.
+2. [Download the latest launcher](https://github.com/daltschu22/StarCraftCoopFramework/releases/latest). Under **Assets**, choose the file ending in `.exe` and run it from any folder. The launcher ZIP is an alternative download. You only need one.
 3. Connect both PCs to the same private network or VPN with IPv4 support.
 
 ## Choose your maps
 
 ### Custom map or campaign
 
-Choose **Custom map…** and open the same trusted two-player map or campaign as your friend. You can open a `.scm`, `.scx`, `campaign.json` or campaign ZIP. Use **Folder…** for an unpacked campaign. If the pack codes match, click **Check files** on both PCs. You can now [host](#host) or [join](#guest) a game.
+Choose **Custom maps** → **Open file…** and open the same trusted two-player map or campaign as your friend. You can open a `.scm`, `.scx`, `campaign.json` or campaign ZIP. Use **Open folder…** for an unpacked campaign. If the pack codes match, click **Check files** on both PCs. You can now [host](#host) or [join](#guest) a game.
 
 ### StarCraft and Brood War co-op campaigns
 
 Only these six campaigns need the community map pack. Both players should download [CoopCampaign_v1.2.3.35.zip from ModDB](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update) and **keep the ZIP intact**. The same pack works for Regular and Easy.
 
-1. If you have a custom map open, select **ModDB**.
-2. Click **ZIP** and select the downloaded file. You can also put the ZIP beside the EXE and click **Find files**.
+1. If you have a custom map open, select **StarCraft campaigns**.
+2. Click **Choose map ZIP…** and select the downloaded file. You can also put the ZIP beside the EXE and click **Find files**.
 3. Click **Check files**. Once both PCs show **StarCraft and all 78 maps verified**, one player can [host](#host) and the other can [join](#guest).
 
 ## Other setup options
 
-- **StarCraft wasn't found.** Click **Browse** and select the StarCraft folder that contains `x86_64`. A common location is `C:\Program Files (x86)\StarCraft`.
-- **The maps are already installed.** Select **ModDB** if a custom campaign is open. Click **Folder** beside **ZIP** and select the parent folder containing both `CoopCampaign` and `CoopCampaignbw`. You can skip the map ZIP if the files match.
+- **StarCraft wasn't found.** Click **Browse…** and select the StarCraft folder that contains `x86_64`. A common location is `C:\Program Files (x86)\StarCraft`.
+- **The maps are already installed.** Select **StarCraft campaigns** if a custom campaign is open. Click **Installed maps…** and select the parent folder containing both `CoopCampaign` and `CoopCampaignbw`. You can skip the map ZIP if the files match.
 - **You downloaded the launcher ZIP.** Use **Extract All** on the `Campaign-Coop-<build>.zip` file from [GitHub Releases](https://github.com/daltschu22/StarCraftCoopFramework/releases/latest). Keep the extracted files together. Open `Campaign Co-op.exe` in the extracted folder.
 
 After changing a path, choose **Check files** again.
 
-For the six community campaigns, **Restore story camera moves** is on by default. If either player clears it before connecting, the room uses the co-op pack's camera behavior. When both leave it on, the briefing shows **Story cameras** on Z04, P01, P10, BP01 and BP04. It restores selected views of the scene without pausing combat. Either player can move their view again immediately. Other missions keep their existing camera cues.
+In **Game settings**, **Move the camera to story scenes** is on by default for the six community campaigns. If either player clears it before connecting, the room uses the co-op pack's camera behavior. When both leave it on, the briefing shows **Story cameras** on Z04, P01, P10, BP01 and BP04. It restores selected views of the scene without pausing combat. Either player can move their view again immediately. Other missions keep their existing camera cues.
 
 ## Host
 
-Choose **Host campaign**, select an episode and a starting mission or resume your saved campaign. Select the network you share with your friend. Use **Open private room**, then **Copy invitation**. Send the code privately to your friend. It grants access to that room.
+Choose **Host campaign**, then select an episode and a starting mission or resume your saved campaign. Choose **Difficulty** before opening the room. Select the network you share with your friend. Use **Open private room**, then **Copy invitation**. Send the code privately to your friend. Keep the waiting room open. **Show invitation** reveals the code if you need to copy it manually.
 
 ## Guest
 
@@ -40,7 +40,7 @@ Choose **Join a friend**, paste the entire invitation and select **Join private 
 
 ## Mission difficulty
 
-The host can change **Mission difficulty** at each briefing, including retries. Custom campaigns offer Easy on missions where the author supplies an Easy map. A mission without that option uses Regular.
+New campaigns start on **Regular**. The host can select **Easy** before opening the room or change the difficulty at each briefing, including retries. Custom campaigns offer Easy on missions where the author supplies an Easy map. A mission without that option uses Regular.
 
 In the six community campaigns, **Regular** keeps the co-op pack's balance. **Easy** reduces enemy pressure, weakens selected defenses and increases some mineral and gas deposits near starting bases. The exact changes depend on the mission.
 
@@ -48,7 +48,7 @@ Both players see the same setting. Changing it clears both ready checks, so each
 
 ## Playing and saving
 
-- Choose **Ready to play** on both PCs. Keep the launcher open. Alt+Tab shows current objectives, the last simulation check and both commanders' resources and unit counts.
+- When your friend joins, both players see the mission briefing. **StarCraft starts automatically after both players click Ready to play.** Keep the launcher open. Alt+Tab shows current objectives, the last simulation check and both commanders' resources and unit counts.
 - When the mission ends, finish StarCraft's result screen or use **Return to room** in the launcher. Wait for both games to close. The host can continue or retry without sending another invitation.
 - The host saves the next mission after both results agree. A disconnect or conflicting result leaves the current mission available. Resuming restarts that mission from the beginning. Use the same host and guest Windows profiles.
 - Start the next episode from setup when an episode ends. Your solo saves are separate.

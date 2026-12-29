@@ -18,6 +18,7 @@ static partial class WindowAudit {
             return done();
         }, name, timeout);
 
+        bool setupDifficulty = button("Game settings") != null;
         if (host) {
             button("Host campaign").PerformClick();
             var menus = All(view).OfType<ComboBox>().ToArray();
@@ -25,11 +26,23 @@ static partial class WindowAudit {
             menus.Single(c => c.AccessibleName == "Episode").SelectedIndex = 0;
             missions.SelectedIndex = Enumerable.Range(0, missions.Items.Count)
                 .Single(i => missions.Items[i].ToString().StartsWith("T07 "));
+            if (setupDifficulty) {
+                var setup = menus.Single(m => m.AccessibleName == "Starting difficulty");
+                if (!setup.Enabled || setup.Text != "Regular") throw new Exception("Wrong T07 default");
+                setup.SelectedIndex = 1;
+            }
             view.GetType().GetField("selectedNetwork", flags).SetValue(view, "127.0.0.1");
             var open = button("Open private room");
             if (open == null) throw new Exception("A private network adapter is required by the window.");
             open.PerformClick();
             until("invitation", () => button("Copy invitation") != null, 90);
+            if (setupDifficulty) {
+                if (box("Private invitation to copy").Visible || !has("Waiting for your friend"))
+                    throw new Exception("Invitation should stay private");
+                button("Show invitation").PerformClick();
+                if (!box("Private invitation to copy").Visible) throw new Exception("Invitation not shown");
+                button("Hide invitation").PerformClick();
+            }
             Console.WriteLine("room " + box("Private invitation to copy").Text);
         } else {
             button("Join a friend").PerformClick();
@@ -39,13 +52,26 @@ static partial class WindowAudit {
             button("Join private room").PerformClick();
         }
         until("briefing", () => button("Ready to play") != null, 120);
-        if (level().Enabled != host || level().SelectedItem.ToString() != "Regular" ||
+        if (level().Enabled != host || level().SelectedItem.ToString() != (setupDifficulty ? "Easy" : "Regular") ||
             !level().Items.Cast<string>().SequenceEqual(new[] { "Regular", "Easy" }))
             throw new Exception("Wrong initial difficulty choices or role");
+        Console.WriteLine("difficulty " + level().SelectedItem);
+        string start = Console.ReadLine();
+        if (start != "regular" && start != "briefing") throw new Exception("Interrupted before initial briefing");
+        if (setupDifficulty) {
+            if (host) level().SelectedIndex = 0;
+            until("Regular after setup", () => level().SelectedIndex == 0 && button("Ready to play") != null &&
+                button("Ready to play").Enabled && level().Enabled == host, 90);
+        }
         string firstRound = (string)get("round");
         if ((int)get("role") != (host ? 0 : 1) || !has("T07    /    MISSION BRIEFING") ||
             !box("Mission objectives").Text.StartsWith(host ? "Your SCV carries" : "P1 has the emitter"))
             throw new Exception("Wrong T07 briefing or role hint");
+        if (start == "briefing") {
+            Console.WriteLine("verified " + level().SelectedItem);
+            if (Console.ReadLine() != "close") throw new Exception("Unexpected game launch");
+            return;
+        }
         button("Skip").PerformClick();
         button("Ready to play").PerformClick();
         until("joint sample", () => (string)get("screen") == "match" && (int)get("lastSync") >= 240 &&

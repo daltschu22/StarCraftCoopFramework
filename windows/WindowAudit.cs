@@ -91,17 +91,23 @@ static partial class WindowAudit {
                         Path.Combine(args[0], "CoopCampaignbw") : args[0];
                     box("StarCraft folder").Text = Path.Combine(args[1], "x86_64", "StarCraft.exe");
                     Func<string, CheckBox> option = text => All(view).OfType<CheckBox>().Single(x => x.Text == text);
-                    if (!option("Restore story camera moves").Checked) throw new Exception("Missing story cameras");
-                    option("Restore story camera moves").Checked = false;
+                    bool settings = button("Game settings") != null;
+                    string camera = settings ? "Move the camera to story scenes" : "Restore story camera moves";
+                    if (settings) button("Game settings").PerformClick();
+                    if (!option(camera).Checked) throw new Exception("Missing story cameras");
+                    option(camera).Checked = false;
                     option("Mute briefing and game audio").Checked = true;
+                    if (settings) button("Save settings").PerformClick();
                     button("Check files").PerformClick();
                     WaitFor(() => All(view).OfType<Label>().Any(l => l.Text.Contains("78 maps verified")), "verified inputs");
                     if (!String.Equals((string)foundGame.GetValue(view), args[1], StringComparison.OrdinalIgnoreCase))
                         throw new Exception("Executable path was not converted to the installation folder");
                     if (!String.Equals((string)foundPack.GetValue(view), args[0], StringComparison.OrdinalIgnoreCase))
                         throw new Exception("Incorrect campaign folder or ZIP path");
-                    if (!option("Mute briefing and game audio").Checked || option("Restore story camera moves").Checked)
+                    if (settings) button("Game settings").PerformClick();
+                    if (!option("Mute briefing and game audio").Checked || option(camera).Checked)
                         throw new Exception("Setup preferences were reset");
+                    if (settings) button("Cancel").PerformClick();
                     if (args.Length == 3 && (args[2] == "--host" || args[2] == "--guest"))
                         PlayTogether(view, button, box, args[2] == "--host");
                     if (args.Length > 2 && args[2] == "--report") {
@@ -118,7 +124,9 @@ static partial class WindowAudit {
                         Console.Write(report.GetValue(view).ToString());
                     }
                     view.Close();
-                    WaitFor(() => !File.Exists(Path.Combine(profile, "StarCraft Co-op", "campaigns.sqlite3-wal")), "worker exit");
+                    var appName = File.Exists(Path.Combine(root, "custom", "preview.txt")) ?
+                        "StarCraft Co-op Preview" : "StarCraft Co-op";
+                    WaitFor(() => !File.Exists(Path.Combine(profile, appName, "campaigns.sqlite3-wal")), "worker exit");
                 }
             } finally {
                 // A private folder created above in the disposable QA copy.

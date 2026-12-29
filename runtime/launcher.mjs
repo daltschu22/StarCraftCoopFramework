@@ -78,12 +78,12 @@ export function localRuntime() {
 export async function verifyInputs(install, archive) {
   if (!install) throw Error('Choose your StarCraft folder or use Find files to look for it.')
   checkInstall(install)
-  const wrong = 'Put ' + pack + ' beside the launcher and select Find files, or choose your installed maps with Folder.'
+  const wrong = 'Select ' + pack + ' with Choose map ZIP, or use Installed maps to select the campaign folders.'
   if (!archive) throw Error(wrong)
   let info
   try {
     info = statSync(archive)
-  } catch { throw Error('Cannot find the maps. Select ZIP or Folder to locate them again.') }
+  } catch { throw Error('Cannot find the maps. Use Choose map ZIP or Installed maps to locate them again.') }
   if (info.isDirectory()) {
     // An existing installation can supply the same maps without another
     // download. Check the complete set before admitting a player. The
@@ -160,7 +160,8 @@ async function main() {
       archive: settings.archive ?? '', install: settings.install ?? '', muted: Boolean(settings.muted),
       views: settings.views !== false, campaigns: store.list().filter(c => !c.completed).map(c =>
         store.catalog.get(c.mission)?.easy === null ? { ...c, difficulty: 'regular' } : c),
-      missions: [...store.catalog.values()].map(m => ({ id: m.id, title: m.title, races: [m.first_race, m.second_race] })) })
+      missions: [...store.catalog.values()].map(m => ({ id: m.id, title: m.title, easyAvailable: m.easy !== null,
+        races: [m.first_race, m.second_race] })) })
   }
   const release = async () => {
     const previous = room
@@ -178,6 +179,12 @@ async function main() {
     if (action === 'ready') return room?.ready(round)
     if (action === 'advance') return room?.advance(round)
     if (action === 'return') return room?.returnToRoom()
+    if (!room && action === 'preferences') {
+      if (typeof input.muted !== 'boolean' || typeof input.views !== 'boolean') throw Error('Invalid game settings.')
+      settings = { install: '', archive: '', ...settings, muted: input.muted, views: input.views }
+      writeFileSync(config, JSON.stringify(settings))
+      return
+    }
     if (!room && action === 'select') {
       send('checking', {})
       const next = input.file ? openCampaign(input.file, runtime, profile) : null

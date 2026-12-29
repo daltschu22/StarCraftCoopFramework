@@ -1,10 +1,10 @@
-# Campaign Co-op player preview
+# StarCraft Coop Framework player preview
 
 Use a 64-bit Windows PC with StarCraft installed through Battle.net. This preview targets build 1.23.10.13515. Both players should extract the full player ZIP to separate PCs, close StarCraft and open `Campaign Co-op.exe`. This preview keeps separate saves.
 
 ## Play your own map
 
-1. Choose **Custom map…**. Select a trusted two-player `.scx` or `.scm` map, `campaign.json` or a ZIP prepared with the map kit. **Folder…** opens an unpacked project.
+1. Choose **Custom maps** → **Open file…**. Select a trusted two-player `.scx` or `.scm` map, `campaign.json` or a ZIP prepared with the map kit. **Open folder…** opens an unpacked project.
 2. Compare the pack codes and click **Check files** on both PCs. Pick the same pack version. No ModDB download is needed for custom maps.
 3. Connect to the same LAN or private VPN. One player selects a mission or save, chooses a private network, opens the room and shares the invitation privately. The other uses **Join a friend**.
 4. Review the briefing. If the author included an Easy variant, the host can change the difficulty for this mission. Both players click **Ready to play**.
@@ -13,6 +13,6 @@ Keep the window open between missions. Both wins advance, both losses retry, and
 
 ## Play the reference campaign
 
-Choose **ModDB** to return to the [StarCraft and Brood War co-op campaign](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update). Select `CoopCampaign_v1.2.3.35.zip` or the installed map folder. The launcher retains the co-op fixes, difficulty choices and optional camera corrections for these maps. Thanks to R4Z0R84, TyrZ and Radio_Free_Zerg for their original conversion, and to TheHuntress and Smackstar for the balance work.
+Choose **StarCraft campaigns** to return to the [StarCraft and Brood War co-op campaign](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update). Select `CoopCampaign_v1.2.3.35.zip` or the installed map folder. The launcher retains the co-op fixes, difficulty choices and optional camera corrections for these maps. Thanks to R4Z0R84, TyrZ and Radio_Free_Zerg for their original conversion, and to TheHuntress and Smackstar for the balance work.
 
 This unsigned Windows preview is for private games. Use files from authors you trust. Keep the launcher separate from Battle.net. Only the reference campaign has been exercised with the original campaign audit. Verify custom missions with an actual pair before relying on progression.

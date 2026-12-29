@@ -56,7 +56,7 @@ internal sealed partial class CampaignWindow : Form {
     Message context;
 
     internal CampaignWindow() {
-        Text = "Campaign Co-op   /   StarCraft";
+        Text = "StarCraft Coop Framework";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
@@ -72,7 +72,7 @@ internal sealed partial class CampaignWindow : Form {
         var canvas = Box(this, 0, 0, 988, 644, Navy);
         var banner = Box(canvas, 0, 0, 988, 88, Navy);
         banner.Paint += PaintBanner;
-        Caption(banner, "Campaign Co-op", 92, 12, 380, 40, 26, Title, true);
+        Caption(banner, "StarCraft Coop Framework", 92, 12, 409, 40, 26, Title, true);
         Caption(banner, "STARCRAFT   /   BROOD WAR", 94, 49, 370, 20, 13, Dim, true, true);
         status = Caption(banner, "", 510, 27, 440, 32, 15, Accent, true, true);
         status.TextAlign = ContentAlignment.MiddleRight;
@@ -282,6 +282,8 @@ internal sealed partial class CampaignWindow : Form {
         switch (Str(m, "type")) {
             case "home":
                 if (context == null || Yes(m, "changed")) {
+                    choosingCustom = false;
+                    startDifficulty = "regular";
                     selectedCampaign = null;
                     selectedMission = Yes(m, "custom") ? "C01" : "T01";
                 }
@@ -289,7 +291,7 @@ internal sealed partial class CampaignWindow : Form {
                 edition.Text = "CO-OP " + Str(m, "multiplayer") + "   /   APP " + Str(m, "version");
                 Home();
                 break;
-            case "checking": Busy("Checking local files", "Verifying StarCraft and the co-op campaign maps."); break;
+            case "checking": Busy("Checking local files", "Reading the selected game and map files."); break;
             case "checked": Home(Custom ? "StarCraft and the selected campaign verified." : "StarCraft and all 78 maps verified."); break;
             case "hosting": Hosting(Str(m, "invite")); break;
             case "loading":
@@ -299,6 +301,7 @@ internal sealed partial class CampaignWindow : Form {
             case "briefing":
                 round = Str(m, "round");
                 role = Num(m, "role");
+                if (role == 0) startDifficulty = Str(m, "difficulty");
                 Briefing(m);
                 break;
             case "changing": SetDifficulty(m, false); break;

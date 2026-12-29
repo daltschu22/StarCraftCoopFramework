@@ -9,7 +9,8 @@ import { createInterface } from 'node:readline'
 import { verifyInputs } from '../runtime/launcher.mjs'
 import { compareReports } from './compare-reports.mjs'
 
-const [host, guest, archive, install] = process.argv.slice(2)
+const [host, guest, archive, install, mode] = process.argv.slice(2)
+assert.ok(!mode || mode === '--briefing')
 assert.ok(host && guest && host !== guest && archive && install)
 function seat(app, role, source) {
   const child = spawn(app, [source, install, '--' + role], {
@@ -53,6 +54,27 @@ try {
   const invite = await seats[0].read('room')
   if (!invite.startsWith('SC1C1~127.0.0.1~')) throw Error('Expected a loopback room')
   seats[1].send(invite)
+  const levels = await both('difficulty')
+  assert.ok(['Easy', 'Regular'].includes(levels[0]) && levels[0] === levels[1])
+  console.log('PASS both players received the host difficulty at briefing:', levels[0])
+  if (mode === '--briefing') {
+    assert.deepEqual(levels, ['Easy', 'Easy'])
+    seats.forEach(side => side.send('briefing'))
+    assert.deepEqual(await both('verified'), ['Regular', 'Regular'])
+    console.log('PASS setup Easy to briefing Regular on both clients without starting StarCraft')
+  } else {
+    await play()
+  }
+  passed = true
+} finally {
+  seats.forEach(side => side.send('close'))
+  const closed = await Promise.allSettled(seats.map(side => side.close()))
+  rmSync(work, { recursive: true, force: true, maxRetries: 4 })
+  if (passed) assert.ok(closed.every(done => done.status === 'fulfilled'), 'Window cleanup failed')
+}
+
+async function play() {
+  seats.forEach(side => side.send('regular'))
   await both('playing')
   console.log('PASS ZIP and folder in two native windows, T07 briefings, both slots, economy, objectives and sync')
   await both('defeat')
@@ -74,10 +96,4 @@ try {
   seats.forEach(side => side.send('change'))
   await both('easy')
   console.log('PASS host changed the retry to Easy, cleared the guest vote and retained both reports')
-  passed = true
-} finally {
-  seats.forEach(side => side.send('close'))
-  const closed = await Promise.allSettled(seats.map(side => side.close()))
-  rmSync(work, { recursive: true, force: true, maxRetries: 4 })
-  if (passed) assert.ok(closed.every(done => done.status === 'fulfilled'), 'Window cleanup failed')
 }

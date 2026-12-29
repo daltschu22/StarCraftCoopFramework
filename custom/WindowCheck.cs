@@ -48,13 +48,37 @@ static class CustomWindowCheck {
                     }
                 };
                 worker.Invoke(window, null);
-                until("reference catalog", () => button("Custom map…") != null);
+                until("reference catalog", () => button("Custom maps") != null);
                 if (menu("Episode").Items.Count != 6) throw new Exception("Missing reference episodes");
+                if (button("Choose map ZIP…") == null || button("Installed maps…") == null ||
+                    button("Open folder…") != null || menu("Starting difficulty").Text != "Regular")
+                    throw new Exception("Mixed reference and custom controls");
+                button("Custom maps").PerformClick();
+                if (button("Open private room") != null || button("Check files").Enabled ||
+                    button("Choose map ZIP…") != null || button("Open folder…") == null)
+                    throw new Exception("Unselected custom campaign could open the reference room");
+                button("StarCraft campaigns").PerformClick();
+                if (button("Choose map ZIP…") == null) throw new Exception("Did not return to campaigns");
+                button("Custom maps").PerformClick();
                 select.Invoke(window, new object[] { args[0] });
                 until("custom catalog", () => button("Reload maps") != null);
                 if (menu("Episode").Items.Count != 1 || menu("Starting mission").Items.Count != 2 ||
                     !menu("Starting mission").Items[0].ToString().StartsWith("C01")) throw new Exception("Missing custom missions");
+                var level = menu("Starting difficulty");
+                if (!level.Enabled || level.Items.Count != 2 || level.SelectedIndex != 0)
+                    throw new Exception("Missing Easy choice");
+                level.SelectedIndex = 1;
+                button("Join a friend").PerformClick();
+                button("Host campaign").PerformClick();
+                if (menu("Starting difficulty").Text != "Easy") throw new Exception("Lost host difficulty");
+                button("Game settings").PerformClick();
+                if (Children(window).OfType<CheckBox>().Any(c => c.Text.Contains("camera")))
+                    throw new Exception("Shown a reference camera setting on custom maps");
+                button("Cancel").PerformClick();
+                if (menu("Starting difficulty").Text != "Easy") throw new Exception("Settings changed host difficulty");
                 menu("Starting mission").SelectedIndex = 1;
+                if (menu("Starting difficulty").Enabled || menu("Starting difficulty").Text != "Regular")
+                    throw new Exception("Easy offered without a second variant");
                 if (args.Length > 1) {
                     Children(window).OfType<TextBox>().Single(c => c.AccessibleName == "StarCraft folder").Text = args[1];
                     button("Check files").PerformClick();
@@ -64,8 +88,8 @@ static class CustomWindowCheck {
                 if (button("Join private room").Enabled) throw new Exception("Accepted blank invitation");
                 button("Host campaign").PerformClick();
                 if (menu("Starting mission").SelectedIndex != 1) throw new Exception("Mission changed on tab switch");
-                button("ModDB").PerformClick();
-                until("back to reference", () => button("Custom map…") != null);
+                button("StarCraft campaigns").PerformClick();
+                until("back to reference", () => button("Choose map ZIP…") != null);
                 int count = 0;
                 for (int i = 0; i < 6; ++i) {
                     menu("Episode").SelectedIndex = i;
@@ -77,7 +101,7 @@ static class CustomWindowCheck {
                     window.Close();
                     if (!child.WaitForExit(20000)) throw new Exception("The launcher did not close.");
                 }
-                Console.WriteLine("PASS desktop catalog switching, two custom missions, guest tab, 78 reference maps");
+                Console.WriteLine("PASS desktop source controls, starting difficulty, guest tab, settings and 78 reference maps");
             }
             return 0;
         } catch (Exception e) {

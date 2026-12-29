@@ -29,6 +29,7 @@ for (const filename of ['Different.scx', 'Random.scx', 'Solo.scx']) {
 }
 assert.equal(bad.find(v => v.file === 'Partial.scx')?.status, 'needs-endings')
 assert.equal(bad.find(v => v.file === 'Signal.scx')?.status, 'ready-for-playtest')
+assert.ok(bad.find(v => v.file === 'Signal.scx').warnings.some(w => w.includes('draw')))
 assert.equal(bad.find(v => v.file === 'Allied victory.scx')?.status, 'ready-for-playtest')
 assert.equal(bad.find(v => v.file === 'Allied victory.scx')?.alliedVictory, true)
 assert.deepEqual(bad.find(v => v.file === 'Partial.scx').humans.map(p => [p.victory, p.defeat]), [[true, false], [true, false]])
@@ -179,7 +180,7 @@ async function pair(sources, rounds, mismatch = false) {
         assert.deepEqual(setup.slots.filter(s => s.type === 'human').map(s => s.playerId + 1), variant.slots)
         const spec = rounds[index]
         const won = spec.kind !== 'RETRY'
-        const result = won ? [3, 3] : [2, 2]
+        const result = spec.draw ? [5, 5] : won ? [3, 3] : [2, 2]
         const state = { frame: 240, state: { force: [1, 1], drop: [false, false], result } }
         const rows = [['STATE', JSON.stringify(state)], ['DIALOG', won ? 'victory' : 'defeat']]
         for (const n of spec.markers ?? []) {
@@ -192,7 +193,11 @@ async function pair(sources, rounds, mismatch = false) {
       }
       peers.push(new Session(opt))
     }
-    await peers[0].host('127.0.0.1', { mission: 'C01' })
+    if (!campaigns[0].pack.maps.get('C01').easy) {
+      await assert.rejects(peers[0].host('127.0.0.1', { mission: 'C01', difficulty: 'easy' }), /difficulty/)
+      assert.equal(peers[0].phase, 'new')
+    }
+    await peers[0].host('127.0.0.1', { mission: 'C01', difficulty: rounds[0]?.initial })
     await peers[1].join(invite)
     if (mismatch) {
       await until(() => failures.length, 'rejection')
@@ -204,11 +209,12 @@ async function pair(sources, rounds, mismatch = false) {
       await until(() => peers.every(p => p.phase === 'briefing' && p.id === spec.id), 'briefing ' + spec.id)
       const [host, guest] = peers
       assert.equal(host.loaded.digest, guest.loaded.digest)
-      if (spec.switchEasy) {
+      if (spec.initial) assert.ok(peers.every(p => p.difficulty === spec.initial))
+      if (spec.switchTo) {
         await guest.ready(guest.round)
         await until(() => host.otherReady, 'guest vote')
-        await host.changeDifficulty(host.round, 'easy')
-        await until(() => guest.difficulty === 'easy' && guest.phase === 'briefing', 'Easy')
+        await host.changeDifficulty(host.round, spec.switchTo)
+        await until(() => guest.difficulty === spec.switchTo && guest.phase === 'briefing', spec.switchTo)
         assert.ok(peers.every(p => !p.isReady && !p.otherReady))
       }
       if (spec.id === 'C02') {
@@ -218,6 +224,7 @@ async function pair(sources, rounds, mismatch = false) {
       await Promise.all(peers.map(p => p.ready(p.round)))
       await until(() => peers.every(p => p.phase === 'complete'), 'decision')
       assert.deepEqual(captures.splice(0), [spec.kind, spec.kind])
+      if (spec.draw) assert.ok(peers.every(p => p.decision.reason.includes('draw')))
       index++
       if (index < rounds.length) await host.advance(host.round)
     }
@@ -232,9 +239,10 @@ async function pair(sources, rounds, mismatch = false) {
 }
 await pair([out, loose], [], true)
 await pair([adapted, converted], [{ id: 'C01', kind: 'END' }])
-await pair([source, out], [{ id: 'C01', kind: 'RETRY' },
-  { id: 'C01', kind: 'NEXT', switchEasy: true, level: 'easy' }, { id: 'C02', kind: 'END' }])
-await pair([fork, forkZip], [{ id: 'C01', kind: 'HOLD' }, { id: 'C01', markers: [0, 1], kind: 'HOLD' },
+await pair([source, out], [{ id: 'C01', kind: 'RETRY', initial: 'easy', switchTo: 'regular' },
+  { id: 'C01', kind: 'NEXT', initial: 'regular', switchTo: 'easy', level: 'easy' }, { id: 'C02', kind: 'END' }])
+await pair([fork, forkZip], [{ id: 'C01', markers: [1], draw: true, kind: 'HOLD' },
+  { id: 'C01', kind: 'HOLD' }, { id: 'C01', markers: [0, 1], kind: 'HOLD' },
   { id: 'C01', markers: [1], kind: 'NEXT' }, { id: 'C03', kind: 'END' }])
 console.log('PASS two loopback clients, mismatched packs, readiness, difficulty fallback, branching and saves using synthetic game outcomes')
 console.log('TEST_ZIP=' + out)

@@ -151,6 +151,7 @@ internal sealed partial class CampaignWindow {
             round = Str(data, "round");
             missionInfo["round"] = round;
             missionInfo["difficulty"] = Str(data, "difficulty");
+            if (role == 0) startDifficulty = Str(data, "difficulty");
             difficulty.Enabled = role == 0;
         }
     }

@@ -85,7 +85,7 @@ export function inspect(file, reader, helper, review = {}, scenario = readScenar
     startLocations: summary.startLocations, triggerCount: summary.triggerCount, eud: summary.usesEud,
     edits: [], reviewInGame: [],
   })
-  if (summary.usesEud) throw Error('This preview supports standard triggers only. Remove EUD triggers.')
+  if (summary.usesEud) throw Error('Use standard StarCraft triggers. EUD triggers are unsupported.')
   const { parts, triggers, briefing } = sections(data)
   const text = readText(parts)
   const { edits, reviewInGame } = review
@@ -157,6 +157,9 @@ export function inspect(file, reader, helper, review = {}, scenario = readScenar
     if (!losses.has(role)) warnings.push('P' + slot + ' has no active Defeat action.')
   }
   if (duplicates.size) warnings.push('Duplicate triggers will be omitted from numbered reports.')
+  if (wins.size === 2 && !review.computers.length) {
+    warnings.push('No computer opponent. If every slot wins, StarCraft may record a draw.')
+  }
 
   let objectives = ''
   const cues = []

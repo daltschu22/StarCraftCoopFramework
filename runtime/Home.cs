@@ -10,7 +10,8 @@ using Message = System.Collections.Generic.Dictionary<string,object>;
 internal sealed partial class CampaignWindow {
     const string PackPage = "https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update";
     string install, archive, selectedNetwork, selectedMission = "T01", selectedCampaign, typedInvite = "";
-    bool guest, mute, storyViews = true;
+    bool guest, mute, choosingCustom, storyViews = true;
+    string startDifficulty = "regular";
     Panel roomForm;
     Label fileStatus;
     Button hostTab, joinTab;
@@ -91,89 +92,157 @@ internal sealed partial class CampaignWindow {
         }
         var left = Box(body, 0, 0, 523, 481, Surface);
         var right = Box(body, 543, 0, 373, 481, Surface);
-        hostTab = ActionButton(left, "Host campaign", 24, 23, 236, 44, false, () => SwitchTab(false));
-        joinTab = ActionButton(left, "Join a friend", 263, 23, 236, 44, false, () => SwitchTab(true));
-        roomForm = Box(left, 24, 82, 475, 379, Surface);
-        SwitchTab(guest);
-
-        Caption(right, Custom ? "Custom campaign" : "Campaign source", 24, 9, 320, 40, 23, Title, true);
-        var customButton = ActionButton(right, Custom ? "Open map…" : "Custom map…", 26, 53, 131, 38,
-            false, OpenCustom);
-        customButton.Font = Face(15, true);
-        tips.SetToolTip(customButton, "Open a .scm or .scx, a custom ZIP or campaign.json.");
-        var folderButton = ActionButton(right, "Folder…", 162, 53, 87, 38, false, () => {
-            using (var picker = new FolderBrowserDialog { Description = "Choose a folder with campaign.json or two-player maps",
-                ShowNewFolderButton = false }) {
-                if (picker.ShowDialog(this) == DialogResult.OK) SelectSource(picker.SelectedPath);
-            }
-        });
-        folderButton.Font = Face(14, true);
-        tips.SetToolTip(folderButton, "Open a custom campaign folder.");
-        var refButton = ActionButton(right, "ModDB", 254, 53, 93, 38, false, () => SelectSource(""));
-        refButton.Enabled = Custom;
-        refButton.Font = Face(15, true);
-        FileChoice(right, false, 101);
-        if (Custom) {
-            Caption(right, "Selected pack    /    " + Str(context, "packCode"), 26, 179, 320, 28, 15, Accent, true);
-            var chosen = Caption(right, Str(context, "packName"), 26, 208, 320, 36, 18, Title, true);
-            chosen.AutoEllipsis = true;
-            tips.SetToolTip(chosen, Str(context, "packFile"));
-            var reload = ActionButton(right, "Reload maps", 26, 248, 164, 33, false,
-                () => SelectSource(Str(context, "packFile")));
-            reload.Font = Face(14, true);
-            int count = Items(context, "missions").Count();
-            Caption(right, count + (count == 1 ? " mission" : " missions"), 208, 249, 140, 31, 15, Dim);
+        bool choosing = choosingCustom && !Custom;
+        bool personal = choosing || Custom;
+        if (choosing) {
+            // There is no custom catalog yet. Never let a click or Enter
+            // launch the previously selected reference campaign here.
+            Caption(left, "Play your own maps", 25, 24, 470, 46, 26, Title, true);
+            Caption(left, "Choose a map or campaign on the right. You and your friend each need a copy of the same files.",
+                26, 77, 463, 64, 17, Dim);
+            Box(left, 26, 153, 467, 1, Hairline);
+            Caption(left, "One file", 26, 174, 466, 30, 18, Accent, true);
+            Caption(left, "Open a two-player .scm or .scx map, a campaign ZIP or a campaign.json file.",
+                27, 207, 460, 56, 16, Title);
+            Caption(left, "A folder of maps", 26, 283, 466, 30, 18, Accent, true);
+            Caption(left, "Open the folder containing your maps. Number the files to set the mission order.",
+                27, 316, 460, 56, 16, Title);
+            Caption(left, "Custom games don’t need the ModDB campaign pack.",
+                27, 411, 470, 39, 15, Dim);
         } else {
-            FileChoice(right, true, 179);
-            var link = ActionButton(right, "Map pack on ModDB  ↗", 26, 250, 180, 32, false, () => {
+            hostTab = ActionButton(left, "Host campaign", 24, 23, 236, 44, false, () => SwitchTab(false));
+            joinTab = ActionButton(left, "Join a friend", 263, 23, 236, 44, false, () => SwitchTab(true));
+            roomForm = Box(left, 24, 82, 475, 379, Surface);
+            SwitchTab(guest);
+        }
+
+        var campaigns = ActionButton(right, "StarCraft campaigns", 24, 23, 193, 44, false, () => {
+            if (!personal) return;
+            choosingCustom = false;
+            if (Custom) SelectSource(""); else Home();
+        });
+        var custom = ActionButton(right, "Custom maps", 220, 23, 129, 44, false, () => {
+            if (personal) return;
+            choosingCustom = true;
+            Home();
+        });
+        campaigns.BackColor = personal ? Field : Raised;
+        campaigns.ForeColor = personal ? Dim : Accent;
+        custom.BackColor = personal ? Raised : Field;
+        custom.ForeColor = personal ? Accent : Dim;
+        FileChoice(right, false, 81);
+        var find = ActionButton(right, "Find files", 253, 80, 94, 27, false, () => {
+            install = LocalFiles.Game(install);
+            if (!personal) archive = LocalFiles.Archive(archive, install);
+            Home();
+        });
+        find.Font = Face(14, true);
+        find.ForeColor = Accent;
+        find.BackColor = Surface;
+        find.TextAlign = ContentAlignment.MiddleRight;
+        tips.SetToolTip(find, personal ? "Look for the StarCraft installation." :
+            "Look for StarCraft, installed maps or the map ZIP beside the launcher.");
+
+        if (personal) {
+            Caption(right, "Custom map or campaign", 26, 157, 318, 30, 15, Title, true);
+            var open = ActionButton(right, "Open file…", 26, 193, 156, 38, choosing, OpenCustom);
+            tips.SetToolTip(open, "Choose a two-player map, a campaign ZIP or campaign.json.");
+            ActionButton(right, "Open folder…", 190, 193, 157, 38, false, () => {
+                using (var picker = new FolderBrowserDialog {
+                    Description = "Choose a folder with campaign.json or two-player maps", ShowNewFolderButton = false }) {
+                    if (picker.ShowDialog(this) == DialogResult.OK) SelectSource(picker.SelectedPath);
+                }
+            });
+            if (choosing) {
+                AcceptButton = open;
+                Caption(right, "No map selected", 26, 244, 320, 37, 16, Dim);
+            } else {
+                var chosen = Caption(right, Str(context, "packName"), 26, 239, 318, 31, 17, Title, true);
+                tips.SetToolTip(chosen, Str(context, "packFile"));
+                int count = Items(context, "missions").Count();
+                Caption(right, count + (count == 1 ? " mission" : " missions") + "   ·   " + Str(context, "packCode"),
+                    26, 271, 205, 32, 14, Accent, true);
+                var reload = ActionButton(right, "Reload maps", 233, 270, 114, 32, false,
+                    () => SelectSource(Str(context, "packFile")));
+                reload.Font = Face(14, true);
+            }
+        } else {
+            FileChoice(right, true, 157);
+            var link = ActionButton(right, "Get maps on ModDB  ↗", 162, 156, 185, 29, false, () => {
                 try { Process.Start(new ProcessStartInfo(PackPage) { UseShellExecute = true }); }
                 catch { MessageBox.Show(this, PackPage, "Map pack download"); }
             });
             link.Font = Face(14, true);
             link.ForeColor = Accent;
             link.BackColor = Surface;
-            link.TextAlign = ContentAlignment.MiddleLeft;
-            var find = ActionButton(right, "Find files", 221, 250, 126, 31, false, () => {
-                install = LocalFiles.Game(install);
-                archive = LocalFiles.Archive(archive, install);
-                Home();
-            });
-            find.Font = Face(14, true);
-            tips.SetToolTip(find, "Find StarCraft, installed maps or the campaign ZIP beside the launcher.");
+            link.TextAlign = ContentAlignment.MiddleRight;
+            Caption(right, "Use the intact map ZIP or installed maps.", 26, 271, 320, 30, 14, Dim);
         }
-        var silent = Place(right, new CheckBox { Text = "Mute briefing and game audio", ForeColor = Title,
-            Font = Face(15), Checked = mute, Cursor = Cursors.Hand }, 28, 284, 320, 28);
-        silent.CheckedChanged += delegate { mute = silent.Checked; };
-        if (Custom) {
-            Caption(right, "Uses the map author's camera settings.", 28, 312, 320, 28, 14, Dim);
-        } else {
-            var views = Place(right, new CheckBox { Text = "Restore story camera moves", ForeColor = Title,
-                Font = Face(15), Checked = storyViews, Cursor = Cursors.Hand }, 28, 312, 320, 28);
-            views.CheckedChanged += delegate { storyViews = views.Checked; };
-            tips.SetToolTip(views, "Both players must opt in. Clear this to use the map pack's original camera settings.");
+        Box(right, 26, 311, 321, 1, Hairline);
+        fileStatus = Caption(right, "", 26, 322, 321, 64, 15, Dim);
+        FileHint(notice);
+        ActionButton(right, "Game settings", 26, 400, 150, 48, false, Settings);
+        var check = ActionButton(right, "Check files", 184, 400, 163, 48, false, () => Request("check", ""));
+        check.Enabled = !choosing;
+    }
+
+    void FileHint(string notice = "") {
+        if (fileStatus == null || fileStatus.IsDisposed) return;
+        string hint = notice;
+        if (hint == "") {
+            if (String.IsNullOrWhiteSpace(install)) hint = "Choose your StarCraft installation with Browse.";
+            else if (Custom) hint = Str(context, "warning") != "" ? Str(context, "warning") :
+                "Compare the pack code with your friend, then click Check files.";
+            else if (choosingCustom) hint = "Open a file or folder to choose your missions.";
+            else if (LocalFiles.PackFound(archive)) hint = "Map ZIP found. Click Check files to verify StarCraft and all 78 maps.";
+            else if (LocalFiles.MapFolder(archive) != "") hint = "Installed maps found. Click Check files to verify all 78 maps.";
+            else if (String.IsNullOrWhiteSpace(archive)) hint = "Get the maps from ModDB, then select the download with Choose map ZIP.";
+            else hint = "Check files to verify the selected game and campaign maps.";
         }
-        Box(right, 26, 345, 320, 1, Hairline);
-        string hint = String.IsNullOrWhiteSpace(install) ? "Browse to your StarCraft folder. This launcher needs build 13515." :
-            Custom ? "Both players should see the same pack code. Only open maps you trust." :
-            String.IsNullOrWhiteSpace(archive) ? "Choose Custom map for your own maps, or select the ModDB campaign ZIP." :
-            "Both paths are filled in. Check files to confirm your game and map versions.";
-        if (Custom && Str(context, "warning").Length > 0) hint = Str(context, "warning");
-        fileStatus = Caption(right, notice.Length == 0 ? hint : notice, 26, 350, 320, 50, 14,
-            notice.Length == 0 ? Dim : Accent);
-        fileStatus.AutoEllipsis = true;
+        fileStatus.Text = hint;
+        fileStatus.ForeColor = notice == "" ? Dim : Accent;
         tips.SetToolTip(fileStatus, hint);
-        ActionButton(right, "Check files", 26, 412, 321, 44, false, () => Request("check", ""));
+    }
+
+    void Settings() {
+        string verified = fileStatus.ForeColor == Accent ? fileStatus.Text : "";
+        Page("settings", "GAME SETTINGS");
+        var card = Box(body, 0, 0, 916, 481, Surface);
+        Caption(card, "Game settings", 34, 22, 845, 49, 27, Title, true);
+        var silent = Place(card, new CheckBox { Text = "Mute briefing and game audio", ForeColor = Title,
+            Font = Face(18, true), Checked = mute, Cursor = Cursors.Hand }, 38, 88, 819, 38);
+        Caption(card, "Only affects sound on this PC.", 57, 127, 790, 35, 16, Dim);
+        Box(card, 36, 186, 844, 1, Hairline);
+        CheckBox views = null;
+        if (Custom || choosingCustom) {
+            Caption(card, "Camera movement", 36, 212, 826, 39, 18, Title, true);
+            Caption(card, "Custom campaigns use the camera moves in the author’s maps.", 36, 255, 827, 58, 16, Dim);
+        } else {
+            views = Place(card, new CheckBox { Text = "Move the camera to story scenes", ForeColor = Title,
+                Font = Face(18, true), Checked = storyViews, Cursor = Cursors.Hand }, 38, 212, 819, 38);
+            Caption(card, "On five missions, the camera pans to key events as it did in the original campaign. You can move it back at any time.",
+                57, 252, 790, 53, 16, Dim);
+            Caption(card, "If either player turns this off, the room uses the co-op maps’ camera moves.",
+                57, 305, 790, 42, 16, Dim);
+        }
+        ActionButton(card, "Cancel", 36, 395, 140, 48, false, () => Home(verified));
+        AcceptButton = ActionButton(card, "Save settings", 671, 395, 209, 48, true, () => {
+            mute = silent.Checked;
+            if (views != null) storyViews = views.Checked;
+            Send(new { action = "preferences", muted = mute, views = storyViews });
+            Home(verified);
+        });
     }
 
     void FileChoice(Panel parent, bool pack, int y) {
         string label = pack ? "Campaign ZIP or folder" : "StarCraft folder";
-        Caption(parent, label, 26, y, 315, 27, 15, Title, true);
+        Caption(parent, pack ? "Campaign maps" : label, 26, y, pack ? 136 : 215, 27, 15, Title, true);
         string value = pack ? archive : install;
         bool displaying = false;
         var path = Place(parent, new TextBox {
             Text = value, Font = Face(14), ForeColor = Title, BackColor = Field,
             BorderStyle = BorderStyle.FixedSingle, AccessibleName = label
-        }, 26, y + 32, pack ? 176 : 229, 29);
+        }, 26, y + 32, pack ? 321 : 222, 29);
         Action preview = () => {
             displaying = true;
             tips.SetToolTip(path, value);
@@ -193,13 +262,11 @@ internal sealed partial class CampaignWindow {
             if (displaying) return;
             value = path.Text.Trim().Trim('"');
             if (pack) archive = value; else install = value;
-            if (fileStatus != null && !fileStatus.IsDisposed) {
-                fileStatus.Text = "Files changed. Check them before starting.";
-                fileStatus.ForeColor = Dim;
-            }
+            FileHint();
         };
         preview();
-        var browse = ActionButton(parent, pack ? "ZIP" : "Browse", pack ? 209 : 264, y + 28, pack ? 52 : 83, 33, false, () => {
+        var browse = ActionButton(parent, pack ? "Choose map ZIP…" : "Browse…", pack ? 26 : 256,
+            pack ? y + 68 : y + 28, pack ? 156 : 91, pack ? 37 : 33, false, () => {
             if (pack) {
                 using (var dialog = new OpenFileDialog {
                     Title = "Choose the original CoopCampaign_v1.2.3.35.zip",
@@ -226,7 +293,7 @@ internal sealed partial class CampaignWindow {
         if (pack) {
             browse.Font = Face(14, true);
             tips.SetToolTip(browse, "Choose the original co-op campaign ZIP.");
-            var folders = ActionButton(parent, "Folder", 267, y + 28, 80, 33, false, () => {
+            var folders = ActionButton(parent, "Installed maps…", 190, y + 68, 157, 37, false, () => {
                 using (var dialog = new FolderBrowserDialog {
                     Description = "Choose the folder containing CoopCampaign and CoopCampaignbw.",
                     ShowNewFolderButton = false
@@ -269,14 +336,29 @@ internal sealed partial class CampaignWindow {
             saved.Items.Add("Resume  ·  " + time + "  ·  " + difficultyName + "  ·  " + MissionName(Str(row, "mission")));
             if (Str(row, "id") == selectedCampaign) selected = saved.Items.Count - 1;
         }
-        var chapter = Caption(roomForm, "Episode", 0, 71, 455, 24, 15, Dim, true);
-        var campaign = Options(roomForm, "Episode", 0, 98, 475);
+        var chapter = Caption(roomForm, "Episode", 0, 71, 310, 24, 15, Dim, true);
+        var campaign = Options(roomForm, "Episode", 0, 98, 310);
         campaign.Items.AddRange(Custom ? new[] { Str(context, "packName") } : episodes);
+        Caption(roomForm, "Difficulty", 325, 71, 150, 24, 15, Dim, true);
+        var level = Options(roomForm, "Starting difficulty", 325, 98, 150);
+        level.SelectedIndexChanged += delegate {
+            if (level.SelectedIndex >= 0) startDifficulty = level.SelectedIndex == 1 ? "easy" : "regular";
+        };
         var missionLabel = Caption(roomForm, "Starting mission", 0, 143, 455, 24, 15, Dim, true);
         var mission = Options(roomForm, "Starting mission", 0, 170, 475);
         Message[] choices = null;
         mission.SelectedIndexChanged += delegate {
-            if (mission.SelectedIndex >= 0) selectedMission = Str(choices[mission.SelectedIndex], "id");
+            if (mission.SelectedIndex < 0) return;
+            var choice = choices[mission.SelectedIndex];
+            selectedMission = Str(choice, "id");
+            bool easy = Yes(choice, "easyAvailable");
+            level.Items.Clear();
+            level.Items.Add("Regular");
+            if (easy) level.Items.Add("Easy");
+            level.Enabled = easy;
+            level.SelectedIndex = easy && startDifficulty == "easy" ? 1 : 0;
+            tips.SetToolTip(level, easy ? "Change difficulty again at any briefing, including retries." :
+                "This map has no Easy version.");
         };
         Action fill = () => {
             string prefix = Custom ? "C" : prefixes[campaign.SelectedIndex];
@@ -290,7 +372,9 @@ internal sealed partial class CampaignWindow {
         saved.SelectedIndexChanged += delegate {
             bool resume = saved.SelectedIndex > 0;
             var item = resume ? saves[saved.SelectedIndex - 1] : null;
-            selectedCampaign = resume ? Str(item, "id") : null;
+            string nextCampaign = resume ? Str(item, "id") : null;
+            if (nextCampaign != selectedCampaign) startDifficulty = resume ? Str(item, "difficulty") : "regular";
+            selectedCampaign = nextCampaign;
             if (resume) selectedMission = Str(item, "mission");
             chapter.Text = resume ? "Saved episode" : "Episode";
             missionLabel.Text = resume ? "Current mission" : "Starting mission";
@@ -310,7 +394,7 @@ internal sealed partial class CampaignWindow {
         };
         network.SelectedIndex = Math.Max(0, Array.FindIndex(adapters, m => Str(m, "ip") == selectedNetwork));
         Caption(roomForm, adapters.Length == 0 ? "Connect to a LAN or private VPN, then refresh." :
-            "Both players need the same LAN or a shared private VPN.", 1, 282, 474, 34, 14, Dim);
+            "Choose the LAN or VPN you share with your friend.", 1, 282, 474, 34, 14, Dim);
         AcceptButton = adapters.Length > 0 ?
             ActionButton(roomForm, "Open private room", 0, 325, 475, 48, true, () => Request("host", "")) :
             ActionButton(roomForm, "Refresh networks", 0, 325, 475, 48, true, LeaveRoom);
@@ -348,31 +432,46 @@ internal sealed partial class CampaignWindow {
         AcceptButton = null;
         body.Enabled = false;
         Send(new { action = op, archive, install, ip = selectedNetwork, invite, campaign = selectedCampaign,
-            mission = selectedMission, muted = mute, views = storyViews, width = area.Width, height = area.Height });
+            mission = selectedMission, difficulty = startDifficulty, muted = mute, views = storyViews,
+            width = area.Width, height = area.Height });
     }
 
     void Hosting(string invite) {
-        Page("hosting", "WAITING FOR FRIEND");
+        Page("hosting", "ROOM OPEN");
         var card = Box(body, 0, 0, 916, 481, Surface);
-        Caption(card, "Invite your co-op partner", 35, 24, 844, 50, 29, Title, true);
-        Caption(card, "Send this invitation privately. It admits one player while this room is open.",
-            37, 81, 840, 30, 16, Dim);
-        var field = Box(card, 38, 132, 840, 150, Field);
-        var code = CopyText(field, invite, 15, 14, 810, 123, Dim, 14, true);
+        Caption(card, "Waiting for your friend", 34, 21, 843, 50, 29, Title, true);
+        Caption(card, MissionName(selectedMission) + "     /     " + (startDifficulty == "easy" ? "Easy" : "Regular"),
+            36, 73, 840, 28, 16, Accent, true);
+        Caption(card, "Send the invitation privately. Your friend selects Join a friend, pastes it and clicks Join private room.",
+            36, 112, 841, 51, 16, Title);
+        var copied = Caption(card, "", 469, 176, 409, 44, 15, Accent, true);
+        var detail = Box(card, 37, 235, 841, 144, Field);
+        var code = CopyText(detail, invite, 16, 13, 809, 118, Dim, 14, true);
         code.AccessibleName = "Private invitation to copy";
-        var copyLabel = Caption(card, "", 278, 302, 570, 45, 16, Accent, true);
-        AcceptButton = ActionButton(card, "Copy invitation", 38, 302, 218, 45, true, () => {
+        detail.Visible = false;
+        var steps = Box(card, 37, 235, 841, 144, Field);
+        Caption(steps, "When does StarCraft start?", 18, 15, 793, 33, 18, Title, true);
+        Caption(steps, "You’ll see the mission briefing when your friend joins. StarCraft launches automatically on both PCs once you both click Ready to play.",
+            18, 52, 792, 70, 17, Dim);
+        Button reveal = null;
+        Action<bool> show = visible => {
+            detail.Visible = visible;
+            steps.Visible = !visible;
+            reveal.Text = reveal.AccessibleName = visible ? "Hide invitation" : "Show invitation";
+        };
+        AcceptButton = ActionButton(card, "Copy invitation", 37, 176, 216, 44, true, () => {
             try {
                 Clipboard.SetText(invite);
-                copyLabel.Text = "Copied. Share it in a private message.";
+                copied.Text = "Copied. Send it to your friend.";
             } catch {
+                show(true);
                 code.Focus();
                 code.SelectAll();
-                copyLabel.Text = "Press Ctrl+C to copy the code.";
+                copied.Text = "Press Ctrl+C to copy the code.";
             }
         });
-        Box(card, 38, 374, 840, 1, Hairline);
-        Caption(card, "Your friend chooses Join a friend and pastes the code.", 36, 401, 610, 40, 15, Dim);
-        ActionButton(card, "Close room", 692, 400, 186, 44, false, LeaveRoom);
+        reveal = ActionButton(card, "Show invitation", 267, 176, 180, 44, false, () => show(!detail.Visible));
+        Caption(card, "Leave this room open while your friend connects.", 35, 400, 622, 44, 15, Dim);
+        ActionButton(card, "Close room", 693, 400, 185, 44, false, LeaveRoom);
     }
 }

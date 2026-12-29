@@ -17,8 +17,8 @@ Last Signal/
 
 1. **Set the order.** The launcher sorts numbered filenames. Winning `01 Signal.scx` advances both players to `02 Return.scm`. A loss retries the current mission.
 2. **Add difficulty if you want it.** The optional `.easy` file is an alternate version of the first map. The second mission has only Regular. Omit the Easy file if you have only the two regular maps.
-3. **Try the folder.** Both players can choose **Folder…** beside **Custom map…** and open matching copies of `Last Signal`. Compare pack codes and click **Check files**. Host a private room and test both the retry and the transition.
-4. **Make one file to share.** Extract the map kit. From its folder run the [PowerShell example](#when-asked-to-package-a-map-or-folder) below with your project path. Give both players the same verified ZIP to open with **Custom map…**. Only the author needs the kit.
+3. **Try the folder.** Both players can choose **Custom maps** → **Open folder…** and open matching copies of `Last Signal`. Compare pack codes and click **Check files**. Host a private room and test both the retry and the transition.
+4. **Make one file to share.** Extract the map kit. From its folder run the [PowerShell example](#when-asked-to-package-a-map-or-folder) below with your project path. Give both players the same verified ZIP to open with **Custom maps** → **Open file…**. Only the author needs the kit.
 
 For briefings, named missions or branching paths, add [campaign.json](#campaign-format-1) to the folder. A linear campaign like this example works without it.
 

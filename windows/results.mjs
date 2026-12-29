@@ -85,6 +85,9 @@ export function outcome(id, observations, result, custom) {
   // Fix the comparison window at the first fully resolved game state.
   const end = states.find(s => s.state.result.every(v => v === 2 || v === 3))
   const hold = reason => ({ trace: 'unknown', reason, frame: end?.frame ?? states.at(-1)?.frame })
+  // A two-human UMS map can display Victory yet report a draw for both
+  // slots. Never treat the dialog or a route marker as two confirmed wins.
+  if (custom && !end && states.at(-1)?.state.result.every(v => v === 5)) return hold('draw')
   if (!end || !result || dialogs.length !== 1) return hold('missing terminal evidence')
   if (states.some(s => s.state.drop.some(Boolean))) return hold('player dropped')
   const win = dialogs[0] === 'victory'

@@ -12,15 +12,15 @@ Both players need **64-bit Windows** and the same home network or private VPN.
 
 | What you want to play | What each player does |
 | --- | --- |
-| A custom map or campaign | Click **Custom map…** and open the same file as your friend. |
-| The StarCraft and Brood War co-op campaigns | Download [the maps from ModDB](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update). Leave the map ZIP intact and select it with **ZIP** in the launcher. It covers both Regular and Easy. |
+| A custom map or campaign | Choose **Custom maps** → **Open file…**. Select the same file as your friend. |
+| The StarCraft and Brood War co-op campaigns | Download [the maps from ModDB](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update). Under **StarCraft campaigns**, select the unopened ZIP with **Choose map ZIP…**. It covers both difficulties. |
 
 ## Play together
 
-- **Host** — Choose **Host campaign**, pick a mission and select your network. Click **Open private room**, then **Copy invitation**. Send it privately to your friend.
+- **Host** — Choose **Host campaign**, pick a mission, difficulty and network. Click **Open private room**, then **Copy invitation**. Send it privately to your friend.
 - **Guest** — Choose **Join a friend**, paste the invitation and select **Join private room**.
 
-At each briefing the host can pick **Regular** or **Easy** when the mission has an Easy variant. Both players click **Ready to play**. You can retry, continue together or resume from the start of the saved mission later. The host keeps the save.
+After your friend joins, the host can change difficulty at each briefing, including retries. StarCraft starts when both players click **Ready to play**. You can retry, continue together or resume from the start of the saved mission later. The host keeps the save.
 
 ## Make a campaign
 
