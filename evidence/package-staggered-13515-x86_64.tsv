@@ -1,4 +1,4 @@
 id	slots	input	frame	samples	opening_centers	branch	decision	difficulty	manifest_sha256
-T02	1,2	loss	371	2	0,0		RETRY	regular	f17394abe6f44563583f810142e144a6bbec7bda1b219535804a379e8bc9ff6c
-T02	1,2	rescue-first	2788	12	0,0		T03	regular	f17394abe6f44563583f810142e144a6bbec7bda1b219535804a379e8bc9ff6c
-T03	2,3	easy	240	2	0,0		HOLD	easy	f17394abe6f44563583f810142e144a6bbec7bda1b219535804a379e8bc9ff6c
+T02	1,2	loss	371	2	0,0		RETRY	regular	10d21a5aee52cc1a2e5c9b61657cc59cb558e50fc49c17dca79e145390220159
+T02	1,2	rescue-first	2788	12	0,0		T03	regular	10d21a5aee52cc1a2e5c9b61657cc59cb558e50fc49c17dca79e145390220159
+T03	2,3	easy	240	2	0,0		HOLD	easy	10d21a5aee52cc1a2e5c9b61657cc59cb558e50fc49c17dca79e145390220159
