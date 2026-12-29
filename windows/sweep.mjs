@@ -11,11 +11,15 @@ import { checkRun } from './checks.mjs'
 import { groups, openingFrames } from './cases.mjs'
 
 const root = resolve(import.meta.dirname, '..')
-const [suite, arch = 'x86_64', ...options] = process.argv.slice(2)
-const group = Object.hasOwn(groups, suite) && groups[suite]
-if (!group || !['x86', 'x86_64'].includes(arch)) {
+const [names = '', arch = 'x86_64', ...options] = process.argv.slice(2)
+const suites = [...new Set(names.split(','))]
+if (suites.some(name => !Object.hasOwn(groups, name)) || !['x86', 'x86_64'].includes(arch) ||
+    (suites.length > 1 && suites.includes('quick'))) {
   throw Error('Use one of ' + Object.keys(groups).join(', ') + ' and x86_64 or x86')
 }
+// A long defense in one suite can run alongside shorter tests from the next
+// one. Shared cases run only once. x86 quick checks have a separate queue.
+const group = [...new Set(suites.flatMap(name => groups[name]))]
 const selected = options.filter(o => o.startsWith('--case=')).map(o => o.slice(7))
 const parallel = options.includes('--jobs=2')
 const inputHash = options.find(o => /^--inputs-sha256=[a-f0-9]{64}$/.test(o))
@@ -56,7 +60,7 @@ async function betweenGames() {
     let name
     try { name = readFileSync(pause, 'utf8').trim() }
     catch (e) { if (e.code === 'ENOENT') return; throw e }
-    if (name && name !== suite) return
+    if (name && !suites.includes(name)) return
     if (!announced) console.log('Paused between pairs until local/pause-sweeps is removed')
     announced = true
     await wait(2000)
@@ -64,20 +68,36 @@ async function betweenGames() {
 }
 await betweenGames()
 const build = hash(dll)
-const columns = ['id', 'test', 'frame', 'samples', 'changes', 'roles', 'records', 'force', 'allied',
-  'vision', 'objectives', 'centers', 'dialog', 'result', 'branch', 'decision', 'reason', 'steps',
-  'workers', 'bases', 'mobile', 'defenses', 'minerals', 'gas', 'limits', 'intro', 'finalCue',
-  'opening_objectives', 'first_records', 'second_records', 'first_finished', 'second_finished',
-  'first_units_at', 'second_units_at', 'joint_frame', 'joint_workers', 'joint_bases', 'joint_mobile']
-if (group.some(test => test.startsWith('BZ03:') && test !== 'BZ03:loss')) {
-  columns.push('bank_before', 'bank_at_goal', 'centers_before', 'centers_at_goal')
+const rows = new Map()
+
+// Publish as soon as a suite has passed, in catalog order regardless of
+// completion order. A later failure cannot replace an incomplete table.
+function publish(suite) {
+  const group = groups[suite]
+  const columns = ['id', 'test', 'frame', 'samples', 'changes', 'roles', 'records', 'force', 'allied',
+    'vision', 'objectives', 'centers', 'dialog', 'result', 'branch', 'decision', 'reason', 'steps',
+    'workers', 'bases', 'mobile', 'defenses', 'minerals', 'gas', 'limits', 'intro', 'finalCue',
+    'opening_objectives', 'first_records', 'second_records', 'first_finished', 'second_finished',
+    'first_units_at', 'second_units_at', 'joint_frame', 'joint_workers', 'joint_bases', 'joint_mobile']
+  if (group.some(test => test.startsWith('BZ03:') && test !== 'BZ03:loss')) {
+    columns.push('bank_before', 'bank_at_goal', 'centers_before', 'centers_at_goal')
+  }
+  if (group.some(test => test.startsWith('BZ09:story-'))) columns.push('paused_at')
+  if (group.some(test => test.startsWith('BP05:story-'))) columns.push('reinforcements')
+  if (suite === 'defense' || suite === 'vigil') columns.push('clock_start', 'clock_samples', 'clock_cues')
+  if (group.some(item => maps.get(item.split(':')[0]).next === 'branch')) columns.push('choices', 'markers')
+  columns.push('scenario_sha256', 'dll_sha256')
+  const lines = [columns.join('\t')]
+  for (const key of group) {
+    const evidence = rows.get(key)
+    lines.push(columns.map(k => k === 'dll_sha256' ? build : evidence[k] ?? '').join('\t'))
+  }
+  const out = suite + '-13515-' + arch + '.tsv'
+  writeFileSync(join(dir, out), lines.join('\n') + '\n')
+  renameSync(join(dir, out), join(root, 'evidence', out))
+  console.log(group.length, 'passed, wrote', out)
 }
-if (group.some(test => test.startsWith('BZ09:story-'))) columns.push('paused_at')
-if (group.some(test => test.startsWith('BP05:story-'))) columns.push('reinforcements')
-if (suite === 'defense' || suite === 'vigil') columns.push('clock_start', 'clock_samples', 'clock_cues')
-if (group.some(item => maps.get(item.split(':')[0]).next === 'branch')) columns.push('choices', 'markers')
-columns.push('scenario_sha256', 'dll_sha256')
-const lines = [columns.join('\t')]
+
 const failures = []
 const running = new Set()
 const freeMiB = () => Math.floor(freemem() / 1048576)
@@ -144,7 +164,11 @@ async function exercise(index, item, slot) {
     evidence.scenario_sha256 = stored.scenario
     console.log(prefix, 'previous pass')
   } else {
-    if (options.includes('--verify-only')) throw Error('Missing current passing observations for ' + item)
+    if (options.includes('--verify-only')) {
+      console.error('Missing current passing observations for ' + item)
+      failures.push(item)
+      return
+    }
     await betweenGames()
     if (hash(dll) !== build) throw Error('Game build changed during the suite. Restart with --resume.')
     if (existsSync(file)) renameSync(file, file + '.previous')
@@ -171,7 +195,11 @@ async function exercise(index, item, slot) {
     rmSync(file + '.failed.log', { force: true })
   }
   if (evidence.id !== id || evidence.test !== (test ?? 'opening')) throw Error('Unexpected run in ' + file)
-  lines[index + 1] = columns.map(k => k === 'dll_sha256' ? build : evidence[k] ?? '').join('\t')
+  if (selected.length) return
+  rows.set(item, evidence)
+  for (const name of suites) {
+    if (groups[name].includes(item) && groups[name].every(key => rows.has(key))) publish(name)
+  }
 }
 
 for (const [index, item] of cases.entries()) {
@@ -205,12 +233,8 @@ await Promise.all([...running].map(s => s.done))
 if (fatal) throw fatal
 if (failures.length) {
   console.error('Failed', failures.join(', '))
+  console.error('Incomplete suites', suites.filter(name => groups[name].some(k => failures.includes(k))).join(','))
   process.exitCode = 1
 } else if (selected.length) {
   console.log(cases.length, 'selected cases passed. Run the full suite with --resume to publish.')
-} else {
-  const out = suite + '-13515-' + arch + '.tsv'
-  writeFileSync(join(dir, out), lines.join('\n') + '\n')
-  renameSync(join(dir, out), join(root, 'evidence', out))
-  console.log(cases.length, 'passed, wrote', out)
 }

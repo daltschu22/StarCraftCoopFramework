@@ -240,6 +240,8 @@ Both Resume and Recheck rebuild the scenario inventory once from the verified ma
 
 For a faster live audit, run `.\windows\audit.ps1 -Mode Resume -Pairs 2`. A direct suite accepts `--jobs=2`. The default is one pair. The runner waits for the first two games to load, estimates the memory needed for another pair and keeps 1.5 GiB in reserve. When there is enough memory, up to four games run in two separate loopback rooms. Each game has its own profile and map copy. An unrelated game still blocks startup. Trigger sweeps skip HD textures. Camera checks and release tests keep their usual graphics settings and run one pair at a time.
 
+With two pairs, the x64 suites share one queue. A long defense can run alongside shorter checks from the next suite. Each unique case runs once and each table is published when all its cases pass. Follow progress in `local/sweep-batch-x86_64.log`. Recheck also groups x64 suites together. The four x86 tests always use their own queue.
+
 Use `-Only 'objectives','retreat'` to limit a gameplay run or `-Only 'recovery','latency'` to limit a release run to specific room plans. Partial runs skip the combined reports. The suite names come from `node windows/cases.mjs --suites` and the room plans from `node windows/room-audit.mjs --list`. Keep the local logs private.
 
 Run one suite at a time, e.g. `node windows/sweep.mjs core x86_64`. The runner closes both of its games before starting another pair.
@@ -287,7 +289,7 @@ Pass `--resume` after interruption to reuse locally recorded observations. The g
 
 Use `--case=BP06:story-drone-first` with the `pickup` suite to isolate one case. Repeat the option to select several cases from the same suite. These runs keep their captures locally. Only the complete suite writes the public evidence table.
 
-To pause between games, create an empty file named `local/pause-sweeps`, or put the name of one suite in the file to pause only that suite. Wait for the pause message and for all active games to close before using another pair. Remove the file to continue. A build change during a sweep stops that suite to keep captures from different binaries separate. Restart with `--resume` to recheck each case.
+To pause between games, create an empty file named `local/pause-sweeps`, or put the name of one suite in the file to pause the queue containing that suite. Wait for the pause message and for all active games to close before using another pair. Remove the file to continue. A build change during a sweep stops that queue to keep captures from different binaries separate. Restart with `--resume` to recheck each case.
 
 ## Measuring coverage
 

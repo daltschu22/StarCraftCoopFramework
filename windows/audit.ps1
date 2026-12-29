@@ -65,8 +65,17 @@ try {
             Invoke-CoopCheck $node @('--no-warnings', 'windows/desktop-audit.mjs', 'release', 'reconnect')
         }
     }
+    $jobs = @($selected)
+    if ($Mode -eq 'Recheck' -or $Pairs -gt 1) {
+        # Share one queue across x64 suites so a lone long mission doesn't
+        # leave the other pair idle. The 32-bit build has a separate cache.
+        $x64 = @($selected | Where-Object { $_ -ne 'quick' })
+        $jobs = @()
+        if ($x64.Count) { $jobs += ($x64 -join ',') }
+        if ($selected -contains 'quick') { $jobs += 'quick' }
+    }
     $failures = @()
-    foreach ($name in $selected) {
+    foreach ($name in $jobs) {
         if ($Mode -ne 'Recheck') { Assert-CoopGamesClosed }
         if ($packaged) {
             $arguments = @('--no-warnings', 'windows/room-audit.mjs', $name, 'x86_64', $pkg.host, $pkg.guest)
@@ -77,11 +86,19 @@ try {
             $arguments = @('windows/sweep.mjs', $name, $arch, $flag, "--inputs-sha256=$inputs")
             if ($Pairs -gt 1) { $arguments += '--jobs=2' }
             $prefix = if ($Mode -eq 'Recheck') { 'recheck' } else { 'sweep' }
-            $log = "local/$prefix-$name-$arch.log"
+            $label = if ($name.Contains(',')) { 'batch' } else { $name }
+            $log = "local/$prefix-$label-$arch.log"
         }
         Write-Output "Starting $Mode $name"
         & $node @arguments 2>&1 | Tee-Object -FilePath $log
-        if ($LASTEXITCODE) { $failures += $name }
+        if ($LASTEXITCODE) {
+            $retryNames = $name.Split(',')
+            if ($retryNames.Count -gt 1 -and (Get-Content -LiteralPath $log -Tail 1) -match '^Incomplete suites ([A-Za-z0-9,]+)$') {
+                $incomplete = $Matches[1].Split(',')
+                if (!@($incomplete | Where-Object { $retryNames -cnotcontains $_ }).Count) { $retryNames = $incomplete }
+            }
+            $failures += $retryNames
+        }
     }
     if ($failures.Count) {
         $retry = ".\windows\audit.ps1 -Mode $Mode -Only '" + ($failures -join "','") + "'"
