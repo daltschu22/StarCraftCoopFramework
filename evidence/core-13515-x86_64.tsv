@@ -1,0 +1,14 @@
+id	test	frame	samples	changes	roles	records	force	allied	vision	objectives	centers	dialog	result	branch	decision	reason
+BZ03	BZ04g	569	3	14	7,7	1,2,11,24	1	true	true	true	2,1	victory,victory	3,3	24	BZ04g	
+BZ03	BZ04h	569	3	14	7,7	1,2,11,25	1	true	true	true	1,2	victory,victory	3,3	25	BZ04h	
+BZ09	bonus	560	3	8	4,4	1,2,3,22	1	true	true	true	0,0	victory,victory	3,3	22	BZbonus	
+BZ09	finale	560	3	10	5,5	1,2,3,21,23	1	true	true	true	0,0	victory,victory	3,3	23	BZ10	
+T02	loss	371	2	10	5,5	1,2,7	1	true	true	true	0,0	defeat,defeat	2,2		RETRY	
+T02	win	1533	7	22	11,11	1,2,15	1	true	true	true	0,0	victory,victory	3,3		T03	
+T03	survive	1110	5	38	19,19	1,2,3,7,10	1	true	true	true	0,0	victory,victory	3,3		T04	
+T03	lose-first	325	2	6	3,3	1	1	true	true	true	0,0	defeat,defeat	2,2		RETRY	
+T03	lose-second	325	2	6	3,3	1	1	true	true	true	0,0	defeat,defeat	2,2		RETRY	
+BT04	labs	647	3	13	10,3	1,7,8,21,23,25,27,29	1	true	true	true	0,0	victory,victory	3,3	29	BT05a	
+BT04	silos	550	3	15	12,3	1,7,8,9,11,13,15,17,19,30	1	true	true	true	0,0	victory,victory	3,3	30	BT05b	
+BZ03	under-fire	600	3	14	7,7	1,2,11,20,24	1	true	true	true	1,0	victory,defeat	3,2		HOLD	different outcomes or incomplete results
+BZ09	late-switch	560	3	8	4,4	1,2,3,22	1	true	true	true	0,0	defeat,victory	2,3		HOLD	different outcomes or incomplete results
