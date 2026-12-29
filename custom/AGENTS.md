@@ -2,6 +2,8 @@
 
 This folder contains the Windows x64 map kit. Work in PowerShell. Run `coop-pack.exe` from this folder. Node and the map readers are included. No game installation, original campaign or network connection is needed to build a pack. The players will need the custom-capable launcher and StarCraft.
 
+In a source checkout, start with [Find the tools](MAP-READINESS.md#find-the-tools).
+
 ## When asked to adapt a map
 
 Follow the [map readiness playbook](MAP-READINESS.md). Inspect the original, adapt a working copy in the author's tools, export and compare, then follow the packaging steps below. The optional `adapt` command handles limited team, starting unit and shared ending edits for a compiled map. It does not design objectives or rebalance missions.

@@ -1,11 +1,15 @@
-# Build a self-contained agent kit and a player preview from the official
-# extracted launcher. Never patch an installed launcher or its build.json.
+# Build a standalone map kit, or a kit and a preview from an extracted launcher.
 [CmdletBinding()]
 param([string]$Base = "$PSScriptRoot\..\local\base", [switch]$KitOnly)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$base = (Resolve-Path -LiteralPath $Base).Path
-$manifest = Get-Content -Raw -LiteralPath "$base\build.json" -Encoding UTF8 | ConvertFrom-Json
+$standalone = $KitOnly -and !$PSBoundParameters.ContainsKey('Base')
+if ($standalone) {
+    & "$PSScriptRoot\get-runtime.ps1" -MapKitOnly
+} else {
+    $base = (Resolve-Path -LiteralPath $Base).Path
+    $manifest = Get-Content -Raw -LiteralPath "$base\build.json" -Encoding UTF8 | ConvertFrom-Json
+}
 $local = (New-Item -ItemType Directory -Path "$root\local" -Force).FullName
 $stage = (New-Item -ItemType Directory -Path "$local\custom-$([guid]::NewGuid().ToString('N'))").FullName
 $kit = (New-Item -ItemType Directory -Path "$stage\Map Kit").FullName
@@ -42,11 +46,23 @@ function Export-CoopDirectory([string]$Source,[string]$Name) {
     $info["$Name-SHA256"] = (Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant()
 }
 $toolFiles = @('custom/cli.mjs','custom/pack.mjs','custom/scenario.mjs','custom/author.mjs')
-foreach ($name in $manifest.PSObject.Properties.Name) {
-    if ($name -match '^(bin/(node.exe|StormLib.dll)|lib/broodmap/.+|licenses/(Node|STORMLIB-NOTICES).txt)$') {
-        Copy-CoopPart $base $name $kit
+if ($standalone) {
+    foreach ($dir in @('bin','licenses','lib\broodmap\pkg')) {
+        $null = New-Item -ItemType Directory -Force -Path "$kit\$dir"
     }
-    if (!$KitOnly) { Copy-CoopPart $base $name $app }
+    Copy-Item -LiteralPath "$local\node-v24.24.0-win-x64\node.exe","$local\stormlib940\x64\StormLib.dll" -Destination "$kit\bin"
+    Copy-Item -LiteralPath "$local\node-v24.24.0-win-x64\LICENSE" -Destination "$kit\licenses\Node.txt"
+    Copy-Item -LiteralPath "$local\STORMLIB-NOTICES.txt" -Destination "$kit\licenses"
+    foreach ($file in @('LICENSE-APACHE','LICENSE-MIT','package.json','node-entry.js','pkg/broodmap_wasm.js','pkg/broodmap_wasm_bg.wasm')) {
+        Copy-CoopPart "$local\broodmap-0.3.0\package" $file "$kit\lib\broodmap"
+    }
+} else {
+    foreach ($name in $manifest.PSObject.Properties.Name) {
+        if ($name -match '^(bin/(node.exe|StormLib.dll)|lib/broodmap/.+|licenses/(Node|STORMLIB-NOTICES).txt)$') {
+            Copy-CoopPart $base $name $kit
+        }
+        if (!$KitOnly) { Copy-CoopPart $base $name $app }
+    }
 }
 foreach ($name in $toolFiles) { Copy-CoopPart $root $name $kit }
 Copy-Item -LiteralPath "$root\custom\AGENTS.md" -Destination "$kit\AGENTS.md"

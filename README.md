@@ -10,15 +10,13 @@ Custom support is a **local Windows preview** on this branch. Use the [preview b
 2. **Package** — For one mission, share the same map directly. For a campaign, number the files in play order and use `Coop-Map-Kit.zip` to make a single ZIP. A `campaign.json` is optional. See the [authoring guide](custom/AGENTS.md) for variants, briefings and branches.
 3. **Play** — Both players extract `Coop-Player-Preview.zip`, open the EXE and choose **Custom map…**. Select the map or campaign ZIP, compare pack codes and click **Check files**. Follow the [player guide](custom/PLAY.md) to open a private room. Custom maps need no ModDB downloads.
 
-### Give your agent the map kit
+### Ask your agent to convert your maps
 
-Extract `Coop-Map-Kit.zip`. Open that folder with your agent and give it the actual map path.
+Give your agent this repository and the folder with your maps. For example, open the repo in your agent and say
 
-> Read AGENTS.md. Inspect the maps in C:\Maps\My Project. Tell me what needs changing for two-player co-op and what we need to playtest. Keep my originals intact. If the missions are compatible, package them in filename order, verify the ZIP and give me its path and pack code.
+> Convert the maps in `C:\Maps\My Project` to work with this repo.
 
-The kit runs offline without a game install. It checks the player setup and who receives Victory and Defeat actions. Playtest the actual map to check whether those actions fire when intended.
-
-For a solo mission, ask the agent to follow the [map readiness playbook](custom/MAP-READINESS.md), adapt a copy in your usual editor or build system and compare both exports. The optional `adapt` command can also make targeted team, starting unit and ending changes to a compiled map. No editing tools are needed on the players' PCs.
+[AGENTS.md](AGENTS.md) points to the [conversion playbook](custom/MAP-READINESS.md). The agent works on copies, checks the changes and packages compatible missions. It should flag design decisions and anything that needs two players to test. For maps already ready for co-op, just ask it to package them.
 
 ## Reference campaign on ModDB
 

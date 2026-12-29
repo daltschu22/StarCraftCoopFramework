@@ -4,6 +4,8 @@ Players can open a packaged launcher directly. See [the player guide](../PLAY.md
 
 ## Build the map kit and player preview
 
+For map authoring on a fresh 64-bit Windows checkout, run `.\windows\build-custom.ps1 -KitOnly`. This downloads the pinned map reader, StormLib, portable Node and license sources. The JSON result gives the extracted kit folder and ZIP path. The [conversion playbook](../custom/MAP-READINESS.md) covers map preparation and verification. No game build or launcher download is required for this path.
+
 On Windows x64, extract a trusted, matching launcher ZIP into a fresh directory containing `build.json`. Use its path with `-Base`, or put the extraction under `local\base`. The preview build compiles the map reader, CLI and window with the .NET Framework compiler. It checks the copied runtime files against the base manifest and verifies both new ZIPs after extraction.
 
 ```powershell
