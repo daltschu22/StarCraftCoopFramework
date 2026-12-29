@@ -4,7 +4,7 @@
 
 If a mission stalls, use **Save match report…** on each launcher before leaving the room or starting another mission. The [player guide](PLAY.md) explains what the report records.
 
-Include the following in a [new issue](https://github.com/daltschu22/starcraft-coop/issues/new/choose).
+Include the following in a [new issue](https://github.com/daltschu22/StarCraftCoopFramework/issues/new/choose).
 
 - The mission ID, launcher build code and StarCraft build from both players.
 - Who hosted, each assigned player slot, the mission difficulty and whether the briefing showed **Story cameras**.

@@ -81,7 +81,7 @@ The installed EXE and a ZIP extraction also ran T07 through the Windows interfac
 
 The [development recovery run](evidence/room-recovery-13515-x86_64.tsv) lost T02, retried without a new invitation, completed a staged rescue, verified the T03 briefing and ran the original T03 with the commanders moving from P1/P2 to P2/P3. The final HOLD is a deliberate guest disconnect. The [opening run](evidence/room-opening-13515-x86_64.tsv) checks that disconnect on the original T02. These runs use one PC and loopback.
 
-Two extractions of the [GitHub build](https://github.com/daltschu22/starcraft-coop/actions/runs/52554282603) also checked [T02](evidence/package-opening-13515-x86_64.tsv), [P10](evidence/package-p10-13515-x86_64.tsv), [P07](evidence/package-p07-13515-x86_64.tsv) and [BP02](evidence/package-bp02-13515-x86_64.tsv) through the first shared army sample. In each case the runner disconnected deliberately and checked that the checkpoint stayed on that mission.
+Two extractions of the [GitHub build](https://github.com/daltschu22/StarCraftCoopFramework/actions/runs/52554282603) also checked [T02](evidence/package-opening-13515-x86_64.tsv), [P10](evidence/package-p10-13515-x86_64.tsv), [P07](evidence/package-p07-13515-x86_64.tsv) and [BP02](evidence/package-bp02-13515-x86_64.tsv) through the first shared army sample. In each case the runner disconnected deliberately and checked that the checkpoint stayed on that mission.
 
 For the development audit, build both debug game DLLs and the release relay and planner, then run the following from PowerShell. The harness can also accept two independently extracted launcher directories after the architecture.
 

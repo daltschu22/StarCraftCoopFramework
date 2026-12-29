@@ -31,7 +31,7 @@ The first command checks tools and existing checkout revisions. The second prepa
 
 ### GitHub Actions
 
-Run [Build Windows release](https://github.com/daltschu22/starcraft-coop/actions/workflows/release.yml) manually to build a candidate from the selected branch or tag. **Campaign-Coop-Windows-x64** contains the EXE, player ZIP and SHA-256 list. The separate **Coop-Map-Kit** artifact contains the authoring ZIP and its checksum. Both artifacts remain available for 14 days. A manual run leaves Releases unchanged.
+Run [Build Windows release](https://github.com/daltschu22/StarCraftCoopFramework/actions/workflows/release.yml) manually to build a candidate from the selected branch or tag. **Campaign-Coop-Windows-x64** contains the EXE, player ZIP and SHA-256 list. The separate **Coop-Map-Kit** artifact contains the authoring ZIP and its checksum. Both artifacts remain available for 14 days. A manual run leaves Releases unchanged.
 
 Push a new version tag such as `v1.2.0` or `v1.2.0-rc.1` to create a draft GitHub release after a successful build. Use a fresh tag for a different build. The release job checks both sets of files and attaches all five assets. The maintainer publishes the draft. Only this job can write a release. The Windows job has read-only repository access.
 
