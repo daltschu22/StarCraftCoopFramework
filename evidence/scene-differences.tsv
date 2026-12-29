@@ -1,0 +1,255 @@
+map	kind	original	first	second	region	moved_by_script
+T01	camera	3/1	3/1	3/1	1	0
+T01	camera	6/2	6/2	9/2	2	1
+T01	orders	3/9				
+T01	orders	4/2				
+T01	orders	7/1				
+T02	camera	5/1	5/1	5/1	7	0
+T02	camera	15/4	15/4	15/4	10	1
+T03	camera	1/6			14	0
+T03	camera	5/9			1	0
+T03	camera	7/9	7/9	7/9	2	0
+T03	ping	1/13				
+T03	ping	1/15				
+T03	ping	1/17				
+T03	ping	1/19				
+T04	camera	3/3	3/3	3/3	30	1
+T04	camera	4/3	4/3	4/3	20	0
+T04	camera	5/4	5/4	5/4	30	1
+T05	camera	5/16	5/16	5/16	2	0
+T05	camera	6/4	6/4	6/4	3	0
+T05	camera	12/2	12/2	12/2	1	0
+T06	camera	2/1	3/1	3/1	2	0
+T06	camera	6/1	7/1	7/1	2	0
+T06	camera	10/1	10/1	10/1	5	0
+T06	orders	3/1				
+T07	camera	3/1	3/1	3/1	1	0
+Z04	camera	2/8	4/21	9/19	2	0
+Z04	camera	2/18	4/3	9/3	1	0
+Z04	camera	4/3			1	0
+Z04	camera	4/21	5/4	10/4	2	0
+Z04	camera	5/4			2	0
+Z05	camera	6/3	6/3	6/3	20	0
+Z06	camera	6/4	6/4	6/4	1	1
+Z06	camera	6/9	6/9	6/9	2	1
+Z06	camera	8/10	8/10	8/10	1	1
+Z08	camera	3/5			15	0
+Z08	camera	16/2	14/2	14/2	6	0
+Z08	camera	17/2			7	0
+Z08	camera	18/2	16/2	16/2	9	0
+Z08	camera	25/10	23/10	23/10	14	1
+Z08	ping	6/1				
+Z09	camera	2/1	2/1	2/1	1	0
+Z09	camera	4/2	4/3	4/3	2	0
+Z09	camera	5/5	5/5	22/3	2	0
+Z10	camera	3/7			1	0
+Z10	camera	4/3	4/3	4/3	2	0
+P01	camera	2/1			1	0
+P01	camera	5/5			3	0
+P01	camera	8/2	7/2	7/2	4	0
+P01	camera	9/2			5	0
+P02	camera	4/3			1	1
+P02	ping	6/18				
+P02	ping	6/19				
+P04	camera	4/1	5/1	5/1	10	0
+P04	camera	5/2	6/2	6/2	1	0
+P04	orders	12/3				
+P05	camera	4/13	4/13	4/13	3	0
+P06	camera	11/3	11/3	11/3	8	0
+P06	camera	12/4	12/4	12/4	16	0
+P06	camera	14/6	14/5	14/5	31	0
+P06	camera	15/1	15/1	15/1	32	0
+P06	line	20/2				
+P06	line	21/2				
+P06	wav	16/1				
+P06	wav	16/3				
+P06	wav	16/4				
+P06	wav	16/5				
+P06	wav	21/2				
+P07	camera	6/4	5/4	5/4	3	1
+P08	camera	4/8			22	0
+P08	camera	5/6	4/6	4/6	1	0
+P10	camera	2/2	6/6	6/6	2	1
+P10	camera	2/4			3	0
+P10	camera	6/3	6/3	6/3	1	0
+P10	camera	6/6	6/8	6/8	2	1
+P10	camera	6/8			2	1
+P10	orders	1/2		1/2		
+BP01	camera	15/7			22	0
+BP01	camera	97/3	97/3	97/3	159	0
+BP01	wav	103/1				
+BP01	wav	103/4				
+BP02	camera	3/9			30	0
+BP02	camera	20/4	23/4	40/4	16	1
+BP03	camera	25/1	2/7	2/7	24	0
+BP03	camera	29/6	29/6	29/6	43	0
+BP03	camera	36/3	35/3	35/3	44	0
+BP03	camera	37/2	36/2	36/2	44	0
+BP03	wav	13/2	15/2			
+BP03	wav	14/1	15/5			
+BP03	wav	14/5				
+BP03	wav	15/1	16/1			
+BP03	wav	16/1	16/4			
+BP04	camera	5/2			5	0
+BP04	wav	11/2	12/2			
+BP04	wav	11/5	12/5			
+BP04	wav	12/2				
+BP04	wav	12/5				
+BP04	wav	16/1				
+BP04	wav	16/4				
+BP04	wav	16/7				
+BP04	wav	16/10				
+BP06	camera	2/6			20	0
+BP06	camera	11/6			8	0
+BP06	line	17/6				
+BP06	wav	2/8				
+BP06	wav	17/6				
+BP06	orders	1/4				
+BP07	camera	10/10			15	0
+BP07	wav	13/4				
+BP07	wav	14/2				
+BP08	camera	11/2	11/2	11/2	10	0
+BT01	camera	5/2	5/2	5/2	2	0
+BT02	camera	14/3	120/2	14/3	65	0
+BT02	camera	17/5	17/6	94/1	255	0
+BT02	camera	50/10	50/11	97/5	142	0
+BT02	camera	51/2	51/2	95/1	84	0
+BT02	camera	56/7	56/9	96/1	86	0
+BT02	camera	61/7	61/8	102/1	124	0
+BT02	line	8/13		8/13		
+BT02	line	9/13		9/13		
+BT02	line	10/13		10/13		
+BT02	line	44/13		44/13		
+BT02	line	45/13		45/13		
+BT02	line	46/13		46/13		
+BT02	line	47/13		47/13		
+BT02	line	67/13		67/13		
+BT02	line	68/13		68/13		
+BT02	line	69/13		69/13		
+BT02	line	70/13		70/13		
+BT02	line	71/13		71/13		
+BT02	line	72/13		72/13		
+BT02	line	78/13		78/13		
+BT02	line	79/13		79/13		
+BT02	line	80/13		80/13		
+BT02	line	81/13		81/13		
+BT02	line	82/13		82/13		
+BT02	wav	8/13		8/13		
+BT02	wav	9/13		9/13		
+BT02	wav	10/13		10/13		
+BT02	wav	32/3	60/9			
+BT02	wav	32/6				
+BT02	wav	44/13		44/13		
+BT02	wav	45/13		45/13		
+BT02	wav	46/13		46/13		
+BT02	wav	47/13		47/13		
+BT02	wav	55/3				
+BT02	wav	55/6				
+BT02	wav	55/9				
+BT02	wav	60/3				
+BT02	wav	60/6				
+BT02	wav	60/9				
+BT02	wav	67/13		67/13		
+BT02	wav	68/13		68/13		
+BT02	wav	69/13		69/13		
+BT02	wav	70/13		70/13		
+BT02	wav	71/13		71/13		
+BT02	wav	72/13		72/13		
+BT02	wav	78/13		78/13		
+BT02	wav	79/13		79/13		
+BT02	wav	80/13		80/13		
+BT02	wav	81/13		81/13		
+BT02	wav	82/13		82/13		
+BT02	ping	8/12		8/12		
+BT02	ping	9/12		9/12		
+BT02	ping	10/12		10/12		
+BT02	ping	16/2		16/2		
+BT02	ping	32/2		32/2		
+BT02	ping	44/12		44/12		
+BT02	ping	45/12		45/12		
+BT02	ping	46/12		46/12		
+BT02	ping	47/12		47/12		
+BT02	ping	55/2		55/2		
+BT02	ping	67/12		67/12		
+BT02	ping	68/12		68/12		
+BT02	ping	69/12		69/12		
+BT02	ping	70/12		70/12		
+BT02	ping	71/12		71/12		
+BT02	ping	72/12		72/12		
+BT02	ping	78/12		78/12		
+BT02	ping	79/12		79/12		
+BT02	ping	80/12		80/12		
+BT02	ping	81/12		81/12		
+BT02	ping	82/12		82/12		
+BT03	camera	23/3	21/3	21/3	24	0
+BT03	wav	19/2				
+BT05a	camera	15/3	15/3	17/3	29	0
+BT05a	camera	16/3	16/3	18/3	30	0
+BT05a	camera	46/4	60/2	49/4	98	0
+BT05a	camera	46/24	60/6	49/24	98	0
+BT05a	wav	27/1		29/1		
+BT05a	wav	44/2		46/2		
+BT05a	ping	19/1				
+BT05a	ping	21/1				
+BT05a	ping	21/5				
+BT05a	ping	36/2				
+BT05a	ping	37/2		38/2		
+BT05a	ping	38/2		39/2		
+BT05a	ping	43/3				
+BT05b	camera	19/9			49	0
+BT05b	camera	24/4	33/2	30/4	53	0
+BT05b	camera	24/24	33/6	30/24	53	0
+BT05b	ping	13/6				
+BT05b	ping	14/6				
+BT05b	ping	15/6				
+BT05b	ping	17/5				
+BT05b	ping	17/12				
+BT06	camera	7/2	25/2	7/2	1	0
+BT06	camera	18/2	17/3	17/3	49	0
+BT06	camera	19/2	18/2	18/2	78	0
+BT06	camera	66/1	58/1	58/1	2	0
+BT06	wav	51/1				
+BT06	wav	57/27				
+BT06	wav	57/28				
+BT06	wav	57/29				
+BT06	wav	57/30				
+BT07	camera	7/3	7/3	7/3	43	0
+BT07	camera	44/5	44/5	44/5	6	0
+BT07	camera	46/2	46/2	46/2	56	0
+BT07	camera	46/18	46/18	46/18	183	0
+BT07	camera	155/8	155/8	155/8	142	0
+BT07	camera	162/12	162/12	162/12	112	0
+BT07	camera	163/11	163/11	163/11	112	0
+BT07	camera	164/5	164/5	164/5	112	0
+BT07	camera	165/1	210/1	165/1	112	0
+BT07	camera	179/5	179/5	179/5	253	0
+BT07	camera	198/5	198/5	198/5	43	0
+BT08	camera	14/3	15/3	15/3	15	0
+BT08	camera	44/23	46/23	64/23	53	0
+BZ01	camera	55/3	84/3	67/3	84	0
+BZ01	ping	20/5				
+BZ02	camera	7/1	7/1	7/1	41	0
+BZ02	camera	10/39	86/39	87/39	60	0
+BZ02	camera	19/1	18/1	18/1	58	0
+BZ02	camera	34/1	34/1	34/1	79	0
+BZ02	camera	39/4	39/4	41/4	37	0
+BZ03	orders	2/8				
+BZ05	camera	3/4	5/18	5/18	19	0
+BZ05	camera	22/2	1/2	1/2	21	0
+BZ05	camera	23/2	2/2	2/2	22	0
+BZ07	camera	14/2	14/2	14/2	6	0
+BZ08	camera	22/5	22/7	34/6	40	0
+BZ08	camera	25/2	25/2	36/2	2	0
+BZ09	camera	5/9	5/9	5/9	82	0
+BZ09	camera	6/5	8/5	7/5	13	0
+BZ09	camera	8/3	10/3	34/3	3	0
+BZbonus	camera	7/3	7/3	7/3	24	0
+BZbonus	camera	8/3	8/3	8/3	20	0
+BZbonus	camera	9/3	9/3	9/3	3	0
+BZbonus	camera	10/3	10/2	10/2	4	0
+BZbonus	line	10/17				
+BZbonus	line	14/7				
+BZbonus	wav	14/7				
+BZbonus	wav	16/4				
+BZbonus	wav	17/2				
+BZbonus	wav	18/3				

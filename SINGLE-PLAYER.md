@@ -1,0 +1,44 @@
+# How the co-op campaign differs from solo play
+
+The comparison uses the installed English StarCraft Remastered build 1.23.10.13515 and the unmodified [v1.2.3.35 campaign conversion](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update). The launcher applies its own temporary corrections separately. Keep the campaign ZIP intact.
+
+## What changes for two players
+
+| Mission | Solo | Co-op conversion |
+| --- | --- | --- |
+| T01 | Reach ten marines | Each commander needs ten. Both must meet the requirement. |
+| T03 | Hold for 30 game minutes | Same deadline. The placed defenses change from five to nine and twelve. The computers also have more units. |
+| P01 | Clear the original target base | Both target factions must lose their buildings. |
+| BP02 | Start with four probes and four zealots | Each commander starts with two probes and two zealots. The ambush scales with nearby defenders. See the [case the conversion missed](AUDIT.md#bp02-ambush). |
+| BP06 | Pick up the crystal or put the Overmind into remission | The Overmind can recover. A worker still has to get the crystal. The two commanders use different races. |
+| BT02 | One player receives the boarding announcements | The second slot owns the 18 ship acknowledgements. Both armies still need their share of the fleet. |
+| BZ03 | One bank of 10,000 minerals, six possible next maps | The trigger checks 20,000 combined. Ownership of each converted center selects one of 21 variants. |
+| BZ05 | Six minutes to prepare | Three minutes. The changed briefing and clock agree. This is the only pair with different positive countdown reset values. |
+
+Balance choices in the conversion stay in place. A different army size, a shorter warning or a new win condition can serve a two-player encounter. These observations alone cannot establish whether the challenge feels fair. See [the balance review](BALANCE.md) for the actual handoffs.
+
+## Dialogue and camera work
+
+Across the 78 pairings, 74 have the same normalized briefing words, 77 use the same voice filenames in order and all have the same portrait instructions in the source. T01, T06, BP06 and BZ05 have briefing word changes. Timing values often differ by milliseconds. The largest individual briefing time field difference is 346 ms. The launcher presents the pack's text and voice cues. It does not render the original briefing portraits or play the separate movies and interludes.
+
+The pack has 114 active Center View actions for each commander. Solo has 120 across the corresponding comparisons. In 14 pairings at least one solo viewpoint has no exact coordinate match for a commander. Some differences are small shifts. BP02 moves a target by 16 pixels. Other differences matter more. P10 disables both opening camera actions. BP04 disables the arrival camera. BP06 changes the crystal sequence. P08 starts the players at distant bases, so the solo base view would take one player away from their own units.
+
+Four maps have in-game text that does not match one or both commander scripts. P06 changes ambient marine dialogue. BP06 changes the crystal instructions and conclusion. BT02 assigns ship acknowledgements to one player. BZbonus has revised lines. Some sound files and pings also differ. Comparing the written cues cannot tell us whether an audio device played them or a player saw the intended part of a scene.
+
+## Read the evidence
+
+- [Mission comparisons](evidence/single-player.tsv) identify the original table index, installed path, both scenario digests and measurements. Triples are solo, first co-op slot, second co-op slot. Computer counts are solo and co-op totals for computer-owned slots, including allies. All unit counts are pre-trigger placements. Terrain differences count changed tile IDs. A palette change alone can affect this number.
+- [Scene differences](evidence/scene-differences.tsv) list every original camera action and any unmatched dialogue, objective, sound filename or ping. Record and action positions are one-based. Blanks mean no unused equal cue remained for that commander. Comparisons use a multiset, so repeated lines count separately. The table does not infer when or whether a trigger fires.
+- Briefing words ignore case, punctuation, formatting codes and whitespace. Voice comparisons use the filename without path or extension. Camera and ping matches use the original location center in map pixels. Some locations move at runtime. Conditions, camera visibility, audio content and perceived difficulty need additional checks.
+- The installed map table contains 64 scenarios plus a null entry. The co-op set omits the solo tutorial. All other 63 scenarios have at least one match. Match both BT05 branches by suffix. Match BZ04 by the number of owned infested Command Centers, verified against both unit layouts. The 21 ownership splits reuse six solo versions. Never treat the 78 comparisons as 78 independent missions.
+
+## Repeat the comparison
+
+Use the [Windows prerequisites](windows/README.md). Run these commands from the repository root with 64-bit Python and the MSVC tools available.
+
+~~~powershell
+.\windows\build-reference.ps1
+python windows/scenes.py 'C:\Program Files (x86)\StarCraft'
+~~~
+
+The optional reader builds [CascLib 3.0](https://github.com/ladislav-zezula/CascLib/tree/4971d363e665551ac4142f541e5f2d71f1cda653) under the ignored local directory. It checks the installed executable, reads the local campaign index and resolves the English mission definitions in memory. The [CHK format reference](https://www.starcraftai.com/map-making/chk-format) describes the action IDs. No game content is downloaded or packaged by this comparison.

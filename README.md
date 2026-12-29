@@ -2,6 +2,8 @@
 
 Build a co-op campaign inside StarCraft 1 and Brood War. Two people should be able to start an episode together, watch the briefings, play, retry, and continue without setting up a lobby for every mission.
 
+The [single-player comparison](SINGLE-PLAYER.md) pairs all 78 co-op maps with their installed originals and identifies differences in briefings, camera cues, balance and objectives.
+
 **Current state** — Two local StarCraft clients on build 13515 have [retried T02 and continued to T03](evidence/room-recovery-13515-x86_64.tsv) in one private room. Each launcher reads its own briefing, checks its player slot and compares the simulation with its partner. The [live audit](AUDIT.md) covers trigger sequences, outcomes and interruption handling. The earlier manual checkpoint walkthrough is a separate development tool.
 
 ## Playing on Windows
