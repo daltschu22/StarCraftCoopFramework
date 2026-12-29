@@ -14,7 +14,7 @@ Choose **Custom maps** → **Open file…** and open the same trusted two-player
 
 ### StarCraft and Brood War co-op campaigns
 
-Only these six campaigns need the community map pack. Both players should download [CoopCampaign_v1.2.3.35.zip from ModDB](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update) and **keep the ZIP intact**. The same pack works for Regular and Easy.
+For these six campaigns, both players need [StarCraft Cooperative Campaign v1.2.3 (Bug Fix Update) from ModDB](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update). **Do not extract** `CoopCampaign_v1.2.3.35.zip`. The launcher applies the mission fixes and offers Regular and Easy from this one pack. You can skip the separate difficulty add-ons.
 
 1. If you have a custom map open, select **StarCraft campaigns**.
 2. Click **Choose map ZIP…** and select the downloaded file. You can also put the ZIP beside the EXE and click **Find files**.

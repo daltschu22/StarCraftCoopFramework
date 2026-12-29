@@ -13,7 +13,7 @@ Both players need **64-bit Windows** and the same home network or private VPN.
 | What you want to play | What each player does |
 | --- | --- |
 | A custom map or campaign | Choose **Custom maps** → **Open file…**. Select the same file as your friend. |
-| The StarCraft and Brood War co-op campaigns | Download [the maps from ModDB](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update). Under **StarCraft campaigns**, select the unopened ZIP with **Choose map ZIP…**. It covers both difficulties. |
+| The StarCraft and Brood War co-op campaigns | Download [v1.2.3 (Bug Fix Update) from ModDB](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update). Under **StarCraft campaigns → Choose map ZIP…**, select `CoopCampaign_v1.2.3.35.zip` without extracting it. This one pack covers Regular and Easy. |
 
 ## Play together
 
