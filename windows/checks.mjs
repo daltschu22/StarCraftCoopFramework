@@ -46,6 +46,23 @@ export function checkRun(id, test, goal, peers) {
   }
   if (!test) {
     requireThat(!latest.result.some(Boolean), 'Unexpected end during opening')
+    const units = p => p.workers > 0 || p.mobile > 0
+    const samples = states.filter(s => s.players && s.frame % 240 === 0 && s.frame >= 240)
+    const joint = samples.find(s => s.players.every(units))
+    for (const [i, key] of ['first', 'second'].entries()) {
+      evidence[key + '_units_at'] = samples.find(s => units(s.players[i]))?.frame
+    }
+    if (joint) {
+      evidence.joint_frame = joint.frame
+      for (const k of ['workers', 'bases', 'mobile']) evidence['joint_' + k] = joint.players.map(p => p[k])
+    }
+    if (goal >= 1920) requireThat(joint, 'No simultaneous worker or troop access by frame ' + goal)
+    if (id === 'T08' && goal >= 1920) {
+      requireThat(String(evidence.mobile) === '0,0', 'Map revealers counted as troops')
+      requireThat(samples.some(s => s.players.every(p => p.workers >= 3 && p.bases && p.mobile >= 5)),
+        'Incomplete T08 landing or base transfer')
+      requireThat([24, 26].every(n => evidence.records.includes(n)), 'Missing T08 dropship sequence')
+    }
     const info = bridge.get(id)
     if (info.p4_centers !== '') {
       requireThat(states.some(s => String(s.state.centers) === [info.p4_centers, info.p8_centers].join(',')),
@@ -56,12 +73,14 @@ export function checkRun(id, test, goal, peers) {
   const decision = decide(id, 1, reports)
   const outcomeCode = decision.kind === 'NEXT' ? decision.next : decision.kind
   const standard = maps.get(id).next === 'end' ? 'END' : maps.get(id).next
-  const expected = test === 'overlap' ? 'HOLD' : test === 'exposed' ? 'RETRY' : peers[0].proofs.length ? standard : {
+  const routeTest = test.replace(/^story-/, '')
+  const expected = {
     win: standard,
-    loss: 'RETRY', idle: 'RETRY', survive: 'T04', 'lose-first': 'RETRY', 'lose-second': 'RETRY',
+    loss: 'RETRY', idle: 'RETRY', expired: 'RETRY', timeout: 'RETRY', exposed: 'RETRY', meltdown: 'RETRY',
+    survive: 'T04', 'lose-first': 'RETRY', 'lose-second': 'RETRY',
     labs: 'BT05a', silos: 'BT05b', bonus: 'BZbonus', finale: 'BZ10',
-    'under-fire': 'HOLD', 'late-switch': 'HOLD',
-  }[test] ?? (/^BZ04[a-u]$/.test(test) ? test : null)
+    'under-fire': 'HOLD', 'late-switch': 'HOLD', overlap: 'HOLD',
+  }[routeTest] ?? (peers[0].proofs.length ? standard : /^BZ04[a-u]$/.test(test) ? test : null)
   requireThat(expected && expected === outcomeCode,
     'Expected ' + expected + ', got ' + outcomeCode + ' ' + (decision.reason ?? ''))
   const bothAt = (record, action = 0) => {
@@ -106,11 +125,74 @@ export function checkRun(id, test, goal, peers) {
       if (test === 'full-clock') requireThat(end >= 28800, 'Defense ended early')
     }
     if (id === 'T04') for (const n of [4, 6, 7, 8, 10]) bothAt(n, 64)
+    if (id === 'Z01') {
+      for (const n of [2, 5, 6, 7, 8, 9, 10, 11, 12, 13]) bothAt(n, 64)
+      requireThat(latest.objectives.every((o, i) => o && o !== start.state.objectives[i]),
+        'Missing new orders after the spawning pool')
+    }
+    if (id === 'Z02') {
+      for (const n of [3, 4, 10]) bothAt(n, 64)
+      requireThat(numbers.includes(6) && states.some(s => s.timer === 120), 'Missing original warning')
+      if (routeTest === 'recover') {
+        requireThat(numbers.includes(8) && !numbers.includes(7), 'Did not cancel loss timer')
+        bothAt(2, 2)
+      } else {
+        requireThat(!numbers.includes(8), 'Loss timer was cancelled')
+        bothAt(7, 4)
+      }
+    }
+    if (id === 'P05') {
+      bothAt(test.endsWith('first') ? 7 : 8, 64)
+      bothAt(4, 64)
+      bothAt(5, 1)
+    }
+    if (id === 'BZ09') {
+      if (routeTest === 'timeout') {
+        bothAt(5, 6)
+        requireThat(!numbers.includes(22) && !numbers.includes(23), 'Unexpected successful branch')
+      } else {
+        for (const n of [7, 8, 10, 11, 17, 18, 34, 39, 40]) {
+          requireThat(entries.some(t => Number(t.row.record) === n && t.action === 64),
+            'Missing rescue sequence at record ' + n)
+        }
+      }
+    }
+    if (id === 'BP05') {
+      const sectors = [23, 51, 68, 85, 100]
+      if (routeTest === 'reverse') sectors.reverse()
+      const seen = [...new Set(entries.map(t => Number(t.row.record)).filter(n => sectors.includes(n)))]
+      requireThat(String(seen) === String(sectors), 'Sectors were not cleared in the expected order')
+      requireThat(numbers.includes(4), 'Missing final sector condition')
+      for (const n of [30, 31, 32, 33, 104, 105, 106, 107]) {
+        requireThat(entries.some(t => Number(t.row.record) === n && t.action === 64),
+          'Incomplete reinforcement at record ' + n)
+      }
+    }
+    if (id === 'BT07') {
+      for (const n of [6, 8, 9, 44, 46, 85, 88, 106, 133, 153, 155, 162, 163, 164]) bothAt(n, 64)
+      requireThat(entries.some(t => t.role === 1 && t.row.record === '165' && t.action === 64) &&
+        entries.some(t => t.role === 0 && t.row.record === '210' && t.action === 64),
+        'Both roles need the new mission orders')
+      requireThat(states.some(s => s.timer >= 890 && s.timer <= 901), 'Missing reactor countdown')
+      if (routeTest === 'meltdown') {
+        requireThat(!numbers.includes(7) && numbers.includes(166), 'Reactor timer did not expire')
+      } else {
+        bothAt(179, 64)
+        bothAt(198, 64)
+        bothAt(7, 2)
+      }
+    }
     if (id === 'T07') {
       for (const n of [2, 11]) requireThat(numbers.includes(n), 'Missing commander introduction ' + n)
       requireThat(String(evidence.workers) === '5,4' && String(evidence.minerals) === '170,170',
         'Unexpected worker split or resources')
       bothAt(test === 'exposed' ? 1 : 3, 3)
+      if (test === 'exposed') requireThat(!numbers.includes(3), 'Delivery happened in the exposed case')
+      if (test === 'covered') requireThat(!numbers.includes(1), 'The protected hero still died')
+      if (test === 'delivery' && numbers.includes(1)) {
+        const first = n => entries.find(t => Number(t.row.record) === n).frame
+        requireThat(first(3) < first(1), 'The loss sequence preceded early delivery')
+      }
     }
     if (id === 'P10') {
       requireThat(entries.some(t => t.role === 1 && t.row.record === '1' && t.action === 64),
@@ -162,17 +244,22 @@ export function checkRun(id, test, goal, peers) {
         'Expected competing ownership branches')
     }
   }
-  if (id === 'BZ09' && test !== 'loss') {
+  if (id === 'BZ09' && expected !== 'RETRY') {
     bothAt(2, 64)
-    bothAt(test === 'finale' ? 23 : 22, 64)
-    requireThat(states[1]?.state.next === 2 && latest.next === (test === 'finale' ? 2 : 1),
+    bothAt(routeTest === 'finale' ? 23 : 22, 64)
+    requireThat(states[1]?.state.next === 2 && latest.next === (routeTest === 'finale' ? 2 : 1),
       'Unexpected in-game next scenario')
-    requireThat(numbers.includes(21) === (test === 'finale'), 'Timer switch differs from the expected branch')
+    requireThat(numbers.includes(21) === (routeTest === 'finale'), 'Timer switch differs from the expected branch')
   }
   if (id === 'BT04' && test !== 'loss') {
-    bothAt(test === 'labs' ? 29 : 30, 5)
-    for (const n of test === 'labs' ? [21, 23, 25, 27] : [9, 11, 13, 15, 17, 19]) {
+    bothAt(routeTest === 'labs' ? 29 : 30, 5)
+    for (const n of routeTest === 'labs' ? [21, 23, 25, 27] : [9, 11, 13, 15, 17, 19]) {
       requireThat(numbers.includes(n), 'Missing destruction rule ' + n)
+    }
+    if (test.startsWith('story-')) {
+      const lastInput = triggers.find(t => t.signature === peers[0].proofs.at(-2)[1])
+      requireThat(lastInput && entries.filter(t => t.row.destination).every(t => t.frame >= lastInput.frame),
+        'A route was chosen before the last target was destroyed')
     }
   }
   return { ...evidence, dialog: peers.map(p => p.dialog), result: latest.result, decision: outcomeCode,

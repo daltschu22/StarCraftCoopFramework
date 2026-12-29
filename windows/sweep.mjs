@@ -3,6 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { setTimeout as wait } from 'node:timers/promises'
 import { maps } from './results.mjs'
 import { checkRun } from './checks.mjs'
 
@@ -19,6 +20,10 @@ const groups = {
   openings: [...maps.keys()],
   journeys: ['T02:rescue-first', 'T02:rescue-second', 'T03:warnings', 'T01:rally-first',
     'T01:rally-second', 'T04:security-first', 'T04:security-second'],
+  stories: ['BT04:story-labs', 'BT04:story-silos', 'BZ09:story-bonus', 'BZ09:story-finale',
+    'BZ09:story-timeout', 'P05:story-rescue-first', 'P05:story-rescue-second', 'Z01:story-development',
+    'Z02:story-expired', 'Z02:story-recover'],
+  operations: ['BP05:story-sectors', 'BP05:story-reverse', 'BT07:story-reactor', 'BT07:story-meltdown'],
   defense: ['T03:full-clock'],
   idle: ['T07:idle', 'T03:idle'],
   intro: ['P10:supply', 'P10:overlap', 'P10:shared-start', 'P10:shared-late'],
@@ -36,18 +41,27 @@ if (!cases || !['x86', 'x86_64'].includes(arch)) {
 const dir = join(root, 'local', 'audit-' + arch)
 mkdirSync(dir, { recursive: true })
 const hash = path => createHash('sha256').update(readFileSync(path)).digest('hex')
-const build = hash(resolve(root, '..', 'ShieldBattery-coop-dev', 'game', 'dist',
-  arch === 'x86' ? 'shieldbattery.dll' : 'shieldbattery_64.dll'))
+const dll = resolve(root, '..', 'ShieldBattery-coop-dev', 'game', 'dist',
+  arch === 'x86' ? 'shieldbattery.dll' : 'shieldbattery_64.dll')
+const pause = join(root, 'local', 'pause-sweeps')
+async function betweenGames() {
+  if (options.includes('--verify-only') || !existsSync(pause)) return
+  console.log('Paused between pairs until local/pause-sweeps is removed')
+  while (existsSync(pause)) await wait(2000)
+}
+await betweenGames()
+const build = hash(dll)
 const columns = ['id', 'test', 'frame', 'samples', 'changes', 'roles', 'records', 'force', 'allied',
   'vision', 'objectives', 'centers', 'dialog', 'result', 'branch', 'decision', 'reason', 'steps',
   'workers', 'bases', 'mobile', 'defenses', 'minerals', 'gas', 'limits', 'intro', 'finalCue',
-  'opening_objectives', 'first_records', 'second_records', 'first_finished', 'second_finished']
+  'opening_objectives', 'first_records', 'second_records', 'first_finished', 'second_finished',
+  'first_units_at', 'second_units_at', 'joint_frame', 'joint_workers', 'joint_bases', 'joint_mobile']
 const lines = [columns.join('\t')]
 const failures = []
 
 // Recheck cached observations against today's acceptance criteria and
 // today's exact scenario input. A changed exercise must run again.
-function previous(stored, id, test) {
+function previous(stored, id, test, goal) {
   const map = maps.get(id)
   if (!(options.includes('--resume') || options.includes('--verify-only')) || stored?.build !== build ||
       stored.source !== map.map_sha256 || stored.traces?.length !== 2) return
@@ -55,24 +69,30 @@ function previous(stored, id, test) {
     '--digest', id, test], { encoding: 'utf8', windowsHide: true }).trim() : map.scenario_sha256
   if (scenario !== stored.scenario) return
   try {
-    return checkRun(id, test, 240, stored.traces.map(t => ({ ...t, checkpoints: new Map(t.checkpoints) })))
+    return checkRun(id, test, goal, stored.traces.map(t => ({ ...t, checkpoints: new Map(t.checkpoints) })))
   } catch (error) {
     console.log('Rechecking in game after changed criteria', error.message)
   }
 }
 for (const [index, item] of cases.entries()) {
   const [id, test] = item.split(':')
+  // At least one side relies on scripted units or transfers on these maps.
+  // Stay for two minutes of game time on the original, untouched scenario.
+  const delayed = ['T08', 'P10', 'BP03', 'BP04', 'BT02', 'BT03', 'BT06', 'BT07', 'BZ02', 'BZ05', 'BZbonus']
+  const goal = !test && delayed.includes(id) ? 1920 : 240
   const file = join(dir, item.replace(':', '-') + '.json')
   const prefix = (index + 1) + '/' + cases.length + ' ' + item
   const stored = existsSync(file) && JSON.parse(readFileSync(file))
-  let evidence = previous(stored, id, test)
+  let evidence = previous(stored, id, test, goal)
   if (evidence) {
     console.log(prefix, 'previous pass')
   } else {
     if (options.includes('--verify-only')) throw Error('Missing current passing observations for ' + item)
+    await betweenGames()
+    if (hash(dll) !== build) throw Error('Game build changed during the suite. Restart with --resume.')
     if (existsSync(file)) renameSync(file, file + '.previous')
     console.log(prefix, 'starting')
-    const result = spawnSync(process.execPath, [join(root, 'windows', 'pair.mjs'), id, arch, '240',
+    const result = spawnSync(process.execPath, [join(root, 'windows', 'pair.mjs'), id, arch, String(goal),
       ...(test ? [test] : [])], { encoding: 'utf8', windowsHide: true, maxBuffer: 32 * 1024 * 1024,
       // The pair runner bounds its polling loop and closes both games in
       // finally. A parent wall-clock timeout can orphan them during standby.

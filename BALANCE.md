@@ -7,7 +7,7 @@ The campaign currently preserves the supplied pack's difficulty. This review che
 The [layout table](evidence/balance-layout.tsv) covers all 78 files before their scripts run. Each pair is in the same first and second commander order as [maps.tsv](route/maps.tsv). The 21 versions of BZ04 are separate rows. Counting them as independent missions would overstate patterns in that level.
 
 - 75 files place equal numbers of workers. The exceptions are T07, P10 and BP03.
-- 30 use identical counts of every mobile unit type. The other 48 include transport, support and hero differences. P10 and BP06 also pair different races.
+- 38 use identical counts of every mobile unit type. The other 40 include transport, support and hero differences. P10 and BP06 also pair different races.
 - Nine place different numbers of static defenses. T03 gives both commanders five workers, twelve marines, two vultures and three bunkers each. The turret counts are six and nine.
 - 28 have at least one difference in unit production rules, ten in upgrades and eight in technology. Rules include unused units and hidden campaign settings. An unequal rule matters if it blocks a required job or leaves one commander without a viable option.
 
@@ -26,6 +26,12 @@ The [P10 startup and timing runs](evidence/intro-13515-x86_64.tsv) confirmed tha
 
 In [the T02 to T03 handoff](evidence/room-recovery-13515-x86_64.tsv), both games reported the same T03 start at frame 240. Each commander had 250 minerals, zero gas, five workers, one base and 14 mobile units. Static defenses were 9 and 12. The single availability difference was unit 30, the deployed Siege Tank. Both roles disable the trainable tank (unit 5) and Siege Mode research. The different flag therefore gives no ordinary tank production advantage in this mission.
 
+The [paired economy runs](evidence/economy-13515-x86_64.tsv) exercise all three unequal worker placements. On T07 both roles receive 170 minerals. The fifth SCV starts at the carrier site. An early handoff started the win sequence before the hero fell, and both players won. Moving the escort away and leaving the carrier in place produced two defeats. Sending the escort to the carrier and relocating the hero to safety allowed a later delivery with no death sequence.
+
+On BP03 the first commander received eight dragoons by frame 695. The diagnostic protected the dragoons and ordered them to attack. After the fight the game transferred a base by frame 1,315 and supplied at least four probes by frame 1,611. The partner began with six probes and a base. Both players completed extraction. This verifies access to the later economy under those conditions. Counting the initial zero as a permanent loss of income would miss the transfer.
+
+The unmodified T08 opening began with no controllable troops at frame 240. At frame 480 each commander had a base and the mobile counts were two and three. By frame 960 both had three SCVs and the mobile counts had risen to eight and nine. The original dropship triggers gave both sides the same number of workers. The earlier count of 19 for P1 consisted entirely of revealers.
+
 In the [full defense](evidence/defense-13515-x86_64.tsv), the first drop below 14 mobile units appeared at 195 seconds for P2 and 75 seconds for P3. P3 had no mobile units left by 195 seconds. P2 reached zero at 1,680 seconds. Both had lost all workers by 435 seconds. Samples are 15 game seconds apart. The test issued no player orders and protected buildings, which can change what attackers target. These results flag the opening pressure on P3 for an ordinary playthrough. They cannot establish a fair turret count or win rate.
 
 Use `node windows/pressure.mjs` with the paired defense captures to inspect the first sampled loss of each unit group. The script requires matching source and scenario digests, the same game DLL and full agreement between the two traces. Use `--publish` after both the full-clock and unmodified idle runs.
@@ -34,7 +40,9 @@ Use `node windows/pressure.mjs` with the paired defense captures to inspect the 
 
 Run `python windows/balance.py` after preparing [StormLib and the pack](windows/README.md#live-trigger-evidence). The reader verifies both the archive member and scenario digest. It reads unit placement and the per-player overrides and defaults described by the [CHK format reference](https://www.starcraftai.com/map-making/chk-format). The table uses expansion rules where present. A runtime check is necessary to confirm which limits the game applies.
 
-`near_base`, `patches` and `geysers` use a 12-tile straight-line radius from a command center, hatchery, lair, hive or nexus. A dash means no such building is pre-placed. A nearby resource can be shared or blocked by terrain. The radius is a screening tool. No mineral income is inferred. Mobile counts use unit IDs 0–105 excluding workers. Defenses count bunkers, turrets, photon cannons and the two defensive colony types. Direct grants count actions that name a specific player for unit creation or transfer. Their volume does not measure how often the action runs or how many units it gives.
+`near_base`, `patches` and `geysers` use a 12-tile straight-line radius from a command center, hatchery, lair, hive or nexus. A dash means no such building is pre-placed. A nearby resource can be shared or blocked by terrain. The radius is a screening tool. No mineral income is inferred.
+
+Mobile counts include troops, transports, heroes and support units. Both the layout audit and the game observer exclude workers, vehicle turrets, ammunition, mines, spell effects, larvae, eggs, critters and map revealers. This matters on T08 where P1 has three invisible revealers before the scripts run and another sixteen arrive during the introduction. Defenses count bunkers, turrets, photon cannons and the two defensive colony types. Direct grants count actions that name a specific player for unit creation or transfer. Their volume does not measure how often the action runs or how many units it gives.
 
 To judge difficulty, use comparable ordinary playthroughs with roles swapped. Look for idle time, missing tech, a single player doing all mandatory interactions, resource starvation, and whether an enemy wave or deadline can realistically be met. Controlled trigger runs use accelerated or protected setups and cannot answer those questions on their own.
 

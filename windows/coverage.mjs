@@ -8,7 +8,7 @@ import { bridge, maps, table } from './results.mjs'
 const root = resolve(import.meta.dirname, '..')
 const evidence = join(root, 'evidence')
 const publish = process.argv.includes('--publish')
-const suites = ['openings', 'core', 'journeys', 'defense', 'intro', 'shortcut', 'economy',
+const suites = ['openings', 'core', 'journeys', 'stories', 'operations', 'defense', 'intro', 'shortcut', 'economy',
   'idle', 'splits', 'victories', 'defeats']
 const recordRows = table('records')
 const routes = table('events')
@@ -46,6 +46,11 @@ for (const suite of suites) {
     if (row.decision === 'HOLD') { ++m.hazards; continue }
     if (row.test === 'opening') {
       assert.ok(!row.result && !row.decision, key)
+      assert.ok(Number(row.joint_frame) >= 240 && Number(row.joint_frame) <= Number(row.frame),
+        key + ' did not show both commanders with workers or troops')
+      for (const side of ['first_units_at', 'second_units_at']) {
+        assert.ok(Number(row[side]) >= 240 && Number(row[side]) <= Number(row.joint_frame), key)
+      }
       m.opening = true
       const variant = bridge.get(row.id)
       if (variant.p4_centers) assert.equal(row.centers, [variant.p4_centers, variant.p8_centers].join(','))

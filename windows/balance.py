@@ -8,6 +8,11 @@ from collections import Counter
 from scenario import ROOT, MAPS, actions, scenario, sections, triggers
 
 WORKERS = {7, 41, 64}
+# Same exclusions as the game observer. Scripted sight and ammunition
+# have no independent orders, even though they appear in the unit totals.
+AUXILIARY = {4, 6, 13, 14, 18, 24, 26, 31, 33, 35, 36, 59, 73, 85, 89, 90,
+             93, 94, 95, 96, 97, 101, 105}
+MOBILE = set(range(106)) - WORKERS - AUXILIARY
 BASES = {106, 131, 132, 133, 154}
 DEFENSE = {124, 125, 144, 146, 162}
 MINERALS = {176, 177, 178}
@@ -45,7 +50,7 @@ def placement(units, player):
     bases = [xy for unit, xy in mine if unit in BASES]
     near = lambda xy: any(math.dist(xy, base) <= 12 * 32 for base in bases)
     workers = [xy for unit, xy in mine if unit in WORKERS]
-    mobile = Counter(unit for unit, _ in mine if unit <= 105 and unit not in WORKERS)
+    mobile = Counter(unit for unit, _ in mine if unit in MOBILE)
     return {
         "workers": len(workers), "near_base": sum(map(near, workers)) if bases else None,
         "bases": len(bases), "mobile": sum(mobile.values()),

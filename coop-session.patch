@@ -106,10 +106,10 @@ index cfbf0c95..2997f246 100644
  use std::mem::size_of;
 diff --git a/game/src/rollback/snapshot/campaign.rs b/game/src/rollback/snapshot/campaign.rs
 new file mode 100644
-index 00000000..ed585025
+index 00000000..bdb36228
 --- /dev/null
 +++ b/game/src/rollback/snapshot/campaign.rs
-@@ -0,0 +1,194 @@
+@@ -0,0 +1,198 @@
 +//! Optional, read-only evidence for a two-human, lockstep campaign match.
 +//! Observe progress through live records on the simulation thread. Never hold a
 +//! reference to a trigger across the step that can free its owner's list.
@@ -266,15 +266,19 @@ index 00000000..ed585025
 +                let minerals = slots.map(|p| game.minerals[p]);
 +                let gas = slots.map(|p| game.gas[p]);
 +                // Read only aggregate counts for the two human commanders.
-+                // Count support units and heroes among the mobiles. This is
-+                // a head count, not a combat strength or mineral value.
++                // Omit turret subunits, mines, ammunition, spell effects,
++                // larvae, eggs, critters and map revealers from troop counts.
++                let auxiliary = [
++                    4, 6, 13, 14, 18, 24, 26, 31, 33, 35, 36, 59, 73, 85, 89, 90, 93, 94, 95, 96,
++                    97, 101, 105,
++                ];
 +                let workers = [7, 41, 64];
 +                let total = |p: usize, ids: &[usize]| {
 +                    ids.iter().map(|&u| game.all_units_count[u][p]).sum::<u32>()
 +                };
 +                let players = slots.map(|p| {
 +                    let mobile = (0..106)
-+                        .filter(|u| !workers.contains(u))
++                        .filter(|u| !workers.contains(u) && !auxiliary.contains(u))
 +                        .map(|u| game.all_units_count[u][p])
 +                        .sum::<u32>();
 +                    serde_json::json!({

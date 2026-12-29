@@ -191,7 +191,8 @@ export async function run(id, arch, goal, test) {
       return evidence
     }
     const story = test === 'relief' || test?.startsWith('story-')
-    const limit = test === 'full-clock' || test === 'idle' ? 2700 : story ? 500 : test ? 300 : 180 + goal / 12
+    const extended = story && id === 'BT07'
+    const limit = test === 'full-clock' || test === 'idle' ? 2700 : extended ? 1000 : story ? 500 : test ? 300 : 180 + goal / 12
     for (let i = 0; i < limit; ++i) {
       await sleep(1000)
       if (cancelled) throw Error('Cancelled')
@@ -213,7 +214,7 @@ export async function run(id, arch, goal, test) {
       }
       if (ready && complete && peers.every(p => p.observations.length)) live = true
       if (test && test !== 'full-clock' && peers[0].proofs.length &&
-          states.every(s => s.frame >= 16 * (story ? 450 : 210) && !s.dialog)) break
+          states.every(s => s.frame >= 16 * (extended ? 850 : story ? 450 : 210) && !s.dialog)) break
       if (test && peers.every(p => p.dialog && p.result && p.channel.some(([k]) => k === 'DIALOG'))) {
         if (!live) throw Error('Game ended before the required samples')
         console.log('Observed', id, test, peers.map(p => [p.dialog, p.result]))

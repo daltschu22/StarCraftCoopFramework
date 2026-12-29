@@ -18,10 +18,10 @@ from scenario import (
 
 def action(kind, player=0, amount=0, unit=0, op=0, time=0, location=0):
     # Explicitly limit the vocabulary. No win, loss, message or next-scenario actions.
-    if kind not in (13, 14, 22, 24, 26, 39, 43, 44, 46, 48):
+    if kind not in (13, 14, 22, 23, 24, 26, 39, 43, 44, 46, 48):
         raise ValueError("Unsupported fixture action")
     return struct.pack("<IIIIIIHBBBBH", location, 0, 0, time, player, amount, unit, kind, op,
-                       20 if kind in (22, 24, 39, 43, 44, 46, 48) else 4, 0, 0)
+                       20 if kind in (22, 23, 24, 39, 43, 44, 46, 48) else 4, 0, 0)
 
 
 def elapsed(owner, seconds, *commands):
@@ -118,7 +118,7 @@ def common_intro(source):
 
 def arrange(data, mission, case, steps=None):
     original = list(triggers(data))
-    multi = case.startswith(("rally-", "rescue-", "security-")) or case in (
+    multi = case.startswith(("rally-", "rescue-", "security-", "story-")) or case in (
         "warnings", "full-clock", "no-shortcut", "supply", "delivery", "exposed", "covered", "relief",
         "overlap", "shared-start", "shared-late")
     if multi:

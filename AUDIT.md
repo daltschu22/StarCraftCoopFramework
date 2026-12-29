@@ -33,6 +33,10 @@ When the fourth argument is omitted the runner plays an opening on the unmodifie
 
 The negative cases deliberately create timing hazards. A failure in one of these setups is evidence about that situation. It does not establish how frequently it occurs in ordinary play. Collect per-step diagnostic output locally with `$env:COOP_VERBOSE = '1'`. Full game logs and secrets stay outside the repository.
 
+### Scripted arrivals
+
+Eleven maps have at least one human slot with no workers or troops in the placement data. The original opening check runs through frame 1,920 on T08, P10, BP03, BP04, BT02, BT03, BT06, BT07, BZ02, BZ05 and BZbonus. It checks for a simultaneous sample with units for both players. T08 also requires the transport sequences for both sides and the workers, bases and troops after landing. Other maps run through frame 240. The `first_units_at`, `second_units_at` and `joint_frame` columns give the first matching periodic sample in each case. A unit can arrive between samples.
+
 ## Launcher and saves
 
 [The local room audit](windows/room-audit.mjs) uses the private invitation, actual relay, two installation profiles and separate temporary SQLite databases. Each launcher independently opens the pack, verifies the briefing, checks its in-game mapping and sends simulation samples. At the end, they compare the full shared observation digest, result, terminal frame, and local Rust decisions. Only the host commits a confirmed decision. Interrupting a room before consensus leaves that mission available to retry. Saves are mission checkpoints. They do not include units or mid-mission progress.
@@ -71,6 +75,8 @@ Run one suite at a time, e.g. `node windows/sweep.mjs core x86_64`. The runner c
 | --- | --- |
 | `core` | 13 progression, retry and disagreement exercises |
 | `journeys` | Seven multi-step runs on T01–T04, including both arrival orders |
+| `stories` | Staged objectives in Z01, Z02, P05, BT04 and BZ09 including recovery and expired clocks |
+| `operations` | BP05 generators in both orders and BT07 squad handoff, security zones, new orders and reactor countdown |
 | `defense` | Full T03 mission clock, with the starting buildings protected |
 | `idle` | Leave both original commanders idle on T07 and T03 to check natural loss and attack pressure |
 | `shortcut` | Clear enemy hatcheries with time remaining and check whether T03 ends early |
@@ -85,6 +91,8 @@ Run one suite at a time, e.g. `node windows/sweep.mjs core x86_64`. The runner c
 A suite publishes a sanitized TSV under `evidence/` only when every case passes. Results include the original record numbers with observed activity. A waiting record may be counted before it finishes. Conversely, the engine can free a list immediately on a terminal action. An outcome without a surviving record change is covered by the dialog and result checks only. The inventory, live opening, controlled outcome and ordinary human playthrough each measure different things.
 
 Pass `--resume` after interruption to reuse locally recorded observations. The game DLL, source map and generated scenario must match. The runner applies the current acceptance criteria to both sets of saved observations. Use `--verify-only` to require those observations for every case without launching a game. Omitting both flags starts fresh games. The sweep command never starts a public match, sends a report to a remote service or commits results itself.
+
+To pause between games, create an empty file named `local/pause-sweeps`. Remove that file to continue. A build change during a sweep stops that suite to keep captures from different binaries separate. Restart with `--resume` to recheck each case.
 
 ## Measuring coverage
 
@@ -102,6 +110,8 @@ Run `node windows/coverage.mjs` to read published x64 results. The report counts
 - T04 alternates commanders at four security zones and checks the data download, then repeats with the roles reversed.
 
 The [full-clock defense](evidence/defense-13515-x86_64.tsv) completed all 1,800 game seconds. Both clients agreed on all 121 simulation samples through frame 28,800. The ten-, five- and one-minute checks fired at frames 19,215, 24,027 and 27,848. The runner confirmed five transports at frame 28,872. Both games reported victory at frame 29,033 and selected T04. All original triggers, waves and timer settings were kept. The diagnostic protects the starting buildings against damage.
+
+The [five economy cases](evidence/economy-13515-x86_64.tsv) check P10 production, the T07 carrier and escort, and the BP03 transfer. On BP03 record 28 requires a clear switch and sets it during the transfer. It must complete exactly once on the first commander's turn. The later extraction runs for both commanders. Treating every shared record as two independent transfers would reject this valid sequence.
 
 ## Switch dependencies
 

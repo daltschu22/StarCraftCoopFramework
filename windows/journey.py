@@ -166,6 +166,9 @@ def journey(mission, case, data, action):
             step("secured-" + str(zone), 0, [switch(flag)])
         step("extraction", 0, [switch(9), switch(10), own(3, 42)])
         step("arrival", 0, [switch(50), own(3, 51)])
+    elif case.startswith("story-"):
+        from story import story
+        story(mission, case, first, second, lead, follow, step, action, move, add, timer)
     else:
         raise ValueError("Unknown mission journey")
     return b"".join(t for _, t in steps), [[name, record_id(t)] for name, t in steps]
