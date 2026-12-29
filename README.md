@@ -4,6 +4,10 @@ Build a co-op campaign inside StarCraft 1 and Brood War. Two people should be ab
 
 **Current state** — Two local StarCraft clients on build 13515 have [retried T02 and continued to T03](evidence/room-recovery-13515-x86_64.tsv) in one private room. Each launcher reads its own briefing, checks its player slot and compares the simulation with its partner. The [live audit](AUDIT.md) covers trigger sequences, outcomes and interruption handling. The earlier manual checkpoint walkthrough is a separate development tool.
 
+## Playing on Windows
+
+The [two-player guide](PLAY.md) explains how to use the Windows launcher with your own installation and archive. The host chooses the first mission, invites a friend on the same private network and saves the campaign locally. Briefings, updated objectives and results appear in the launcher. This private ShieldBattery fork does not connect to Battle.net.
+
 ## Continue on Windows
 
 See the [Windows build and probe guide](windows/README.md), [balance review](BALANCE.md), [checkpoint walkthrough](route/README.md) and [handoff](HANDOFF.md). The [32-bit](evidence/loaded-13515-x86.tsv) and [64-bit](evidence/loaded-13515-x86_64.tsv) results are from the installed game. The earlier [on-disk results](evidence/locators.tsv) are kept for comparison.

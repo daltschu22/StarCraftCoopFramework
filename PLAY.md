@@ -1,0 +1,37 @@
+# Campaign Co-op for Windows
+
+## Before you play
+
+1. Both players need 64-bit Windows, StarCraft Remastered build 1.23.10.13515 and their own [CoopCampaign_v1.2.3.35.zip](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update). Keep the campaign ZIP intact.
+2. Share the **same launcher ZIP** with your friend. On each PC, choose **Extract All** on the launcher ZIP, open the extracted folder and run **Campaign Co-op.exe**. Leave the other files with it. Close any existing StarCraft game first.
+3. Choose your StarCraft installation folder and the original campaign ZIP. Use **Check files**. The game folder contains the x86_64 subfolder.
+4. Connect both PCs to the same private LAN or a shared private VPN with IPv4 connectivity. No public matchmaking service is involved.
+
+## Host
+
+Choose **Host campaign**, select an episode and a starting mission or resume your saved campaign. Select the network you share with your friend. Use **Open private room**, then **Copy invitation**. Send the code privately to your friend. It grants access to that room.
+
+## Guest
+
+Choose **Join a friend**, paste the entire invitation and select **Join private room**. Check the mission, objectives and your assigned slot. You can review, replay or skip briefing messages independently.
+
+## Playing and saving
+
+- Choose **Ready to play** on both PCs. Keep the launcher open. Alt+Tab shows current objectives and the last simulation check.
+- When the mission ends, finish StarCraft's result screen or use **Return to room** in the launcher. Wait for both games to close. The host can continue or retry without sending another invitation.
+- The host saves the next mission after both results agree. A disconnect or conflicting result leaves the current mission available. Resuming restarts that mission from the beginning. Use the same host and guest Windows profiles.
+- Start the next episode from setup when an episode ends. Your solo saves are separate.
+
+## If a connection fails
+
+Check the build code at the lower right on both PCs. Use the same launcher ZIP and a new invitation. Confirm the host chose a reachable private adapter. A guest Wi-Fi network with device isolation can prevent communication. The host uses a temporary TCP port for the room and a temporary UDP port for the game. Use only a trusted private network. The launcher makes no router or firewall changes.
+
+Your settings, player identity and host checkpoints are under %LOCALAPPDATA%\StarCraft Co-op. Share only the launcher ZIP. Do not share that profile folder or a used invitation.
+
+## About this build
+
+This is a free unofficial fork of [ShieldBattery](https://github.com/ShieldBattery/ShieldBattery) for private co-op. It uses a modified ShieldBattery game DLL with the original startup helper. Keep the distribution and all notices together. Never use it with Battle.net.
+
+The launcher contains no StarCraft installation, campaign maps or dialogue recordings. Both PCs read their own local files. For Protoss mission ten, the launcher synchronizes the opening objectives on a verified temporary copy to prevent a split verdict. The original archive stays intact.
+
+Campaign conversion by R4Z0R84, TyrZ and Radio_Free_Zerg. See the [project](https://github.com/daltschu22/starcraft-coop) for the patches and gameplay audit. Third-party credits and terms are included under bin, lib and licenses.

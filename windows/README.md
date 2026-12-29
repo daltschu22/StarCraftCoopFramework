@@ -18,6 +18,10 @@ node .\windows\probe.mjs x86_64 x86
 
 The build uses the upstream `game/gates.mjs` formatting and debug build steps. Both builds run through `game/build.bat` to refresh `game/dist`. Pass `-FullChecks` for upstream's extra Clippy and test gates. The script defaults to three compiler jobs and disables debug symbols to limit memory pressure. To work on the planner in this shell, run `. .\windows\env.ps1`.
 
+## Desktop launcher
+
+Run `.\windows\build-ui.ps1` for the native x64 Windows Forms application and icon. It uses the Windows .NET Framework compiler. The application expects the complete portable directory, including a matching manifest, map reader, helper binaries and private game runtime. The EXE alone is insufficient. See [the player guide](../PLAY.md) for the host and guest flows.
+
 ## Mission and briefing reader
 
 `build-maps.ps1` uses the Windows .NET Framework x64 compiler and a digest-checked StormLib 9.40 DLL. It builds the local reader under `local/runtime/bin`. No Rust, Node or Python installation is required to run the compiled reader. Pass `-Pack PATH` with `-Audit` to use a location other than Downloads.

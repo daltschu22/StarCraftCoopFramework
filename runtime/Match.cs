@@ -1,0 +1,207 @@
+using System;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Media;
+using System.Windows.Forms;
+using Message = System.Collections.Generic.Dictionary<string,object>;
+
+internal sealed partial class CampaignWindow {
+    Message missionInfo;
+    Message[] cues;
+    int cue;
+    string liveObjective, partnerObjective;
+    TextBox transcript, objectiveText;
+    Label cueNumber, readyMark, sync, audio;
+    Button previous, playAgain, nextCue, ready;
+    SoundPlayer voice;
+    Timer timing;
+
+    void StopVoice() {
+        if (timing != null) {
+            timing.Stop();
+            timing.Dispose();
+            timing = null;
+        }
+        if (voice != null) {
+            voice.Stop();
+            voice.Dispose();
+            voice = null;
+        }
+    }
+
+    void Briefing(Message data) {
+        Page("briefing", "BOTH CONNECTED");
+        missionInfo = data;
+        var brief = (Message)data["brief"];
+        var slots = (object[])data["slots"];
+        liveObjective = Str(brief, "objectives");
+        partnerObjective = "";
+        cues = Items(brief, "cues").ToArray();
+        Caption(body, Str(data, "id") + "    /    MISSION BRIEFING", 0, 0, 574, 23, 15, Accent, true, true);
+        Caption(body, Str(data, "title"), 0, 22, 670, 48, 29, Title, true);
+        var label = Caption(body, (role == 0 ? "Host" : "Guest") + "   ·   You  P" + slots[role] +
+            "     /     Friend  P" + slots[1 - role], 640, 11, 276, 42, 15, Dim, true);
+        label.TextAlign = ContentAlignment.MiddleRight;
+        var pane = Box(body, 0, 84, 546, 298, Surface);
+        cueNumber = Caption(pane, "", 24, 15, 278, 31, 14, Accent, true, true);
+        audio = Caption(pane, "", 275, 15, 244, 31, 14, Dim);
+        audio.TextAlign = ContentAlignment.MiddleRight;
+        transcript = CopyText(pane, "", 26, 60, 498, 152, Title, 17);
+        transcript.AccessibleName = "Mission dialogue";
+        previous = ActionButton(pane, "Previous", 25, 235, 119, 40, false, () => ShowCue(cue - 1));
+        playAgain = ActionButton(pane, "Replay", 155, 235, 113, 40, false,
+            () => ShowCue(cue == cues.Length ? 0 : cue));
+        nextCue = ActionButton(pane, "Next", 279, 235, 119, 40, false, () => ShowCue(cue + 1));
+        ActionButton(pane, "Skip", 410, 235, 111, 40, false, EndBriefing);
+        var objectives = Box(body, 566, 84, 350, 298, Surface);
+        Caption(objectives, "Objectives", 23, 13, 290, 36, 19, Gold, true);
+        var goal = CopyText(objectives, liveObjective, 26, 63, 303, 211, Title, 16);
+        goal.AccessibleName = "Mission objectives";
+        readyMark = Caption(body, "Ready when you are", 0, 406, 461, 65, 16, Dim);
+        ActionButton(body, "Leave room", 484, 414, 164, 50, false, LeaveRoom);
+        ready = ActionButton(body, "Ready to play", 666, 414, 250, 50, true, () => {
+            StopVoice();
+            ready.Enabled = false;
+            Send(new { action = "ready", round });
+        });
+        ShowCue(0);
+        BringToFront();
+    }
+
+    void ShowCue(int number) {
+        StopVoice();
+        if (screen != "briefing" || number < 0) return;
+        if (number >= cues.Length) { EndBriefing(); return; }
+        cue = number;
+        Message entry = cues[cue];
+        previous.Enabled = cue > 0;
+        playAgain.Text = "Replay";
+        nextCue.Enabled = true;
+        nextCue.Text = cue < cues.Length - 1 ? "Next" : "Finish";
+        cueNumber.Text = "TRANSMISSION     " + (cue + 1).ToString("00") + "  /  " + cues.Length.ToString("00");
+        transcript.Text = Lines(Str(entry, "text"));
+        transcript.Select(0, 0);
+        transcript.ScrollToCaret();
+        string sound = Str(entry, "sound");
+        audio.Text = mute ? "Muted" : "Text";
+        if (!mute && sound.Length > 0) {
+            try {
+                voice = new SoundPlayer(Path.Combine(Str(missionInfo, "folder"), sound));
+                voice.Load();
+                voice.Play();
+                audio.Text = "Voice on";
+            } catch (Exception) {
+                StopVoice();
+                audio.Text = "Text only";
+            }
+        }
+        int pause = entry.ContainsKey("pause") ? Num(entry, "pause") : 0;
+        timing = new Timer { Interval = Math.Max(1500, Math.Min(150000, Num(entry, "ms") + pause)) };
+        timing.Tick += delegate { ShowCue(cue + 1); };
+        timing.Start();
+    }
+
+    void EndBriefing() {
+        if (screen != "briefing") return;
+        StopVoice();
+        cue = cues.Length;
+        cueNumber.Text = "BRIEFING COMPLETE";
+        transcript.Text = "Both commanders can start when ready. Use Previous to review a transmission.";
+        audio.Text = "";
+        previous.Enabled = true;
+        playAgain.Text = "Restart";
+        nextCue.Enabled = false;
+        nextCue.Text = "Next";
+    }
+
+    void UpdateReady(bool local, bool peer) {
+        if (screen != "briefing") return;
+        readyMark.Text = local ? (peer ? "Both ready" : "Waiting for your friend…") :
+            (peer ? "Your friend is ready." : "Ready when you are");
+        readyMark.ForeColor = peer ? Accent : Dim;
+        if (local) {
+            ready.Enabled = false;
+            ready.Text = "Ready";
+        }
+    }
+
+    void UpdateObjectives(Message data) {
+        liveObjective = Str(data, "text");
+        partnerObjective = Str(data, "partner");
+        if (screen == "match") DisplayObjectives();
+    }
+
+    void DisplayObjectives() {
+        string content = liveObjective;
+        if (!String.IsNullOrEmpty(partnerObjective)) content += "\n\nYour friend’s objective\n" + partnerObjective;
+        objectiveText.Text = Lines(content);
+        objectiveText.Select(0, 0);
+        objectiveText.ScrollToCaret();
+    }
+
+    void Playing() {
+        Page("match", "GAME IN PROGRESS");
+        string title = MissionName(Str(missionInfo, "id"));
+        Caption(body, title, 0, 0, 910, 57, 29, Title, true);
+        var goals = Box(body, 0, 80, 540, 302, Surface);
+        Caption(goals, "Current objectives", 26, 20, 480, 40, 20, Gold, true);
+        objectiveText = CopyText(goals, "", 29, 76, 482, 198, Title, 17);
+        objectiveText.AccessibleName = "Current objectives";
+        DisplayObjectives();
+        var detail = Box(body, 560, 80, 356, 302, Surface);
+        Caption(detail, "Two commanders", 24, 20, 302, 40, 20, Title, true);
+        sync = Caption(detail, "Waiting for first comparison…", 25, 75, 300, 55, 16, Accent, true);
+        Caption(detail, "Leave this window open during play. The host saves your next mission once both results agree.",
+            26, 135, 304, 130, 16, Dim);
+        Caption(body, "Alt+Tab switches between StarCraft and these objectives.", 0, 411, 660, 55, 15, Dim);
+        ActionButton(body, "Leave match", 711, 413, 205, 49, false, LeaveRoom);
+    }
+
+    void Synced(int frame) {
+        if (screen == "match") sync.Text = "In sync through frame " + frame.ToString("N0");
+    }
+
+    void Result(Message data) {
+        Page("result", "RESULT RECEIVED");
+        string trace = Str(data, "trace");
+        var panel = Box(body, 0, 0, 916, 481, Surface);
+        Caption(panel, MissionName(Str(missionInfo, "id")), 39, 53, 830, 50, 21, Accent, true);
+        Caption(panel, trace.StartsWith("win", StringComparison.Ordinal) ? "Victory" :
+            trace == "loss" ? "Defeat" : "Result needs review", 36, 128, 825, 63, 35, Title, true);
+        Caption(panel, "Finish the game’s result screen or return here. The host advances only when both games agree.",
+            40, 203, 797, 86, 18, Dim);
+        AcceptButton = ActionButton(panel, "Return to room", 42, 343, 281, 51, true,
+            () => Send(new { action = "return" }));
+    }
+
+    void Complete(Message data) {
+        string kind = Str(data, "kind"), next = Str(data, "next");
+        bool held = kind == "HOLD", end = kind == "END", retry = kind == "RETRY";
+        Page("complete", held ? "PROGRESS HELD" : "CHECKPOINT SAVED");
+        var panel = Box(body, 0, 0, 916, 481, Surface);
+        var report = (Message)data["report"];
+        Caption(panel, MissionName(Str(data, "id")), 37, 28, 840, 40, 20, Accent, true);
+        Caption(panel, end ? "Episode complete" : held ? "Mission held" : retry ? "Mission failed" : "Victory",
+            34, 85, 840, 63, 36, Title, true);
+        string description = end ? "Both commanders reached the end of the episode." :
+            held ? "The two games could not confirm the same result. The host can retry this mission." :
+            retry ? "Both commanders can try again from the start of this mission." :
+            "Next mission     " + next + "    /    " + Str(data, "nextTitle");
+        Caption(panel, description, 38, 158, 818, 77, 20, held ? Gold : Title, true);
+        var note = held ? Str(data, "reason") : Str(report, "samples") + " matching simulation samples     /     " +
+            Str(report, "events") + " trigger changes";
+        Caption(panel, note, 39, 240, 818, 49, 15, Dim);
+        Box(panel, 40, 312, 836, 1, Hairline);
+        Caption(panel, end ? "Return to setup to choose another episode." :
+            role == 1 ? "Waiting for the host to continue…" : "Your friend stays in the room.",
+            39, 349, 406, 65, 16, Dim);
+        ActionButton(panel, "Back to setup", 450, 353, 179, 49, false, LeaveRoom);
+        if (!end && role == 0) {
+            AcceptButton = ActionButton(panel, retry || held ? "Retry mission" : "Continue to " + next,
+                646, 353, 230, 49, true, () => Send(new { action = "advance", round }));
+        }
+        WindowState = FormWindowState.Normal;
+        BringToFront();
+    }
+}

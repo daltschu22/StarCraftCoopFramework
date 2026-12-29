@@ -77,7 +77,10 @@ export function sessionOptions(runtime, { install, archive, preferences, version
 }
 
 async function main() {
-  const send = (type, fields) => process.stdout.write(JSON.stringify({ type, ...fields }) + '\n')
+  let closing = false
+  const send = (type, fields) => {
+    if (!closing) process.stdout.write(JSON.stringify({ type, ...fields }) + '\n')
+  }
   const profile = join(process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'StarCraft Co-op')
   const work = join(profile, 'Sessions')
   mkdirSync(work, { recursive: true })
@@ -134,13 +137,18 @@ async function main() {
   }
 
   const ui = createInterface({ input: process.stdin })
+  // Closing the desktop window can break either pipe during a map read.
+  // Let the session stop its own game and hold any unfinished checkpoint.
+  process.stdout.on('error', () => ui.close())
+  process.stdin.on('error', () => ui.close())
   ui.on('line', line => {
-    sequence = sequence.then(() => act(JSON.parse(line))).catch(async error => {
+    sequence = sequence.then(() => { if (!closing) return act(JSON.parse(line)) }).catch(async error => {
       await release()
       send('failure', { message: error.message })
     })
   })
   ui.once('close', async () => {
+    closing = true
     await sequence
     await release()
     store.close()

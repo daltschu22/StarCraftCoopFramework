@@ -1,0 +1,316 @@
+// Desktop view for the local campaign process. It never sends a command
+// through a shell. Only the launcher talks to the game and the partner.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+using Message = System.Collections.Generic.Dictionary<string,object>;
+
+static class CoOp {
+    [STAThread]
+    public static void Main() {
+        bool first;
+        using (var mutex = new Mutex(true, @"Local\SC1CampaignCoop", out first)) {
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            if (!first) {
+                MessageBox.Show("The co-op launcher is already open.", "Campaign Co-op");
+                return;
+            }
+            using (var window = new CampaignWindow()) {
+                window.Shown += delegate { window.StartLauncher(); };
+                Application.Run(window);
+            }
+        }
+    }
+}
+
+internal sealed partial class CampaignWindow : Form {
+    static readonly Color Navy = Color.FromArgb(10, 17, 28);
+    static readonly Color Surface = Color.FromArgb(19, 31, 47);
+    static readonly Color Field = Color.FromArgb(12, 22, 36);
+    static readonly Color Raised = Color.FromArgb(35, 54, 76);
+    static readonly Color Hairline = Color.FromArgb(46, 68, 91);
+    static readonly Color Title = Color.FromArgb(240, 246, 251);
+    static readonly Color Dim = Color.FromArgb(169, 189, 210);
+    static readonly Color Accent = Color.FromArgb(97, 229, 199);
+    static readonly Color Gold = Color.FromArgb(255, 193, 114);
+    static readonly Color Danger = Color.FromArgb(255, 155, 143);
+    readonly JavaScriptSerializer json = new JavaScriptSerializer();
+    readonly ToolTip tips = new ToolTip();
+    readonly Dictionary<string,Font> type = new Dictionary<string,Font>();
+    readonly Panel body;
+    readonly Label status, edition;
+    Process worker;
+    StreamWriter commands;
+    bool closing;
+    string screen = "boot", round;
+    int role;
+    Message context;
+
+    internal CampaignWindow() {
+        Text = "Campaign Co-op   /   StarCraft";
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        FormBorderStyle = FormBorderStyle.FixedSingle;
+        MaximizeBox = false;
+        BackColor = Navy;
+        ForeColor = Title;
+        Font = Face(15);
+        StartPosition = FormStartPosition.CenterScreen;
+        DoubleBuffered = true;
+        AutoScaleMode = AutoScaleMode.None;
+        var area = Screen.PrimaryScreen.WorkingArea;
+        ClientSize = new Size(Math.Min(988, area.Width - 24), Math.Min(644, area.Height - 52));
+        AutoScroll = true;
+        var canvas = Box(this, 0, 0, 988, 644, Navy);
+        var banner = Box(canvas, 0, 0, 988, 88, Navy);
+        banner.Paint += PaintBanner;
+        Caption(banner, "Campaign Co-op", 92, 12, 380, 40, 26, Title, true);
+        Caption(banner, "STARCRAFT   /   BROOD WAR", 94, 49, 370, 20, 13, Dim, true, true);
+        status = Caption(banner, "", 510, 27, 440, 32, 15, Accent, true, true);
+        status.TextAlign = ContentAlignment.MiddleRight;
+        Box(canvas, 36, 87, 916, 1, Hairline);
+        body = Box(canvas, 36, 109, 916, 481, Navy);
+        Box(canvas, 36, 611, 916, 1, Hairline);
+        Caption(canvas, "Free ShieldBattery fork    /    Private games only", 36, 614, 510, 25, 13, Dim);
+        edition = Caption(canvas, "BUILD 13515", 540, 614, 412, 25, 13, Dim, false, true);
+        edition.TextAlign = ContentAlignment.MiddleRight;
+        FormClosing += ClosingWindow;
+        FormClosed += delegate {
+            closing = true;
+            StopVoice();
+            if (commands != null) {
+                try { commands.Close(); } catch (IOException) {}
+            }
+            if (worker != null) worker.Dispose();
+            tips.Dispose();
+            foreach (var item in type.Values) item.Dispose();
+        };
+        Busy("Opening campaign files", "Checking the launcher and local save folder.");
+    }
+
+    static void PaintBanner(object sender, PaintEventArgs e) {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using (var a = new SolidBrush(Accent))
+        using (var b = new SolidBrush(Gold)) {
+            g.FillPolygon(a, new [] { new Point(35, 51), new Point(56, 17), new Point(77, 51),
+                new Point(57, 40), new Point(52, 42) });
+            g.FillPolygon(b, new [] { new Point(35, 65), new Point(56, 49), new Point(77, 65),
+                new Point(56, 61) });
+        }
+    }
+
+    Font Face(int size, bool bold = false, bool mono = false) {
+        string key = size + "/" + bold + "/" + mono;
+        if (!type.ContainsKey(key)) type[key] = new Font(mono ? "Consolas" : "Segoe UI", size,
+            bold ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel);
+        return type[key];
+    }
+
+    static T Place<T>(Control parent, T view, int x, int y, int w, int h) where T : Control {
+        view.SetBounds(x, y, w, h);
+        parent.Controls.Add(view);
+        return view;
+    }
+
+    static Panel Box(Control parent, int x, int y, int w, int h, Color color) {
+        return Place(parent, new Panel { BackColor = color }, x, y, w, h);
+    }
+
+    Label Caption(Control parent, string text, int x, int y, int w, int h,
+        int size, Color color, bool bold = false, bool mono = false) {
+        return Place(parent, new Label {
+            Text = text, ForeColor = color, BackColor = Color.Transparent, AutoEllipsis = true,
+            TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false, Font = Face(size, bold, mono)
+        }, x, y, w, h);
+    }
+
+    sealed class CommandButton : Button {
+        protected override void OnPaint(PaintEventArgs e) {
+            if (Enabled) { base.OnPaint(e); return; }
+            e.Graphics.Clear(Field);
+            TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, Dim,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+        }
+    }
+
+    Button ActionButton(Control parent, string text, int x, int y, int w, int h, bool primary, Action click) {
+        var control = Place(parent, new CommandButton { Text = text, Font = Face(15, true), UseVisualStyleBackColor = false,
+            FlatStyle = FlatStyle.Flat, ForeColor = primary ? Navy : Title, BackColor = primary ? Accent : Raised,
+            Cursor = Cursors.Hand, UseMnemonic = false, AccessibleName = text }, x, y, w, h);
+        control.FlatAppearance.BorderSize = 0;
+        control.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(143, 245, 218) : Hairline;
+        control.FlatAppearance.MouseDownBackColor = primary ? Color.FromArgb(76, 201, 177) : Field;
+        control.Click += delegate { click(); };
+        return control;
+    }
+
+    TextBox CopyText(Control parent, string text, int x, int y, int w, int h, Color color,
+        int size = 15, bool mono = false, bool readOnly = true) {
+        var input = Place(parent, new TextBox { Multiline = true, ReadOnly = readOnly, WordWrap = true,
+            ScrollBars = ScrollBars.None, BorderStyle = BorderStyle.None, BackColor = parent.BackColor,
+            ForeColor = color, Font = Face(size, false, mono), Text = Lines(text), TabStop = !readOnly,
+            HideSelection = true }, x, y, w, h);
+        input.Select(0, 0);
+        Action resize = () => {
+            Size bounds = TextRenderer.MeasureText(input.Text, input.Font, new Size(w - 10, Int32.MaxValue),
+                TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl);
+            input.ScrollBars = bounds.Height > h || (!readOnly && bounds.Width > w) ?
+                ScrollBars.Vertical : ScrollBars.None;
+        };
+        resize();
+        input.TextChanged += delegate { resize(); };
+        return input;
+    }
+
+    static string Lines(string text) { return (text ?? "").Replace("\r", "").Replace("\n", "\r\n"); }
+    static string Str(Message m, string key) {
+        object value;
+        return m != null && m.TryGetValue(key, out value) ? Convert.ToString(value) : "";
+    }
+    static int Num(Message m, string key) { return Convert.ToInt32(m[key]); }
+    static bool Yes(Message m, string key) { return m.ContainsKey(key) && Convert.ToBoolean(m[key]); }
+    static IEnumerable<Message> Items(Message m, string key) { return ((object[])m[key]).Cast<Message>(); }
+
+    void Page(string name, string badge) {
+        StopVoice();
+        screen = name;
+        status.Text = badge;
+        status.ForeColor = name == "failure" ? Danger : Accent;
+        AcceptButton = null;
+        tips.RemoveAll();
+        body.SuspendLayout();
+        while (body.Controls.Count > 0) body.Controls[0].Dispose();
+        body.Enabled = true;
+        body.ResumeLayout();
+    }
+
+    void Busy(string title, string description) {
+        Page("busy", "WORKING");
+        var panel = Box(body, 0, 0, 916, 481, Surface);
+        Caption(panel, title, 52, 141, 800, 53, 30, Title, true);
+        Caption(panel, description, 54, 197, 800, 74, 17, Dim);
+        var progress = Place(panel, new ProgressBar { Style = ProgressBarStyle.Marquee, MarqueeAnimationSpeed = 30 },
+            56, 300, 804, 5);
+        progress.AccessibleName = "Progress";
+        if (context != null)
+            ActionButton(panel, "Cancel", 706, 389, 154, 44, false, LeaveRoom);
+    }
+
+    void Failure(string detail) {
+        Page("failure", "ATTENTION");
+        var panel = Box(body, 0, 0, 916, 481, Surface);
+        bool canReturn = context != null && commands != null && worker != null && !worker.HasExited;
+        Caption(panel, canReturn ? "Unable to continue" : "Launcher unavailable", 44, 56, 820, 58, 32, Title, true);
+        CopyText(panel, detail, 48, 135, 820, 146, Dim, 18);
+        Caption(panel, "Existing campaigns can resume from the host’s saved mission.", 46, 299, 820, 46, 16, Gold);
+        AcceptButton = ActionButton(panel, canReturn ? "Back to setup" : "Close", 48, 375, 208, 50, true,
+            () => { if (canReturn) LeaveRoom(); else Close(); });
+    }
+
+    internal void StartLauncher() {
+        try {
+            var root = AppDomain.CurrentDomain.BaseDirectory;
+            var start = new ProcessStartInfo {
+                FileName = Path.Combine(root, "bin", "node.exe"),
+                Arguments = "--no-warnings runtime/launcher.mjs",
+                WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true,
+                RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
+            };
+            start.EnvironmentVariables.Remove("NODE_OPTIONS");
+            start.EnvironmentVariables.Remove("NODE_PATH");
+            worker = new Process { StartInfo = start, EnableRaisingEvents = true };
+            worker.OutputDataReceived += delegate(object sender, DataReceivedEventArgs args) {
+                if (args.Data != null) Dispatch(() => Read(args.Data));
+            };
+            worker.ErrorDataReceived += delegate { };
+            worker.Exited += delegate { Dispatch(() => {
+                if (screen != "failure") Failure("The launcher stopped. Reopen the extracted folder and try again.");
+            }); };
+            if (!worker.Start()) throw new IOException();
+            commands = new StreamWriter(worker.StandardInput.BaseStream, new UTF8Encoding(false)) { AutoFlush = true };
+            worker.BeginOutputReadLine();
+            worker.BeginErrorReadLine();
+        } catch (Exception) { Failure("Could not open the launcher. Extract the entire ZIP and run it from the new folder."); }
+    }
+
+    void Dispatch(Action fn) {
+        if (closing || !IsHandleCreated) return;
+        try { BeginInvoke(new Action(() => { if (!closing) fn(); })); }
+        catch (InvalidOperationException) { }
+    }
+
+    void Send(object message) {
+        try { commands.WriteLine(json.Serialize(message)); }
+        catch (Exception) { Failure("The launcher is no longer available. Reopen the application."); }
+    }
+
+    void ClosingWindow(object sender, FormClosingEventArgs args) {
+        if ((screen == "match" || screen == "starting") && args.CloseReason == CloseReason.UserClosing &&
+            !ConfirmLeave()) args.Cancel = true;
+    }
+
+    bool ConfirmLeave() {
+        return MessageBox.Show(this, "Leaving now closes your match. The host can retry this mission from the start.",
+            "Leave the co-op room?", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning,
+            MessageBoxDefaultButton.Button2) == DialogResult.OK;
+    }
+
+    void LeaveRoom() {
+        if ((screen == "match" || screen == "starting") && !ConfirmLeave()) return;
+        StopVoice();
+        Send(new { action = "leave" });
+        status.Text = "CLOSING ROOM";
+    }
+
+    internal void Read(string line) {
+        Message m;
+        try { m = (Message)json.DeserializeObject(line); }
+        catch (Exception) { Failure("Invalid response from the local launcher."); return; }
+        switch (Str(m, "type")) {
+            case "home":
+                context = m;
+                edition.Text = "BUILD 13515    /    " + Str(m, "version");
+                Home();
+                break;
+            case "checking": Busy("Checking local files", "Verifying StarCraft and the co-op map archive."); break;
+            case "checked": Home("StarCraft and the 78-map archive verified."); break;
+            case "hosting": Hosting(Str(m, "invite")); break;
+            case "loading":
+                role = Num(m, "role");
+                Busy("Preparing " + Str(m, "id"), "Checking the mission and reading its local briefing.");
+                break;
+            case "briefing":
+                round = Str(m, "round");
+                role = Num(m, "role");
+                Briefing(m);
+                break;
+            case "ready": UpdateReady(Yes(m, "local"), Yes(m, "peer")); break;
+            case "starting":
+                Busy("Launching " + Str(m, "id"), "Starting a fresh game for both commanders. Keep this window open.");
+                screen = "starting";
+                break;
+            case "playing": Playing(); break;
+            case "objectives": UpdateObjectives(m); break;
+            case "synced": Synced(Num(m, "frame")); break;
+            case "result": Result(m); break;
+            case "verifying": Busy("Comparing results", "Waiting for both commanders to leave the game and confirm the result."); break;
+            case "complete": Complete(m); break;
+            case "departed":
+                status.Text = "FRIEND LEFT";
+                if (AcceptButton != null) ((Button)AcceptButton).Enabled = false;
+                AcceptButton = null;
+                break;
+            case "failure": Failure(Str(m, "message")); break;
+        }
+    }
+}
