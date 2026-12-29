@@ -1,0 +1,4 @@
+id	record	slot	race	unit	required_race	location	count	direct_sources
+BP06	10	2	P	41	Z	8	1	
+BZ02	42	4	Z	7	T	89	1	40
+BZ02	74	4	Z	7	T	100	1	40

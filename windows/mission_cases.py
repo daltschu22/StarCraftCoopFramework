@@ -62,7 +62,7 @@ def conditions_for(mission, case, action):
         "BP04": [switch(7)],
         # Let all five sector rules and their final conjunction run.
         "BP05": [remove(200, 7)],
-        "BP06": [switch(255)],
+        "BP06": [action(39, player=first, unit=64, amount=8, location=64, op=1)],
         "BP07": [switch(255), create(42, 72, owner=3)],
         "BP08": [switch(255)],
         "BT01": [remove(106, 0)],

@@ -77,6 +77,7 @@ Run one suite at a time, e.g. `node windows/sweep.mjs core x86_64`. The runner c
 | `journeys` | Seven multi-step runs on T01–T04, including both arrival orders |
 | `stories` | Staged objectives in Z01, Z02, P05, BT04 and BZ09 including recovery and expired clocks |
 | `operations` | BP05 generators in both orders and BT07 squad handoff, security zones, new orders and reactor countdown |
+| `pickup` | BP06 crystal beacon, with a lone Zerg drone and a lone Protoss probe in separate games |
 | `defense` | Full T03 mission clock, with the starting buildings protected |
 | `idle` | Leave both original commanders idle on T07 and T03 to check natural loss and attack pressure |
 | `shortcut` | Clear enemy hatcheries with time remaining and check whether T03 ends early |
@@ -92,7 +93,9 @@ A suite publishes a sanitized TSV under `evidence/` only when every case passes.
 
 Pass `--resume` after interruption to reuse locally recorded observations. The game DLL, source map and generated scenario must match. The runner applies the current acceptance criteria to both sets of saved observations. Use `--verify-only` to require those observations for every case without launching a game. Omitting both flags starts fresh games. The sweep command never starts a public match, sends a report to a remote service or commits results itself.
 
-To pause between games, create an empty file named `local/pause-sweeps`. Remove that file to continue. A build change during a sweep stops that suite to keep captures from different binaries separate. Restart with `--resume` to recheck each case.
+Use `--case=BP06:story-drone-first` with the `pickup` suite to isolate one case. Repeat the option to select several cases from the same suite. These runs keep their captures locally. Only the complete suite writes the public evidence table.
+
+To pause between games, create an empty file named `local/pause-sweeps`, or put the name of one suite in the file to pause only that suite. Wait for the pause message and for both games to close before using another pair. Remove the file to continue. A build change during a sweep stops that suite to keep captures from different binaries separate. Restart with `--resume` to recheck each case.
 
 ## Measuring coverage
 

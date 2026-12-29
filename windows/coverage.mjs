@@ -9,7 +9,7 @@ const root = resolve(import.meta.dirname, '..')
 const evidence = join(root, 'evidence')
 const publish = process.argv.includes('--publish')
 const suites = ['openings', 'core', 'journeys', 'stories', 'operations', 'defense', 'intro', 'shortcut', 'economy',
-  'idle', 'splits', 'victories', 'defeats']
+  'idle', 'pickup', 'splits', 'victories', 'defeats']
 const recordRows = table('records')
 const routes = table('events')
 const sets = new Map()

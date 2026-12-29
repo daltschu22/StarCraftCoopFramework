@@ -18,6 +18,7 @@ The [layout table](evidence/balance-layout.tsv) covers all 78 files before their
 | T07 | P1 has five SCVs, P8 has four. Only four per side are near their bases. P1 has a separate SCV at the objective item location. Both get 170 minerals in their opening scripts. | Can the item carrier do its job while the other commander can affect the outcome? |
 | P10 | The second commander has no pre-placed army or base. Record 1 creates Terran units and structures for P7. | Verify the command center, workers and available production after startup. |
 | BP03 | P1 has no base in the placement data. Records 15–18 create combat units on shuttle arrival. Records 44–47 are involved in later base and worker access. | Check the first time P1 can act, then check that the later transfer works. |
+| BP06 | P2 starts with probes, P4 with drones. Record 10 explicitly tests for a P2 drone. | Can each commander finish the pickup independently? |
 | BZ03 and BZ04 | The two players can earn different numbers of centers. | Preserve the earned allocation and check both roles after the transition. |
 
 ## Live checks
@@ -31,6 +32,12 @@ The [paired economy runs](evidence/economy-13515-x86_64.tsv) exercise all three 
 On BP03 the first commander received eight dragoons by frame 695. The diagnostic protected the dragoons and ordered them to attack. After the fight the game transferred a base by frame 1,315 and supplied at least four probes by frame 1,611. The partner began with six probes and a base. Both players completed extraction. This verifies access to the later economy under those conditions. Counting the initial zero as a permanent loss of income would miss the transfer.
 
 The unmodified T08 opening began with no controllable troops at frame 240. At frame 480 each commander had a base and the mobile counts were two and three. By frame 960 both had three SCVs and the mobile counts had risen to eight and nine. The original dropship triggers gave both sides the same number of workers. The earlier count of 19 for P1 consisted entirely of revealers.
+
+### Worker ownership
+
+The [ownership review](evidence/worker-gates.tsv) found three positive worker or production base conditions that name a human slot of a different race. BZ02 explicitly supplies the required SCV to P4 in record 40. The BP06 condition names P2 for a drone, with no direct grant. This scan looks for named slots, unit creation and transfers. A scripted pickup, rescue or other source of units can make a flagged case work.
+
+[Both BP06 pickup tests](evidence/pickup-13515-x86_64.tsv) passed on the original rules. A P2 probe entering the beacon ran record 9. A P4 drone entered the same beacon at frame 343. The crystal left the location at frame 374, which ran record 11. Record 10 ran in neither case. Both players won and advanced to BP07 in each run. The diagnostic protected the team and moved one worker to the beacon each time. The original game handled the pickup, mission switches and victory.
 
 In the [full defense](evidence/defense-13515-x86_64.tsv), the first drop below 14 mobile units appeared at 195 seconds for P2 and 75 seconds for P3. P3 had no mobile units left by 195 seconds. P2 reached zero at 1,680 seconds. Both had lost all workers by 435 seconds. Samples are 15 game seconds apart. The test issued no player orders and protected buildings, which can change what attackers target. These results flag the opening pressure on P3 for an ordinary playthrough. They cannot establish a fair turret count or win rate.
 

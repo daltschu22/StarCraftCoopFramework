@@ -49,6 +49,19 @@ def story(mission, case, first, second, lead, follow, step, action, move, add, t
         step("one-escort", 95, [bring(18, 79, 2)], move(lead, 65, 2))
         step("waiting", 100, [bring(lead, 65, 2), condition(3, 18, 65, 1, op=10, location=2)])
         step("second-escort", 120, [bring(18, 79, 2), bring(lead, 65, 2)], move(follow, 65, 2))
+    elif mission == "BP06" and case in ("story-drone-first", "story-probe-first"):
+        # The drone condition names P2, who has probes. Test whether the
+        # actual P4 drone picks up the crystal and fires the fallback.
+        drone = case == "story-drone-first"
+        player, worker = (second, 41) if drone else (first, 64)
+        step("beacon", 20, [own(first, 64, 4), own(second, 41, 4), bring(0, 129, 8),
+                            switch(1, False), switch(2, False)],
+             action(43, player=18, unit=230, location=64, op=4), move(player, worker, 8))
+        step("drone" if drone else "probe", 20, [bring(player, worker, 8), bring(0, 129, 8)])
+        if drone:
+            step("crystal-gone", 20, [bring(second, 41, 8), condition(3, 0, 129, 0, op=1, location=8),
+                                      switch(1, False), switch(2, False)])
+        step("activated", 20, [switch(1), switch(2)])
     elif mission == "BP05" and case in ("story-sectors", "story-reverse"):
         # Clear each generator in a different order. Let the original rules
         # transfer the turrets, score each sector, and reinforce both sides.

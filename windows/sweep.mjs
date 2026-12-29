@@ -24,6 +24,7 @@ const groups = {
     'BZ09:story-timeout', 'P05:story-rescue-first', 'P05:story-rescue-second', 'Z01:story-development',
     'Z02:story-expired', 'Z02:story-recover'],
   operations: ['BP05:story-sectors', 'BP05:story-reverse', 'BT07:story-reactor', 'BT07:story-meltdown'],
+  pickup: ['BP06:story-drone-first', 'BP06:story-probe-first'],
   defense: ['T03:full-clock'],
   idle: ['T07:idle', 'T03:idle'],
   intro: ['P10:supply', 'P10:overlap', 'P10:shared-start', 'P10:shared-late'],
@@ -34,10 +35,14 @@ const groups = {
   defeats: [...maps.keys()].map(id => id + (id === 'T03' ? ':lose-first' : ':loss')),
   quick: ['T02:loss', 'BZ03:BZ04h', 'BZ09:bonus', 'BT04:silos'],
 }
-const cases = groups[suite]
-if (!cases || !['x86', 'x86_64'].includes(arch)) {
+const group = Object.hasOwn(groups, suite) && groups[suite]
+if (!group || !['x86', 'x86_64'].includes(arch)) {
   throw Error('Use one of ' + Object.keys(groups).join(', ') + ' and x86_64 or x86')
 }
+const selected = options.filter(o => o.startsWith('--case=')).map(o => o.slice(7))
+if (options.some(o => !o.startsWith('--case=') && !['--resume', '--verify-only'].includes(o)) ||
+    selected.some(item => !group.includes(item))) throw Error('Unexpected option or case outside this suite')
+const cases = selected.length ? group.filter(item => selected.includes(item)) : group
 const dir = join(root, 'local', 'audit-' + arch)
 mkdirSync(dir, { recursive: true })
 const hash = path => createHash('sha256').update(readFileSync(path)).digest('hex')
@@ -45,9 +50,17 @@ const dll = resolve(root, '..', 'ShieldBattery-coop-dev', 'game', 'dist',
   arch === 'x86' ? 'shieldbattery.dll' : 'shieldbattery_64.dll')
 const pause = join(root, 'local', 'pause-sweeps')
 async function betweenGames() {
-  if (options.includes('--verify-only') || !existsSync(pause)) return
-  console.log('Paused between pairs until local/pause-sweeps is removed')
-  while (existsSync(pause)) await wait(2000)
+  if (options.includes('--verify-only')) return
+  let announced = false
+  while (existsSync(pause)) {
+    let name
+    try { name = readFileSync(pause, 'utf8').trim() }
+    catch (e) { if (e.code === 'ENOENT') return; throw e }
+    if (name && name !== suite) return
+    if (!announced) console.log('Paused between pairs until local/pause-sweeps is removed')
+    announced = true
+    await wait(2000)
+  }
 }
 await betweenGames()
 const build = hash(dll)
@@ -120,6 +133,8 @@ for (const [index, item] of cases.entries()) {
 if (failures.length) {
   console.error('Failed', failures.join(', '))
   process.exitCode = 1
+} else if (selected.length) {
+  console.log(cases.length, 'selected cases passed. Run the full suite with --resume to publish.')
 } else {
   const out = suite + '-13515-' + arch + '.tsv'
   writeFileSync(join(dir, out), lines.join('\n') + '\n')

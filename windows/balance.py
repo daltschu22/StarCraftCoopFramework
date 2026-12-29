@@ -5,7 +5,7 @@ import math
 import struct
 from collections import Counter
 
-from scenario import ROOT, MAPS, actions, scenario, sections, triggers
+from scenario import ROOT, MAPS, actions, conditions, scenario, sections, triggers
 
 WORKERS = {7, 41, 64}
 # Same exclusions as the game observer. Scripted sight and ammunition
@@ -13,6 +13,7 @@ WORKERS = {7, 41, 64}
 AUXILIARY = {4, 6, 13, 14, 18, 24, 26, 31, 33, 35, 36, 59, 73, 85, 89, 90,
              93, 94, 95, 96, 97, 101, 105}
 MOBILE = set(range(106)) - WORKERS - AUXILIARY
+PRODUCTION = {7: "T", 41: "Z", 64: "P", 106: "T", 131: "Z", 132: "Z", 133: "Z", 154: "P"}
 BASES = {106, 131, 132, 133, 154}
 DEFENSE = {124, 125, 144, 146, 162}
 MINERALS = {176, 177, 178}
@@ -65,7 +66,26 @@ def pair(values):
     return ",".join("-" if x is None else str(x) for x in values)
 
 
-def measure(mid):
+def other_race_rules(mid, data, roles):
+    """Flag explicit off-race worker and base requirements for a game check."""
+    races = dict(zip(roles, [MAPS[mid][k + "_race"] for k in ("first", "second")]))
+    rules = list(triggers(data))
+    for n, trigger in enumerate(rules, 1):
+        for zone, owner, count, unit, op, kind, *_ in conditions(trigger):
+            if kind not in (2, 3) or op not in (0, 10) or count == 0 or owner not in races:
+                continue
+            if unit not in PRODUCTION or PRODUCTION[unit] == races[owner]:
+                continue
+            sources = [i for i, rule in enumerate(rules, 1) if any(
+                act[6] == unit and (act[7] in (11, 44) and act[4] == owner or
+                                    act[7] == 48 and act[5] == owner)
+                for act in actions(rule))]
+            yield {"id": mid, "record": n, "slot": owner + 1, "race": races[owner],
+                   "unit": unit, "required_race": PRODUCTION[unit], "location": zone,
+                   "count": count, "direct_sources": pair(sources)}
+
+
+def measure(mid, flagged=None):
     meta = MAPS[mid]
     d = scenario(mid)
     chunks = dict(sections(d))
@@ -75,6 +95,8 @@ def measure(mid):
     units = [(army[i + 16], struct.unpack_from("<H", army, i + 8)[0],
               struct.unpack_from("<HH", army, i + 4)) for i in range(0, len(army), 36)]
     roles = [int(meta[r + "_slot"]) - 1 for r in ("first", "second")]
+    if flagged is not None:
+        flagged.extend(other_race_rules(mid, d, roles))
     a, b = [placement(units, p) for p in roles]
     options = [limits(chunks, p) for p in roles]
     differences = [sum(x != y for x, y in zip(left, right)) for left, right in zip(*options)]
@@ -91,13 +113,20 @@ def measure(mid):
     }
 
 
-if __name__ == "__main__":
-    rows = [measure(mid) for mid in MAPS]
+def publish(file, rows):
     output = io.StringIO()
     writer = csv.DictWriter(output, fieldnames=rows[0], delimiter="\t", lineterminator="\n")
     writer.writeheader()
     writer.writerows(rows)
-    (ROOT / "evidence" / "balance-layout.tsv").write_bytes(output.getvalue().encode("utf8"))
+    (ROOT / "evidence" / file).write_bytes(output.getvalue().encode("utf8"))
+
+
+if __name__ == "__main__":
+    flagged = []
+    rows = [measure(mid, flagged) for mid in MAPS]
+    publish("balance-layout.tsv", rows)
+    publish("worker-gates.tsv", flagged)
+    print(len(flagged), "off-race worker or base requirements")
     print(len(rows), "layouts")
     for field in FIELDS:
         diff = [row["id"] for row in rows if len(set(row[field].split(","))) > 1]

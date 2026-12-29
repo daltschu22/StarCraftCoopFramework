@@ -157,6 +157,14 @@ export function checkRun(id, test, goal, peers) {
         }
       }
     }
+    if (id === 'BP06') {
+      const beacon = routeTest === 'drone-first' ? 11 : 9
+      requireThat(String(numbers.filter(n => [9, 10, 11].includes(n))) === String(beacon),
+        'Unexpected worker or pickup activated the beacon')
+      requireThat(entries.some(t => Number(t.row.record) === beacon && t.action === 64),
+        'Incomplete beacon activation')
+      bothAt(7, 2)
+    }
     if (id === 'BP05') {
       const sectors = [23, 51, 68, 85, 100]
       if (routeTest === 'reverse') sectors.reverse()
