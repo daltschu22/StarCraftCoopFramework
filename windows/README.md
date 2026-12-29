@@ -4,14 +4,14 @@ Players can open a packaged launcher directly. See [the player guide](../PLAY.md
 
 ## Build player downloads
 
-Open a 64-bit Visual Studio developer PowerShell at the repository root. Install Git, the C++ build tools, a Windows SDK, Rust stable MSVC with rustfmt and Clippy, and both the i686 and x86_64 Windows MSVC targets. Check the [pinned upstream prerequisites](https://github.com/ShieldBattery/ShieldBattery/blob/a8fc361d18ae3c10fad631b82c830fbba11fc7b6/docs/GETTING_STARTED.md). Leave enough space for two Rust targets and an independent release checkout.
+Open a 64-bit Visual Studio developer PowerShell at the repository root. Install Git, the C++ build tools, a Windows SDK and Rust stable for x86_64 Windows MSVC. Leave space for an independent release checkout.
 
 ```powershell
 .\windows\player-build.ps1 -CheckOnly
 .\windows\player-build.ps1
 ```
 
-The first command checks tools and existing checkout revisions. The second prepares the pinned sibling checkout and a release worktree at `local/sb-play` when absent. It downloads and checks the runtime dependencies, builds the launcher, runs upstream checks and packages both formats in `local/releases`. An existing sibling checkout must already be at the pinned revision with both patches applied. The build does not need a game installation, the campaign archive or a player's saved profile. Gameplay checks require local copies of the game and map archive.
+The first command checks tools and existing checkout revisions. The second prepares the pinned sibling checkout and a release worktree at `local/sb-play` when absent. It verifies dependencies, builds the x64 launcher and native components and packages both formats in `local/releases`. An existing sibling checkout must already be at the pinned revision with both patches applied. Only gameplay checks require local copies of the game and map archive.
 
 ### GitHub Actions
 
@@ -19,7 +19,9 @@ Run [Build Windows release](https://github.com/daltschu22/starcraft-coop/actions
 
 Push a new version tag such as `v1.2.0` or `v1.2.0-rc.1` to create a draft GitHub release after a successful build. Use a fresh tag for a different build. The release job attaches the three verified files and leaves publication to the maintainer. Only this job can write a release. The Windows jobs have read-only repository access.
 
-The workflow runs upstream tests, debug builds and x86 release checks in parallel. All three must pass before the x64 job builds and verifies the downloads. Expand any job to see individual timings. Each job reuses its own Cargo downloads and compilation outputs for the pinned Rust toolchain, build scripts, patches and dependency manifests. Every run checks the source, rebuilds the launcher, runs the gates and creates fresh packages. The jobs use `player-build.ps1 -Step` to split the same build you can run locally with a single command.
+After source checkout, the workflow looks for separate caches of the x64 game library and the two network helpers. The keys include the Rust toolchain, build scripts and each component's inputs. A launcher change can reuse both. A game patch rebuilds the library. A route or relay code change rebuilds the helpers. Every run verifies dependencies, compiles the launcher and map tool, creates fresh downloads and checks the extractions and checksums.
+
+When editing ShieldBattery game code, run `.\windows\build.ps1 -FullChecks` with the development prerequisites below. This runs the upstream Rust checks and builds both debug targets for local gameplay testing.
 
 Before publishing, run the packaged game checks locally on the candidate. The hosted runner checks the build, both extractions and file integrity. It has no StarCraft installation or player maps. To check a clean download folder locally, run `.\windows\verify-downloads.ps1 -Directory <folder>` with only those three files present.
 
@@ -80,7 +82,7 @@ The live window check loads the application in each independent extraction, clic
 
 ### Portable release
 
-After fetching the runtime and building the reader and desktop application, use `.\windows\build-release.ps1` to run upstream checks, build both release DLLs, statically link the relay and planner C runtimes and generate notices. Use `-SkipGates` only after the same checkout passed the complete upstream gates. Both the build script and the package command accept a different pinned ShieldBattery checkout.
+After fetching the runtime and building the reader and desktop application, use `.\windows\build-release.ps1` to build the x64 release DLL, statically link the relay and planner C runtimes and generate notices. Both the build script and the package command accept a different pinned ShieldBattery checkout.
 
 ```powershell
 .\windows\build-release.ps1

@@ -2,8 +2,7 @@
 # saved profiles or game launches are required by this command.
 [CmdletBinding()]
 param([switch]$CheckOnly,
-      [ValidateSet('all','prepare','fmt','clippy','clippy-release','test','build','build-x86',
-                   'clippy-release-x86','helpers','release-x86','release-x64','package')]
+      [ValidateSet('all','source','launcher','helpers','release-x64','package')]
       [string]$Step = 'all')
 $ErrorActionPreference = 'Stop'
 $initialPath = $env:Path
@@ -30,7 +29,8 @@ function Confirm-CoopCheckout {
 
 try {
     # Each step on the hosted runner starts in a new PowerShell process.
-    if ($env:GITHUB_ACTIONS -eq 'true') {
+    $native = $CheckOnly -or $Step -in 'all','helpers','release-x64'
+    if ($env:GITHUB_ACTIONS -eq 'true' -and $native) {
         $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
         $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
         if (!$vs) { throw 'Visual Studio with MSVC is required.' }
@@ -41,13 +41,16 @@ try {
     if (![Environment]::Is64BitProcess -or ![Environment]::Is64BitOperatingSystem) {
         throw 'Use a 64-bit Windows developer shell.'
     }
-    $missing = @('git.exe','tar.exe','cargo.exe','rustc.exe','rustfmt.exe','clippy-driver.exe','cl.exe','link.exe' |
+    $tools = @('git.exe','tar.exe')
+    if ($native) { $tools += 'cargo.exe','rustc.exe','cl.exe','link.exe' }
+    $missing = @($tools |
         Where-Object { !(Get-Command -Name $_ -CommandType Application -ErrorAction SilentlyContinue) })
     if (!(Test-Path -LiteralPath "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe")) {
         $missing += 'x64 .NET Framework compiler'
     }
     if ($missing) { throw "Missing tools ($($missing -join ', ')). See windows/README.md and use an x64 developer shell." }
-    foreach ($arch in 'i686-pc-windows-msvc','x86_64-pc-windows-msvc') {
+    if ($native) {
+        $arch = 'x86_64-pc-windows-msvc'
         $lib = & rustc.exe --print target-libdir --target $arch
         if ($LASTEXITCODE -or !(Test-Path -LiteralPath $lib) -or
             !(Get-ChildItem -LiteralPath $lib -Filter 'libstd-*.rlib')) {
@@ -72,19 +75,20 @@ try {
         Confirm-CoopCheckout $player
     }
     if ($CheckOnly) {
-        Write-Output 'Found x64 build tools, both Rust targets and compatible existing checkouts. No downloads or compilation.'
+        Write-Output 'Found x64 build tools and compatible existing checkouts. No downloads or compilation.'
         return
     }
+    if ($Step -eq 'source') { return }
     $runtime = Join-Path $coopTools 'node-v24.24.0-win-x64'
-    if ($Step -in 'all','prepare') {
+    if ($Step -in 'all','launcher') {
         & "$PSScriptRoot\get-runtime.ps1"
     }
-    if (!(Test-Path -LiteralPath "$runtime\node.exe")) { throw 'Run the prepare step first.' }
+    if (!(Test-Path -LiteralPath "$runtime\node.exe")) { throw 'Run the launcher step first.' }
     $env:Path = "$runtime;$env:Path"
-    if ($Step -in 'all','prepare') {
+    if ($Step -in 'all','launcher') {
         & "$PSScriptRoot\build-maps.ps1"
         & "$PSScriptRoot\build-ui.ps1"
-        if ($Step -eq 'prepare') { return }
+        if ($Step -eq 'launcher') { return }
     }
     if ($Step -ne 'package') {
         & "$PSScriptRoot\build-release.ps1" -ShieldBattery $player -Step $Step
