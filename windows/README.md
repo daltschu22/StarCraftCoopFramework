@@ -23,7 +23,11 @@ After source checkout, the workflow looks for separate caches of the x64 game li
 
 When editing ShieldBattery game code, run `.\windows\build.ps1 -FullChecks` with the development prerequisites below. This runs the upstream Rust checks and builds both debug targets for local gameplay testing.
 
-Before publishing, run the packaged game checks locally on the candidate. The hosted runner checks the build, both extractions and file integrity. It has no StarCraft installation or player maps. To check a clean download folder locally, run `.\windows\verify-downloads.ps1 -Directory <folder>` with only those three files present.
+Before publishing, exercise the actual GitHub downloads locally. The hosted runner checks the build, extractions and file integrity. Gameplay requires StarCraft and the campaign pack.
+
+1. Download the artifact from a trusted run of this repository. Extract the outer artifact into an empty directory, leaving the EXE, player ZIP and SHA-256 list together. Compare the list with the hashes printed in the completed workflow.
+2. Check out the corresponding source revision. Run `.\windows\prepare-downloads.ps1 -Directory <folder>` to check the files, extract two ZIP copies and run the EXE's unpacker in an isolated profile. This selects those copies in `local/release-package.json`. Only use this command with a build you trust. For checksums alone, run `.\windows\verify-downloads.ps1 -Directory <folder>`.
+3. With StarCraft closed, run `.\windows\audit.ps1 -Mode Release`. It uses the selected binaries and your local game and map files.
 
 ## Build
 
@@ -113,7 +117,9 @@ This check uses each extraction's own reader, game setup and dependencies. It co
 
 `build-maps.ps1` uses the Windows .NET Framework x64 compiler and a digest-checked StormLib 9.40 DLL. It builds the local reader under `local/runtime/bin`. No Rust, Node or Python installation is required to run the compiled reader. The map and window checks accept `-Pack PATH` to override the default archive in `local/`.
 
-The reader checks the ZIP digest, selected member digest and embedded scenario digest before reading the briefing. It stages a selected mission and its local voice clips in a new private folder. In audit mode only a verified, temporary map is written. The [78-map briefing audit](../evidence/briefings.tsv) found 559 text cues, 481 voice clips and 126 objective text entries across the maps. Each mission has objectives, voiced text and one unvoiced text cue. The reader checks the PCM format, data length and duration of each voice against its transmission window. The table records counts and total voice milliseconds, rounded up per clip. Audio hardware and subjective playback quality need separate checks. Audit mode also verifies the final scenario and map hashes of the [BP02](../AUDIT.md#bp02-ambush), [BT06](../AUDIT.md#bt06-landing-and-defeat), [P07](../AUDIT.md#p07-retreat-timing), [P10](../AUDIT.md#p10-intro-timing) and [BZ02](../AUDIT.md#bz02-rescue-timing) corrections.
+The reader checks the ZIP digest, selected member digest and embedded scenario digest before reading the briefing. It stages a selected mission and its local voice clips in a new private folder. In audit mode only a verified, temporary map is written. The [78-map briefing audit](../evidence/briefings.tsv) found 559 text cues, 481 voice clips and 126 objective text entries across the maps. Each mission has objectives, voiced text and one unvoiced text cue. The reader checks the PCM format, data length and duration of each voice against its transmission window. The table records counts and total voice milliseconds, rounded up per clip. Audio hardware and subjective playback quality need separate checks.
+
+Audit mode also verifies the final scenario and map hashes of the [BP02](../AUDIT.md#bp02-ambush), [BT06](../AUDIT.md#bt06-landing-and-defeat), [BT08](../AUDIT.md#bt08-medic-evacuation), [P07](../AUDIT.md#p07-retreat-timing), [P10](../AUDIT.md#p10-intro-timing) and [BZ02](../AUDIT.md#bz02-rescue-timing) corrections.
 
 ## Probe
 

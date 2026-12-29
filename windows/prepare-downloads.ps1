@@ -1,0 +1,68 @@
+# Prepare a trusted GitHub Actions download for the same two-player checks
+# as a local build. Run from the corresponding checkout. No recompilation
+# of the downloaded programs and no use of a real player profile.
+[CmdletBinding()]
+param([Parameter(Mandatory)][string]$Directory)
+$ErrorActionPreference = 'Stop'
+$dir = (Resolve-Path -LiteralPath $Directory).Path
+& "$PSScriptRoot\verify-downloads.ps1" -Directory $dir
+$root = Split-Path -Parent $PSScriptRoot
+$local = (New-Item -ItemType Directory -Path "$root\local" -Force).FullName
+$stage = (New-Item -ItemType Directory -Path (Join-Path $local ('build-release-' + [guid]::NewGuid().ToString('N')))).FullName
+$zip = Get-ChildItem -LiteralPath $dir -Filter '*.zip' -File
+$exe = Get-ChildItem -LiteralPath $dir -Filter '*.exe' -File
+$checksums = Get-ChildItem -LiteralPath $dir -Filter '*-SHA256.txt' -File
+function Get-CoopHash([string]$File) {
+    (Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash.ToLowerInvariant()
+}
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$left = Join-Path $stage 'Host PC'
+$right = Join-Path $stage 'Guest PC'
+foreach ($copy in $left,$right) {
+    [IO.Compression.ZipFile]::ExtractToDirectory($zip.FullName, $copy)
+}
+$manifest = Join-Path $left 'build.json'
+$version = Get-CoopHash $manifest
+if ($zip.BaseName -cne "Campaign-Coop-13515-$($version.Substring(0,10))" -or
+    $exe.BaseName -cne "$($zip.BaseName)-$((Get-CoopHash "$root\runtime\Portable.cs").Substring(0,8))") {
+    throw 'Check out the matching launcher source and verify the download names.'
+}
+$files = (Get-Content -Raw -LiteralPath $manifest -Encoding UTF8 | ConvertFrom-Json).PSObject.Properties
+foreach ($file in $files) {
+    if ($file.Name -notmatch '^[a-zA-Z0-9 _.-]+(/[a-zA-Z0-9 _.-]+)*$' -or $file.Name.Contains('..')) {
+        throw 'Invalid package path.'
+    }
+    if ($file.Name -match '^(runtime/|route/|evidence/|windows/)' -or $file.Name -eq 'START HERE.txt') {
+        $path = if ($file.Name -eq 'START HERE.txt') { 'PLAY.md' } else { $file.Name }
+        if ((Get-CoopHash (Join-Path $root $path)) -cne $file.Value) { throw "Different source file $path" }
+    }
+}
+
+# The EXE audit checks the embedded ZIP against the separate download and
+# exercises the unpacker's first launch, reuse and repair paths.
+$zipHash = Get-CoopHash $zip.FullName
+$cache = Join-Path $stage ("First launch " + [char]0xE9 + '\Builds')
+$audit = Join-Path $stage 'portable-audit.exe'
+& "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:exe /platform:x64 /optimize+ /warnaserror+ "/out:$audit" "$PSScriptRoot\PortableAudit.cs"
+if ($LASTEXITCODE) { throw 'Could not build the unpacker check.' }
+& $audit $exe.FullName $zipHash $version $cache
+if ($LASTEXITCODE) { throw 'Unpacker check failed.' }
+$installed = Join-Path $cache ($version.Substring(0,16) + '-2')
+$count = @($files).Count + 1
+foreach ($copy in $left,$right,$installed) {
+    if ((Get-CoopHash "$copy\build.json") -cne $version -or
+        @(Get-ChildItem -LiteralPath $copy -Recurse -Force -File).Count -ne $count) {
+        throw 'Unexpected launcher contents.'
+    }
+    foreach ($file in $files) {
+        if ((Get-CoopHash (Join-Path $copy $file.Name)) -cne $file.Value) { throw "Damaged $($file.Name)" }
+    }
+}
+$pkg = [ordered]@{
+    mode = 'release'; version = $version; files = $count; host = $left; guest = $right
+    archive = $zip.FullName; sha256 = $zipHash; bytes = $zip.Length
+    portable = $exe.FullName; portableSha256 = Get-CoopHash $exe.FullName; portableBytes = $exe.Length
+    checksums = $checksums.FullName; installed = $installed
+}
+[IO.File]::WriteAllText("$local\release-package.json", ($pkg | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
+Write-Output "Prepared build $($version.Substring(0,10)) from the downloaded ZIP and EXE for local play checks."
