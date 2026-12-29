@@ -70,11 +70,20 @@ node windows/desktop-audit.mjs release files
 
 The packager uses an explicit file list and verifies the two independent extractions against a SHA-256 manifest. It checks the unmodified upstream helper, attribution and game DLL build output. Only the x64 release goes into the playable ZIP. The host and guest paths and archive checksum are recorded in `local/release-package.json`. Keep the notices with the binaries. Never distribute the debugging tools, either game installation, map archive, session data or a working directory.
 
+To compare all 78 missions on the two extractions, first prepare StormLib and the test inputs as described below. Run the following from the repository root.
+
+```powershell
+python windows/inputs.py
+node windows/playable.mjs
+```
+
+This check uses each extraction's own reader, game setup and dependencies. It compares map and briefing hashes, UMS setup, player slots, races and teams. For every timing correction it also regenerates the diagnostic scenarios, strips only the leading test records and checks the remaining bytes against the staged playable scenario. It deletes the temporary mission folders and writes counts and hashes to `evidence/package-maps-13515-x86_64.tsv`. The paired gameplay checks run separately.
+
 ## Mission and briefing reader
 
 `build-maps.ps1` uses the Windows .NET Framework x64 compiler and a digest-checked StormLib 9.40 DLL. It builds the local reader under `local/runtime/bin`. No Rust, Node or Python installation is required to run the compiled reader. Pass `-Pack PATH` with `-Audit` to use a location other than Downloads.
 
-The reader checks the ZIP digest, selected member digest and embedded scenario digest before reading the briefing. It stages a selected mission and its local voice clips in a new private folder. In audit mode only a verified, temporary map is written. The [78-map briefing audit](../evidence/briefings.tsv) found 559 text cues, 481 voice clips and 126 objective text entries across the maps. Each mission has objectives, voiced text and one unvoiced text cue. The reader checks the PCM format, data length and duration of each voice against its transmission window. The table records counts and total voice milliseconds, rounded up per clip. Audio hardware and subjective playback quality need separate checks. Audit mode also verifies the final scenario and map hashes of the [P10](../AUDIT.md#p10-intro-timing) and [BZ02](../AUDIT.md#bz02-rescue-timing) timing corrections.
+The reader checks the ZIP digest, selected member digest and embedded scenario digest before reading the briefing. It stages a selected mission and its local voice clips in a new private folder. In audit mode only a verified, temporary map is written. The [78-map briefing audit](../evidence/briefings.tsv) found 559 text cues, 481 voice clips and 126 objective text entries across the maps. Each mission has objectives, voiced text and one unvoiced text cue. The reader checks the PCM format, data length and duration of each voice against its transmission window. The table records counts and total voice milliseconds, rounded up per clip. Audio hardware and subjective playback quality need separate checks. Audit mode also verifies the final scenario and map hashes of the [P07](../AUDIT.md#p07-retreat-timing), [P10](../AUDIT.md#p10-intro-timing) and [BZ02](../AUDIT.md#bz02-rescue-timing) timing corrections.
 
 ## Probe
 
