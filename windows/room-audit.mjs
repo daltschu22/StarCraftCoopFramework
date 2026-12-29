@@ -37,6 +37,10 @@ const plans = {
   end: [['T10', 'win', 'END']],
 }
 const [name = 'briefing', arch = 'x86_64', ...packages] = process.argv.slice(2)
+if (name === '--list') {
+  console.log(Object.keys(plans).join('\n'))
+  process.exit(0)
+}
 assert.ok(plans[name] && ['x86_64', 'x86'].includes(arch))
 assert.ok(!packages.length || (packages.length === 2 && resolve(packages[0]) !== resolve(packages[1]) && arch === 'x86_64'))
 const plan = plans[name]

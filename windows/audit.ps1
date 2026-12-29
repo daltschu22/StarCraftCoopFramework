@@ -1,0 +1,80 @@
+# Explicitly select Resume or Release for live games. The default only
+# verifies existing captures and never starts StarCraft.
+param(
+    [ValidateSet('Recheck', 'Resume', 'Release')][string]$Mode = 'Recheck',
+    [string[]]$Only = @()
+)
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
+function Assert-CoopGamesClosed {
+    if (Get-Process -Name StarCraft -ErrorAction SilentlyContinue) {
+        throw 'Close StarCraft before starting another pair.'
+    }
+}
+function Invoke-CoopCheck {
+    param([string]$Program, [string[]]$Arguments)
+    & $Program @Arguments
+    if ($LASTEXITCODE) { throw "Check failed in $Program $($Arguments[0])" }
+}
+
+Push-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
+try {
+    if ($Mode -eq 'Release') {
+        $pkg = Get-Content -LiteralPath .\local\release-package.json -Raw | ConvertFrom-Json
+        if ($pkg.mode -ne 'release' -or (Get-FileHash -LiteralPath $pkg.archive).Hash -ne $pkg.sha256) {
+            throw 'Rebuild and verify the portable archive first.'
+        }
+        $node = Join-Path $pkg.host 'bin\node.exe'
+        $available = @(& $node --no-warnings windows/room-audit.mjs --list)
+    } else {
+        $node = (Get-Command node.exe).Source
+        $available = @(& $node windows/cases.mjs --suites)
+    }
+    if ($LASTEXITCODE -or !$available.Count) { throw 'Cannot read the audit list.' }
+    foreach ($name in $Only) {
+        if ($available -cnotcontains $name) { throw "Unknown check $name. Choose from $available" }
+    }
+    $selected = if ($Only.Count) { $Only } else { $available }
+    if ($Mode -ne 'Recheck') { Assert-CoopGamesClosed }
+    Invoke-CoopCheck python @('windows/inputs.py')
+    if (!$Only.Count) {
+        foreach ($script in 'balance', 'switch_paths', 'turn_order') {
+            Invoke-CoopCheck python @("windows/$script.py")
+        }
+        if ($Mode -eq 'Release') {
+            Invoke-CoopCheck $node @('--no-warnings', 'windows/playable.mjs')
+            Invoke-CoopCheck $node @('--no-warnings', 'windows/desktop-audit.mjs', 'release', 'files')
+            & "$PSScriptRoot\audit-ui.ps1" -Mode release -Report
+            & "$PSScriptRoot\audit-ui.ps1" -Mode release -Live
+            Assert-CoopGamesClosed
+            Invoke-CoopCheck $node @('--no-warnings', 'windows/desktop-audit.mjs', 'release', 'reconnect')
+        }
+    }
+    $failures = @()
+    foreach ($name in $selected) {
+        if ($Mode -ne 'Recheck') { Assert-CoopGamesClosed }
+        if ($Mode -eq 'Release') {
+            $arguments = @('--no-warnings', 'windows/room-audit.mjs', $name, 'x86_64', $pkg.host, $pkg.guest)
+            $log = "local/room-release-$name.log"
+        } else {
+            $arch = if ($name -eq 'quick') { 'x86' } else { 'x86_64' }
+            $flag = if ($Mode -eq 'Recheck') { '--verify-only' } else { '--resume' }
+            $arguments = @('windows/sweep.mjs', $name, $arch, $flag)
+            $prefix = if ($Mode -eq 'Recheck') { 'recheck' } else { 'sweep' }
+            $log = "local/$prefix-$name-$arch.log"
+        }
+        Write-Output "Starting $Mode $name"
+        & $node @arguments 2>&1 | Tee-Object -FilePath $log
+        if ($LASTEXITCODE) { $failures += $name }
+    }
+    if ($failures.Count) { throw "Incomplete checks in $failures. See the individual logs in local." }
+    if (!$Only.Count -and $Mode -ne 'Release') {
+        foreach ($report in 'coverage', 'opening-balance', 'pressure') {
+            Invoke-CoopCheck $node @("windows/$report.mjs", '--publish')
+        }
+        Invoke-CoopCheck $node @('windows/review.mjs', '--complete')
+    }
+    Write-Output "Passed $(@($selected).Count) $Mode checks."
+} finally {
+    Pop-Location
+}

@@ -136,6 +136,20 @@ The corrected early and late runs ended in joint victories at frames 2,515 and 3
 
 ## Sweeps
 
+After the [Windows build](windows/README.md), use the following from PowerShell in the repository root. Close StarCraft before a live run and let each command finish before starting another.
+
+```powershell
+.\windows\audit.ps1 -Mode Resume
+.\windows\audit.ps1 -Mode Recheck
+.\windows\audit.ps1 -Mode Release
+```
+
+- **Resume** runs the x64 gameplay suites and four x86 cases. It reuses matching observations and starts a game pair for each missing, changed or failed case. A full run can take hours.
+- **Recheck** verifies the same evidence locally without starting any games. This is the default. A complete pass also publishes the coverage, opening balance, defense pressure and local mission reports.
+- **Release** needs the [two packaged copies](windows/README.md#portable-release) and the T03 full defense capture. It checks the map files, native windows, reports, reconnect behavior and room plans using the release build.
+
+Use `-Only 'objectives','retreat'` to limit a gameplay run or `-Only 'recovery','latency'` to limit a release run to specific room plans. Partial runs skip the combined reports. The suite names come from `node windows/cases.mjs --suites` and the room plans from `node windows/room-audit.mjs --list`. Keep the local logs private.
+
 Run one suite at a time, e.g. `node windows/sweep.mjs core x86_64`. The runner closes both of its games before starting another pair.
 
 | Suite | Scope |
@@ -147,6 +161,7 @@ Run one suite at a time, e.g. `node windows/sweep.mjs core x86_64`. The runner c
 | `pickup` | BP06 crystal beacon, with a lone Zerg drone and a lone Protoss probe in separate games |
 | `emitter` | BZ02 SCV delivery, paired rescues, early and late target destruction and army loss |
 | `objectives` | Leader requirements, regeneration, beacon capture, production targets, temple defense and collapse |
+| `retreat` | Original and corrected P07, early and late Nexus loss, two leader deaths and the P08 council scene |
 | `rescues` | Z04 chrysalis, BP01 shuttle, BP04 artifact and loss, BP07 escape |
 | `boarding` | BT02 four sectors, 18 pilot and ship transfers, the final fleet and both combat results |
 | `expedition` | BT03 landing and hive gate, both BT05 escape variants, BT06 airlift, BT08 medics |

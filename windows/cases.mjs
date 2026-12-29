@@ -55,4 +55,7 @@ export function openingFrames(id) {
   return id === 'BZ02' ? 2880 : delayed.has(id) ? 1920 : 240
 }
 
-if (import.meta.main) console.log(JSON.stringify([...new Set(fullSuites.flatMap(name => groups[name]))]))
+if (import.meta.main) {
+  if (process.argv[2] === '--suites') console.log([...fullSuites, 'quick'].join('\n'))
+  else console.log(JSON.stringify([...new Set(fullSuites.flatMap(name => groups[name]))]))
+}
