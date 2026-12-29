@@ -9,6 +9,7 @@ rally-point-proto = { git = "https://github.com/ShieldBattery/rally-point2.git",
 rally-point-relay = { git = "https://github.com/ShieldBattery/rally-point2.git", rev = "39d4af51dd602c98b7abcadf89c27cf3206b80dd" }
 rally-point-transport = { git = "https://github.com/ShieldBattery/rally-point2.git", rev = "39d4af51dd602c98b7abcadf89c27cf3206b80dd" }
 base64 = "0.23"
+rcgen = "0.14"
 ring = "0.17"
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "io-std", "io-util"] }

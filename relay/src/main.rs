@@ -1,4 +1,4 @@
-//! A single two-player development session, restricted to loopback.
+//! One private two-player session. Loopback unless a private interface is selected.
 #![forbid(unsafe_code)]
 
 use base64::prelude::{BASE64_STANDARD, Engine as _};
@@ -27,8 +27,33 @@ use tokio::io::AsyncReadExt;
 // No persistent signing key, saved client credentials, or external coordinator.
 #[tokio::main(worker_threads = 2)]
 async fn main() {
-    if std::io::stdout().is_terminal() || std::env::args().nth(1).as_deref() != Some("--pair") {
-        eprintln!("Start this relay through the paired game runner.");
+    if std::io::stdout().is_terminal() || std::io::stdin().is_terminal() {
+        eprintln!("Start this relay through the co-op launcher.");
+        std::process::exit(2);
+    }
+    let mut args = std::env::args().skip(1);
+    let command = args.next();
+    if command.as_deref() == Some("--identity") {
+        let identity = rcgen::generate_simple_self_signed(vec!["room.coop.invalid".to_string()])
+            .expect("room certificate");
+        let config = json!({
+            "cert": identity.cert.pem(),
+            "key": identity.signing_key.serialize_pem(),
+        });
+        println!("{config}");
+        return;
+    }
+    let bind: Ipv4Addr = args
+        .next()
+        .unwrap_or_else(|| "127.0.0.1".into())
+        .parse()
+        .expect("expected an IPv4 interface");
+    let private_overlay = u32::from(bind) >> 22 == u32::from(Ipv4Addr::new(100, 64, 0, 0)) >> 22;
+    if command.as_deref() != Some("--pair")
+        || args.next().is_some()
+        || !(bind == Ipv4Addr::LOCALHOST || bind.is_private() || private_overlay)
+    {
+        eprintln!("Expected loopback or a private IPv4 address.");
         std::process::exit(2);
     }
     let rng = SystemRandom::new();
@@ -47,7 +72,7 @@ async fn main() {
     );
     let cert = self_signed_cert().unwrap();
     let config = quic::server_config(cert.chain, cert.key).unwrap();
-    let endpoint = noq::Endpoint::server(config, (Ipv4Addr::LOCALHOST, 0).into()).unwrap();
+    let endpoint = noq::Endpoint::server(config, (bind, 0).into()).unwrap();
     let addr = endpoint.local_addr().unwrap();
     let mesh = MeshState::default();
     let key = SessionKey {

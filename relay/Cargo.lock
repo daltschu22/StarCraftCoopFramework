@@ -376,6 +376,7 @@ dependencies = [
  "rally-point-proto",
  "rally-point-relay",
  "rally-point-transport",
+ "rcgen",
  "ring",
  "serde_json",
  "tokio",
