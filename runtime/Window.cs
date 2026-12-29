@@ -217,6 +217,16 @@ internal sealed partial class CampaignWindow : Form {
         Caption(panel, "Existing campaigns can resume from the host’s saved mission.", 46, 299, 820, 46, 16, Gold);
         AcceptButton = ActionButton(panel, canReturn ? "Back to setup" : "Close", 48, 375, 208, 50, true,
             () => { if (canReturn) LeaveRoom(); else Close(); });
+        if (context != null) {
+            string log = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                Yes(context, "preview") ? "StarCraft Co-op Preview" : "StarCraft Co-op", "connection.log");
+            if (File.Exists(log)) ActionButton(panel, "Open connection log", 274, 375, 244, 50, false, () => {
+                try {
+                    Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "notepad.exe"),
+                        "\"" + log + "\"") { UseShellExecute = false });
+                } catch { MessageBox.Show("Open this file in a text editor.\r\n" + log, "Connection log"); }
+            });
+        }
     }
 
     internal void StartLauncher() {

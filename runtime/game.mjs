@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { observed, outcome } from '../windows/results.mjs'
 import { roles, sha256, users } from './mission.mjs'
+import { problem, setupFailure } from './diagnostics.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const identity = JSON.parse(readFileSync(join(root, 'evidence', 'identity.json')))
@@ -90,7 +91,7 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
     if (ws?.readyState === 1) ws.send(JSON.stringify({ command, payload }))
   }
   const stop = message => {
-    error ??= Error(message)
+    error ??= message instanceof Error ? message : Error(message)
     done.resolve()
   }
   const cancel = () => stop('Session closed. The mission is available to retry.')
@@ -115,9 +116,11 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
     const { command, payload } = JSON.parse(data)
     if (command === '/game/networkStatus') {
       connected = payload.transport === 'netcodeV2' && !payload.error
-      if (!connected) throw Error('Private game connection failed')
+      if (!connected) throw problem('RELAY_CONNECT')
+      notify('gameNetwork', {})
     } else if (command === '/game/start') {
       started = true
+      notify('gameStart', {})
     } else if (command === '/game/coop') {
       const [kind, value] = payload
       if (kind === 'ROSTER') {
@@ -126,6 +129,7 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
           throw Error('The game assigned the wrong player slots')
         }
         mapped = true
+        notify('slots', {})
       } else if (kind === 'SYNC') {
         const [frame, timer, hash] = value.split(' ')
         if (Number(frame) !== samples.length * 240 || !/^[a-f0-9]{16}$/.test(hash)) {
@@ -150,7 +154,7 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
         }
       }
     } else if (command === '/game/setupProgress' && payload.status?.extra) {
-      throw Error('StarCraft could not start this match. Check your network and game build.')
+      throw setupFailure(payload.status.extra)
     } else if (command === '/game/result') {
       result = users.map(u => payload.results[u.id]?.result)
     } else if (command === '/game/finished') {
@@ -170,10 +174,11 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
     returnSignal?.addEventListener('abort', returnFromResult)
     server.on('connection', socket => {
       ws = socket
+      notify('gameSocket', {})
       ws.on('error', () => stop('Local game connection failed'))
       ws.on('close', () => { if (!finished) stop('Game closed before completing the mission') })
       ws.on('message', data => {
-        try { receive(data) } catch (e) { stop(e.message) }
+        try { receive(data) } catch (e) { stop(e) }
       })
       configure(send, role, setup, credentials, folder, preferences)
     })
@@ -182,12 +187,13 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
     delete process.env.SB_COOP_PROBE
     if (preferences.background) process.env.SB_GAME_BACKGROUND = '1'
     else delete process.env.SB_GAME_BACKGROUND
-    timer = setTimeout(() => stop('Timed out starting the private match'), 120000)
+    timer = setTimeout(() => stop(problem('GAME_TIMEOUT')), 120000)
     game = await client.launch({ appPath, dllPath, currentDir: install, dllFunc: 'OnInject',
       args: '"' + appPath + '" ' + token + ' ' + server.address().port + ' "' + folder + '" -launch -log-name=coop',
       logCallback: () => {} })
+    notify('process', {})
     exit = client.waitForExit(game).then(code => {
-      if (!finished) stop('StarCraft exited before the result could be verified')
+      if (!finished) stop(problem('GAME_EXIT'))
       return code
     }, () => stop('Lost the local game process'))
     // A crash dialog can leave the process and socket open indefinitely.

@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { decide, maps } from '../windows/results.mjs'
 import { roles } from './mission.mjs'
 import { credential, hostRoom, joinRoom, startRelay } from './room.mjs'
+import { problem } from './diagnostics.mjs'
 
 const uuid = v => typeof v === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(v)
 const validHash = v => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v)
@@ -71,17 +72,18 @@ export class Session {
   bind(ws) {
     this.ws = ws
     this.phase = 'handshake'
-    this.handshake = setTimeout(() => this.fail(Error('The other launcher did not reply')), 30000)
+    this.emit('connected', {})
+    this.handshake = setTimeout(() => this.fail(problem('ROOM_TIMEOUT')), 30000)
     ws.on('message', (data, binary) => this.queue(async () => {
       ensure(!binary, 'Unsupported room message')
       await this.receive(JSON.parse(data))
     }))
-    ws.on('close', () => {
+    ws.on('close', (code, reason) => {
       if (this.closed) return
       if (this.phase === 'complete') {
         this.emit('departed', {})
         this.close()
-      } else this.fail(Error('Room closed. Resume the latest host checkpoint to continue.'))
+      } else this.fail(problem(code === 4000 ? reason.toString() : 'ROOM_CLOSED'), code === 4000)
     })
   }
 
@@ -97,21 +99,21 @@ export class Session {
 
   async receive(m) {
     if (m.type === 'hello' && this.role === 0 && this.phase === 'handshake') {
-      ensure(m.version === this.multiplayer, 'Different co-op versions or campaign packs. Check that both players selected the same campaign and have matching CO-OP codes.')
+      if (m.version !== this.multiplayer) throw problem('VERSION')
       ensure(uuid(m.installation) && m.installation !== this.store.identity, 'Use two separate player profiles')
       this.guest = m.installation
       ensure(typeof m.views === 'boolean')
       this.views = this.wantViews && m.views
       const { campaign, mission } = this.selection
       this.saved = campaign ? this.store.current(campaign) : this.store.create(mission)
-      ensure(!this.saved.guest || this.saved.guest === this.guest, 'This save belongs to another pair of players')
+      if (this.saved.guest && this.saved.guest !== this.guest) throw problem('PLAYER_PAIR')
       clearTimeout(this.handshake)
       // A setup choice applies only to the first briefing. The checkpoint
       // changes when both players actually start, just like a briefing edit.
       return this.offer(this.selection.difficulty)
     }
     if (m.type === 'offer' && this.role === 1 && ['handshake', 'complete'].includes(this.phase)) {
-      ensure(m.version === this.multiplayer, 'Different co-op versions or campaign packs. Check that both players selected the same campaign and have matching CO-OP codes.')
+      if (m.version !== this.multiplayer) throw problem('VERSION')
       ensure(uuid(m.round) && m.round !== this.round && Number.isSafeInteger(m.attempt) && m.attempt > 0)
       ensure(this.catalog.has(m.id) && this.catalog.get(m.id).map_sha256 === m.digest, 'Different mission or map release')
       ensure(this.allows(m.id, m.difficulty), 'Unsupported difficulty')
@@ -244,11 +246,12 @@ export class Session {
   async maybeStart() {
     this.emit('ready', { local: this.isReady, peer: this.otherReady })
     if (this.role || !this.isReady || !this.otherReady) return
+    this.emit('relay', {})
     const link = await startRelay(this.relay, this.ip)
     if (this.closed) return link.close()
     this.link = link
     link.child.once('exit', () => {
-      if (this.link === link && !this.closed) this.fail(Error('The private game relay stopped'))
+      if (this.link === link && !this.closed) this.fail(problem('RELAY_STOPPED'))
     })
     this.saved = this.store.start(this.saved, this.guest, this.difficulty)
     this.active = true
@@ -336,19 +339,28 @@ export class Session {
     }
   }
 
-  fail(error) {
+  fail(error, peer = false) {
     if (this.closed) return
-    this.emit('failure', { message: error.message })
-    this.close()
+    const code = problem(error.code).code
+    const message = (peer ? 'Your friend’s launcher reported an error. ' : '') + error.message
+    this.emit('failure', { message, code: error.code, peer })
+    this.close(peer ? undefined : code)
   }
 
-  close() {
+  close(reason) {
     if (this.closed) return this.shutdown
     this.closed = true
     clearTimeout(this.handshake)
     this.cancelGame?.abort()
-    this.ws?.terminate()
-    this.room?.close()
+    if (reason && this.ws?.readyState === 1) {
+      // Give the peer a short chance to receive a fixed diagnostic code.
+      const timer = setTimeout(() => this.ws.terminate(), 1000)
+      this.ws.once('close', () => { clearTimeout(timer); this.room?.close() })
+      this.ws.close(4000, reason)
+    } else {
+      this.ws?.terminate()
+      this.room?.close()
+    }
     this.shutdown = (async () => {
       try {
         await this.job?.catch(() => {})

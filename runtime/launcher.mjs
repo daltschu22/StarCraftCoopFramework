@@ -14,6 +14,7 @@ import { checkInstall, play } from './game.mjs'
 import { gameSetup, playableDigest, sha256, stage } from './mission.mjs'
 import { interfaces } from './room.mjs'
 import { Session } from './session.mjs'
+import { connectionLog } from './diagnostics.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const bin = join(root, 'bin')
@@ -33,7 +34,7 @@ async function digest(file) {
 const common = [
   'bin/shieldbattery_64.dll', 'bin/sb_init_64.dll', 'bin/coop-loopback.exe',
   'bin/sc1-coop-route.exe', 'runtime/game.mjs', 'runtime/mission.mjs',
-  'runtime/room.mjs', 'runtime/session.mjs', 'windows/results.mjs',
+  'runtime/room.mjs', 'runtime/session.mjs', 'runtime/diagnostics.mjs', 'windows/results.mjs',
   'bin/coop-inspect.exe', 'custom/player.mjs', 'custom/pack.mjs', 'custom/scenario.mjs',
   'route/maps.tsv', 'route/bridge.tsv', 'route/records.tsv', 'route/events.tsv', 'route/views.tsv', 'route/difficulty.tsv',
   'lib/broodmap/pkg/broodmap_wasm_bg.wasm',
@@ -128,6 +129,7 @@ export function sessionOptions(runtime, { install, archive, preferences, multipl
 async function main() {
   let closing = false
   const send = (type, fields) => {
+    log(type, fields)
     if (!closing) process.stdout.write(JSON.stringify({ type, ...fields }) + '\n')
   }
   const { version, multiplayer, preview } = await verifyPlayerBuild()
@@ -135,6 +137,7 @@ async function main() {
     preview ? 'StarCraft Co-op Preview' : 'StarCraft Co-op')
   const work = join(profile, 'Sessions')
   mkdirSync(work, { recursive: true })
+  const log = connectionLog(profile, version)
   const reference = new CampaignStore(profile)
   const config = join(profile, 'settings.json')
   let settings = {}
@@ -154,7 +157,7 @@ async function main() {
     const source = custom?.pack
     const code = source ? campaignCode(multiplayer, source) : multiplayer
     const warnings = source ? [...source.all.values()].flatMap(v => v.warnings.map(w => v.name + '  ' + w)) : []
-    send('home', { version: version.slice(0, 10), multiplayer: code.slice(0, 10), interfaces: interfaces(),
+    send('home', { version: version.slice(0, 10), multiplayer: code.slice(0, 10), interfaces: interfaces(), preview,
       custom: !!source, packName: source?.title, packCode: source?.digest.slice(0, 10),
       packFile: source?.input, warning: warnings.slice(0, 2).join(' '), changed,
       archive: settings.archive ?? '', install: settings.install ?? '', muted: Boolean(settings.muted),
@@ -171,6 +174,7 @@ async function main() {
   async function act(input) {
     const { action, round } = input
     if (action === 'leave') {
+      log('leave')
       await release()
       home()
       return
@@ -193,6 +197,7 @@ async function main() {
       return home(true)
     }
     if (room || !['host', 'join', 'check'].includes(action)) return
+    log(action)
     const { install, archive } = input
     send('checking', {})
     if (custom) {
@@ -233,11 +238,12 @@ async function main() {
   ui.on('line', line => {
     sequence = sequence.then(() => { if (!closing) return act(JSON.parse(line)) }).catch(async error => {
       await release()
-      send('failure', { message: error.message })
+      send('failure', { message: error.message, code: error.code })
     })
   })
   ui.once('close', async () => {
     closing = true
+    log('closed')
     await sequence
     await release()
     custom?.close()

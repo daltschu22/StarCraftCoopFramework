@@ -7,6 +7,7 @@ import { createServer } from 'node:https'
 import { isIPv4 } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import { createInterface } from 'node:readline'
+import { problem } from './diagnostics.mjs'
 
 const servername = 'room.coop.invalid'
 const maxPayload = 16384
@@ -100,13 +101,22 @@ export function invitation(text) {
 }
 
 export async function joinRoom(protocol, text) {
-  const { ip, port, ticket, cert } = invitation(text)
+  let parsed
+  try { parsed = invitation(text) } catch { throw problem('INVITE') }
+  const { ip, port, ticket, cert } = parsed
   const ws = new protocol.WebSocket('wss://' + ip + ':' + port + '/campaign', {
     ca: cert, servername, rejectUnauthorized: true, minVersion: 'TLSv1.3',
     headers: { 'X-Room-Ticket': ticket }, followRedirects: false, agent: false,
     perMessageDeflate: false, handshakeTimeout: 12000, maxPayload,
   })
-  await once(ws, 'open').catch(() => { throw Error('Room unavailable. Check the private network and invitation.') })
+  await once(ws, 'open').catch(error => {
+    if (error.code === 'ECONNREFUSED') throw problem('ROOM_REFUSED')
+    if (/Unexpected server response/.test(error.message)) throw problem('ROOM_REJECTED')
+    if (['EHOSTUNREACH', 'ENETUNREACH', 'ETIMEDOUT'].includes(error.code) || /timed out/.test(error.message)) {
+      throw problem('ROOM_UNREACHABLE')
+    }
+    throw problem('ROOM_UNAVAILABLE')
+  })
   listenForLife(ws)
   return { ws, ip }
 }
