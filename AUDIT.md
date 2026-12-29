@@ -197,6 +197,12 @@ The [full-clock defense](evidence/defense-13515-x86_64.tsv) completed all 1,800 
 
 The [five economy cases](evidence/economy-13515-x86_64.tsv) check P10 production, the T07 carrier and escort, and the BP03 transfer. On BP03 record 28 requires a clear switch and sets it during the transfer. It must complete exactly once on the first commander's turn. The later extraction runs for both commanders. Treating every shared record as two independent transfers would reject this valid sequence.
 
+## Turn order
+
+`python windows/turn_order.py` looks for shared conditions whose inputs can change between the first and second commander's turns. It follows positive switch prerequisites back from the human victory and defeat records, then compares the first active owner's position for each writer against both evaluations of the reader. The [original pack](evidence/turn-order.tsv) has 22 candidates on 11 maps. This screen assumes a writer can run for its earliest active owner. Player-specific conditions, queued waits and combat can change the order in a game.
+
+Only four of the readers contain a wait or transmission. P07 record 5 starts an intermediate scene that controls victory. The other three lead to defeat. P08 record 2 also requires elapsed time and a missing leader. BT07 record 166 checks for a zero countdown. BZbonus record 3 looks for a missing hero, while record 31 requires the hero to be present to set the flag. Check each candidate in play before deciding whether to edit a map.
+
 ## Switch dependencies
 
 Run `python windows/switch_paths.py` to rebuild [the switch paths](evidence/switch-paths.tsv) for 233 human victory and defeat records. Of these, 75 depend on at least one switch being set. Starting from cleared switches, the script repeatedly finds enabled producers whose own positive switch conditions could be met. It follows the original records, including computer-owned ones. It ignores timing, turns, combat, other condition types and requirements for switches to remain clear. A possible chain still needs a game test.
