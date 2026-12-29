@@ -275,7 +275,7 @@ Run one suite at a time, e.g. `node windows/sweep.mjs core x86_64`. The runner c
 | `core` | 13 progression, retry and disagreement exercises |
 | `journeys` | Seven multi-step runs on T01–T04, including both arrival orders |
 | `stories` | Staged objectives in Z01, Z02, P05, BT04 and BZ09 including recovery and expired clocks |
-| `operations` | BP05 generators in both orders and BT07 squad handoff, security zones, new orders and reactor countdown |
+| [`operations`](evidence/operations-13515-x86_64.tsv) | BP05 reached BP06 in both generator orders. On BT07 both players saw the reactor unlock before winning at frame 9,580. A separate run with a shortened countdown led to a retry at frame 8,479. |
 | `pickup` | BP06 crystal beacon, with a lone Zerg drone and a lone Protoss probe in separate games |
 | `remission` | BP06 crystal pickup during remission and after the Overmind returns |
 | `colonies` | T05 uprising, T06 joint evacuation, T08 staggered landing and T09 target selection |
