@@ -1,0 +1,3 @@
+id	slots	input	frame	samples	opening_centers	branch	decision	manifest_sha256
+BZ03	4,8	BZ04u	600	3	2,2	38	BZ04u	f17394abe6f44563583f810142e144a6bbec7bda1b219535804a379e8bc9ff6c
+BZ04u	4,8	original	240	2	2,3		HOLD	f17394abe6f44563583f810142e144a6bbec7bda1b219535804a379e8bc9ff6c

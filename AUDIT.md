@@ -49,6 +49,8 @@ BZ03 record 16 gives each commander 10,500 minerals once no enemy Command Center
 
 The other 15 ownership splits raise the joint bank from 19,999 to exactly 20,000. All 21 compare the branch at selection with the actual center counts in the unmodified follow-up map. To compare one of each kind, run `node windows/sweep.mjs splits x86_64 --case=BZ03:BZ04g --case=BZ03:BZ04p`.
 
+The packaged room also loads the selected map with both players still connected. BZ04 opened with [two and one](evidence/package-g-13515-x86_64.tsv) or [one and two](evidence/package-h-13515-x86_64.tsv) centers for P4 and P8. The [fifth center](evidence/package-five-13515-x86_64.tsv) took the counts from two each to two and three. The [contested ending](evidence/package-contested-13515-x86_64.tsv) started with two and one but opened BZ04d with one each. The `opening_centers` column records the first shared sample of each mission.
+
 ### Two possible endings start
 
 A transmission can start and still lose the race to a different ending. For BZ03 and BT04 the launcher checks the complete sequence of original record numbers, action positions and frames for each commander if two choices start. Both commanders must see identical sequences, both must cross the **same** campaign marker, and no other marker can be crossed. The competing record must stop before that marker. Both clients must also report victory on the same frame. Missing evidence or conflicting choices preserve the mission. The launcher never edits either map to control the outcome.
@@ -110,6 +112,8 @@ The [delayed guest link](windows/guest-link.mjs) works only on loopback. It forw
 
 The [two development copies](evidence/lab-latency-13515-x86_64.tsv) stayed in sync through 192 dropped datagrams on T02, agreed on victory at frame 2,789 and loaded the original T03 in the same room. The guest link dropped another 16 datagrams during the first two T03 samples. A deliberate disconnect after frame 240 left T03 available.
 
+The [release copies](evidence/package-latency-13515-x86_64.tsv) agreed at the same T02 victory frame through 187 dropped datagrams. T03 stayed in sync through another 16 dropped datagrams before the planned disconnect.
+
 The room harness is separate from the launcher. Only the development harness can substitute a diagnostic case after both briefings. The launcher verifies the source map against the catalog, then checks the exact playable file digest immediately before starting the game. The following sections describe the compatibility changes.
 
 ### Following a problem during play
@@ -138,7 +142,7 @@ In the [four paired runs](evidence/intro-13515-x86_64.tsv), P7 started the origi
 
 The [map reader](runtime/MapTool.cs) now mirrors the initial objective and start switch for P2 on a temporary P10 copy. It leaves the original records, unit grants, enemy settings and ending conditions intact. It verifies the original map, original scenario, corrected scenario and corrected map. Both launchers compare the resulting file before play. The pack and the installed game stay unchanged. The early and late checks both gave two victories with the same final cue on both clients. The original timing hazard remains a regression check.
 
-The `openings` suite still uses all original maps. Run `node windows/room-audit.mjs p10 x86_64` to check the actual launcher copy, role order and shared objectives before a deliberate disconnect.
+The [packaged conflict check](evidence/package-conflict-13515-x86_64.tsv) held P10 at frame 1,616 with the overlapping sequences. The corrected replay ended the episode at the same frame. The `openings` suite still uses all original maps. Run `node windows/room-audit.mjs p10 x86_64` to check the actual launcher copy, role order and shared objectives before a deliberate disconnect.
 
 ## BT06 landing and defeat
 
