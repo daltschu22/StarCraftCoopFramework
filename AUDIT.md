@@ -156,6 +156,12 @@ Run `node windows/coverage.mjs` to read published x64 results. The report checks
 - T03 checks the 1,800-second countdown, warnings at ten, five and one minute, and five evacuation transports. The short run moves the timer just past the long gaps. The full defense run leaves it alone. Protected buildings let the scripts run unattended, so this exercise cannot measure combat difficulty.
 - T04 alternates commanders at four security zones and checks the data download, then repeats with the roles reversed.
 
+The [ten story runs](evidence/stories-13515-x86_64.tsv) passed both ending orders on BT04, two victorious extractions and a timeout on BZ09, and these paths in the earlier episodes.
+
+- P05 trips each of the two approaches in separate runs. After clearing the guards and protecting the rescue party, the hero reaches the original pad at frame 1,286. At 1,614 the test verifies exactly one escort is present. A second escort from the other commander arrives at 1,935. Both orders advance to P06 at 1,960.
+- Z01 adds one worker to each hatchery's starting team. After the supply and pool guidance, one commander gets the spawning pool and the other gets the hydralisk den. Both objectives must update before the team can take out the enemy outpost. The test checks the original tutorial sequence and both victory reports at 2,939.
+- Z02 rescues the reinforcements and leaves the cargo unguarded. The original warning starts a 120-second clock. On one run both players lose at 2,819. On the other, a returning guard clears the clock, the cooldown finishes and cargo delivery sends both players to Z03 at 1,981.
+
 The [full-clock defense](evidence/defense-13515-x86_64.tsv) completed all 1,800 game seconds. Both clients agreed on all 121 simulation samples through frame 28,800. The ten-, five- and one-minute checks fired at frames 19,215, 24,027 and 27,848. The runner confirmed five transports at frame 28,872. Both games reported victory at frame 29,033 and selected T04. All original triggers, waves and timer settings were kept. The diagnostic protects the starting buildings against damage.
 
 The [five economy cases](evidence/economy-13515-x86_64.tsv) check P10 production, the T07 carrier and escort, and the BP03 transfer. On BP03 record 28 requires a clear switch and sets it during the transfer. It must complete exactly once on the first commander's turn. The later extraction runs for both commanders. Treating every shared record as two independent transfers would reject this valid sequence.
