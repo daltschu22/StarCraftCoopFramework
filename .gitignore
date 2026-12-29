@@ -12,6 +12,8 @@ ShieldBattery/
 *.log
 *.dmp
 *.hits
+*.sqlite3
+*.sqlite3-*
 /x86*.tsv
 /candidate.tsv
 

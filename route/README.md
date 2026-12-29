@@ -1,6 +1,39 @@
 # Native campaign co-op in StarCraft 1
 
-These are earlier design notes. Version 0.2 now reads the generated bridge.tsv to preview candidate interludes and the P4/P8 split. See the package README and report.html for the build 13515 findings and verification limits.
+## Rehearse a campaign with checkpoints
+
+Build the Rust planner once. Use Python 3.9 or later and the v1.2.3.35 archive. The default pack location is `Downloads\CoopCampaign_v1.2.3.35.zip` under your home directory. To override it, pass `--pack PATH` before the command. Run from the repository root in PowerShell.
+
+```powershell
+. .\windows\env.ps1
+cargo build --offline --locked --manifest-path route\Cargo.toml
+python route\session.py new terran T02 1001 1002
+python route\session.py report terran 1 T02 1002 win
+python route\session.py show terran
+python route\session.py report terran 1 T02 1001 win
+python route\session.py show terran
+```
+
+The first win leaves the run waiting. The second moves 1001 from P1 to P2 and 1002 from P2 to P3. The displayed UMS player IDs are zero-based. Each report takes the run name, attempt number, current mission, player ID and trace. Reports can arrive in either order, across separate invocations. Two losses retry the same map under a fresh attempt number. An episode ending closes the run.
+
+```powershell
+python route\session.py new zerg BZ03 1001 1002
+python route\session.py report zerg 1 BZ03 1001 'win,9:170'
+python route\session.py report zerg 1 BZ03 1002 'win,9:175'
+python route\session.py retry zerg 1 BZ03
+python route\session.py report zerg 2 BZ03 1001 'win,9:175'
+python route\session.py report zerg 2 BZ03 1002 'win,9:175'
+```
+
+Disagreement holds BZ03. A manual retry starts a fresh attempt on BZ03. The two matching reports then choose BZ04h (P4 owns one center, P8 owns two). Retry also lets you abandon an attempt if only one player reported. A repeated identical report is a no-op. Replacing a recorded report or submitting a new one for a closed attempt fails.
+
+The local coordinator keeps SQLite state and verified copies of selected maps under `local/sessions/`. Use `--store DIRECTORY` before each command for an isolated run collection. Each run name must be unique within a collection. The coordinator checks the current map bytes, calls the Rust planner with both role IDs and the measured digest, then verifies the destination before committing. On a missing or invalid destination, restore the expected map or archive and resubmit the last report. The previous checkpoint survives.
+
+This is a **single-machine rehearsal**. Both reports use the local map and manually supplied outcomes and action IDs. No player is authenticated and no match launches. A live coordinator still needs separately measured peer digests, authenticated reports, committed game events and match setup.
+
+## Design notes
+
+The notes below describe the planned integration. Version 0.2 reads the generated bridge.tsv to preview candidate interludes and the P4/P8 split. See the package README and report.html for the build 13515 findings and verification limits.
 
 **Recommendation** — Add a campaign session to a modified PC client. Keep the two-player mission scripts and the normal multiplayer simulation. Start with a native Continue button in the victory dialog. Prove that two machines can agree on the destination and keep their roles before investing in a main menu or save system.
 

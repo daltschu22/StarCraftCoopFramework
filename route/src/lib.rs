@@ -207,5 +207,10 @@ pub fn campaign_stage(map: Map) -> Option<CampaignStage> {
         "" => None,
         n => Some(n.parse().ok()?),
     };
-    Some(CampaignStage { stage, candidate_indices, centers, after_marker })
+    Some(CampaignStage {
+        stage,
+        candidate_indices,
+        centers,
+        after_marker,
+    })
 }
