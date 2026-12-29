@@ -21,10 +21,14 @@ Choose **Join a friend**, paste the entire invitation and select **Join private 
 - When the mission ends, finish StarCraft's result screen or use **Return to room** in the launcher. Wait for both games to close. The host can continue or retry without sending another invitation.
 - The host saves the next mission after both results agree. A disconnect or conflicting result leaves the current mission available. Resuming restarts that mission from the beginning. Use the same host and guest Windows profiles.
 - Start the next episode from setup when an episode ends. Your solo saves are separate.
+- The launcher plays the pack's voiced briefings. StarCraft runs in-map dialogue and camera changes. Some scenes differ from solo play, and the separate movies between missions are skipped.
 
 ## Co-op tips
 
 - **T07** puts the emitter carrier under pressure early. P1 has the SCV. Move the hero to safety and coordinate with P8 for air cover before setting up the rest of the base.
+- **BP02** scales its first ambush to the zealots near the new base. Either player can bring both defenders.
+- **BP06** still needs the crystal. If you attack the Overmind first, send a worker to collect the crystal while it recovers.
+- **BZ05** gives you three game minutes to prepare for the attack. The original solo mission allows six.
 - **BT04** can start two ending speeches if both target groups fall together. Agree on one group and leave the other standing through victory to keep the route you picked.
 - **BZ02** starts with an automatic battle. P4 receives an SCV with a psi emitter after about two game minutes. Move it west to the pair of drones. Each commander gets one. This also starts the shared economy. P1 can see the briefing and objectives while waiting.
 
@@ -44,6 +48,6 @@ Your settings, player identity and host checkpoints are under %LOCALAPPDATA%\Sta
 
 This is a free unofficial fork of [ShieldBattery](https://github.com/ShieldBattery/ShieldBattery) for private co-op. It uses a modified ShieldBattery game DLL with the original startup helper. Keep the distribution and all notices together. Never use it with Battle.net.
 
-The launcher contains no StarCraft installation, campaign maps or dialogue recordings. Both PCs read their own local files. To prevent split results, the launcher checks the last enemy Nexus before the P07 retreat, synchronizes the P10 opening objectives and skips a one-second wait after the BZ02 target falls. These changes apply only to verified temporary copies. The original archive stays intact.
+The launcher contains no StarCraft installation, campaign maps or dialogue recordings. Both PCs read their own local files. To prevent split results, the launcher checks the last enemy Nexus before the P07 retreat, synchronizes the P10 opening objectives and skips a one-second wait after the BZ02 target falls. BP02 also handles defender counts that could stall the rescue. These changes apply only to verified temporary copies. The original archive stays intact.
 
 Campaign conversion by R4Z0R84, TyrZ and Radio_Free_Zerg. See the [project](https://github.com/daltschu22/starcraft-coop) for the patches and gameplay audit. Third-party credits and terms are included under bin, lib and licenses.

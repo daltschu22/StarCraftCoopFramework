@@ -18,7 +18,7 @@ node windows/pair.mjs BZ03 x86_64 240 BZ04g
 node windows/pair.mjs BZ03 x86_64 240 under-fire
 ```
 
-When the fourth argument is omitted the runner plays an opening on the unmodified map. The `idle` case keeps playing the original without orders. Other cases use an isolated diagnostic map for each client, check that both copies match, then play until the game reports its result. The diagnostic sets up a situation such as losing a hero or reaching a timer boundary. It cannot insert victory, defeat, display-text or set-next-scenario actions. It checks every source trigger byte for byte in its original order against the selected baseline. The corrected baselines move one P07 record, mirror two P10 startup actions or change one BZ02 wait flag as detailed below. Both copies are removed on exit. Diagnostic runs never update a player's campaign save.
+When the fourth argument is omitted the runner plays an opening on the unmodified map. The `idle` case keeps playing the original without orders. Other cases use an isolated diagnostic map for each client, check that both copies match, then play until the game reports its result. The diagnostic sets up a situation such as losing a hero or reaching a timer boundary. It cannot insert victory, defeat, display-text or set-next-scenario actions. It checks every source trigger byte for byte in its original order against the selected baseline. The corrected baselines move one P07 record, mirror two P10 startup actions, add three BP02 fallback rules or change one BZ02 wait flag as detailed below. Both copies are removed on exit. Diagnostic runs never update a player's campaign save.
 
 If a run stops after synchronization, the runner identifies each client's last observed frame, pending test step, last original trigger change and any dialog. A pending test step can also mean that a test condition was too strict. Check the last original record and its consequences in the retained local failure log before changing a mission.
 
@@ -34,6 +34,14 @@ If a run stops after synchronization, the runner identifies each client's last o
 | Negative cases | In BZ03 and BZ09, change the shared state between the two players' turns. A split result must hold. |
 
 The negative cases deliberately create timing hazards. A failure in one of these setups is evidence about that situation. It does not establish how frequently it occurs in ordinary play. Collect per-step diagnostic output locally with `$env:COOP_VERBOSE = '1'`. Full game logs and secrets stay outside the repository.
+
+### BP02 ambush
+
+With both starting zealots from one player at the new base and none from the other, the original seven ambush rules leave switch 6 set indefinitely for that split. Both [original trials](evidence/ambush-13515-x86_64.tsv) built the Nexus at frame 368. The driver verified no ambush at 461 and again at 988. Sending a third zealot from the other player produced ten hydralisks by 1,019. The map could then release its Dark Templar, update both commanders' orders and run the warp gate ending.
+
+The temporary playable map keeps all 44 original records. Three computer rules immediately after record 16 handle unclaimed cases. They reuse the pack's existing waves for a team total of two, three or four-plus local defenders. Every original match clears the gate first. The [static comparison](evidence/ambush-layout.tsv) checks the old and new selection for all count classes. Five stands for five or more.
+
+The two original splits and one zealot each all produced nine hydralisks at frame 399 with the correction. Both players received two Dark Templar each and advanced to BP03 at 3,269. The test creates a base, protects its defenders and clears the ambush after counting it. The mission itself chooses the wave, supplies the reinforcements and plays the scenes. These runs test the encounter logic without measuring combat difficulty.
 
 ### Infested Command Centers
 

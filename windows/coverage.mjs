@@ -222,6 +222,21 @@ if (publish) {
   assert.deepEqual(decode(original.steps).slice(0, 3), decode(retreat.steps).slice(0, 3))
   assert.equal(cases.get('P07:story-early')?.decision, 'P08')
   assert.equal(cases.get('P07:story-fallen')?.decision, 'RETRY')
+  for (const split of ['20', '02', '11']) {
+    const fixed = cases.get('BP02:story-wave-' + split)
+    const at = row => new Map(decode(row.steps).map(s => s.split('@')))
+    assert.equal(fixed.decision, 'BP03')
+    const wave = at(fixed)
+    assert.ok(Number(wave.get('wave-9')) - Number(wave.get('nexus')) <= 62)
+    assert.ok(Number(wave.get('orders')) > Number(wave.get('reinforced')))
+    if (split !== '11') {
+      const old = at(cases.get('BP02:story-gap-' + split))
+      assert.equal(old.get('nexus'), wave.get('nexus'))
+      assert.ok(Number(old.get('relief')) - Number(old.get('waiting')) >= 30 * 16,
+        'Missing original delay for ' + split)
+      assert.ok(Number(old.get('wave-10')) > Number(old.get('relief')))
+    }
+  }
   for (const [before, after] of [['carrier', 'together'], ['after', 'delayed']]) {
     const baseline = cases.get('BZ02:story-' + before)
     const fixed = cases.get('BZ02:story-' + after)
