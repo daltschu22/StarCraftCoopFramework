@@ -127,7 +127,9 @@ async function main() {
     const running = execFileSync(join(process.env.SystemRoot, 'System32', 'tasklist.exe'),
       ['/FI', 'IMAGENAME eq StarCraft.exe', '/NH'], { encoding: 'utf8', windowsHide: true })
     if (/\bStarCraft\.exe\b/i.test(running)) throw Error('Close StarCraft before opening the co-op room.')
-    const preferences = { muted: Boolean(input.muted) }
+    // Respect ShieldBattery's local background-launch setting when running
+    // paired desktop checks. A remote guest cannot change focus preferences.
+    const preferences = { muted: Boolean(input.muted), background: process.env.SB_GAME_BACKGROUND === '1' }
     if (Number.isInteger(input.width)) preferences.width = Math.max(640, Math.min(input.width - 96, 1600))
     if (Number.isInteger(input.height)) preferences.height = Math.max(480, Math.min(input.height - 128, 1000))
     const options = sessionOptions(runtime, { install, archive, preferences, version, store, work, emit: send })

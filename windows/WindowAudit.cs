@@ -9,7 +9,7 @@ using System.Reflection;
 using System.Threading;
 using System.Windows.Forms;
 
-static class WindowAudit {
+static partial class WindowAudit {
     static IEnumerable<Control> All(Control parent) {
         foreach (Control c in parent.Controls) {
             yield return c;
@@ -17,12 +17,12 @@ static class WindowAudit {
         }
     }
 
-    static void WaitFor(Func<bool> ready, string stage) {
+    static void WaitFor(Func<bool> ready, string stage, int seconds = 75) {
         var watch = Stopwatch.StartNew();
         while (!ready()) {
             Application.DoEvents();
             Thread.Sleep(25);
-            if (watch.Elapsed.TotalSeconds > 75) throw new Exception("Timed out at " + stage);
+            if (watch.Elapsed.TotalSeconds > seconds) throw new Exception("Timed out at " + stage);
         }
     }
 
@@ -77,6 +77,8 @@ static class WindowAudit {
                     button("Check files").PerformClick();
                     WaitFor(() => All(view).OfType<Label>().Any(l => l.Text.Contains("78-map archive verified")), "verified inputs");
                     if (!All(view).OfType<CheckBox>().Single().Checked) throw new Exception("Mute was reset");
+                    if (args.Length == 3 && (args[2] == "--host" || args[2] == "--guest"))
+                        PlayTogether(view, button, box, args[2] == "--host");
                     if (args.Length > 2 && args[2] == "--report") {
                         var read = type.GetMethod("Read", flags);
                         var report = type.GetField("matchReport", flags);

@@ -21,7 +21,7 @@ const config = { install, archive, muted: true, width: 736, height: 608 }
 const active = new Set()
 function launch(index, profileName) {
   const dir = index === 0 ? pkg.host : pkg.guest
-  const env = { ...process.env, LOCALAPPDATA: join(work, profileName) }
+  const env = { ...process.env, LOCALAPPDATA: join(work, profileName), SB_GAME_BACKGROUND: '1' }
   delete env.NODE_OPTIONS
   delete env.NODE_PATH
   const profile = join(env.LOCALAPPDATA, 'StarCraft Co-op')

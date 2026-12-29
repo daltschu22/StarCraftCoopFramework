@@ -48,6 +48,15 @@ The development build produces two separate local directories and no ZIP. The de
 
 After running `node windows/sweep.mjs defense x86_64`, add `-Report` to the window audit command. It replays each commander's local observations through the extracted application's report view. It checks all 121 simulation comparisons, 240 commander samples, 40 original trigger changes and the mission decision. It also checks the previous mission was cleared and only allowlisted fields appear in the report.
 
+With StarCraft closed, run the following separately. Each uses its own local Windows profiles inside temporary directories. The two launches share only a loopback connection. The harnesses set ShieldBattery's background flag and mute game audio.
+
+```powershell
+.\windows\audit-ui.ps1 -Mode lab -Live
+node windows/desktop-audit.mjs lab reconnect
+```
+
+The live window check loads the application in each independent extraction, clicks through host and guest setup and passes the invitation over a local pipe. Both clients play T07 without orders. It checks the actual mission objectives, initial economy, synchronization and natural defeat, then uses the return and retry buttons. Both players must see the next briefing and retain the result of the previous attempt. The reconnect check leaves during T02, restarts the desktop workers, rejects a different guest and reopens the saved mission with the original guest. Use `release` in place of `lab` for the packaged version.
+
 ### Portable release
 
 After fetching the runtime and building the reader and desktop application, use `.\windows\build-release.ps1` to run upstream checks, build both release DLLs, statically link the relay and planner C runtimes and generate notices. Use `-SkipGates` only after the same checkout passed the complete upstream gates. Both the build script and the package command accept a different pinned ShieldBattery checkout.
@@ -65,7 +74,7 @@ The packager uses an explicit file list and verifies the two independent extract
 
 `build-maps.ps1` uses the Windows .NET Framework x64 compiler and a digest-checked StormLib 9.40 DLL. It builds the local reader under `local/runtime/bin`. No Rust, Node or Python installation is required to run the compiled reader. Pass `-Pack PATH` with `-Audit` to use a location other than Downloads.
 
-The reader checks the ZIP digest, selected member digest and embedded scenario digest before reading the briefing. It stages a selected mission and its local voice clips in a new private folder. In audit mode only a verified, temporary map is written. The [78-map briefing audit](../evidence/briefings.tsv) found 559 text cues, 481 voice clips and 126 objective text entries across the maps. Each mission has objectives, voiced text and one unvoiced text cue. The reader checks the PCM format, data length and duration of each voice against its transmission window. The table records counts and total voice milliseconds, rounded up per clip. Audio hardware and subjective playback quality need separate checks. The launcher's P10 copy uses the [verified introduction correction](../AUDIT.md#p10-intro-timing).
+The reader checks the ZIP digest, selected member digest and embedded scenario digest before reading the briefing. It stages a selected mission and its local voice clips in a new private folder. In audit mode only a verified, temporary map is written. The [78-map briefing audit](../evidence/briefings.tsv) found 559 text cues, 481 voice clips and 126 objective text entries across the maps. Each mission has objectives, voiced text and one unvoiced text cue. The reader checks the PCM format, data length and duration of each voice against its transmission window. The table records counts and total voice milliseconds, rounded up per clip. Audio hardware and subjective playback quality need separate checks. Audit mode also verifies the final scenario and map hashes of the [P10](../AUDIT.md#p10-intro-timing) and [BZ02](../AUDIT.md#bz02-rescue-timing) timing corrections.
 
 ## Probe
 
