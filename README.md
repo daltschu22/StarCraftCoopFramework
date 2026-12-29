@@ -6,7 +6,7 @@ Build a co-op campaign inside StarCraft 1 and Brood War. Two people should be ab
 
 ## Continue on Windows
 
-See the [Windows build and probe guide](windows/README.md), [checkpoint walkthrough](route/README.md) and [handoff](HANDOFF.md). The [32-bit](evidence/loaded-13515-x86.tsv) and [64-bit](evidence/loaded-13515-x86_64.tsv) results are from the installed game. The earlier [on-disk results](evidence/locators.tsv) are kept for comparison.
+See the [Windows build and probe guide](windows/README.md), [balance review](BALANCE.md), [checkpoint walkthrough](route/README.md) and [handoff](HANDOFF.md). The [32-bit](evidence/loaded-13515-x86.tsv) and [64-bit](evidence/loaded-13515-x86_64.tsv) results are from the installed game. The earlier [on-disk results](evidence/locators.tsv) are kept for comparison.
 
 Open [report.html](report.html) locally for an interactive walkthrough of 100 simulated transitions. No game installation is needed to view it. With Rust and Cargo installed, try the following from PowerShell at the repository root.
 

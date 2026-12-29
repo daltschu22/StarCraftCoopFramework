@@ -1,0 +1,29 @@
+# Co-op balance review
+
+The campaign currently preserves the supplied pack's difficulty. This review checks whether both commanders have useful work and access to the tools their objectives require. A head count alone cannot establish equal fighting power or a fair challenge.
+
+## Starting layout
+
+The [layout table](evidence/balance-layout.tsv) covers all 78 files before their scripts run. Each pair is in the same first and second commander order as [maps.tsv](route/maps.tsv). The 21 versions of BZ04 are separate rows. Counting them as independent missions would overstate patterns in that level.
+
+- 75 files place equal numbers of workers. The exceptions are T07, P10 and BP03.
+- 30 use identical counts of every mobile unit type. The other 48 include transport, support and hero differences. P10 and BP06 also pair different races.
+- Nine place different numbers of static defenses. T03 gives both commanders five workers, twelve marines, two vultures and three bunkers each. The turret counts are six and nine.
+- 28 have at least one difference in unit production rules, ten in upgrades and eight in technology. Rules include unused units and hidden campaign settings. An unequal rule matters if it blocks a required job or leaves one commander without a viable option.
+
+## Cases to check in play
+
+| Mission | Layout and script findings | What to observe |
+| --- | --- | --- |
+| T07 | P1 has five SCVs, P8 has four. Only four per side are near their bases. P1 has a separate SCV at the objective item location. Both get 170 minerals in their opening scripts. | Can the item carrier do its job while the other commander can affect the outcome? |
+| P10 | The second commander has no pre-placed army or base. Record 1 creates Terran units and structures for P7. | Verify the command center, workers and available production after startup. |
+| BP03 | P1 has no base in the placement data. Records 15–18 create combat units on shuttle arrival. Records 44–47 are involved in later base and worker access. | Check the first time P1 can act, then check that the later transfer works. |
+| BZ03 and BZ04 | The two players can earn different numbers of centers. | Preserve the earned allocation and check both roles after the transition. |
+
+## Method
+
+Run `python windows/balance.py` after preparing [StormLib and the pack](windows/README.md#live-trigger-evidence). The reader verifies both the archive member and scenario digest. It reads unit placement and the per-player overrides and defaults described by the [CHK format reference](https://www.starcraftai.com/map-making/chk-format). The table uses expansion rules where present. A runtime check is necessary to confirm which limits the game applies.
+
+`near_base`, `patches` and `geysers` use a 12-tile straight-line radius from a command center, hatchery, lair, hive or nexus. A dash means no such building is pre-placed. A nearby resource can be shared or blocked by terrain. The radius is a screening tool. No mineral income is inferred. Mobile counts use unit IDs 0–105 excluding workers. Defenses count bunkers, turrets, photon cannons and the two defensive colony types. Direct grants count actions that name a specific player for unit creation or transfer. Their volume does not measure how often the action runs or how many units it gives.
+
+To judge difficulty, use comparable ordinary playthroughs with roles swapped. Look for idle time, missing tech, a single player doing all mandatory interactions, resource starvation, and whether an enemy wave or deadline can realistically be met. Controlled trigger runs use accelerated or protected setups and cannot answer those questions on their own.
