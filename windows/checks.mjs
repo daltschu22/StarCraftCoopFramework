@@ -196,7 +196,8 @@ export function checkRun(id, test, goal, peers) {
         } else {
           requireThat(String(scenes[0]) === String(scenes[1]), 'Retreat timing differed between commanders')
           const introEnd = entries.find(t => t.row.record === '4' && t.action === 64).frame
-          const lastBase = triggers.find(t => t.signature === peers[0].proofs[2][1]).frame
+          const key = peers[0].proofs.find(([label]) => label === 'last-nexus')[1]
+          const lastBase = triggers.find(t => t.signature === key).frame
           requireThat((lastBase < introEnd) === (routeTest === 'early'), 'Wrong introduction overlap')
         }
       }

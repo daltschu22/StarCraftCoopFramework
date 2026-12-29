@@ -111,7 +111,7 @@ P06	loss	condition		0	24	1		0	0	24		c82b785f506fd94e95e2929c7971b1a3c1ca46ca07df
 P07	opening	original		0	11	0		0	0			e62f5a8171d58004ff326df160ed3642b10846d1a3f6f52168ebb0cd589eccd6
 P07	story-stagger	journey		4	11	4		0	0	13,24		45ce7b8393857b578edbcd4326a5f35dfc97eb3db70f41a274fdefe0503694ca
 P07	story-retreat	journey	shared-retreat	4	11	4		0	0	13,24		d3347e8e8f7bce2d95097de89da731b44c9cfdfd1bd14e7352345d733d8b5263
-P07	story-early	journey	shared-retreat	4	11	4		0	0	13,24		96e1b7fb48b1c1902381ae36eb30148db60a3abb0f03c612fd60e44761655c40
+P07	story-early	journey	shared-retreat	5	11	5		0	0	13,24		0d6330e1388b0c980df699a270032a5b53a387c35f070c9e6b6594449e4c6dfb
 P07	story-fallen	journey	shared-retreat	3	11	3		0	0	13,22,24		3bb3c5fa5f045236a99857b6adaec09bb680602a0bd4129540fcaed4fbd8fcca
 P07	win	condition	shared-retreat	0	11	1	4	0	0	13		a33564249f88666241155bbc647cf9ff643b66310f659267f16057801ac460e0
 P07	loss	condition	shared-retreat	0	11	1		0	0	24		32e67b8b67c1937744b34ad7295388fa3625b243757530cdc9ef1920624a1717
