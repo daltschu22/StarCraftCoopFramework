@@ -39,7 +39,12 @@ def rescue(mission, case, first, second, step, action, move, add, timer):
         # that arms the base loss condition.
         step("landing", 20, [switch(2), own(first, 83, 2), own(second, 83, 2),
                               own(first, 66, 2), own(second, 66, 2), own(5, 231, 2)],
-             protect(18, 230), destroy(5, 231))
+             protect(18, 230))
+        # Record 8 reads combat deaths. Sending both squads through the
+        # base lets the engine count the buildings they actually destroy.
+        step("engage", 20, [switch(4, False), bring(5, 231, 30, 2)],
+             action(46, player=first, unit=230, location=64, amount=10, op=2),
+             action(46, player=second, unit=230, location=64, amount=10, op=2))
         step("two-buildings", 20, [condition(15, 5, 231, 2), switch(4)])
         step("transport", 20, [switch(3), own(2, 69)])
         step("workers", 20, [switch(5), own(first, 64, 4), own(second, 64, 4)],

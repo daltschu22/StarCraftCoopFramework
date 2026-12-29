@@ -93,12 +93,21 @@ def story(mission, case, first, second, lead, follow, step, action, move, add, t
              action(43, player=20, unit=230, location=64, op=4), move(first, 0, 6))
         step("first-beacon", 60, [switch(60), switch(99), bring(first, 0, 6)], move(second, 0, 56))
         step("second-beacon", 90, [switch(100), bring(second, 0, 56)], move(first, 0, 90))
-        step("civilians", 110, [switch(54), switch(101), bring(first, 0, 90)],
-             action(23, player=1, unit=15, location=232))
-        step("lab-access", 135, [switch(56), switch(61), switch(41)], move(second, 0, 116))
-        step("security", 170, [switch(35), bring(second, 0, 116)], move(first, 0, 122))
-        step("second-gate", 185, [switch(36), bring(first, 0, 122)], move(second, 0, 146))
-        step("released", 195, [switch(38), bring(second, 0, 146)], move(first, 0, 193))
+        # The marine can walk off the small beacon during the transmission.
+        # Prove entry immediately and then wait for the original orders,
+        # combat and security triggers to clear the room.
+        step("at-lab", 90, [bring(first, 0, 90), bring(1, 15, 232, 3)])
+        step("civilians", 110, [switch(54), switch(101), switch(24)])
+        step("lab-access", 135, [switch(55), switch(56), switch(61), switch(41),
+             condition(3, 1, 15, 0, op=10, location=232)], move(second, 0, 116))
+        step("at-security", 135, [bring(second, 0, 116)])
+        # Aim at the map's own order destinations inside the larger
+        # regions. Their geometric centers fall on decorative terrain.
+        step("security", 170, [switch(35)], move(first, 0, 124))
+        step("at-gate", 170, [bring(first, 0, 122)])
+        step("second-gate", 185, [switch(36)], move(second, 0, 251))
+        step("at-prison", 185, [bring(second, 0, 146)])
+        step("released", 195, [switch(38)], move(first, 0, 193))
         step("encounter", 210, [switch(39), own(second, 99), own(7, 100), switch(41)],
              move(second, 99, 86))
         step("contact", 210, [switch(42), switch(23), switch(255, False)])
@@ -109,8 +118,12 @@ def story(mission, case, first, second, lead, follow, step, action, move, add, t
         if case == "story-meltdown":
             step("last-seconds", 210, [switch(49), countdown(6), switch(255, False)])
         else:
-            step("attack", 210, [switch(52), switch(49), bring(second, 0, 252)], move(first, 0, 215))
-            step("reactor", 210, [condition(3, 17, 195, 0, op=1, location=215), switch(49),
+            step("at-defense", 210, [bring(second, 0, 252), switch(49)])
+            step("attack", 210, [switch(52), switch(49)], move(first, 0, 215))
+            step("unlocked", 210, [condition(3, 17, 195, 0, op=1, location=215), switch(49)])
+            # Crossing the last beacon immediately preempts record 198
+            # on both players. Give its two waits time to finish first.
+            step("reactor", 210, [switch(49), switch(255, False), countdown(800),
                                   condition(1, amount=700)], move(second, 0, 43))
     elif mission == "BT04" and case in ("story-labs", "story-silos"):
         # Work through the targets separately. The last remaining target is

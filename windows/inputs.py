@@ -11,7 +11,7 @@ import json
 import struct
 import subprocess
 
-from fixture import align_disruptor, align_retreat, arrange, common_intro
+from fixture import align_ambush, align_disruptor, align_retreat, arrange, common_intro
 from inventory import record_id
 from scenario import MAPS, ROOT, actions, conditions, scenario, sections, triggers
 
@@ -63,6 +63,16 @@ def inspect(mission, case, source):
     # Check original records independently. P07 moves one intact record.
     # Only the one BZ02 Wait flag may differ within a record.
     baseline = original
+    if mission == "BP02" and (case.startswith("story-wave-") or case in ("win", "loss")):
+        correction = "shared-ambush"
+        baseline = list(triggers(align_ambush(source)))
+        if len(baseline) != 47 or baseline[:16] + baseline[19:] != original:
+            raise ValueError("Unexpected change to an original BP02 record")
+        for t, n, count in zip(baseline[16:19], (13, 11, 10), (2, 3, 4), strict=True):
+            sample = original[n - 1]
+            if (t[:20] != sample[:20] or t[40:] != bytes(20) + sample[60:]
+                    or list(conditions(t))[1:] != [(23, 18, count, 65, 0 if count == 4 else 10, 3, 0, 16, 0)]):
+                raise ValueError("Unexpected new BP02 condition or action")
     if mission == "P07" and case in ("story-retreat", "story-early", "story-fallen", "win", "loss"):
         correction = "shared-retreat"
         baseline = list(triggers(align_retreat(source)))
@@ -137,6 +147,8 @@ def inventory():
 
 
 if __name__ == "__main__":
+    from ambush import verify_waves
+    verify_waves()
     rows = list(inventory())
     data = io.StringIO()
     writer = csv.DictWriter(data, fieldnames=list(rows[0]), delimiter="\t", lineterminator="\n")

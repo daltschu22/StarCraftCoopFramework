@@ -84,7 +84,8 @@ export function checkRun(id, test, goal, peers) {
   const outcomeCode = decision.kind === 'NEXT' ? decision.next : decision.kind
   const standard = maps.get(id).next === 'end' ? 'END' : maps.get(id).next
   const routeTest = test.replace(/^story-/, '')
-  const expected = {
+  const escaped = id === 'Z08' && ['west', 'east', 'south'].includes(routeTest)
+  const expected = escaped ? 'RETRY' : {
     win: standard,
     loss: 'RETRY', idle: 'RETRY', expired: 'RETRY', timeout: 'RETRY', exposed: 'RETRY', meltdown: 'RETRY',
     overrun: 'RETRY', collapse: 'RETRY', fallen: 'RETRY', carrier: 'HOLD', stagger: 'HOLD',
@@ -314,7 +315,7 @@ export function checkRun(id, test, goal, peers) {
       }
     }
     if (id === 'BT07') {
-      for (const n of [6, 8, 9, 44, 46, 85, 88, 106, 133, 153, 155, 162, 163, 164]) bothAt(n, 64)
+      for (const n of [6, 8, 9, 44, 46, 85, 88, 106, 133, 153, 154, 155, 162, 163, 164]) bothAt(n, 64)
       requireThat(entries.some(t => t.role === 1 && t.row.record === '165' && t.action === 64) &&
         entries.some(t => t.role === 0 && t.row.record === '210' && t.action === 64),
         'Both roles need the new mission orders')
@@ -325,6 +326,9 @@ export function checkRun(id, test, goal, peers) {
         bothAt(179, 64)
         bothAt(198, 64)
         bothAt(7, 2)
+        const unlocked = entries.filter(t => t.row.record === '198' && t.action === 64)
+        const reactor = entries.find(t => t.row.record === '7')
+        requireThat(unlocked.every(t => t.frame < reactor.frame), 'Reactor reached during the unlock scene')
       }
     }
     if (id === 'T07') {
@@ -334,6 +338,13 @@ export function checkRun(id, test, goal, peers) {
       bothAt(test === 'exposed' ? 1 : 3, 3)
       if (test === 'exposed') requireThat(!numbers.includes(3), 'Delivery happened in the exposed case')
       if (test === 'covered') requireThat(!numbers.includes(1), 'The protected hero still died')
+      if (test === 'story-withdraw') {
+        const times = evidence.steps.map(s => Number(s.split('@')[1]))
+        requireThat(times.length === 4 && times[1] > times[0] && times[2] > times[1] &&
+          times[2] < times[3] && times[3] >= 120 * 16, 'Missing escort or return to base')
+        requireThat(!numbers.includes(1) && entries.find(t => t.row.record === '3').frame >= times[3],
+          'The hero died or the delivery started before withdrawal')
+      }
       if (test === 'delivery' && numbers.includes(1)) {
         const first = n => entries.find(t => Number(t.row.record) === n).frame
         requireThat(first(3) < first(1), 'The loss sequence preceded early delivery')

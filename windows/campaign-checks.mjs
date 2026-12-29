@@ -32,10 +32,32 @@ export function campaignChecks(id, path, entries, states, bothAt) {
       changed(10)
     }
   }
+  if (id === 'Z05') {
+    for (const n of [2, 4, 5, 10, path === 'doors' ? 35 : 36]) bothAt(n, 64)
+    completed(33)
+    assert.ok(!entries.some(t => Number(t.row.record) === (path === 'doors' ? 36 : 35)),
+      'Both alternative door scripts fired')
+    if (path === 'doors') bothAt(26, 64)
+    bothAt(6, 1)
+  }
+  if (id === 'Z08') {
+    changed(12, 64, 0)
+    const expected = { west: 14, east: 15, south: 16, intercept: 23 }[path]
+    bothAt(expected, 1)
+    assert.ok(!entries.some(t => [1, 2, 14, 15, 16, 23].includes(Number(t.row.record)) &&
+      Number(t.row.record) !== expected), 'Unexpected second ending in Z08')
+  }
   if (id === 'BP01') {
     changed(97, 64, 0)
     bothAt(101, 1)
     bothAt(104, 1)
+  }
+  if (id === 'BP02') {
+    const first = changed(23, 64, 0)
+    const second = changed(40, 64, 1)
+    assert.ok(changed(24, 64, 0) > first && changed(41, 64, 1) > second, 'Missing second objectives')
+    bothAt(34, 64)
+    assert.ok(changed(18, 1, 0) > first && changed(3, 1, 1) > second, 'Missing gate encounters')
   }
   if (id === 'BP04') {
     completed(9, 11, 12, 8, 14, 18, 21)
@@ -90,14 +112,28 @@ export function campaignChecks(id, path, entries, states, bothAt) {
     completed(63)
   }
   if (id === 'BZ01') {
-    if (loss) bothAt(77, 1)
-    else ordered([12, 22, 28, 36, 47, 59, 65, 67], true)
+    if (loss) {
+      completed(12)
+      bothAt(77, 1)
+      assert.ok(!entries.some(t => t.row.record === '78'), 'Lost the squad instead of the hive')
+    } else ordered([12, 22, 28, 36, 47, 59, 65, 67], true)
   }
   if (id === 'BZ05') {
     bothAt(5, 64)
     bothAt(11, 64)
     assert.ok(saved.some(s => s.timer === 180), 'Missing enemy arrival clock')
     if (!loss) ordered([17, 6, 7, 8])
+  }
+  if (id === 'BZ06') {
+    bothAt(34, 64)
+    bothAt(35, 64)
+    for (const role of [0, 1]) {
+      const updates = entries.filter(t => t.role === role && t.action === 64 &&
+        Number(t.row.record) >= 43 && Number(t.row.record) <= 73)
+      assert.deepEqual(updates.map(t => 73 - Number(t.row.record)),
+        Array.from({ length: 31 }, (_, i) => 30 - i), 'Missing or repeated target count')
+    }
+    bothAt(2, 1)
   }
   if (id === 'BZ08') {
     ordered([21, 22, 24, 25, 26, 31])

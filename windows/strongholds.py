@@ -17,9 +17,16 @@ def stronghold(mission, case, first, second, step, action, move, timer):
                             switch(253, False), switch(254, False), score(0)],
              protect(18, 53), *([] if case == "story-loss" else [protect(1, 133)]))
         if case == "story-loss":
-            step("fallen", 40, [bring(1, 133, 3), switch(253, False)],
-                 action(23, player=1, unit=133, location=3, op=1))
-            step("casualty", 40, [condition(15, 17, 133, 1), switch(254, False)])
+            # Trigger the first attack and let the mission remove the
+            # building's invulnerability. Secure it, then bring the enemy
+            # squad in for a combat loss that record 77 can actually count.
+            step("alarm", 24, [bring(1, 133, 3), own(4, 39, 4)], move(first, 53, 36))
+            step("approach", 24, [switch(10), bring(1, 133, 3)], move(first, 53, 4))
+            step("claimed", 24, [bring(second, 133, 3), score(1), switch(253, False)],
+                 move(first, 53, 36), action(39, player=4, unit=39, location=64, amount=23, op=0))
+            step("assault", 24, [bring(second, 133, 3), bring(4, 39, 23)],
+                 action(46, player=4, unit=39, location=64, amount=3, op=2))
+            step("casualty", 24, [condition(15, second, 133, 1), switch(254, False)])
         else:
             sites = [(4, 3, second), (5, 6, first), (7, 8, second), (9, 10, first),
                      (11, 12, second), (15, 16, first), (84, 85, first)]

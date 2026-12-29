@@ -164,7 +164,36 @@ def align_retreat(data):
     return data.replace(old, gate + scene + ai, 1)
 
 
+def align_ambush(data):
+    # Keep all seven original cases first. Every successful case clears
+    # switch 6. Only otherwise unmatched splits reach these three fallbacks.
+    if hashlib.sha256(data).hexdigest() != MAPS["BP02"]["scenario_sha256"]:
+        raise ValueError("Unexpected BP02 source")
+    records = list(triggers(data))
+    if len(records) != 44:
+        raise ValueError("Unexpected BP02 trigger count")
+    extra = bytearray()
+    for n, count in ((13, 2), (11, 3), (10, 4)):
+        t = bytearray(records[n - 1])
+        if (t[15:17] != bytes([11, 6]) or t[35] != 3 or t[55] != 3 or not t[2375]
+                or t[20] != 23 or t[32] != 65):
+            raise ValueError("Unexpected BP02 ambush")
+        # Bring force 1 exactly 2/3 or at least 4 zealots to region 23.
+        struct.pack_into("<II", t, 24, 18, count)
+        t[34] = 0 if count == 4 else 10
+        t[40:60] = bytes(20)
+        extra += t
+    out = bytearray()
+    for name, body in sections(data):
+        if name == b"TRIG":
+            body = body[:16 * 2400] + extra + body[16 * 2400:]
+        out += struct.pack("<4sI", name, len(body)) + body
+    return bytes(out)
+
+
 def arrange(data, mission, case, steps=None):
+    if mission == "BP02" and (case.startswith("story-wave-") or case in ("win", "loss")):
+        data = align_ambush(data)
     if mission == "BZ02" and case in ("story-together", "story-overrun", "story-delayed", "win", "loss"):
         data = align_disruptor(data)
     if mission == "P07" and case in ("story-retreat", "story-early", "story-fallen", "win", "loss"):

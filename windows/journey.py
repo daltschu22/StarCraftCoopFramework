@@ -123,6 +123,20 @@ def journey(mission, case, data, action):
                           own(follow, 0, 12), own(follow, 32, 2), own(lead, 74, 4)])
         finish = 45 if case in ("overlap", "shared-start") else 90
         step("heroes", finish, [own(18, 75), own(18, 82), own(18, 28)], action(22, player=3, unit=147))
+    elif mission == "T07" and case == "story-withdraw":
+        # Use move orders to test the briefing advice. The Wraith must
+        # reach the carrier, then the hero and the emitter must travel
+        # back into the base. Leave combat and pathfinding to the game.
+        step("takeoff", 8, [own(first, 16), own(first, 7, 5), own(second, 8), bring(18, 217, 4)],
+             action(46, player=second, unit=8, location=64, amount=4, op=0))
+        step("air-cover", 8, [bring(second, 8, 4), bring(first, 7, 4), bring(18, 217, 4)],
+             action(46, player=first, unit=16, location=64, amount=3, op=0),
+             action(46, player=first, unit=7, location=4, amount=3, op=0))
+        step("withdrawn", 8, [bring(first, 16, 3), bring(first, 7, 3, 5), bring(18, 217, 3)])
+        # Only the ending is staged. Relocate the workers at the base
+        # together so the SCV carrying the emitter is among them.
+        step("delivery", 120, [bring(first, 16, 3), bring(18, 217, 3)],
+             action(39, player=first, unit=7, location=3, amount=1, op=0))
     elif mission == "T07" and case in ("delivery", "exposed", "covered"):
         step("carrier", 1, [bring(first, 7, 4), own(first, 7, 5), own(second, 7, 4)])
         step("economies", 20, [own(first, 106), own(second, 106), own(first, 114), own(second, 114),
@@ -172,6 +186,12 @@ def journey(mission, case, data, action):
     elif mission in ("Z04", "BP01", "BP04", "BP07") and case.startswith("story-"):
         from rescues import rescue
         rescue(mission, case, first, second, step, action, move, add, timer)
+    elif mission == "BP02" and case.startswith("story-"):
+        from ambush import ambush
+        ambush(case, first, second, step, action, move, add)
+    elif mission in ("BZ06", "Z05", "Z08") and case.startswith("story-"):
+        from events import events
+        events(mission, case, first, second, step, action, move, add)
     elif mission == "BT02" and case.startswith("story-"):
         from boarding import boarding
         boarding(case, first, second, step, action, move)

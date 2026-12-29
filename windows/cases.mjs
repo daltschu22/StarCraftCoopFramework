@@ -27,6 +27,11 @@ export const groups = {
   rescues: ['Z04:story-hatch', 'Z04:story-loss', 'BP01:story-shuttle',
     'BP04:story-crystal', 'BP04:story-loss', 'BP07:story-escape'],
   boarding: ['BT02:story-fleet', 'BT02:story-loss'],
+  ambush: ['BP02:story-gap-20', 'BP02:story-gap-02'],
+  defenders: ['20', '02', '11', '00', '01', '10', '12', '21', '22', '30', '04']
+    .map(split => 'BP02:story-wave-' + split),
+  events: ['BZ06:story-counter', 'Z05:story-doors', 'Z05:story-bypass',
+    'Z08:story-west', 'Z08:story-east', 'Z08:story-south', 'Z08:story-intercept'],
   expedition: ['BT03:story-pass', 'BT03:story-loss', 'BT05a:story-escape', 'BT05b:story-escape',
     'BT06:story-ferry', 'BT06:story-loss', 'BT08:story-medics'],
   strongholds: ['BZ01:story-hives', 'BZ01:story-loss', 'BZ05:story-revenge', 'BZ05:story-loss',
@@ -38,7 +43,7 @@ export const groups = {
   idle: ['T07:idle', 'T03:idle'],
   intro: ['P10:supply', 'P10:overlap', 'P10:shared-start', 'P10:shared-late'],
   shortcut: ['T03:no-shortcut'],
-  economy: ['P10:supply', 'T07:delivery', 'T07:exposed', 'T07:covered', 'BP03:relief'],
+  economy: ['P10:supply', 'T07:delivery', 'T07:exposed', 'T07:covered', 'T07:story-withdraw', 'BP03:relief'],
   victories: [...maps.values()].filter(m => m.next !== 'branch')
     .map(m => m.id + (m.id === 'T03' ? ':survive' : ':win')),
   defeats: [...maps.keys()].map(id => id + (id === 'T03' ? ':lose-first' : ':loss')),
