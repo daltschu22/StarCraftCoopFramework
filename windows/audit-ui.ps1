@@ -18,17 +18,13 @@ try {
     & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:exe /codepage:65001 /platform:x64 /optimize+ /warnaserror+ /reference:System.Windows.Forms.dll,System.Drawing.dll "/out:$test" "$PSScriptRoot\WindowAudit.cs" "$PSScriptRoot\LiveWindow.cs"
     if ($LASTEXITCODE) {throw 'The window audit did not build'}
     $harnesses += $test
-    if ($Live) {continue}
-    if ($Report) {
-        $role = [int]($entry -eq $pkg.guest)
-        & "$dir\bin\node.exe" --no-warnings "$PSScriptRoot\audit-report.mjs" $dir $test $Pack $Install $role
-    } else {
-        & $test $Pack $Install
-    }
+    if ($Live -or $Report) {continue}
+    & $test $Pack $Install
     if ($LASTEXITCODE) {throw 'Window integration check failed'}
   }
-  if ($Live) {
-    & "$($pkg.host)\bin\node.exe" --no-warnings "$PSScriptRoot\audit-windows.mjs" @harnesses $Pack $Install
+  if ($Live -or $Report) {
+    $audit = if ($Live) { 'audit-windows.mjs' } else { 'audit-report.mjs' }
+    & "$($pkg.host)\bin\node.exe" --no-warnings "$PSScriptRoot\$audit" @harnesses $Pack $Install
     if ($LASTEXITCODE) {throw 'Paired window integration check failed'}
   }
 } finally {

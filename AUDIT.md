@@ -100,6 +100,14 @@ Choose **Save match report…** in each launcher's footer before starting anothe
 
 The `sample` rows include the game's elapsed time, countdown, objective index and economy every 240 frames. Sync messages cross the private network and may arrive later than the corresponding local events. Compare by frame and slot, regardless of file order. The optional export records only the most recent attempt. It contains no map text or room credentials. It does not participate in the decision to save.
 
+To check both exports locally, run the following from the repository with Node 24. Use files from the same attempt. The exports omit room IDs, so matching opening frames alone cannot identify an attempt.
+
+```powershell
+node windows/compare-reports.mjs "C:\path\host.tsv" "C:\path\guest.tsv"
+```
+
+The comparison checks the sequence of sync notices, unit and economy samples, objective IDs, trigger records and cursors. It reports the first difference within each stream. If either report was saved mid-game, the comparison stops at the last shared sync with samples from both commanders. If both sides saw the same final verdict, the comparison includes the remaining triggers through that frame. A shared `HOLD` means the current checkpoint was kept. The comparison reads only the two local files and the project tables.
+
 ## P10 intro timing
 
 In the [four paired runs](evidence/intro-13515-x86_64.tsv), P7 started the original introduction at frame 2 and P2 at frame 33. Only P7 received the opening objective. Destroying the target during the introduction at 45 game seconds put the final speech on different frames. P2 saw defeat and P7 saw victory. The planner held the checkpoint. The same input at 90 seconds let both players win. This timing exercise shows a reproducible failure mode. It does not measure its frequency in normal play.
