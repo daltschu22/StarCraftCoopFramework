@@ -1,19 +1,24 @@
 // Start the actual worker from two isolated extractions. The desktop uses
 // this exact stdin/stdout protocol. Never print room invitations or paths.
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { DatabaseSync } from 'node:sqlite'
 import { install } from './probe.mjs'
 
 const [mode, test = 'files'] = process.argv.slice(2)
-assert.ok(['release', 'lab'].includes(mode) && ['files', 'reconnect', 'compatibility'].includes(test))
+const preview = mode === 'preview'
+assert.ok(preview ? test === 'custom' : ['release', 'lab'].includes(mode) &&
+  ['files', 'reconnect', 'compatibility', 'custom'].includes(test))
 const local = resolve(import.meta.dirname, '..', 'local')
-const pkg = JSON.parse(readFileSync(join(local, mode + '-package.json')))
+const kit = test === 'custom' && JSON.parse(readFileSync(join(local, 'custom.json')))
+const pkg = preview ? { host: kit.app, guest: join(dirname(kit.app), 'verify-Coop-Player-Preview'),
+  version: createHash('sha256').update(readFileSync(join(kit.app, 'build.json'))).digest('hex') } :
+  JSON.parse(readFileSync(join(local, mode + '-package.json')))
 assert.notEqual(pkg.host, pkg.guest)
 const work = mkdtempSync(join(local, 'desktop-'))
 const archive = join(local, 'CoopCampaign_v1.2.3.35.zip')
@@ -23,14 +28,14 @@ function launch(index, profileName, dir = index === 0 ? pkg.host : pkg.guest, ve
   const env = { ...process.env, LOCALAPPDATA: join(work, profileName), SB_GAME_BACKGROUND: '1' }
   delete env.NODE_OPTIONS
   delete env.NODE_PATH
-  const profile = join(env.LOCALAPPDATA, 'StarCraft Co-op')
+  const profile = join(env.LOCALAPPDATA, preview ? 'StarCraft Co-op Preview' : 'StarCraft Co-op')
   mkdirSync(env.LOCALAPPDATA, { recursive: true })
   const worker = spawn(join(dir, 'bin', 'node.exe'), ['--no-warnings', 'runtime/launcher.mjs'],
     { cwd: dir, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true, env })
   const lines = createInterface({ input: worker.stdout })[Symbol.asyncIterator]()
   const exited = once(worker, 'close')
   const side = {
-    profile,
+    profile, events: [],
     send(action, fields) { worker.stdin.write(JSON.stringify({ ...fields, action }) + '\n') },
     async wait(type, check = () => true) {
       const limit = setTimeout(() => worker.stdin.end(), 150000)
@@ -39,8 +44,10 @@ function launch(index, profileName, dir = index === 0 ? pkg.host : pkg.guest, ve
           const { value, done } = await lines.next()
           if (done) throw Error('Worker stopped waiting for ' + type)
           const msg = JSON.parse(value)
+          if (test === 'custom' && ['trigger', 'state', 'synced', 'objectives'].includes(msg.type)) side.events.push(msg)
           if (msg.type === type && check(msg)) return msg
-          if (msg.type === 'failure') throw Error('Worker rejected ' + type + ' on side ' + index)
+          if (msg.type === 'failure') throw Error('Worker rejected ' + type + ' on side ' + index +
+            (test === 'custom' ? ' ' + msg.message : ''))
         }
       } finally { clearTimeout(limit) }
     },
@@ -184,9 +191,106 @@ async function reconnect() {
   }
 }
 
+// Run real game processes via both desktop workers. A folder and its
+// independently packed ZIP must share the same campaign and save identity.
+async function custom() {
+  const folder = join(work, 'campaign')
+  const zip = join(work, 'Live signal.zip')
+  const options = { windowsHide: true, encoding: 'utf8' }
+  execFileSync('python', [resolve(local, '..', 'custom', 'test_maps.py'), folder, '--live'], options)
+  const result = JSON.parse(execFileSync(join(kit.kit, 'coop-pack.exe'), ['pack', folder, zip], options))
+  assert.ok(result.ok && /^[a-f0-9]{64}$/.test(result.campaignSha256))
+  assert.deepEqual(result.missions[0].branches, { 2: 'C02', 3: 'C03' })
+  const sides = [launch(0, 'Host'), launch(1, 'Guest')]
+  const [host, guest] = sides
+  const wait = type => Promise.all(sides.map(side => side.wait(type)))
+  const inputs = { ...config, archive: '' }
+  const codes = await Promise.all(sides.map(async (side, i) => {
+    await side.home()
+    side.send('select', { file: i ? zip : folder })
+    const pack = await side.wait('home')
+    assert.ok(pack.custom && pack.missions.length === 3 && pack.packCode === result.campaignSha256.slice(0, 10))
+    side.send('check', inputs)
+    assert.equal((await side.wait('checked')).maps, 3)
+    return pack.multiplayer
+  }))
+  assert.equal(codes[0], codes[1])
+  host.send('host', { ...inputs, ip: '127.0.0.1', mission: 'C01' })
+  guest.send('join', { ...inputs, invite: (await host.wait('hosting')).invite })
+  const rounds = [['C01', 'regular', 'RETRY'], ['C01', 'easy', 'NEXT'], ['C03', 'regular', 'END']]
+  const rows = ['mission\tslots\tdifficulty\tframe\tsamples\tchanges\tbranch\tdecision\tmanifest_sha256']
+  for (const [i, [id, level, kind]] of rounds.entries()) {
+    const briefs = await wait('briefing')
+    const slots = id === 'C01' ? [1, 2] : [3, 8]
+    assert.deepEqual(briefs[0].brief, briefs[1].brief)
+    assert.deepEqual(briefs.map(b => b.role), [0, 1])
+    for (const b of briefs) {
+      assert.equal(b.id, id)
+      assert.equal(b.attempt, i + 1)
+      assert.equal(b.difficulty, 'regular')
+      assert.equal(b.easyAvailable, id === 'C01')
+      assert.deepEqual(b.slots, slots)
+    }
+    let round = briefs[0].round
+    assert.equal(round, briefs[1].round)
+    if (level === 'easy') {
+      guest.send('ready', { round })
+      await host.wait('ready', m => m.peer && !m.local)
+      host.send('difficulty', { round, difficulty: level })
+      const next = await wait('difficulty')
+      assert.ok(next.every(m => m.difficulty === level && m.round !== round && m.round === next[0].round))
+      round = next[0].round
+    }
+    console.log('Starting custom', id, level, 'slots', slots.join(','))
+    for (const s of sides) { s.events = []; s.send('ready', { round }) }
+    const reports = await wait('result')
+    assert.deepEqual(reports[0], reports[1])
+    if (reports[0].trace === 'unknown') {
+      console.log('Unconfirmed result', reports[0].reason, reports[0].frame)
+      console.log('Observed records', host.events.filter(e => e.type === 'trigger').map(e =>
+        [e.frame, e.role, e.record, e.cursor]))
+    }
+    assert.equal(reports[0].trace, ['loss', 'win,record:3', 'win'][i])
+    for (const side of sides) {
+      const state = side.events.find(m => m.type === 'state' && m.frame === 240)
+      assert.ok(state?.state.allies.every(Boolean) && state.players.every(p => p.mobile > 0))
+      assert.ok(side.events.some(m => m.type === 'objectives' && m.text === 'Reach the relay.'))
+      const triggers = side.events.filter(m => m.type === 'trigger' && m.record === (id === 'C01' ? 3 : 1))
+      assert.deepEqual([...new Set(triggers.map(t => t.role))].sort(), [0, 1])
+    }
+    sides.forEach(s => s.send('return'))
+    const pair = await wait('complete')
+    for (const [n, m] of pair.entries()) {
+      assert.equal(m.kind, kind)
+      assert.equal(m.next, ['C01', 'C03', undefined][i])
+      assert.ok(sides[n].events.some(t => t.type === 'synced' && t.frame === 240))
+    }
+    const { frame, samples, events, record } = reports[0]
+    console.log('Custom', id, level, kind, 'frame', frame, 'events', events)
+    rows.push([id, slots, level, frame, samples, events, record ?? '', kind, pkg.version].join('\t'))
+    if (kind !== 'END') host.send('advance', { round })
+  }
+  await Promise.all(sides.map(s => s.close()))
+  for (const side of sides) {
+    const db = new DatabaseSync(join(side.profile, 'Custom', result.campaignSha256, 'campaigns.sqlite3'), { readOnly: true })
+    try {
+      const history = db.prepare('SELECT mission,difficulty,decision FROM history ORDER BY attempt').all()
+      assert.deepEqual(history.map(r => [r.mission, r.difficulty, r.decision]), side === host ? rounds : [])
+      if (side === host) {
+        const save = db.prepare('SELECT * FROM campaigns').get()
+        assert.ok(save.completed && save.mission === 'C03' && save.attempt === 3 && !save.active)
+      }
+    } finally { db.close() }
+  }
+  if (mode === 'release') writeFileSync(resolve(local, '..', 'evidence', 'package-custom-13515-x86_64.tsv'),
+    rows.join('\n') + '\n')
+  console.log('PASS live custom folder and ZIP, retry, branch, slot switch, completed host save')
+}
+
 try {
   if (test === 'files') for (const index of [0, 1]) await files(index)
   else if (test === 'compatibility') await compatibility()
+  else if (test === 'custom') await custom()
   else await reconnect()
 } finally {
   await Promise.allSettled([...active].map(side => side.close()))

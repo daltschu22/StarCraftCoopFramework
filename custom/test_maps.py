@@ -1,5 +1,7 @@
-"""Build tiny, original scenario fixtures for the reader and room checks.
-These deliberately have no art, sound or dependencies on another campaign.
+"""Build original scenarios for the reader and room checks.
+
+The default fixtures need only the kit. The optional live test reads
+editor settings from a verified local map, with no art, voice or scripts.
 """
 import ctypes as c
 import json
@@ -65,7 +67,7 @@ def trigger(kind, text=0, when=18, owner=18):
 
 
 def make(path, slots=(0, 1), forces=(0, 0), alliance=10, title="Relay", branch=False, loss=True,
-         no_triggers=False, random_race=False, missing_start=False, split=False, relative=False):
+         no_triggers=False, random_race=False, missing_start=False, split=False, relative=False, lose_first=False):
     owner, force, race = bytearray(12), bytearray(20), bytearray(12)
     units = bytearray()
     for i, p in enumerate(slots):
@@ -83,6 +85,15 @@ def make(path, slots=(0, 1), forces=(0, 0), alliance=10, title="Relay", branch=F
         extra = units[-36:]
         struct.pack_into("<IHH", extra, 0, 3, 480, 448)
         units += extra
+    if sys.argv[2:] == ["--live"]:
+        # StarCraft records a draw when every active slot wins. Give the
+        # two allied humans an opposing computer on a separate force.
+        owner[5], force[5], race[5] = 5, 1, 0
+        for unit in (214, 37):
+            u = bytearray(36)
+            struct.pack_into("<IHHH", u, 0, 1 + len(units) // 36, 1616, 1632, unit)
+            u[16] = 5
+            units += u
     force[16] = alliance
     strings = [title, "Reach the relay.", "Team", "Signal sent.", "left.scx", "right.scx"]
     header = struct.pack("<H", len(strings))
@@ -92,16 +103,17 @@ def make(path, slots=(0, 1), forces=(0, 0), alliance=10, title="Relay", branch=F
         body += s.encode() + b"\0"
     triggers = trigger(12, 2, 1)
     if branch:
-        triggers += trigger(41, 5, 9) + trigger(41, 6, 30)
-    victory = trigger(1, owner=0 if split else 18)
+        right = branch == "right"
+        triggers += trigger(41, 5, 30 if right else 9) + trigger(41, 6, 9 if right else 30)
+    victory = trigger(1, when=45 if lose_first else 18, owner=0 if split else 18)
     if relative:
         # Current Player commands a unit. Adding an owner changes the meaning.
         victory[15] = 2
         victory[4] = 13
     triggers += victory
     if loss:
-        triggers += trigger(2, when=45, owner=0 if split else 18)
-    data = b"".join(chunk(key, value) for key, value in [
+        triggers += trigger(2, when=18 if lose_first else 45, owner=0 if split else 18)
+    fields = [
         ("VER ", struct.pack("<H", 205 if path.suffix == ".scx" else 59)),
         ("TYPE", b"RAWB" if path.suffix == ".scx" else b"RAWS"),
         ("IOWN", owner), ("OWNR", owner), ("SIDE", race), ("ERA ", bytes(2)),
@@ -109,7 +121,21 @@ def make(path, slots=(0, 1), forces=(0, 0), alliance=10, title="Relay", branch=F
         ("UNIT", units), ("THG2", b""), ("MASK", b"\xff" * 4096),
         ("STR ", header + body), ("SPRP", struct.pack("<HH", 1, 2)),
         ("FORC", force), ("MRGN", bytes(255 * 20)), ("TRIG", b"" if no_triggers else triggers),
-    ])
+    ]
+    if sys.argv[2:] == ["--live"]:
+        # The map reader accepts a small diagnostic CHK. StarCraft also
+        # needs editor settings for a playable map. Use the local editor
+        # sections only, keeping our terrain, placements and scripts.
+        sys.path.insert(0, str(root / "windows"))
+        from scenario import sections, scenario
+        original = dict(sections(scenario("BP02")))
+        data = dict(fields)
+        for key in ("IVE2", "VCOD", "PUNI", "PUPx", "PTEx", "UNIx", "UPGx", "TECx"):
+            data[key] = original[key.encode()]
+        data.update({"SWNM": bytes(1024), "UPRP": bytes(1280), "UPUS": bytes(64),
+                     "WAV ": bytes(2048), "MBRF": b"", "COLR": bytes(range(8))})
+        fields = [(key.decode(), data[key.decode()]) for key in original if key.decode() in data]
+    data = b"".join(chunk(key, value) for key, value in fields)
     archive, member = H(), H()
     if path.exists():
         raise ValueError("Choose a fresh fixture folder")
@@ -128,12 +154,26 @@ def make(path, slots=(0, 1), forces=(0, 0), alliance=10, title="Relay", branch=F
 
 if __name__ == "__main__":
     directory = Path(sys.argv[1]).resolve()
-    if directory.parent != base or not directory.name.startswith("exercise-"):
+    live = (sys.argv[2:] == ["--live"] and directory.name == "campaign"
+            and directory.parent.name.startswith("desktop-") and directory.parent.parent == base)
+    if not live and (directory.parent != base or not directory.name.startswith("exercise-")):
         raise ValueError("Expected a new local exercise directory")
     if len(sys.argv) == 3 and sys.argv[2] == "--check-asset":
         check_asset(directory / "Co-op.scm")
         sys.exit(0)
     directory.mkdir()
+    if sys.argv[2:] == ["--live"]:
+        # These small maps run through real UMS results. Use a non-default
+        # branch, followed by a different slot pair without an Easy variant.
+        make(directory / "fork.scx", branch="right", lose_first=True)
+        make(directory / "retry.scx", branch="right")
+        make(directory / "left.scx", title="Left")
+        make(directory / "right.scx", title="Right", slots=(2, 7))
+        (directory / "campaign.json").write_text(json.dumps({
+            "format": 1, "title": "Live signal", "missions": [
+                {"file": "fork.scx", "easy": "retry.scx", "next": "branch"},
+                {"file": "left.scx", "next": "end"}, {"file": "right.scx"}]}), encoding="utf8")
+        sys.exit(0)
     make(directory / "Signal.scx")
     make(directory / "Training.scx", title="Training")
     make(directory / "Home.scm", slots=(2, 7), title="Home")

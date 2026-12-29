@@ -2,6 +2,15 @@ param([ValidateSet("lab","release")][string]$Mode = 'lab', [switch]$Report, [swi
       [string]$Pack = "$PSScriptRoot\..\local\CoopCampaign_v1.2.3.35.zip",
       [string]$Install = "C:\Program Files (x86)\StarCraft")
 $ErrorActionPreference='Stop'
+if ($Live) {
+    # A player may already be hosting a room before StarCraft starts.
+    # Let them keep the game slot until they close their own launcher.
+    $players = @(Get-Process -Name 'Campaign Co-op' -ErrorAction SilentlyContinue)
+    if ($players.Count) {
+        Write-Output 'Waiting for the open player launcher to close before starting a test game.'
+        Wait-Process -InputObject $players -ErrorAction SilentlyContinue
+    }
+}
 $local = (Resolve-Path -LiteralPath "$PSScriptRoot\..\local").Path
 $Pack = (Resolve-Path -LiteralPath $Pack).Path
 $pkg = Get-Content -Raw -Encoding UTF8 -LiteralPath "$local\$Mode-package.json" | ConvertFrom-Json

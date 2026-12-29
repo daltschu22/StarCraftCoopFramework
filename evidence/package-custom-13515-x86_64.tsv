@@ -1,0 +1,4 @@
+mission	slots	difficulty	frame	samples	changes	branch	decision	manifest_sha256
+C01	1,2	regular	312	2	4		RETRY	167aaae65c96823123a8e1dda71f6e34c6a2d0969ca1098b33b745b73d2bcee4
+C01	1,2	easy	312	2	4	3	NEXT	167aaae65c96823123a8e1dda71f6e34c6a2d0969ca1098b33b745b73d2bcee4
+C03	3,8	regular	312	2	2		END	167aaae65c96823123a8e1dda71f6e34c6a2d0969ca1098b33b745b73d2bcee4
