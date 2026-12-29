@@ -12,12 +12,25 @@ The comparison uses the installed English StarCraft Remastered build 1.23.10.135
 | BP02 | Start with four probes and four zealots | Each commander starts with two probes and two zealots. The ambush scales with nearby defenders. See the [case the conversion missed](AUDIT.md#bp02-ambush). |
 | BP06 | Pick up the crystal or put the Overmind into remission | The Overmind can recover. A worker still has to get the crystal. The two commanders use different races. |
 | BT02 | One player receives the boarding announcements | The second slot owns the 18 ship acknowledgements. Both armies still need their share of the fleet. |
-| BT06 | Defeat becomes possible once your base arrives | The [shared landing check](AUDIT.md#bt06-landing-and-defeat) arms defeat when either player gets a building. Both players must lose all their buildings to trigger it. |
-| BT08 | The four medics start the scene that destroys the remaining cerebrates | The co-op pack transfers enemy forces when a cerebrate falls in combat. The [closing scene](AUDIT.md#bt08-medic-evacuation) now skips those transfers once the fourth beacon is captured. |
+| BT06 | Defeat becomes possible once your base arrives | Defeat checks the team's combined building count. The original landing check watches the computer ally. |
+| BT08 | The four medics start the scene that destroys the remaining cerebrates | The co-op pack also transfers surviving troops and defenses to another enemy when a cerebrate falls. |
 | BZ03 | One bank of 10,000 minerals, six possible next maps | The trigger checks 20,000 combined. Ownership of each converted center selects one of 21 variants. |
 | BZ05 | Six minutes to prepare | Three minutes. The changed briefing and clock agree. This is the only pair with different positive countdown reset values. |
 
 Balance choices in the conversion stay in place. A different army size, a shorter warning or a new win condition can serve a two-player encounter. These observations alone cannot establish whether the challenge feels fair. See [the balance review](BALANCE.md) for the actual handoffs.
+
+## What the launcher fixes
+
+StarCraft runs the mission scripts. The launcher prepares temporary map copies for both players, leaving the installed game and campaign ZIP alone. These six problems appeared with the co-op pack's original rules in controlled games. The links explain how to reproduce them.
+
+| Mission | What could go wrong in the pack | Change on Regular and Easy |
+| --- | --- | --- |
+| [P07](AUDIT.md#p07-retreat-timing) | One player started the retreat late and lost while the other won. | Check the last enemy Nexus before either player starts the retreat. |
+| [P10](AUDIT.md#p10-intro-timing) | One player missed the opening objective. An early attack could split the final result. | Give both players the objective and start their introductions together. |
+| [BP02](AUDIT.md#bp02-ambush) | The ambush could stall with two zealots from one player and none from the other. | Use the existing waves for defender combinations the original rules missed. |
+| [BT06](AUDIT.md#bt06-landing-and-defeat) | Both players could lose their bases and still be stuck in the mission. | Enable the defeat check when either player gets a building. Defeat still requires both players to lose all buildings. |
+| [BT08](AUDIT.md#bt08-medic-evacuation) | Both games could crash when four medics arrived with all three cerebrates alive. | Keep combat transfers and skip them during the closing scene. |
+| [BZ02](AUDIT.md#bz02-rescue-timing) | Destroying the psi disrupter during rescue dialogue could give players opposite results. | Drop the one-second wait after destruction so both players win together. |
 
 ## Dialogue and camera work
 
