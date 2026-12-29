@@ -45,8 +45,12 @@ def events(mission, case, first, second, step, action, move, add):
         step("departure", 90, [own(1, 74), own(1, 154), switch(10, False)],
              action(22, player=1, unit=74) if intercept else move(1, 74, exits[case]))
         if intercept:
-            step("intercepted", 100, [exact(1, 74, 0), own(2, 154, 2)], action(22, player=1, unit=154))
-            step("last-base", 120, [exact(1, 154, 0), own(2, 154, 2)], action(22, player=2, unit=154))
+            # The first faction must stay without a Nexus through the
+            # second attack. Prevent its probes from rebuilding in between.
+            step("intercepted", 100, [exact(1, 74, 0), own(2, 154, 2)],
+                 action(24, player=1, unit=64), action(24, player=1, unit=154))
+            step("last-base", 120, [exact(1, 154, 0), exact(1, 64, 0), own(2, 154, 2)],
+                 action(24, player=2, unit=64), action(24, player=2, unit=154))
         else:
             step("escape", 90, [bring(1, 74, exits[case]), own(first, 51)])
     else:

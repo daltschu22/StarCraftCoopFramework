@@ -75,6 +75,10 @@ The [four Terran sequences](evidence/colonies-13515-x86_64.tsv) reached shared v
 
 The first T05 and T08 exercises ran out of time after a single destruction order. T09 later lost an allied structure. The reruns cleared enemy builders with the targets to prevent reconstruction during the gap between attacks. Those controls apply only to the test copies.
 
+### Alternate routes and failures
+
+The [seven event checks](evidence/events-13515-x86_64.tsv) include both Z05 routes and all four Z08 results. A west, east or south escape produced the corresponding defeat trigger for both players. Interception followed by the loss of both enemy bases advanced to Z09. In BZ06 both clients observed the original counter update from 30 to zero without skipping a value, then advanced to BZ07.
+
 ### Crystal deliveries and rescue scenes
 
 The [Zerg crystal runs](evidence/crystals-13515-x86_64.tsv) used each commander as the miner in Z09. Both reached Z10 at frame 2,841. After the fourth wave, the driver cleared attackers that had killed the returning drone before the next sample. The fifth wave and the worker carrying the crystal still came from the mission.
