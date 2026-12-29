@@ -22,6 +22,43 @@ The build uses the upstream `game/gates.mjs` formatting and debug build steps. B
 
 Run `.\windows\build-ui.ps1` for the native x64 Windows Forms application and icon. It uses the Windows .NET Framework compiler. The application expects the complete portable directory, including a matching manifest, map reader, helper binaries and private game runtime. The EXE alone is insufficient. See [the player guide](../PLAY.md) for the host and guest flows.
 
+### Two isolated development copies
+
+Use the pinned, patched ShieldBattery checkout and both debug builds described above. Run these commands from the project root. Leave the co-op archive outside the project.
+
+```powershell
+.\windows\get-runtime.ps1
+.\windows\build-maps.ps1 -Audit
+.\windows\build-ui.ps1
+.\windows\build-helpers.ps1
+. .\windows\env.ps1
+$env:Path = "$coopTools\about\cargo-about-0.9.3-x86_64-pc-windows-msvc;$env:Path"
+Push-Location -LiteralPath .\relay
+try {
+    cargo about generate --locked --fail -o "$coopTools\RELAY-NOTICES.txt" about.hbs
+} finally { Pop-Location }
+node windows/package.mjs lab
+node windows/desktop-audit.mjs lab files
+.\windows\audit-ui.ps1 -Mode lab
+$copies = Get-Content -Raw .\local\lab-package.json | ConvertFrom-Json
+node windows/room-audit.mjs briefing x86_64 $copies.host $copies.guest
+```
+
+The development build produces two separate local directories and no ZIP. The desktop audit runs the bundled Node executable in each copy, rejects bad inputs and checks preferences after restart. The native window audit loads the actual Windows application in a temporary harness, visits all six episodes, checks all 78 selections and recovers from a bad archive. It uses a temporary profile and leaves the real campaign history alone.
+
+### Portable release
+
+After fetching the runtime and building the reader and desktop application, use `.\windows\build-release.ps1` to run upstream checks, build both release DLLs, statically link the relay and planner C runtimes and generate notices. Use `-SkipGates` only after the same checkout passed the complete upstream gates. Both the build script and the package command accept a different pinned ShieldBattery checkout.
+
+```powershell
+.\windows\build-release.ps1
+node windows/package.mjs release
+node windows/desktop-audit.mjs release files
+.\windows\audit-ui.ps1 -Mode release
+```
+
+The packager uses an explicit file list and verifies the two independent extractions against a SHA-256 manifest. It checks the unmodified upstream helper, attribution and game DLL build output. Only the x64 release goes into the playable ZIP. The host and guest paths and archive checksum are recorded in `local/release-package.json`. Keep the notices with the binaries. Never distribute the debugging tools, either game installation, map archive, session data or a working directory.
+
 ## Mission and briefing reader
 
 `build-maps.ps1` uses the Windows .NET Framework x64 compiler and a digest-checked StormLib 9.40 DLL. It builds the local reader under `local/runtime/bin`. No Rust, Node or Python installation is required to run the compiled reader. Pass `-Pack PATH` with `-Audit` to use a location other than Downloads.

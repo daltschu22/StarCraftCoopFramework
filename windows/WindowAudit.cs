@@ -1,0 +1,94 @@
+// Integration exercise for the extracted application. No simulated worker,
+// profile reuse, clipboard access or interaction with the user's desktop.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading;
+using System.Windows.Forms;
+
+static class WindowAudit {
+    static IEnumerable<Control> All(Control parent) {
+        foreach (Control c in parent.Controls) {
+            yield return c;
+            foreach (var child in All(c)) yield return child;
+        }
+    }
+
+    static void WaitFor(Func<bool> ready, string stage) {
+        var watch = Stopwatch.StartNew();
+        while (!ready()) {
+            Application.DoEvents();
+            Thread.Sleep(25);
+            if (watch.Elapsed.TotalSeconds > 75) throw new Exception("Timed out at " + stage);
+        }
+    }
+
+    [STAThread]
+    public static int Main(string[] args) {
+        try {
+            string root = AppDomain.CurrentDomain.BaseDirectory;
+            string profile = Path.Combine(root, "QA profile " + Guid.NewGuid().ToString("N"));
+            Environment.SetEnvironmentVariable("LOCALAPPDATA", profile);
+            Directory.CreateDirectory(profile);
+            try {
+                var exe = Assembly.LoadFrom(Path.Combine(root, "Campaign Co-op.exe"));
+                var type = exe.GetType("CampaignWindow", true);
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                using (var view = (Form)Activator.CreateInstance(type, true)) {
+                    view.StartPosition = FormStartPosition.Manual;
+                    view.Location = new System.Drawing.Point(-12000, -12000);
+                    view.Opacity = 0;
+                    view.ShowInTaskbar = false;
+                    view.Show();
+                    var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                    type.GetMethod("StartLauncher", flags).Invoke(view, null);
+                    Func<string, Button> button = text => All(view).OfType<Button>().FirstOrDefault(b => b.Text == text);
+                    Func<string, TextBox> box = name => All(view).OfType<TextBox>().First(b => b.AccessibleName == name);
+                    WaitFor(() => button("Check files") != null, "home");
+                    var menus = All(view).OfType<ComboBox>().ToArray();
+                    var episodes = menus.Single(m => m.AccessibleName == "Episode");
+                    var missions = menus.Single(m => m.AccessibleName == "Starting mission");
+                    var names = new HashSet<string>();
+                    for (int i = 0; i < episodes.Items.Count; ++i) {
+                        episodes.SelectedIndex = i;
+                        for (int n = 0; n < missions.Items.Count; ++n) {
+                            missions.SelectedIndex = n;
+                            if (!names.Add(missions.Text)) throw new Exception("Repeated mission");
+                        }
+                    }
+                    if (episodes.Items.Count != 6 || names.Count != 78) throw new Exception("Missing missions");
+                    button("Join a friend").PerformClick();
+                    if (button("Join private room").Enabled) throw new Exception("Empty invitation accepted");
+                    box("Private invitation").Text = "local input only";
+                    if (!button("Join private room").Enabled) throw new Exception("Invitation field failed");
+                    button("Host campaign").PerformClick();
+                    box("Campaign archive").Text = profile;
+                    button("Check files").PerformClick();
+                    WaitFor(() => button("Back to setup") != null, "bad ZIP");
+                    button("Back to setup").PerformClick();
+                    WaitFor(() => button("Check files") != null, "return");
+                    box("Campaign archive").Text = args[0];
+                    box("StarCraft folder").Text = args[1];
+                    All(view).OfType<CheckBox>().Single().Checked = true;
+                    button("Check files").PerformClick();
+                    WaitFor(() => All(view).OfType<Label>().Any(l => l.Text.Contains("78-map archive verified")), "verified inputs");
+                    if (!All(view).OfType<CheckBox>().Single().Checked) throw new Exception("Mute was reset");
+                    view.Close();
+                    WaitFor(() => !File.Exists(Path.Combine(profile, "StarCraft Co-op", "campaigns.sqlite3-wal")), "worker exit");
+                }
+            } finally {
+                // A private folder created above in the disposable QA copy.
+                Directory.Delete(profile, true);
+            }
+            Console.WriteLine("PASS native window, six episodes, 78 selections, invalid ZIP, recovery and file check");
+            return 0;
+        } catch (Exception e) {
+            Console.Error.WriteLine(e.Message);
+            return 1;
+        }
+    }
+}
