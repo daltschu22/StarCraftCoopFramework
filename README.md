@@ -7,15 +7,13 @@ Build and play two-player StarCraft and Brood War campaigns. Share a single map,
 Both players need **64-bit Windows** and the same home network or private VPN.
 
 1. **Install [StarCraft through Battle.net](https://us.forums.blizzard.com/en/starcraft/t/sc-and-sc-r-installation-guide/27).** The free edition works. Close the game before you start.
-2. **[Download the latest launcher](https://github.com/daltschu22/StarCraftCoopFramework/releases/latest).** Run the `.exe` on both PCs.
-3. **Choose what to play.** Follow one row below, then click **Check files** on both PCs.
+2. **[Get the launcher](https://github.com/daltschu22/StarCraftCoopFramework/releases/latest).** Under **Assets**, download and run the file ending in `.exe` on both PCs.
+3. **Choose what to play** below, then click **Check files** on both PCs.
 
 | What you want to play | What each player does |
 | --- | --- |
 | A custom map or campaign | Click **Custom map…** and open the same file as your friend. |
-| The StarCraft and Brood War co-op campaigns | Download [the campaign ZIP from ModDB](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update). Click **ZIP** and select it without extracting it. |
-
-Only the six co-op campaigns need the ModDB download. That one ZIP includes everything needed for both Regular and Easy.
+| The StarCraft and Brood War co-op campaigns | Download [the maps from ModDB](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update). Leave the map ZIP intact and select it with **ZIP** in the launcher. It covers both Regular and Easy. |
 
 ## Play together
 
@@ -28,7 +26,7 @@ At each briefing the host can pick **Regular** or **Easy** when the mission has 
 
 Create a **Use Map Settings** mission with two allied human players, fixed races, starting locations and objectives both players can complete. You can share one compatible map directly. For a campaign, number the maps in play order or use a `campaign.json` to set briefings, alternate routes and Easy variants.
 
-The optional [map kit](https://github.com/daltschu22/StarCraftCoopFramework/releases/latest/download/Coop-Map-Kit.zip) lets authors inspect maps, compare changes and verify the ZIP they share. Extract it and follow the [authoring guide](custom/AGENTS.md).
+The optional [map kit](https://github.com/daltschu22/StarCraftCoopFramework/releases/latest/download/Coop-Map-Kit.zip) lets authors inspect maps, compare changes and package a campaign for friends. Follow the [two-mission example](custom/AGENTS.md#build-a-custom-campaign) to get started.
 
 To use a coding agent, open this repository and ask it to follow the [conversion playbook](custom/MAP-READINESS.md). For example, “Convert the maps in `C:\Maps\My Project` for two players. Keep the originals and show me what still needs playtesting.”
 

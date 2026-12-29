@@ -4,6 +4,15 @@ This repository builds a Windows launcher and an optional authoring kit for two-
 
 Start with [HANDOFF.md](HANDOFF.md) for architecture, [PLAY.md](PLAY.md) for the player experience and [CONTRIBUTING.md](CONTRIBUTING.md) for reproducing problems and handling reports. Check current code and [AUDIT.md](AUDIT.md) before relying on historical experiments in `docs/`.
 
+## Build a custom campaign
+
+When the user wants to link existing maps, start with the [two-mission example](custom/AGENTS.md#build-a-custom-campaign). The framework can load custom campaigns independently of the community pack.
+
+1. Work with copies of the requested two-player maps. If a map needs conversion, follow [the adaptation steps](custom/MAP-READINESS.md) first.
+2. For a linear campaign, put numbered files such as `01 Signal.scx` and `02 Return.scm` together. Add `01 Signal.easy.scx` if the author supplied an Easy version. For custom order, briefings or branching, write [campaign.json](custom/AGENTS.md#campaign-format-1) in the project folder.
+3. Run the kit's [inspection, packaging and verification commands](custom/AGENTS.md#when-asked-to-package-a-map-or-folder). Report mission order, both player slots, any warnings, the ZIP path and pack code.
+4. Test the same ZIP with **Custom map…** on both clients. Check defeat, retry, every branch and the saved next mission. Say which paths still need live play.
+
 ## Find the relevant code
 
 | Task | Start here |

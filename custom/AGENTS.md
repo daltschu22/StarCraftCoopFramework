@@ -4,6 +4,24 @@ This folder contains the Windows x64 map kit. Work in PowerShell. Run `coop-pack
 
 In a source checkout, start with [Find the tools](MAP-READINESS.md#find-the-tools).
 
+## Build a custom campaign
+
+Start with two playable co-op maps. For example, put copies of your maps in one folder like this.
+
+```text
+Last Signal/
+    01 Signal.scx
+    01 Signal.easy.scx
+    02 Return.scm
+```
+
+1. **Set the order.** The launcher sorts numbered filenames. Winning `01 Signal.scx` advances both players to `02 Return.scm`. A loss retries the current mission.
+2. **Add difficulty if you want it.** The optional `.easy` file is an alternate version of the first map. The second mission has only Regular. Omit the Easy file if you have only the two regular maps.
+3. **Try the folder.** Both players can choose **Folder…** beside **Custom map…** and open matching copies of `Last Signal`. Compare pack codes and click **Check files**. Host a private room and test both the retry and the transition.
+4. **Make one file to share.** Extract the map kit. From its folder run the [PowerShell example](#when-asked-to-package-a-map-or-folder) below with your project path. Give both players the same verified ZIP to open with **Custom map…**. Only the author needs the kit.
+
+For briefings, named missions or branching paths, add [campaign.json](#campaign-format-1) to the folder. A linear campaign like this example works without it.
+
 ## When asked to adapt a map
 
 Follow the [map readiness playbook](MAP-READINESS.md). Inspect the original, adapt a working copy in the author's tools, export and compare, then follow the packaging steps below. The optional `adapt` command handles limited team, starting unit and shared ending edits for a compiled map. It does not design objectives or rebalance missions.
@@ -21,8 +39,8 @@ Each command emits one JSON object to stdout. `schema` is 1. Exit 0 means succes
 
 ```powershell
 $kit = (Resolve-Path .\coop-pack.exe).Path
-$source = 'C:\Maps\My Project'
-$output = 'C:\Maps\My Project v1.zip'
+$source = 'C:\Maps\Last Signal'
+$output = 'C:\Maps\Last Signal v1.zip'
 $review = & $kit inspect $source | ConvertFrom-Json
 $review.maps | ConvertTo-Json -Depth 8
 if (!$review.ok) { throw 'See the editor checklist before packaging' }
@@ -39,15 +57,16 @@ A single map works with `.\coop-pack.exe pack "C:\Maps\Beacon.scx" "C:\Maps\Beac
 
 ## Editor checklist
 
-- Use a standard, unprotected StarCraft UMS map in .scm or .scx format. Both variants remain ordinary playable map files. EUD maps are outside this preview.
+- Use a standard, unprotected StarCraft Use Map Settings map in `.scm` or `.scx` format. EUD maps are unsupported.
 - Choose exactly two Human slots with fixed races. Set one Start Location for each. The lower-numbered slot hosts. Put both in the same force, enable Allies and disable Random Start Location on that force. Shared Vision and Allied Victory are independent choices. Check each player's view if Shared Vision is off.
 - Give each player a usable starting position or scripted arrival. Use computer slots and the appropriate AI scripts for intended opposition. A melee layout alone does not supply campaign AI, goals, progression or balance.
 - Use shared Victory and Defeat triggers for the human force, or equivalent actions for each human. Check hero deaths, base losses and timeouts. A mission advances only after matching victories. A defeat retries. Mixed results or a dropped connection preserve the checkpoint.
+- Check who receives Victory. When every active slot wins, StarCraft can record a draw even if both humans see Victory. In an opposing-force mission, keep the computer opponent outside the winning force and confirm the next mission actually opens.
 - Test both arrival orders, late arrivals, both players losing required units, and simultaneous goals. Static validation checks ownership and action presence. Only gameplay can establish that triggers are reachable, timed correctly and balanced.
 
 ## Campaign format 1
 
-A folder without a manifest includes the top-level maps in natural filename order. `01 Start.easy.scx` pairs with `01 Start.scx`. Use `--title "My Campaign"` on both `check` and `pack` for a custom title. Put a UTF-8 `campaign.json` at the root to specify other names, subfolders, custom briefings or routes.
+Save this example as UTF-8 `Last Signal\campaign.json` beside the maps above. The launcher follows the order in `missions`. The map file contains the actual triggers. Text in the manifest describes the goals to players.
 
 ```json
 {
@@ -55,18 +74,20 @@ A folder without a manifest includes the top-level maps in natural filename orde
   "title": "Last Signal",
   "missions": [
     {
-      "file": "maps/01 Signal.scx",
-      "easy": "maps/01 Signal.easy.scx",
+      "file": "01 Signal.scx",
+      "easy": "01 Signal.easy.scx",
       "title": "Reach the relay",
       "briefing": "One commander opens the pass while the other escorts the engineers.",
       "objectives": "Bring both engineers to the relay."
     },
-    { "file": "maps/02 Return.scm", "next": "end" }
+    { "file": "02 Return.scm", "next": "end" }
   ]
 }
 ```
 
-Only `file` is required per mission. Paths are relative to the manifest, with forward slashes. Use separate, distinct Easy maps with the same player slots, force and races. The author controls balance. Both difficulties share the regular briefing. The launcher reads shared briefing text and objective updates. In-map scenes stay in the map. This preview has no custom pre-game voice playback.
+Only `file` is required per mission. Remove the `easy` line if you have no Easy map. Paths are relative to the manifest, with forward slashes for subfolders. Easy maps need the same human slots, force and races. Both difficulties share the regular briefing. The launcher reads shared briefing text and objective updates. In-map scenes stay in the map. Custom pre-game voice playback is unsupported.
+
+## Branching routes
 
 `next` defaults to the following mission or the end. It may be `"end"`, a later regular map's filename, or `"branch"`. For a branch, put a separate shared **Set Next Scenario** action for each outcome in a unique trigger. Name a later regular file exactly, including relative folders. Both commanders must pass the same action before victory. Put a wait after the marker so it can be observed before the result. Use the same record numbers and destinations on Easy. Ambiguous or missing runtime evidence leaves the mission available for retry.
 
