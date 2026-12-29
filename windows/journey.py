@@ -183,7 +183,7 @@ def journey(mission, case, data, action):
     elif mission in ("Z06", "P07", "P08", "P09", "BZ07", "BP08", "BZ10") and case.startswith("story-"):
         from objectives import objectives
         objectives(mission, case, data, first, second, step, action, move, timer)
-    elif mission in ("Z04", "BP01", "BP04", "BP07") and case.startswith("story-"):
+    elif mission in ("Z04", "P01", "BP01", "BP04", "BP07") and case.startswith("story-"):
         from rescues import rescue
         rescue(mission, case, first, second, step, action, move, add, timer)
     elif mission == "BP02" and case.startswith("story-"):

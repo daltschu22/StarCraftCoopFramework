@@ -56,11 +56,29 @@ def story(mission, case, first, second, lead, follow, step, action, move, add, t
         step("one-escort", 95, [bring(18, 79, 2)], move(lead, 65, 21))
         step("waiting", 100, [bring(lead, 65, 2), condition(3, 18, 65, 1, op=10, location=2)])
         step("second-escort", 120, [bring(18, 79, 2), bring(lead, 65, 2)], move(follow, 65, 22))
-    elif mission == "BP06" and case in ("story-drone-first", "story-probe-first"):
+    elif mission == "BP06" and case in ("story-drone-first", "story-probe-first",
+                                       "story-remission", "story-revival"):
         # The drone condition names P2, who has probes. Test whether the
         # actual P4 drone picks up the crystal and fires the fallback.
-        drone = case == "story-drone-first"
+        drone = case in ("story-drone-first", "story-revival")
         player, worker = (second, 41) if drone else (first, 64)
+        if case in ("story-remission", "story-revival"):
+            # The solo alternative ending became a temporary reprieve. Let
+            # the mission replace the Overmind, change ownership of the
+            # opposing armies and, on the second path, recover naturally.
+            step("overmind", 20, [bring(4, 148, 1), bring(0, 129, 8), switch(251, False),
+                 switch(2, False)], action(43, player=18, unit=229, location=64, op=4),
+                 action(22, player=4, unit=148))
+            step("remission", 20, [bring(4, 201, 11), switch(4), switch(251),
+                 switch(252), switch(253), own(6, 230), own(7, 229), switch(2, False)])
+            step("window", 46, [bring(4, 201, 11), switch(249), switch(254),
+                 bring(0, 129, 8), switch(1, False), switch(2, False)])
+            if case == "story-revival":
+                step("revived", 46, [bring(4, 148, 1), switch(4, False), switch(249, False),
+                     switch(251, False), switch(252, False), switch(253, False), own(4, 230),
+                     own(5, 229), switch(2, False)])
+                step("counterattack", 122, [bring(4, 148, 1), switch(250, False),
+                     switch(2, False), bring(0, 129, 8)])
         step("beacon", 20, [own(first, 64, 4), own(second, 41, 4), bring(0, 129, 8),
                             switch(1, False), switch(2, False)],
              action(43, player=18, unit=230, location=64, op=4), move(player, worker, 8))

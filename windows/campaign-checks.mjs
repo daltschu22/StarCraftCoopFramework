@@ -47,7 +47,16 @@ export function campaignChecks(id, path, entries, states, bothAt) {
     assert.ok(!entries.some(t => [1, 2, 14, 15, 16, 23].includes(Number(t.row.record)) &&
       Number(t.row.record) !== expected), 'Unexpected second ending in Z08')
   }
+  if (id === 'P01') {
+    for (const n of [2, 4, 7, 8]) bothAt(n, 64)
+    ordered([2, 4, 7, 8, 5])
+    bothAt(5, 1)
+  }
   if (id === 'BP01') {
+    if (path === 'allies') {
+      bothAt(87, 64)
+      assert.ok(changed(87, 64) < changed(97, 64), 'Outpost did not precede the gate')
+    }
     changed(97, 64, 0)
     bothAt(101, 1)
     bothAt(104, 1)

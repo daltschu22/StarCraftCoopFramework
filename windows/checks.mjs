@@ -289,12 +289,22 @@ export function checkRun(id, test, goal, peers) {
       }
     }
     if (id === 'BP06') {
-      const beacon = routeTest === 'drone-first' ? 11 : 9
+      const beacon = ['drone-first', 'revival'].includes(routeTest) ? 11 : 9
       requireThat(String(numbers.filter(n => [9, 10, 11].includes(n))) === String(beacon),
         'Unexpected worker or pickup activated the beacon')
       requireThat(entries.some(t => Number(t.row.record) === beacon && t.action === 64),
         'Incomplete beacon activation')
       bothAt(7, 2)
+      if (['remission', 'revival'].includes(routeTest)) {
+        const at = n => entries.find(t => t.row.record === String(n))?.frame
+        requireThat(at(12) < at(15) && at(15) < at(beacon), 'Missing Overmind remission before pickup')
+        bothAt(15)
+        if (routeTest === 'revival') {
+          bothAt(1)
+          requireThat(at(1) > at(15) + 60 * 16 && at(1) < at(beacon),
+            'The Overmind must recover after the delay and before crystal pickup')
+        } else requireThat(!at(1) && end < at(15) + 60 * 16, 'Missed the remission window')
+      }
     }
     if (id === 'BP05') {
       const sectors = [23, 51, 68, 85, 100]

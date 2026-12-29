@@ -27,7 +27,27 @@ def rescue(mission, case, first, second, step, action, move, add, timer):
             step("emerged", 45, [absent(first, 150), switch(0, False), own(first, 51), countdown(0)],
                  protect(first, 51))
             step("counterattack", 192, [own(first, 51), own(2, 106), switch(0, False)], remove(2, 106))
-    elif mission == "BP01" and case == "story-shuttle":
+    elif mission == "P01" and case == "story-antioch":
+        # Reach the rescuable hero and let record 2 give each commander
+        # their own base. The two base warnings are separate scenes.
+        step("contact", 18, [own(2, 77), own(first, 65), own(second, 65), switch(0, False)],
+             protect(18, 230), move(second, 65, 1))
+        step("settlements", 18, [own(18, 77), own(first, 154), own(second, 154),
+             own(first, 64, 3), own(second, 64, 3)], protect(18, 229))
+        step("defended", 35, [switch(0), own(18, 77), own(18, 64, 6)],
+             action(23, player=19, unit=229, location=6))
+        step("probes", 70, [switch(0), own(18, 77), bring(18, 160, 7),
+             condition(3, 19, 229, 0, op=1, location=6)], add(first, 64, 3))
+        step("cannon", 100, [own(18, 64, 7), condition(3, 18, 156, 0, op=1, location=5)],
+             add(second, 162, 4))
+        step("first-front", 130, [own(18, 162), own(0, 231), own(6, 231)], remove(0, 231))
+        step("second-front", 145, [absent(0, 231), own(6, 231), own(18, 77)], remove(6, 231))
+    elif mission == "BP01" and case in ("story-shuttle", "story-allies"):
+        if case == "story-allies":
+            step("outpost", 18, [own(first, 75), own(second, 65), bring(5, 68, 166),
+                 bring(5, 67, 167), switch(37, False)], protect(18, 230), move(second, 65, 24))
+            step("allies", 18, [own(first, 68), own(second, 67, 2), switch(37, False)])
+            step("gate-orders", 18, [switch(37), switch(43, False)])
         step("leader", 22, [own(first, 75), own(second, 65), switch(43, False), switch(44, False)],
              protect(18, 230), move(first, 75, 22))
         step("entry", 22, [bring(first, 75, 22), switch(44, False)])

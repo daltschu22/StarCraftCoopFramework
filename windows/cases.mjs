@@ -17,6 +17,7 @@ export const groups = {
     'Z02:story-expired', 'Z02:story-recover'],
   operations: ['BP05:story-sectors', 'BP05:story-reverse', 'BT07:story-reactor', 'BT07:story-meltdown'],
   pickup: ['BP06:story-drone-first', 'BP06:story-probe-first'],
+  remission: ['BP06:story-remission', 'BP06:story-revival'],
   emitter: ['BZ02:story-together', 'BZ02:story-carrier', 'BZ02:story-after',
     'BZ02:story-delayed', 'BZ02:story-overrun'],
   objectives: ['P09:story-east', 'P09:story-west', 'BZ07:story-beacons', 'BZ07:story-backtrack',
@@ -28,6 +29,7 @@ export const groups = {
     'BP04:story-crystal', 'BP04:story-loss', 'BP07:story-escape'],
   boarding: ['BT02:story-fleet', 'BT02:story-loss'],
   ambush: ['BP02:story-gap-20', 'BP02:story-gap-02'],
+  outposts: ['P01:story-antioch', 'BP01:story-allies'],
   defenders: ['20', '02', '11', '00', '01', '10', '12', '21', '22', '30', '04']
     .map(split => 'BP02:story-wave-' + split),
   events: ['BZ06:story-counter', 'Z05:story-doors', 'Z05:story-bypass',
