@@ -40,6 +40,6 @@ Your settings, player identity and host checkpoints are under %LOCALAPPDATA%\Sta
 
 This is a free unofficial fork of [ShieldBattery](https://github.com/ShieldBattery/ShieldBattery) for private co-op. It uses a modified ShieldBattery game DLL with the original startup helper. Keep the distribution and all notices together. Never use it with Battle.net.
 
-The launcher contains no StarCraft installation, campaign maps or dialogue recordings. Both PCs read their own local files. For Protoss mission ten, the launcher synchronizes the opening objectives on a verified temporary copy to prevent a split verdict. The original archive stays intact.
+The launcher contains no StarCraft installation, campaign maps or dialogue recordings. Both PCs read their own local files. To prevent split results, the launcher synchronizes the P10 opening objectives and skips a one-second wait after the BZ02 target falls. These changes apply only to verified temporary copies. The original archive stays intact.
 
 Campaign conversion by R4Z0R84, TyrZ and Radio_Free_Zerg. See the [project](https://github.com/daltschu22/starcraft-coop) for the patches and gameplay audit. Third-party credits and terms are included under bin, lib and licenses.

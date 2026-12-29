@@ -116,7 +116,24 @@ def common_intro(source):
     return record
 
 
+def align_disruptor(data):
+    # Suppress only the one second wait on the target's destruction.
+    # Independent transmission queues can complete that wait at different times.
+    if hashlib.sha256(data).hexdigest() != MAPS["BZ02"]["scenario_sha256"]:
+        raise ValueError("Unexpected BZ02 source")
+    source = list(triggers(data))[48]
+    gate = struct.pack("<IIIHBBBBH", 0, 19, 0, 190, 10, 2, 0, 16, 0)
+    if (data.count(source) != 1 or source[:20] != gate or source[35] or not source[2372 + 18]
+            or source[346] != 4 or source[348] != 4 or source[378] != 1
+            or struct.unpack_from("<I", source, 332)[0] != 1000):
+        raise ValueError("Unexpected BZ02 target rule")
+    pos = data.index(source) + 348
+    return data[:pos] + bytes([data[pos] | 2]) + data[pos + 1:]
+
+
 def arrange(data, mission, case, steps=None):
+    if mission == "BZ02" and case in ("story-together", "story-overrun", "story-delayed", "win", "loss"):
+        data = align_disruptor(data)
     original = list(triggers(data))
     multi = case.startswith(("rally-", "rescue-", "security-", "story-")) or case in (
         "warnings", "full-clock", "no-shortcut", "supply", "delivery", "exposed", "covered", "relief",

@@ -12,7 +12,7 @@ The local installation at `C:\Program Files (x86)\StarCraft` matches both record
 
 Use the [player guide](PLAY.md) for Windows setup. The native launcher, private room, briefing reader, game integration and host SQLite store live in [runtime](runtime/). The Rust [relay](relay/) carries the two games and the [planner](route/) decides each transition. The Python coordinator remains a separate rehearsal tool. Do not use it to update a live campaign.
 
-The startup diagnostic resolved 32 of 32 checks on both architectures. Real private pairs then verified a loss, in-room retry, rescue, next briefing and remapped players on T03. The [behavior audit](AUDIT.md) explains how to repeat those checks and how to distinguish a controlled test from an unmodified opening. The [balance review](BALANCE.md) tracks asymmetries. P10 alone receives a verified introduction correction in the temporary playable copy. Its source archive stays intact.
+The startup diagnostic resolved 32 of 32 checks on both architectures. Real private pairs then verified a loss, in-room retry, rescue, next briefing and remapped players on T03. The [behavior audit](AUDIT.md) explains how to repeat those checks and how to distinguish a controlled test from an unmodified opening. The [balance review](BALANCE.md) tracks asymmetries. P10 and BZ02 receive verified timing corrections in the temporary playable copies. Their source archive stays intact.
 
 Keep the independent host and guest profiles, game logs, invitation codes, map assets and binaries out of Git. Build and verify a portable copy with the [Windows scripts](windows/README.md#portable-release). Use the same verified archive on each PC. Loopback checks cannot establish connectivity or latency across separate PCs.
 

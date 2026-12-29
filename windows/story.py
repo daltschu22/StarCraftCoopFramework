@@ -118,6 +118,27 @@ def story(mission, case, first, second, lead, follow, step, action, move, add, t
                  [switch(0, False), switch(marker + n, False), bring(17, unit, zone + n)],
                  action(23, player=17, unit=unit, location=zone + n, op=1))
             step("flag-" + str(marker + n), when, [switch(marker + n)])
+    elif mission == "BZ02" and case in ("story-carrier", "story-together", "story-after",
+                                       "story-overrun", "story-delayed"):
+        # Let the opening battle and off-race delivery play without inputs.
+        # The SCV must pick up the emitter and reach the drone pen itself.
+        step("evacuation", 0, [switch(5), switch(7), switch(12, False)])
+        step("delivery", 0, [switch(12), switch(18), own(second, 7), switch(20, False),
+                             own(5, 41, 2), own(19, 190)])
+        step("carrier", 0, [bring(18, 217, 89), bring(second, 7, 89)],
+             action(43, player=second, unit=7, location=64, op=4),
+             action(46, player=second, unit=7, location=64, amount=130, op=0))
+        step("drones", 0, [own(first, 41), own(second, 41), bring(18, 217, 130)])
+        step("resources", 0, [switch(20), condition(4, first, amount=850),
+                              condition(4, second, amount=850)], move(second, 7, 131))
+        step("zerglings", 0, [own(first, 37, 2), own(second, 37, 2)], move(second, 7, 132))
+        step("reinforced", 0, [own(first, 37, 4), own(second, 37, 4)], move(second, 7, 97))
+        step("hunters", 0, [own(first, 53, 2), own(second, 53, 2)], move(second, 7, 96))
+        step("devourers", 0, [own(first, 54, 2), own(second, 54, 2)], move(second, 7, 104))
+        step("second-pack", 0, [own(first, 53, 4), own(second, 53, 4)], move(second, 7, 100))
+        late = case in ("story-after", "story-delayed")
+        step("last-pen", 235 if late else 0, [own(second, 48), own(19, 190), switch(20)],
+             action(24, player=18, unit=229) if case == "story-overrun" else action(22, player=19, unit=190))
     elif mission == "BZ09" and case in ("story-bonus", "story-finale", "story-timeout"):
         # Destroy the defending base to start the cutscene and release the
         # prisoner. Only the mission can set its choice and final switches.

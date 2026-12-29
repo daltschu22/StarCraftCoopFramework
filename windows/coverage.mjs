@@ -9,7 +9,7 @@ const root = resolve(import.meta.dirname, '..')
 const evidence = join(root, 'evidence')
 const publish = process.argv.includes('--publish')
 const suites = ['openings', 'core', 'journeys', 'stories', 'operations', 'defense', 'intro', 'shortcut', 'economy',
-  'idle', 'pickup', 'splits', 'victories', 'defeats']
+  'idle', 'pickup', 'emitter', 'splits', 'victories', 'defeats']
 const recordRows = table('records')
 const routes = table('events')
 const sets = new Map()
@@ -20,7 +20,7 @@ function byMap(id) {
   if (!sets.has(id)) {
     const records = new Map(recordRows.filter(r => r.map === id).map(r => [r.record, r]))
     sets.set(id, { records, hits: [new Set(), new Set()], done: [new Set(), new Set()],
-      opening: false, wins: new Set(), losses: 0, hazards: 0, journeys: 0, count: 0 })
+      opening: false, control: null, wins: new Set(), losses: 0, hazards: 0, journeys: 0, count: 0 })
   }
   return sets.get(id)
 }
@@ -44,13 +44,22 @@ for (const suite of suites) {
     const m = byMap(row.id)
     ++m.count
     if (row.decision === 'HOLD') { ++m.hazards; continue }
-    if (row.test === 'opening') {
-      assert.ok(!row.result && !row.decision, key)
+    if (row.id === 'BZ02' ? row.test === 'story-together' : row.test === 'opening') {
       assert.ok(Number(row.joint_frame) >= 240 && Number(row.joint_frame) <= Number(row.frame),
         key + ' did not show both commanders with workers or troops')
       for (const side of ['first_units_at', 'second_units_at']) {
         assert.ok(Number(row[side]) >= 240 && Number(row[side]) <= Number(row.joint_frame), key)
       }
+      if (row.id === 'BZ02') {
+        assert.ok(row.steps.includes('drones@') && row.steps.includes('resources@') &&
+          decode(row.records).includes('70'), 'Missing SCV delivery and paired drone transfer')
+      }
+      m.control = row
+    }
+    if (row.test === 'opening') {
+      assert.ok(!row.result && !row.decision, key)
+      if (row.id === 'BZ02') assert.ok(!row.joint_frame && Number(row.second_units_at) >= 240 &&
+        decode(row.records).includes('40'), 'Expected only P4 to have a unit before rescue')
       m.opening = true
       const variant = bridge.get(row.id)
       if (variant.p4_centers) assert.equal(row.centers, [variant.p4_centers, variant.p8_centers].join(','))
@@ -87,9 +96,9 @@ for (const suite of suites) {
   }
 }
 
-const totals = { cases: cases.size, openings: 0, wins: 0, losses: 0, routes: 0, journeys: 0, hazards: 0,
+const totals = { cases: cases.size, openings: 0, control: 0, wins: 0, losses: 0, routes: 0, journeys: 0, hazards: 0,
   records: 0, changed: 0, allOwners: 0, finished: 0 }
-const lines = ['map\tcases\topening\twon\tlost\tbranches\tjourneys\tholds\trecords\tchanged\tall_owners\tfinished_all\tunseen\tpartial_owners']
+const lines = ['map\tcases\topening\twon\tlost\tbranches\tjourneys\tholds\trecords\tchanged\tall_owners\tfinished_all\tunseen\tpartial_owners\tjoint_case\tjoint_frame']
 for (const [id, map] of maps) {
   const m = byMap(id)
   const branches = map.next === 'branch' ? [...m.wins].sort() : []
@@ -104,6 +113,7 @@ for (const [id, map] of maps) {
   const changed = m.records.size - unseen.length
   const all = changed - partial.length
   totals.openings += Number(m.opening)
+  totals.control += Number(Boolean(m.control))
   totals.wins += Number(m.wins.size > 0)
   totals.losses += Number(m.losses > 0)
   totals.routes += branches.length
@@ -114,15 +124,27 @@ for (const [id, map] of maps) {
   totals.allOwners += all
   totals.finished += finished
   lines.push([id, m.count, Number(m.opening), Number(m.wins.size > 0), Number(m.losses > 0),
-    branches, m.journeys, m.hazards, m.records.size, changed, all, finished, unseen, partial].join('\t'))
+    branches, m.journeys, m.hazards, m.records.size, changed, all, finished, unseen, partial,
+    m.control?.test, m.control?.joint_frame].join('\t'))
 }
 console.log(totals)
 if (missing.length) console.log('Unpublished or older format', missing.join(', '))
 if (publish) {
   assert.equal(missing.length, 0, 'Complete every required suite before publishing')
-  for (const key of ['openings', 'wins', 'losses']) assert.equal(totals[key], maps.size, key)
+  for (const key of ['openings', 'control', 'wins', 'losses']) assert.equal(totals[key], maps.size, key)
   assert.equal(totals.routes, routes.length, 'Missing a branch')
   assert.equal(totals.records, recordRows.length, 'Missing records')
-  assert.ok(totals.hazards >= 3, 'Missing controlled disagreement cases')
+  for (const key of ['BZ03:under-fire', 'BZ09:late-switch', 'P10:overlap', 'BZ02:story-carrier']) {
+    assert.equal(cases.get(key)?.decision, 'HOLD', key + ' must preserve the checkpoint')
+  }
+  for (const [before, after] of [['carrier', 'together'], ['after', 'delayed']]) {
+    const baseline = cases.get('BZ02:story-' + before)
+    const fixed = cases.get('BZ02:story-' + after)
+    assert.equal(fixed.decision, 'BZ03')
+    for (const field of ['steps', 'joint_frame', 'joint_workers', 'joint_mobile']) {
+      assert.ok(fixed[field] && fixed[field] === baseline[field], 'Different BZ02 rescue input at ' + field)
+    }
+  }
+  assert.equal(cases.get('BZ02:story-overrun')?.decision, 'RETRY')
   writeFileSync(join(evidence, 'coverage-13515-x86_64.tsv'), lines.join('\n') + '\n')
 }

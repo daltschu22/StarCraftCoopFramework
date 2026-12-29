@@ -18,7 +18,7 @@ node windows/pair.mjs BZ03 x86_64 240 BZ04g
 node windows/pair.mjs BZ03 x86_64 240 under-fire
 ```
 
-When the fourth argument is omitted the runner plays an opening on the unmodified map. With a case name it makes an isolated diagnostic map for each client, checks both variants match, then plays until the game reports its result. The diagnostic sets up a situation such as losing a hero or reaching a timer boundary. It cannot insert victory, defeat, display-text or set-next-scenario actions. Every original trigger must be present byte for byte in its original order. Both copies are removed on exit. Diagnostic runs never update a campaign save.
+When the fourth argument is omitted the runner plays an opening on the unmodified map. The `idle` case keeps playing the original without orders. Other cases use an isolated diagnostic map for each client, check that both copies match, then play until the game reports its result. The diagnostic sets up a situation such as losing a hero or reaching a timer boundary. It cannot insert victory, defeat, display-text or set-next-scenario actions. It checks every source trigger byte for byte in its original order against the selected baseline. The BZ02 compatibility baseline changes one wait flag as detailed below. Both copies are removed on exit. Diagnostic runs never update a player's campaign save.
 
 ## What counts as a pass
 
@@ -35,7 +35,7 @@ The negative cases deliberately create timing hazards. A failure in one of these
 
 ### Scripted arrivals
 
-Eleven maps have at least one human slot with no workers or troops in the placement data. The original opening check runs through frame 1,920 on T08, P10, BP03, BP04, BT02, BT03, BT06, BT07, BZ02, BZ05 and BZbonus. It checks for a simultaneous sample with units for both players. T08 also requires the transport sequences for both sides and the workers, bases and troops after landing. Other maps run through frame 240. The `first_units_at`, `second_units_at` and `joint_frame` columns give the first matching periodic sample in each case. A unit can arrive between samples.
+Eleven maps have at least one human slot with no workers or troops in the placement data. The original opening check runs through frame 1,920 on T08, P10, BP03, BP04, BT02, BT03, BT06, BT07, BZ05 and BZbonus. It checks for a simultaneous sample with units for both players. T08 also requires the transport sequences for both sides and the workers, bases and troops after landing. BZ02 runs through frame 2,880 and requires an order in a separate run to give the first player units. Other maps run through frame 240. The `first_units_at`, `second_units_at` and `joint_frame` columns give the first matching periodic sample in each case. A unit can arrive between samples.
 
 ## Launcher and saves
 
@@ -51,7 +51,7 @@ node windows/room-audit.mjs opening x86_64
 node windows/room-audit.mjs recovery x86_64
 ```
 
-The room harness is separate from the launcher. Only the development harness can substitute a diagnostic case after both briefings. The launcher verifies the source map against the catalog, then checks the exact playable file digest immediately before starting the game. P10 has one compatibility change described below.
+The room harness is separate from the launcher. Only the development harness can substitute a diagnostic case after both briefings. The launcher verifies the source map against the catalog, then checks the exact playable file digest immediately before starting the game. The following sections describe the compatibility changes.
 
 ### Following a problem during play
 
@@ -67,6 +67,16 @@ The [map reader](runtime/MapTool.cs) now mirrors the initial objective and start
 
 The `openings` suite still uses all original maps. Run `node windows/room-audit.mjs p10 x86_64` to check the actual launcher copy, role order and shared objectives before a deliberate disconnect.
 
+## BZ02 rescue timing
+
+The [emitter runs](evidence/emitter-13515-x86_64.tsv) let the opening battle and SCV delivery play through. The driver protects the SCV and orders it west. It waits for a drone on each side and the original shared supply rule. It then moves the carrier from pen to pen, checking the individual grants before each move. The real game handles the pickups, the transfers, the dialogue and the ending. These inputs compress a rescue into a short time. They do not measure normal travel time or enemy pressure.
+
+With the original records, destroying the psi disrupter at frame 2,484 during the rescue dialogue sent both players to record 49 at frame 2,515. The same one-second wait finished at different times. At frame 2,674 P1 lost and P4 won. The checkpoint held. Delaying destruction to frame 3,786 let both players win at 3,842.
+
+The playable copy disables just that wait in record 49. It keeps the original requirement of zero enemy psi disrupters, the victory action, both owners and every other trigger. The helper checks both source digests and both resulting digests. The independent diagnostic changes the same flag before adding any steps. The instant ending frees the trigger list before a final cursor can be read. The audit requires a confirmed final rescue with the target still present, the destruction input, a prompt joint victory, two victory dialogs and the BZ03 decision. Removing both armies with the target intact must give two defeats and a retry.
+
+The corrected early and late runs ended in joint victories at frames 2,515 and 3,817. All eleven checkpoints matched the corresponding original run. The loss case retried at 2,515. Run `node windows/sweep.mjs emitter x86_64` to reproduce the five cases.
+
 ## Sweeps
 
 Run one suite at a time, e.g. `node windows/sweep.mjs core x86_64`. The runner closes both of its games before starting another pair.
@@ -78,6 +88,7 @@ Run one suite at a time, e.g. `node windows/sweep.mjs core x86_64`. The runner c
 | `stories` | Staged objectives in Z01, Z02, P05, BT04 and BZ09 including recovery and expired clocks |
 | `operations` | BP05 generators in both orders and BT07 squad handoff, security zones, new orders and reactor countdown |
 | `pickup` | BP06 crystal beacon, with a lone Zerg drone and a lone Protoss probe in separate games |
+| `emitter` | BZ02 SCV delivery, paired rescues, early and late target destruction and army loss |
 | `defense` | Full T03 mission clock, with the starting buildings protected |
 | `idle` | Leave both original commanders idle on T07 and T03 to check natural loss and attack pressure |
 | `shortcut` | Clear enemy hatcheries with time remaining and check whether T03 ends early |

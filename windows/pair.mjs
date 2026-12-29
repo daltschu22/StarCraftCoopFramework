@@ -28,7 +28,8 @@ async function scenario(id, peer, reader, test) {
     return gameSetup(id, fixture.path, reader, fixture.sha256)
   }
   const archive = join(homedir(), 'Downloads', 'CoopCampaign_v1.2.3.35.zip')
-  // Baseline openings deliberately measure the untouched source, even for P10.
+  // Baseline openings deliberately measure the untouched source, including
+  // missions that receive timing corrections in the playable copy.
   const mission = await stage(id, join(peer.dir, 'map'), archive, join(local, 'runtime', 'bin', 'coop-map.exe'), true)
   peer.scenario = source.scenario_sha256
   peer.briefHash = mission.briefHash

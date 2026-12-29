@@ -44,8 +44,8 @@ export function checkRun(id, test, goal, peers) {
   if (!test || test === 'idle') {
     requireThat(entries.length === triggers.length, 'Unknown trigger on original map')
   }
-  if (!test) {
-    requireThat(!latest.result.some(Boolean), 'Unexpected end during opening')
+  if (!test || (id === 'BZ02' && test.startsWith('story-'))) {
+    if (!test) requireThat(!latest.result.some(Boolean), 'Unexpected end during opening')
     const units = p => p.workers > 0 || p.mobile > 0
     const samples = states.filter(s => s.players && s.frame % 240 === 0 && s.frame >= 240)
     const joint = samples.find(s => s.players.every(units))
@@ -56,13 +56,22 @@ export function checkRun(id, test, goal, peers) {
       evidence.joint_frame = joint.frame
       for (const k of ['workers', 'bases', 'mobile']) evidence['joint_' + k] = joint.players.map(p => p[k])
     }
-    if (goal >= 1920) requireThat(joint, 'No simultaneous worker or troop access by frame ' + goal)
+    if (id === 'BZ02' && goal >= 2880) {
+      // The second player must take the emitter to the two drones.
+      // The separately driven rescue checks joint play after that order.
+      requireThat(numbers.includes(40) && evidence.second_units_at && samples.some(s =>
+        s.players[1].workers === 1 && s.players[0].workers === 0 && s.players[0].mobile === 0),
+        'No initial SCV for P4')
+      requireThat(!numbers.includes(70) && !joint, 'A rescue occurred without moving the carrier')
+    } else if (goal >= 1920) requireThat(joint, 'No simultaneous worker or troop access by frame ' + goal)
     if (id === 'T08' && goal >= 1920) {
       requireThat(String(evidence.mobile) === '0,0', 'Map revealers counted as troops')
       requireThat(samples.some(s => s.players.every(p => p.workers >= 3 && p.bases && p.mobile >= 5)),
         'Incomplete T08 landing or base transfer')
       requireThat([24, 26].every(n => evidence.records.includes(n)), 'Missing T08 dropship sequence')
     }
+  }
+  if (!test) {
     const info = bridge.get(id)
     if (info.p4_centers !== '') {
       requireThat(states.some(s => String(s.state.centers) === [info.p4_centers, info.p8_centers].join(',')),
@@ -77,6 +86,7 @@ export function checkRun(id, test, goal, peers) {
   const expected = {
     win: standard,
     loss: 'RETRY', idle: 'RETRY', expired: 'RETRY', timeout: 'RETRY', exposed: 'RETRY', meltdown: 'RETRY',
+    overrun: 'RETRY', carrier: 'HOLD',
     survive: 'T04', 'lose-first': 'RETRY', 'lose-second': 'RETRY',
     labs: 'BT05a', silos: 'BT05b', bonus: 'BZbonus', finale: 'BZ10',
     'under-fire': 'HOLD', 'late-switch': 'HOLD', overlap: 'HOLD',
@@ -145,6 +155,29 @@ export function checkRun(id, test, goal, peers) {
       bothAt(test.endsWith('first') ? 7 : 8, 64)
       bothAt(4, 64)
       bothAt(5, 1)
+    }
+    if (id === 'BZ02') {
+      for (const n of [36, 39, 40, 41, 45, 70, 71, 72, 74, 77, 78, 80]) {
+        requireThat(entries.some(t => Number(t.row.record) === n && t.action === 64),
+          'Missing carrier or transfer record ' + n)
+      }
+      requireThat(states.some(s => s.players.every(p => p.workers >= 1 && p.mobile >= 4)),
+        'No joint workforce and army after the rescue')
+      requireThat(states.some(s => s.minerals.every(v => v === 850) && s.gas.every(v => v === 200)),
+        'Both commanders need their economy')
+      if (routeTest === 'overrun') requireThat(!numbers.includes(49), 'Target fell during the loss case')
+      else if (['carrier', 'after'].includes(routeTest)) bothAt(49)
+      if (routeTest === 'carrier') {
+        requireThat(String(latest.result) === '2,3' && peers.map(p => p.dialog).join() === 'defeat,victory',
+          'Expected the original split verdict during the rescue')
+      }
+      if (['together', 'delayed'].includes(routeTest)) {
+        requireThat(end > previous && end - previous <= 62, 'Unexpected target resolution time')
+        requireThat(states.filter(s => s.frame >= 240).every(s => String(s.state.allies) === '1,1'),
+          'Unexpected team status at the objective')
+        requireThat(entries.filter(t => t.row.record === '49').every(t => t.signature === '14851751'),
+          'Unexpected original wait')
+      }
     }
     if (id === 'BZ09') {
       if (routeTest === 'timeout') {

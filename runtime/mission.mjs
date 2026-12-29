@@ -11,15 +11,18 @@ export const sha256 = data => createHash('sha256').update(data).digest('hex')
 export const roles = id => [Number(maps.get(id).first_slot), Number(maps.get(id).second_slot)]
 // The original pack hash remains the campaign identity. The two players
 // additionally compare the exact bytes of any verified compatibility copy.
-export const playableDigest = id => id === 'P10' ?
-  '7bcd734567ae702b649aef8657adda48dedfdefc56b915a4d83c51e8bb898748' : maps.get(id).map_sha256
+const compatibility = new Map([
+  ['P10', { option: '--shared-intro', digest: '7bcd734567ae702b649aef8657adda48dedfdefc56b915a4d83c51e8bb898748' }],
+  ['BZ02', { option: '--shared-disruptor', digest: 'ce040fb3d386ca91e7cd9d5adba0084d77aa2c917cbc887ed18cc8316943b6bd' }],
+])
+export const playableDigest = id => compatibility.get(id)?.digest ?? maps.get(id).map_sha256
 
 export async function stage(id, dir, archive, helper, original = false) {
   const map = maps.get(id)
   if (!map || existsSync(dir)) throw Error('Expected a known mission and a fresh directory')
   const args = [join(root, 'route', 'maps.tsv'), archive, id, dir]
   const expected = original ? map.map_sha256 : playableDigest(id)
-  if (id === 'P10' && !original) args.push('--shared-intro')
+  if (!original && compatibility.has(id)) args.push(compatibility.get(id).option)
   const { stdout } = await promisify(execFile)(helper, args, { windowsHide: true, encoding: 'utf8' })
     .catch(error => { throw Error(error.stderr?.trim().slice(0, 240) || 'Could not open the campaign archive') })
   const result = JSON.parse(stdout)

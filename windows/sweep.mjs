@@ -25,6 +25,8 @@ const groups = {
     'Z02:story-expired', 'Z02:story-recover'],
   operations: ['BP05:story-sectors', 'BP05:story-reverse', 'BT07:story-reactor', 'BT07:story-meltdown'],
   pickup: ['BP06:story-drone-first', 'BP06:story-probe-first'],
+  emitter: ['BZ02:story-together', 'BZ02:story-carrier', 'BZ02:story-after',
+    'BZ02:story-delayed', 'BZ02:story-overrun'],
   defense: ['T03:full-clock'],
   idle: ['T07:idle', 'T03:idle'],
   intro: ['P10:supply', 'P10:overlap', 'P10:shared-start', 'P10:shared-late'],
@@ -92,7 +94,7 @@ for (const [index, item] of cases.entries()) {
   // At least one side relies on scripted units or transfers on these maps.
   // Stay for two minutes of game time on the original, untouched scenario.
   const delayed = ['T08', 'P10', 'BP03', 'BP04', 'BT02', 'BT03', 'BT06', 'BT07', 'BZ02', 'BZ05', 'BZbonus']
-  const goal = !test && delayed.includes(id) ? 1920 : 240
+  const goal = !test && id === 'BZ02' ? 2880 : !test && delayed.includes(id) ? 1920 : 240
   const file = join(dir, item.replace(':', '-') + '.json')
   const prefix = (index + 1) + '/' + cases.length + ' ' + item
   const stored = existsSync(file) && JSON.parse(readFileSync(file))

@@ -27,6 +27,13 @@ for (const row of table('records')) {
   }
   records.set(key, row)
 }
+// The BZ02 compatibility copy skips one Wait in the original target rule.
+// This signature cannot select a route or stand in for either player's verdict.
+const disruptor = records.get('BZ02/88464a53')
+if (disruptor?.record !== '49' || disruptor.destination || records.has('BZ02/14851751')) {
+  throw Error('Unexpected BZ02 record catalog')
+}
+records.set('BZ02/14851751', disruptor)
 
 export function observed(id, observations) {
   const triggers = [], states = [], dialogs = []
