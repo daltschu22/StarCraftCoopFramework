@@ -2,6 +2,17 @@
 
 Players can open a packaged launcher directly. See [the player guide](../PLAY.md) for setup. This guide covers building the Windows application, preparing a [portable release](#portable-release), and checking both commanders in the installed game.
 
+## Build player downloads
+
+Open a 64-bit Visual Studio developer PowerShell at the repository root. Install Git, the C++ build tools, a Windows SDK, Rust stable MSVC with rustfmt and Clippy, and both the i686 and x86_64 Windows MSVC targets. Check the [pinned upstream prerequisites](https://github.com/ShieldBattery/ShieldBattery/blob/a8fc361d18ae3c10fad631b82c830fbba11fc7b6/docs/GETTING_STARTED.md). Leave enough space for two Rust targets and an independent release checkout.
+
+```powershell
+.\windows\player-build.ps1 -CheckOnly
+.\windows\player-build.ps1
+```
+
+The first command checks tools and existing checkout revisions. The second prepares the pinned sibling checkout and a release worktree at `local/sb-play` when absent. It downloads and checks the runtime dependencies, builds the launcher, runs upstream checks and packages both formats in `local/releases`. An existing sibling checkout must already be at the pinned revision with both patches applied. The build does not need a game installation, the campaign archive or a player's saved profile. Gameplay checks require local copies of the game and map archive.
+
 ## Build
 
 The expected checkout is `..\ShieldBattery-coop-dev` at `a8fc361d18ae3c10fad631b82c830fbba11fc7b6`. See [HANDOFF.md](../HANDOFF.md) for the fresh checkout commands. Apply [coop-locators.patch](../coop-locators.patch) and [coop-session.patch](../coop-session.patch) there once. The script checks the pin and that Git can reverse both patches.

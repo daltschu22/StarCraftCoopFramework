@@ -12,7 +12,7 @@ Both players need 64-bit Windows, **StarCraft Remastered 1.23.10.13515**, the sa
 2. **Host a campaign.** Select the episode, mission and network. Open a private room, then send the invitation privately to your friend.
 3. **Join a friend.** Paste the invitation, check the briefing and choose **Ready to play** on both computers.
 
-A player build includes the runtime. Players do not need developer tools. The GitHub source archive contains code and documentation. Use the [Releases page](https://github.com/daltschu22/starcraft-coop/releases) when a build is published, a matching download from your host, or the [Windows build instructions](windows/README.md#portable-release).
+A player build includes the runtime. Players do not need developer tools. The GitHub source archive contains code and documentation. Use the [Releases page](https://github.com/daltschu22/starcraft-coop/releases) when a build is published, a matching download from your host, or the [Windows build instructions](windows/README.md#build-player-downloads).
 
 ## What to expect
 
