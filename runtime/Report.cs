@@ -14,7 +14,7 @@ internal sealed partial class CampaignWindow {
     readonly Label[,] statistics = new Label[2, 6];
     readonly int[] commanderSlots = new int[2];
     Label gameTime;
-    string reportMission;
+    string reportMission, reportDifficulty;
     Message latestSample;
     int lastSync;
 
@@ -23,11 +23,12 @@ internal sealed partial class CampaignWindow {
         lastSync = -1;
         latestSample = null;
         reportMission = Str(data, "id");
+        reportDifficulty = Str(data, "difficulty") == "easy" ? "easy" : "regular";
         if (!Regex.IsMatch(reportMission, @"\A[A-Z][A-Za-z0-9]{1,11}\z")) reportMission = "Mission";
         var slots = (object[])data["slots"];
         for (int i = 0; i < 2; ++i) commanderSlots[i] = Convert.ToInt32(slots[i]);
         matchReport.Clear();
-        matchReport.AppendLine("mission\tframe\tevent\tslot\trecord\tcursor\tseconds\ttimer\tobjective\tworkers\tbases\tmobile\tdefenses\tminerals\tgas");
+        matchReport.AppendLine("mission\tframe\tevent\tslot\trecord\tcursor\tseconds\ttimer\tobjective\tworkers\tbases\tmobile\tdefenses\tminerals\tgas\tdifficulty");
     }
 
     void ReportEvent(int frame, string kind, int? slot = null, int? record = null, int? cursor = null,
@@ -38,7 +39,7 @@ internal sealed partial class CampaignWindow {
             matchReport.Append('\t');
             if (counts != null) matchReport.Append(counts[i]);
         }
-        matchReport.AppendLine();
+        matchReport.Append('\t').AppendLine(reportDifficulty);
         saveReport.Visible = true;
     }
 

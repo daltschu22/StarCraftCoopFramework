@@ -63,7 +63,7 @@ Both players see the same setting. Changing it clears both ready checks, so each
 
 ## If an objective seems stuck
 
-Use **Save match report…** in the launcher while playing or after the mission ends. Save it before starting another mission or closing the launcher. Each player can do this independently. The tab-separated file contains the mission ID, in-game frames, original trigger numbers, objective IDs, sample counts for both armies and any confirmed outcome. It excludes player names, network addresses, invitations and paths. Nothing is uploaded.
+Use **Save match report…** in the launcher while playing or after the mission ends. Save it before starting another mission or closing the launcher. Each player can do this independently. The tab-separated file contains the mission ID, difficulty, in-game frames, original trigger numbers, objective IDs, sample counts for both armies and any confirmed outcome. It excludes player names, network addresses, invitations and paths. Nothing is uploaded.
 
 The report tracks progress through mission scripts. It cannot restore a game. When comparing two reports, match the mission and frame numbers. The last **In sync** frame indicates how far the two games agreed.
 

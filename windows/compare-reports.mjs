@@ -14,15 +14,22 @@ function check(ok, message) {
 
 export function readReport(text) {
   const [head, ...lines] = text.replace(/^\uFEFF/, '').replace(/\r?\n$/, '').split(/\r?\n/)
-  check(head === header.replaceAll(' ', '\t') && lines.length, 'Expected a Windows match report')
+  const base = header.replaceAll(' ', '\t')
+  const legacy = head === base
+  check((legacy || head === base + '\tdifficulty') && lines.length, 'Expected a Windows match report')
   const id = lines[0].split('\t')[0]
+  // Before the selector shipped every attempt used the regular campaign.
+  const difficulty = legacy ? 'regular' : lines[0].split('\t').at(-1)
+  check(['regular', 'easy'].includes(difficulty), 'Unknown mission difficulty')
   const map = maps.get(id)
   check(map, 'Unknown mission')
   const slots = [map.first_slot, map.second_slot]
   const sample = [], trigger = []
   let sync = -240, result, decision
-  for (const [i, line] of lines.entries()) {
-    const cells = line.split('\t')
+  for (const [i, raw] of lines.entries()) {
+    const cells = raw.split('\t')
+    if (!legacy) check(cells.pop() === difficulty, 'Difficulty changed during the mission')
+    const line = cells.join('\t')
     const [mission, at, kind, slot, record, cursor] = cells
     const frame = Number(at)
     const bad = 'Invalid report row ' + (i + 2)
@@ -57,12 +64,13 @@ export function readReport(text) {
     }
   }
   check(sample.length % 2 === 0, 'Incomplete army sample')
-  return { id, sync, sample, trigger, result, decision }
+  return { id, difficulty, sync, sample, trigger, result, decision }
 }
 
 export function compareReports(first, second) {
   const [a, b] = [first, second].map(readReport)
   check(a.id === b.id, 'Different missions')
+  check(a.difficulty === b.difficulty, 'Different mission difficulties')
   for (const key of ['result', 'decision']) {
     if (a[key] && b[key]) check(a[key].kind === b[key].kind && a[key].frame === b[key].frame,
       'Different ' + key + ' at frames ' + a[key].frame + ' and ' + b[key].frame)
@@ -72,7 +80,8 @@ export function compareReports(first, second) {
   const decision = a.decision && b.decision ? a.decision : undefined
   const through = verdict?.frame ?? Math.min(sync, a.sample.at(-1)?.frame ?? 0, b.sample.at(-1)?.frame ?? 0)
   check(through >= 240 && sync >= Math.floor(through / 240) * 240, 'Missing shared sync evidence')
-  const summary = { mission: a.id, through, sync, result: verdict?.kind, decision: decision?.kind }
+  const summary = { mission: a.id, difficulty: a.difficulty, through, sync, result: verdict?.kind,
+    decision: decision?.kind }
   for (const key of ['sample', 'trigger']) {
     const [x, y] = [a, b].map(r => r[key].filter(row => row.frame <= through))
     for (let i = 0; i < Math.max(x.length, y.length); ++i) {
