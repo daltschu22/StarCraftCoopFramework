@@ -37,6 +37,19 @@ On BP03 the first commander received eight dragoons by frame 695. The diagnostic
 
 The unmodified T08 opening began with no controllable troops at frame 240. At frame 480 each commander had a base and the mobile counts were two and three. By frame 960 both had three SCVs and the mobile counts had risen to eight and nine. The original dropship triggers gave both sides the same number of workers. The earlier count of 19 for P1 consisted entirely of revealers.
 
+### Reinforcements and attack order
+
+On BP05 both squads started with eight mobile units. Clearing the five generators in forward and reverse order produced the same four reinforcement totals for each commander. The [gameplay check](windows/checks.mjs) reads the army counts on the frame the original grant finishes and also requires the companion's scene to finish.
+
+| Grant record | Frame | P1 mobile units | P2 mobile units |
+| --- | --- | --- | --- |
+| 30 | 940 | 12 | 12 |
+| 31 | 1,320 | 19 | 19 |
+| 32 | 1,953 | 26 | 26 |
+| 33 | 2,617 | 37 | 37 |
+
+BZ10 shows why starting counts need context. Both runs began with 13 mobile units and five workers per player. At 165 game seconds the Terran-first run had two and 13 mobile units for P4 and P5. The Protoss-first run had 12 and five. These exercises protected buildings and removed enemy production one faction at a time. The side under heavier pressure changed with the order. Both teams won, so the difference alone gives little reason to add troops to one commander.
+
 ### Worker ownership
 
 The [ownership review](evidence/worker-gates.tsv) found three positive worker or production base conditions that name a human slot of a different race. BZ02 explicitly supplies the required SCV to P4 in record 40. The BP06 condition names P2 for a drone, with no direct grant. This scan looks for named slots, unit creation and transfers. A scripted pickup, rescue or other source of units can make a flagged case work.

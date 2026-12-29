@@ -48,6 +48,7 @@ if (group.some(test => test.startsWith('BZ03:') && test !== 'BZ03:loss')) {
   columns.push('bank_before', 'bank_at_goal', 'centers_before', 'centers_at_goal')
 }
 if (group.some(test => test.startsWith('BZ09:story-'))) columns.push('paused_at')
+if (group.some(test => test.startsWith('BP05:story-'))) columns.push('reinforcements')
 if (group.some(item => maps.get(item.split(':')[0]).next === 'branch')) columns.push('choices', 'markers')
 columns.push('scenario_sha256', 'dll_sha256')
 const lines = [columns.join('\t')]

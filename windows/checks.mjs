@@ -301,9 +301,16 @@ export function checkRun(id, test, goal, peers) {
       const seen = [...new Set(entries.map(t => Number(t.row.record)).filter(n => sectors.includes(n)))]
       requireThat(String(seen) === String(sectors), 'Sectors were not cleared in the expected order')
       requireThat(numbers.includes(4), 'Missing final sector condition')
-      for (const n of [30, 31, 32, 33, 104, 105, 106, 107]) {
-        requireThat(entries.some(t => Number(t.row.record) === n && t.action === 64),
-          'Incomplete reinforcement at record ' + n)
+      requireThat(start.players.every(p => p.mobile === 8), 'Unexpected BP05 starting squads')
+      evidence.reinforcements = []
+      for (const [wave, total] of [12, 19, 26, 37].entries()) {
+        const grant = entries.find(t => Number(t.row.record) === 30 + wave && t.role === 0 && t.action === 64)
+        const escort = entries.find(t => Number(t.row.record) === 104 + wave && t.role === 1 && t.action === 64)
+        requireThat(grant && escort, 'Incomplete reinforcement scene ' + (wave + 1))
+        const counts = states.find(s => s.frame === grant.frame)?.players.map(p => p.mobile)
+        requireThat(counts?.length === 2 && counts.every(n => n === total),
+          'Missing units after BP05 reinforcement ' + (wave + 1))
+        evidence.reinforcements.push([grant.frame, ...counts].join('/'))
       }
     }
     if (id === 'BT07') {
