@@ -46,4 +46,11 @@ export const groups = {
 // 'quick' repeats selected x64 cases on the 32-bit client.
 export const fullSuites = Object.keys(groups).filter(name => name !== 'quick')
 
+// Allow delayed landings or transfers two game minutes, and BZ02's
+// off-race carrier three. All openings use the untouched scenario.
+const delayed = new Set(['T08', 'P10', 'BP03', 'BP04', 'BT02', 'BT03', 'BT06', 'BT07', 'BZ05', 'BZbonus'])
+export function openingFrames(id) {
+  return id === 'BZ02' ? 2880 : delayed.has(id) ? 1920 : 240
+}
+
 if (import.meta.main) console.log(JSON.stringify([...new Set(fullSuites.flatMap(name => groups[name]))]))

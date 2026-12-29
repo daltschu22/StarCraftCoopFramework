@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { maps } from './results.mjs'
 import { checkRun } from './checks.mjs'
-import { groups } from './cases.mjs'
+import { groups, openingFrames } from './cases.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const [suite, arch = 'x86_64', ...options] = process.argv.slice(2)
@@ -70,10 +70,7 @@ function previous(stored, id, test, goal) {
 }
 for (const [index, item] of cases.entries()) {
   const [id, test] = item.split(':')
-  // At least one side relies on scripted units or transfers on these maps.
-  // Stay for two minutes of game time on the original, untouched scenario.
-  const delayed = ['T08', 'P10', 'BP03', 'BP04', 'BT02', 'BT03', 'BT06', 'BT07', 'BZ02', 'BZ05', 'BZbonus']
-  const goal = !test && id === 'BZ02' ? 2880 : !test && delayed.includes(id) ? 1920 : 240
+  const goal = test ? 240 : openingFrames(id)
   const file = join(dir, item.replace(':', '-') + '.json')
   const prefix = (index + 1) + '/' + cases.length + ' ' + item
   const stored = existsSync(file) && JSON.parse(readFileSync(file))

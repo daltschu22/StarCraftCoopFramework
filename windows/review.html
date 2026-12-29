@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Campaign Co-op · Mission audit</title>
+<style>
+:root{
+ color-scheme: light dark;
+ --bg:#f2f5f7;--ink:#172d3a;--surface:#fff;--mute:#536775;--line:#cdd9df;--soft:#eaf0f3;
+ --teal:#056953;--sky:#105cb5;--amber:#86510a;--tint:#e1f2ed;--warn:#fff2d9;
+ --mono:ui-monospace,Consolas,monospace
+}
+@media(prefers-color-scheme:dark){
+ :root{--bg:#0c141c;--ink:#eef5fa;--surface:#14212b;--mute:#aac0ce;--line:#324656;--soft:#20313f;
+ --teal:#76e6bf;--sky:#85bffe;--amber:#ffcb7e;--tint:#163932;--warn:#3c3020}
+}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--bg);font:15px/1.5 "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1080px,94%);margin:0 auto;padding:36px 0 64px}
+header,.row,.line{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
+header{border-bottom:1px solid var(--line);padding-bottom:22px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(26px,4vw,38px);letter-spacing:-.035em;line-height:1.12;margin-top:7px}
+h2{font-size:22px;letter-spacing:-.025em}
+h3{font-size:17px;margin:0 0 10px}
+small,.note{color:var(--mute);font-size:13px}
+.eyebrow,.badge{font:600 12px/1.4 var(--mono);text-transform:uppercase;letter-spacing:.08em}
+.eyebrow{color:var(--teal)}
+#numbers{text-align:right}
+#numbers strong{font-size:21px;display:block}
+.choose, .pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.choose{margin:23px 0}
+label{font-size:13px;font-weight:600;display:block;min-width:0}
+select{margin:6px 0 0;width:100%;max-width:100%;font-size:16px;min-height:44px;padding:9px 10px;color:var(--ink);
+ border:1px solid var(--line);border-radius:7px;background:var(--surface);text-overflow:ellipsis}
+section,details{background:var(--surface);border-radius:12px;padding:20px;margin-bottom:14px;border:1px solid var(--line);min-width:0}
+section p+ p{margin-top:6px}
+section .line{margin-bottom:10px}
+#decision{font:600 15px/1.3 var(--mono);color:var(--teal);background:var(--tint);padding:7px 10px;border-radius:5px}
+#decision.warn{background:var(--warn);color:var(--amber)}
+#scope{color:var(--mute)}
+#summary{margin-top:13px}
+code{font:14px/1.35 var(--mono);overflow-wrap:anywhere}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{line-height:1.45;text-align:right;padding:7px 4px;border-bottom:1px solid var(--line)}
+th{font-size:12px;font-weight:600;color:var(--mute)}
+th:first-child,td:first-child{text-align:left}
+th:last-child,td:last-child{padding-right:0}
+tr:last-child td{border:0}
+#units th:nth-child(2),#events th:nth-child(2){color:var(--sky)}
+#units th:nth-child(3),#events th:nth-child(3){color:var(--teal)}
+td:first-child{overflow-wrap:anywhere}
+input[type=range]{accent-color:var(--sky);width:100%;margin:10px 0 5px;height:22px}
+#bar{position:relative;height:11px;border-radius:4px;overflow:hidden;background:var(--soft);margin:14px 0 10px}
+#bar span{position:absolute;height:100%;background:var(--teal)}
+#bar span+span{background:var(--sky)}
+#steps{padding:0;list-style:none;margin:0}
+#steps li{display:flex;gap:14px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line)}
+#steps li:last-child{border:0}
+#steps time{font:13px/1.4 var(--mono);color:var(--teal);min-width:52px}
+#steps span{flex:1;overflow-wrap:anywhere}
+#steps small,.mono{font-family:var(--mono)}
+summary{cursor:pointer;font-size:16px;font-weight:600}
+details[open] summary{margin-bottom:14px}
+[hidden]{display:none!important}
+#events td{font-family:var(--mono);font-size:13px}
+#events th{position:sticky;top:0;background:var(--surface)}
+footer{font-size:13px;color:var(--mute);line-height:1.6}
+#macro{margin:8px 0 0}
+#track{min-width:0}
+#risk{margin-top:10px;color:var(--amber);font-weight:500}
+@media(max-width:710px){
+ .choose,.pair{grid-template-columns:minmax(0,1fr)}
+ .pair{gap:0}
+ main{padding:18px 0 35px}
+ section,details{padding:14px}
+ #numbers{text-align:left}
+ th,td{padding:6px 2px;font-size:13px}
+ #events td{font-size:11px}
+}
+</style>
+</head>
+<body>
+<main>
+<header><div><div class="eyebrow">Campaign Co-op &nbsp; / &nbsp; 13515 · x64</div>
+<h1>Mission audit</h1></div>
+<div id="numbers"><strong id="total"></strong><small id="build"></small></div></header>
+<div class="choose">
+<label>Mission<select id="mission"></select></label>
+<label>Two-player check<select id="scenario"></select></label>
+</div>
+<section aria-live="polite">
+<div class="line"><h2 id="title"></h2><div id="decision"></div></div>
+<p id="scope"></p>
+<p id="summary"></p>
+<p id="risk"></p>
+</section>
+<div class="pair">
+<section id="track">
+<div class="line"><h3>Commanders</h3><output id="clock" class="mono" for="sample"></output></div>
+<div id="army">
+<label>Game time<input type="range" min="0" max="0" step="1" id="sample"></label>
+<table id="units"></table>
+<p class="note" id="sampleInfo" aria-live="polite"></p>
+</div>
+<p class="note" id="noSample">No verified 15-second samples for this check.</p>
+</section>
+<section>
+<h3>Trigger coverage on this mission</h3>
+<p id="ratio"></p>
+<div id="bar" aria-hidden="true"><span></span><span></span></div>
+<p id="coverageText" class="note"></p>
+<p id="macro"></p>
+</section>
+</div>
+<details id="journey" open>
+<summary id="journeyName">Objective checkpoints</summary>
+<ol id="steps"></ol>
+</details>
+<details id="traces">
+<summary id="traceName">Original trigger records</summary>
+<p class="note">First observed frame and completion frame for each commander. A dot means a change was seen without a completed cursor. A star marks a crossed campaign action. A dash means no change was observed. Only human-owned records appear here.</p>
+<table id="events"></table>
+</details>
+<details>
+<summary>What remains unverified</summary>
+<p id="unseen"></p>
+<p id="partial"></p>
+<p class="note">Coverage combines completed paired checks on this map, excluding deliberate disagreements. A script can wait, repeat or end the game immediately. Observing a changed cursor cannot prove that each action took effect. Computer-owned events require a separate check of their effects. These exercises do not predict the difficulty of an ordinary playthrough.</p>
+</details>
+<footer>This local report includes two-client observations only. Controlled inputs can move units, change resources and accelerate objectives. The launcher holds the current checkpoint when the results conflict. Physical network performance between two different PCs still needs a live check.</footer>
+</main>
+<script id="evidence" type="application/json"><!--data--></script>
+<script>
+'use strict'
+const data=JSON.parse(document.getElementById('evidence').textContent)
+const $=id=>document.getElementById(id)
+const put=(id,text)=>{$(id).textContent=text}
+const list=Object.values(data.missions)
+let selected,run
+const fmt=n=>Number(n).toLocaleString('en-US')
+function clock(frame){
+ const secs=Math.floor(frame/16)
+ return Math.floor(secs/60)+':'+String(secs%60).padStart(2,'0')
+}
+function line(tag,text){const e=document.createElement(tag);e.textContent=text;return e}
+function clean(s){return s.replace(/^story-/,'').replaceAll('-',' ')}
+function row(table,values,head=false){
+ const tr=document.createElement('tr')
+ for(const v of values) tr.append(line(head?'th':'td',v))
+ table.append(tr)
+}
+function option(select,text,value){select.add(new Option(text,value))}
+function progress(){
+ const seen=new Set()
+ for(const c of selected.cases)if(c.events&&c.verdict!=='HOLD')for(const [n,i] of c.events)seen.add(n+'/'+i)
+ const unseen=[],partial=[]
+ for(const [n,owners] of selected.records){
+   const hits=[...owners].filter(s=>seen.has(n+'/'+(Number(s)-1))).length
+   if(hits===0)unseen.push(n)
+   else if(hits<owners.length)partial.push(n)
+ }
+ const total=selected.records.length,hit=total-unseen.length,both=hit-partial.length
+ put('ratio',hit+' of '+total+' original records changed')
+ const [a,b]=$('bar').children
+ a.style.width=(100*both/Math.max(1,total))+'%'
+ b.style.left=a.style.width
+ b.style.width=(100*partial.length/Math.max(1,total))+'%'
+ put('coverageText',both+' seen for every assigned commander · '+partial.length+' for some · '+unseen.length+' unseen')
+ const paths=selected.cases.filter(c=>c.at&&c.category==='journey'&&c.verdict!=='HOLD').length
+ put('macro',paths?paths+' verified multi-step '+(paths===1?'path':'paths')+' with original mission switches.':'No verified multi-step objective path on this map.')
+ put('unseen','Records with no observed change · '+(unseen.join(', ')||'None'))
+ put('partial','Only some assigned commanders observed · '+(partial.join(', ')||'None'))
+}
+function army(){
+ const s=run.counts?.[Number($('sample').value)]
+ $('army').hidden=!s
+ $('noSample').hidden=!!s
+ if(!s){put('clock','');return}
+ const [frame,timer,p,q]=s
+ put('clock',clock(frame))
+ const table=$('units')
+ table.replaceChildren()
+ row(table,['At this time',...selected.slots.map(n=>'P'+n)],true)
+ ;['Workers','Bases','Mobile units','Defenses','Minerals','Gas'].forEach((name,i)=>row(table,[name,fmt(p[i]),fmt(q[i])]))
+ put('sampleInfo','Frame '+fmt(frame)+(timer?' · Countdown '+clock(timer*16):'')+' · 15-second samples')
+}
+function render(){
+ run=selected.cases[Number($('scenario').value)]
+ const done=!!run.at
+ put('title',selected.id+' · '+selected.title)
+ const label={Opening:'Opening checked',RETRY:'Retry',HOLD:'Checkpoint held',END:'Episode complete'}
+ put('decision',done?(label[run.verdict]||'Next → '+run.verdict):'Pending')
+ $('decision').classList.toggle('warn',!done||run.verdict==='HOLD')
+ const hints=[{original:'Unmodified map',journey:'Multi-step objectives',condition:'Controlled condition'}[run.category]]
+ if(run.flags)hints.push('Sets switch '+run.flags)
+ if(run.timer)hints.push('Adjusted clock')
+ if(run.protected)hints.push('Protected units or buildings')
+ if(run.correction)hints.push(clean(run.correction))
+ put('scope',hints.join(' · '))
+ const outcome=done&&run.outcomes.length?selected.slots.map((s,i)=>'P'+s+' '+run.outcomes[i]).join(' · ')+' · ':''
+ put('summary',done?outcome+fmt(run.samples)+' matching sync samples · Last checked frame '+fmt(run.at)+' ('+clock(run.at)+')':'No matching two-client capture was available for this build and scenario.')
+ put('risk',!done?'':run.verdict==='HOLD'?'Intentional disagreement check. The save must stay on this mission.':run.branch?'Both commanders crossed record '+run.branch+(run.paused!==undefined?' · Clock stopped at '+clock(run.paused*16):''):run.flags?'A switch was set directly. Check the multi-step path for the original prerequisites.':'')
+ $('sample').max=Math.max(0,(run.counts?.length||0)-1)
+ $('sample').disabled=Number($('sample').max)===0
+ $('sample').value=$('sample').max
+ army()
+ const steps=$('steps')
+ steps.replaceChildren()
+ $('journey').hidden=!run.steps?.length
+ put('journeyName','Objective checkpoints · '+(run.steps?.length||0))
+ for(const mark of run.steps||[]){
+   const [name,f]=mark.split('@')
+   const item=document.createElement('li')
+   item.append(line('time',clock(f)),line('span',clean(name)),line('small','f '+fmt(f)))
+   steps.append(item)
+ }
+ $('traces').hidden=!done
+ const table=$('events')
+ table.replaceChildren()
+ const groups=new Map()
+ for(const [n,role,f,end,action] of run.events||[]){
+   if(!groups.has(n))groups.set(n,['—','—'])
+   groups.get(n)[role]=fmt(f)+' / '+(end?fmt(end):'·')+(action?' ★ '+fmt(action):'')
+ }
+ put('traceName','Original trigger records in this check · '+groups.size)
+ row(table,['Record',...selected.slots.map(n=>'P'+n)],true)
+ for(const [n,players]of groups)row(table,[n,...players])
+}
+function choose(){
+ selected=data.missions[$('mission').value]
+ const select=$('scenario')
+ select.replaceChildren()
+ selected.cases.forEach((c,i)=>{
+   const kind={original:'Original',journey:'Journey',condition:'Condition'}[c.category]
+   option(select,kind+' · '+clean(c.test)+(c.at?'':' · pending'),i)
+ })
+ const first=selected.cases.findIndex(c=>c.at&&c.category==='journey'&&c.verdict!=='HOLD')
+ select.selectedIndex=first>=0?first:Math.max(0,selected.cases.findIndex(c=>c.at))
+ progress()
+ render()
+}
+put('total',data.verified+' / '+data.planned+' checks verified')
+put('build','Two local clients · DLL '+data.build)
+for(const m of list)option($('mission'),m.id+' · '+m.title,m.id)
+$('mission').value=data.missions.BZ09?.cases.some(c=>c.at)?'BZ09':list.find(m=>m.cases.some(c=>c.at))?.id||list[0].id
+$('mission').addEventListener('change',choose)
+$('scenario').addEventListener('change',render)
+$('sample').addEventListener('input',army)
+choose()
+</script>
+</body>
+</html>

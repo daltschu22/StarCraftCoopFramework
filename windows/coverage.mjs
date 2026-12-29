@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { bridge, maps, table } from './results.mjs'
-import { fullSuites, groups } from './cases.mjs'
+import { fullSuites, groups, openingFrames } from './cases.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const evidence = join(root, 'evidence')
@@ -95,6 +95,7 @@ for (const suite of fullSuites) {
       m.control = row
     }
     if (row.test === 'opening') {
+      assert.equal(Number(row.frame), openingFrames(row.id), key)
       assert.ok(!row.result && !row.decision, key)
       if (row.id === 'BZ02') assert.ok(!row.joint_frame && Number(row.second_units_at) >= 240 &&
         decode(row.records).includes('40'), 'Expected only P4 to have a unit before rescue')

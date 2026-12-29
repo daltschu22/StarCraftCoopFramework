@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { checkRun } from './checks.mjs'
+import { openingFrames } from './cases.mjs'
 import { maps, observed } from './results.mjs'
 
 const root = resolve(import.meta.dirname, '..')
@@ -34,7 +35,7 @@ function load(id, test) {
   if (capture.build !== build || capture.scenario !== scenario || capture.source !== maps.get(id).map_sha256 ||
       capture.traces?.length !== 2) return
   const peers = capture.traces.map(t => ({ ...t, checkpoints: new Map(t.checkpoints) }))
-  const goal = test ? 240 : capture.evidence.frame
+  const goal = test ? 240 : openingFrames(id)
   const result = checkRun(id, test, goal, peers)
   const samples = observed(id, peers[0].observations).states.filter(s =>
     s.frame >= 240 && s.frame <= result.frame && s.frame % 240 === 0)

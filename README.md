@@ -12,7 +12,9 @@ The [two-player guide](PLAY.md) explains how to use the Windows launcher with yo
 
 See the [Windows build and probe guide](windows/README.md), [balance review](BALANCE.md), [checkpoint walkthrough](route/README.md) and [handoff](HANDOFF.md). The [32-bit](evidence/loaded-13515-x86.tsv) and [64-bit](evidence/loaded-13515-x86_64.tsv) results are from the installed game. The earlier [on-disk results](evidence/locators.tsv) are kept for comparison.
 
-Open [report.html](report.html) locally for an interactive walkthrough of 100 simulated transitions. No game installation is needed to view it. With Rust and Cargo installed, try the following from PowerShell at the repository root.
+After running the paired checks, use `node windows/review.mjs` to create `local/mission-audit.html`. The [mission audit](AUDIT.md#measuring-coverage) lets you choose a map, compare its two commanders and inspect the original trigger records.
+
+Open [report.html](report.html) locally for the earlier interactive walkthrough of 100 simulated transitions. No game installation is needed to view it. With Rust and Cargo installed, try the following from PowerShell at the repository root.
 
 ~~~powershell
 Start-Process .\report.html
