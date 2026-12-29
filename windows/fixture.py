@@ -18,10 +18,10 @@ from scenario import (
 
 def action(kind, player=0, amount=0, unit=0, op=0, time=0, location=0):
     # Explicitly limit the vocabulary. No win, loss, message or next-scenario actions.
-    if kind not in (13, 14, 22, 24, 26, 44, 48):
+    if kind not in (13, 14, 22, 23, 24, 26, 39, 43, 44, 48):
         raise ValueError("Unsupported fixture action")
     return struct.pack("<IIIIIIHBBBBH", location, 0, 0, time, player, amount, unit, kind, op,
-                       20 if kind in (22, 24, 44, 48) else 4, 0, 0)
+                       20 if kind in (22, 23, 24, 39, 43, 44, 48) else 4, 0, 0)
 
 
 def elapsed(owner, seconds, *commands):
@@ -102,12 +102,29 @@ def drive(mission, case):
     raise ValueError("Unknown diagnostic scenario")
 
 
-def arrange(data, mission, case):
+def arrange(data, mission, case, steps=None):
     original = list(triggers(data))
-    additions = drive(mission, case)
-    early = case in ("win", "loss") and mission != "T02"
+    multi = case.startswith(("rally-", "rescue-", "security-")) or case in (
+        "warnings", "full-clock", "supply", "delivery", "relief")
+    if multi:
+        from journey import journey
+        additions, proofs = journey(mission, case, data, action)
+        if steps is not None:
+            steps.extend(proofs)
+    else:
+        additions = drive(mission, case)
+    early = multi or (case in ("win", "loss") and mission != "T02")
     out = bytearray()
     for name, body in sections(data):
+        if name == b"MRGN" and mission == "T01" and (multi or case == "win"):
+            # Empty, buildable tiles between the starting command centers.
+            # The map moves its own region 2 to the first completed barracks.
+            body = bytearray(body)
+            for index, x, y in ((8, 1152, 1552), (11, 1088, 1872)):
+                offset = (index - 1) * 20
+                if body[offset:offset + 20] != bytes(20):
+                    raise ValueError("Diagnostic region already occupied")
+                struct.pack_into("<4I", body, offset, x - 64, y - 48, x + 64, y + 48)
         if name == b"UNIT" and mission == "BZ03" and case != "loss":
             stable = case != "under-fire"
             body = assign_centers(body, center_counts(case if stable else "BZ04g"), stable)
@@ -133,7 +150,8 @@ def stage(target, mission, case):
     data = read(path)
     if hashlib.sha256(data).hexdigest() != source["scenario_sha256"]:
         raise ValueError("Scenario digest differs")
-    updated = arrange(data, mission, case)
+    steps = []
+    updated = arrange(data, mission, case, steps)
     with archive(path, write=True) as handle:
         f = H()
         check(lib.SFileCreateFile(handle, CHK, 0, len(updated), 0, 0x80000200, c.byref(f)))
@@ -143,8 +161,15 @@ def stage(target, mission, case):
             check(lib.SFileFinishFile(f))
     if read(path) != updated:
         raise ValueError("Could not verify test map after saving")
-    return dict(path=str(path), source=digest, sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+    return dict(path=str(path), source=digest, scenario=hashlib.sha256(updated).hexdigest(),
+                sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+                steps=steps)
 
 
 if __name__ == "__main__":
-    print(json.dumps(stage(Path(sys.argv[3]), sys.argv[1], sys.argv[2])))
+    if sys.argv[1] == "--digest":
+        from scenario import scenario
+        mission, case = sys.argv[2:4]
+        print(hashlib.sha256(arrange(scenario(mission), mission, case)).hexdigest())
+    else:
+        print(json.dumps(stage(Path(sys.argv[3]), sys.argv[1], sys.argv[2])))

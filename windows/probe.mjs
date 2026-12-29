@@ -1,7 +1,7 @@
 // Private, startup-only check for the two known build 13515 images. Node 24 x64.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 
@@ -13,6 +13,7 @@ const pin = 'a8fc361d18ae3c10fad631b82c830fbba11fc7b6'
 const identity = JSON.parse(readFileSync(join(root, 'evidence', 'identity.json')))
 const names = readFileSync(join(root, 'evidence', 'locators.tsv'), 'utf8')
   .trimEnd().split(/\r?\n/).slice(1).map(line => line.split('\t')[0])
+const loaded = new Map()
 
 function check(ok, message) {
   if (!ok) throw new Error(message)
@@ -25,8 +26,9 @@ function git(...args) {
 // Use the same native dependency as app/game/native/process, without starting the
 // public client, requesting a Battle.net launch, or making a match connection.
 export async function dependency(name, version) {
-  const lock = git('show', name === '@shieldbattery/stimpack' ? 'HEAD:app/pnpm-lock.yaml' : 'HEAD:pnpm-lock.yaml').toString()
   const entry = name + '@' + version
+  if (loaded.has(entry)) return loaded.get(entry)
+  const lock = git('show', name === '@shieldbattery/stimpack' ? 'HEAD:app/pnpm-lock.yaml' : 'HEAD:pnpm-lock.yaml').toString()
   const lines = lock.split(/\r?\n/)
   const index = lines.findIndex(line => line === '  ' + entry + ':' || line === "  '" + entry + "':")
   const integrity = lines[index + 1]?.match(/resolution: \{integrity: sha512-([^}]+)\}/)?.[1]
@@ -44,9 +46,26 @@ export async function dependency(name, version) {
   check(createHash('sha512').update(bytes).digest('base64') === integrity, 'Launcher integrity mismatch')
   if (!existsSync(archive)) writeFileSync(archive, bytes, { flag: 'wx' })
   const folder = join(local, base)
-  mkdirSync(folder, { recursive: true })
-  execFileSync('tar.exe', ['-xf', archive, '-C', folder], { windowsHide: true })
-  return createRequire(import.meta.url)(join(folder, 'package'))
+  const scratch = mkdtempSync(join(local, 'unpack-'))
+  try {
+    execFileSync('tar.exe', ['-xf', archive, '-C', scratch], { windowsHide: true })
+    // Windows locks native modules while a paired client is using them.
+    // Verify an existing copy against the pinned archive without rewriting it.
+    if (!existsSync(folder)) renameSync(scratch, folder)
+    else {
+      const files = dir => readdirSync(dir, { recursive: true, withFileTypes: true })
+        .filter(f => f.isFile()).map(f => join(f.parentPath, f.name).slice(dir.length + 1)).sort()
+      const expected = files(scratch)
+      check(JSON.stringify(expected) === JSON.stringify(files(folder)) && expected.every(f =>
+        readFileSync(join(scratch, f)).equals(readFileSync(join(folder, f)))),
+      'Unpacked dependency differs from the pinned archive: ' + entry)
+    }
+  } finally {
+    rmSync(scratch, { recursive: true, force: true })
+  }
+  const mod = createRequire(import.meta.url)(join(folder, 'package'))
+  loaded.set(entry, mod)
+  return mod
 }
 
 export function verifyBuild(arch) {

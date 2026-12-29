@@ -1,63 +1,37 @@
 // Run the two sides of a real UMS lobby on this computer. Nothing listens off-host.
 import { execFileSync, spawn } from 'node:child_process'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { homedir } from 'node:os'
 import { createInterface } from 'node:readline'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { dependency, install, launcher, verifyBuild } from './probe.mjs'
 import { checkRun } from './checks.mjs'
+import { maps } from './results.mjs'
+import { gameSetup, stage, users } from '../runtime/mission.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const local = join(root, 'local')
-const users = [{ id: 1001, name: 'PilotOne' }, { id: 1002, name: 'PilotTwo' }]
 const host = '127.0.0.1'
 
-function scenario(id, dir, reader, test) {
-  const catalog = readFileSync(join(root, 'route', 'maps.tsv'), 'utf8').trim().split(/\r?\n/)
-  const row = catalog.slice(1).map(line => line.split('\t')).find(row => row[0] === id)
-  if (!row) throw Error('Unknown co-op map')
-  const fixture = test && JSON.parse(execFileSync('python',
-    [join(root, 'windows', 'fixture.py'), id, test, dir], { windowsHide: true, encoding: 'utf8' }))
-  if (test && (fixture.source !== row[6] || fixture.sha256 === row[6])) throw Error('Unverified fixture')
-  const file = fixture?.path ?? execFileSync('python', ['-c', [
-    'from session import prepare,PACK,MAPS',
-    'from pathlib import Path',
-    'import sys',
-    'm = sys.argv[1]',
-    'print(prepare(Path(sys.argv[2]),PACK,m,MAPS[m]["map_sha256"])[0])',
-  ].join('\n'), id, dir], { cwd: join(root, 'route'), windowsHide: true, encoding: 'utf8',
-    env: { ...process.env, PYTHONUTF8: '1' } }).trim()
-  const bytes = readFileSync(file)
-  if (createHash('sha256').update(bytes).digest('hex') !== (fixture?.sha256 ?? row[6])) throw Error('Different map bytes')
-  const summary = JSON.parse(reader.summarizeMapJson(bytes, '{}'))
-  const slots = []
-  const forces = Array.from({ length: 4 }, () => ({ players: [] }))
-  let player = 0
-  for (const [i, p] of summary.players.entries()) {
-    if (p.controller < 1 || p.controller > 7) continue
-    const race = ['z', 't', 'p', 't', 't', 'any'][p.race] ?? 't'
-    const human = p.controller === 6
-    if (human && (Number(row[2 + player]) !== i + 1 || row[4 + player] !== race.toUpperCase())) {
-      throw Error('Map player order or race differs from the campaign catalog')
-    }
-    slots.push({ id: 's' + i, playerId: i, typeId: p.controller, teamId: p.force + 1, race,
-      type: human ? 'human' : 'umsComputer', userId: human ? users[player++].id : undefined })
-    forces[p.force].players.push({ id: i, race })
+async function scenario(id, peer, reader, test) {
+  const source = maps.get(id)
+  if (!source) throw Error('Unknown co-op map')
+  if (test) {
+    const fixture = JSON.parse(execFileSync('python',
+      [join(root, 'windows', 'fixture.py'), id, test, peer.dir], { windowsHide: true, encoding: 'utf8' }))
+    if (fixture.source !== source.map_sha256 || fixture.sha256 === source.map_sha256) throw Error('Unverified fixture')
+    peer.scenario = fixture.scenario
+    peer.proofs.push(...fixture.steps)
+    return gameSetup(id, fixture.path, reader, fixture.sha256)
   }
-  if (player !== 2) throw Error('Expected two humans')
-  const mapData = {
-    height: summary.height, width: summary.width, tileset: summary.tileset,
-    slots: slots.length, umsSlots: 2, umsForces: forces.filter(f => f.players.length),
-    isEud: summary.usesEud,
-  }
-  const hash = createHash('sha256').update(file.slice(-3).toLowerCase()).update(bytes).digest('hex')
-  return {
-    map: { id, hash, name: row[9], description: '', mapData, imageVersion: 0 },
-    name: 'Coop ' + id, mapPath: file, gameType: 'ums', slots, users, seed: 431953,
-    host: slots.find(s => s.userId === users[0].id), turnRate: 24, gameId: randomUUID(),
-  }
+  const archive = join(homedir(), 'Downloads', 'CoopCampaign_v1.2.3.35.zip')
+  const mission = await stage(id, join(peer.dir, 'map'), archive, join(local, 'runtime', 'bin', 'coop-map.exe'))
+  peer.scenario = source.scenario_sha256
+  peer.briefHash = mission.briefHash
+  return gameSetup(id, mission.file, reader, mission.digest)
 }
 
 function send(peer, command, payload) {
@@ -125,15 +99,18 @@ export async function run(id, arch, goal, test) {
   const { WebSocketServer } = await dependency('ws', '8.22.0')
   const work = mkdtempSync(join(local, 'pair-'))
   const peers = users.map((user, index) => ({ index, dir: join(work, 'client' + index),
-    key: randomUUID(), started: false, checkpoints: new Map(), observations: [] }))
+    key: randomUUID(), started: false, checkpoints: new Map(), observations: [], proofs: [] }))
   let relay
   let cancelled = false
   const stop = () => { cancelled = true }
   process.on('SIGINT', stop)
   process.on('SIGTERM', stop)
   try {
-    const setup = scenario(id, peers[0].dir, reader, test)
-    const guest = scenario(id, peers[1].dir, reader, test)
+    const setup = await scenario(id, peers[0], reader, test)
+    const guest = await scenario(id, peers[1], reader, test)
+    if (peers[0].briefHash !== peers[1].briefHash) throw Error('Different mission briefings')
+    if (peers[0].scenario !== peers[1].scenario) throw Error('Different scenario inputs')
+    if (JSON.stringify(peers[0].proofs) !== JSON.stringify(peers[1].proofs)) throw Error('Different test inputs')
     if (guest.map.hash !== setup.map.hash || JSON.stringify(guest.slots) !== JSON.stringify(setup.slots)) {
       throw Error('Local clients disagree on map or roster')
     }
@@ -180,7 +157,20 @@ export async function run(id, arch, goal, test) {
       p.exit = client.waitForExit(p.process).then(code => { p.code = code })
     }
     let last, live = false
-    for (let i = 0; i < (test ? 240 : 90 + goal / 12); ++i) {
+    function finish() {
+      const evidence = checkRun(id, test, goal, peers)
+      if (process.env.COOP_CAPTURE === '1') {
+        // Keep just enough information to rerun the assertions on an
+        // interrupted sweep. Never include credentials, paths or user logs.
+        const traces = peers.map(({ observations, proofs, dialog, result, checkpoints }) =>
+          ({ observations, proofs, dialog, result, checkpoints: [...checkpoints] }))
+        console.log('CAPTURE', JSON.stringify({ scenario: peers[0].scenario, traces }))
+      }
+      console.log('PASS', JSON.stringify(evidence))
+      return evidence
+    }
+    const limit = test === 'full-clock' ? 2700 : test === 'relief' ? 500 : test ? 300 : 90 + goal / 12
+    for (let i = 0; i < limit; ++i) {
       await sleep(1000)
       if (cancelled) throw Error('Cancelled')
       for (const p of peers) send(p, 'debugControl', { type: 'queryState' })
@@ -200,31 +190,44 @@ export async function run(id, arch, goal, test) {
         if (!a || !b) complete = false
       }
       if (ready && complete && peers.every(p => p.observations.length)) live = true
+      if (test && test !== 'full-clock' && peers[0].proofs.length &&
+          states.every(s => s.frame >= 16 * (test === 'relief' ? 450 : 210) && !s.dialog)) break
       if (test && peers.every(p => p.dialog && p.result)) {
         if (!live) throw Error('Game ended before the required samples')
         console.log('Observed', id, test, peers.map(p => [p.dialog, p.result]))
-        const evidence = checkRun(id, test, goal, peers)
-        console.log('PASS', JSON.stringify(evidence))
-        return evidence
+        return finish()
       }
       if (!test && live && peers.every(p => p.observations.some(([k,v]) => k === 'STATE' && JSON.parse(v).frame === goal))) {
-        const evidence = checkRun(id, null, goal, peers)
-        console.log('PASS', JSON.stringify(evidence))
-        return evidence
+        return finish()
       }
+    }
+    if (test && peers[0].proofs.length) {
+      const missing = peers[0].proofs.filter(([, key]) => !peers[0].observations.some(
+        ([kind, value]) => kind === 'TRIG' && value.split(' ')[3] === key))
+      if (missing.length) throw Error('Did not reach ' + missing[0][0])
     }
     throw Error('Two-client startup did not pass')
   } finally {
     for (const p of peers) send(p, 'quit')
-    await Promise.all(peers.map(async p => {
-      if (p.process && await Promise.race([p.exit.then(() => false), sleep(3000).then(() => true)])) {
-        if (p.code === undefined) client.terminate(p.process)
-        await p.exit
+    const stopped = await Promise.allSettled(peers.map(async p => {
+      try {
+        if (p.process && await Promise.race([p.exit.then(() => false), sleep(5000).then(() => true)])) {
+          // The process may be finishing between the timeout and the call.
+          // Only a confirmed exit counts as successful cleanup.
+          let problem
+          try { if (p.code === undefined) client.terminate(p.process) } catch (error) { problem = error }
+          if (await Promise.race([p.exit.then(() => false), sleep(10000).then(() => true)])) {
+            throw problem ?? Error('Timed out waiting for a diagnostic client to exit')
+          }
+        }
+      } finally {
+        p.ws?.terminate()
+        p.server?.close()
       }
-      p.ws?.terminate()
-      p.server?.close()
     }))
     relay?.stdin.end()
+    const failed = stopped.find(s => s.status === 'rejected')
+    if (failed) throw failed.reason
     rmSync(work, { recursive: true, force: true, maxRetries: 4 })
     process.off('SIGINT', stop)
     process.off('SIGTERM', stop)
@@ -235,4 +238,5 @@ if (import.meta.main) run(process.argv[2] ?? 'T02', process.argv[3] ?? 'x86_64',
   Number(process.argv[4] ?? 480), process.argv[5]).catch(error => {
   console.error(error.message)
   process.exitCode = 1
+  setTimeout(() => process.exit(1), 3000).unref()
 })

@@ -1,9 +1,10 @@
 // Serialize games so there are never more than two StarCraft processes per sweep.
-import { spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { maps } from './results.mjs'
+import { checkRun } from './checks.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const [suite, arch = 'x86_64', ...options] = process.argv.slice(2)
@@ -16,6 +17,10 @@ const groups = {
   core: main,
   splits: [...maps.keys()].filter(k => /^BZ04[a-u]$/.test(k)).map(k => 'BZ03:' + k),
   openings: [...maps.keys()],
+  journeys: ['T02:rescue-first', 'T02:rescue-second', 'T03:warnings', 'T01:rally-first',
+    'T01:rally-second', 'T04:security-first', 'T04:security-second'],
+  defense: ['T03:full-clock'],
+  economy: ['P10:supply', 'T07:delivery', 'BP03:relief'],
   victories: [...maps.values()].filter(m => m.next !== 'branch')
     .map(m => m.id + (m.id === 'T03' ? ':survive' : ':win')),
   defeats: [...maps.keys()].map(id => id + (id === 'T03' ? ':lose-first' : ':loss')),
@@ -31,24 +36,44 @@ const hash = path => createHash('sha256').update(readFileSync(path)).digest('hex
 const build = hash(resolve(root, '..', 'ShieldBattery-coop-dev', 'game', 'dist',
   arch === 'x86' ? 'shieldbattery.dll' : 'shieldbattery_64.dll'))
 const columns = ['id', 'test', 'frame', 'samples', 'changes', 'roles', 'records', 'force', 'allied',
-  'vision', 'objectives', 'centers', 'dialog', 'result', 'branch', 'decision', 'reason']
+  'vision', 'objectives', 'centers', 'dialog', 'result', 'branch', 'decision', 'reason', 'steps',
+  'workers', 'bases', 'mobile', 'defenses', 'minerals', 'gas', 'limits']
 const lines = [columns.join('\t')]
 const failures = []
+
+// Recheck cached observations against today's acceptance criteria and
+// today's exact scenario input. A changed exercise must run again.
+function previous(stored, id, test) {
+  const map = maps.get(id)
+  if (!options.includes('--resume') || stored?.build !== build ||
+      stored.source !== map.map_sha256 || stored.traces?.length !== 2) return
+  const scenario = test ? execFileSync('python', [join(root, 'windows', 'fixture.py'),
+    '--digest', id, test], { encoding: 'utf8', windowsHide: true }).trim() : map.scenario_sha256
+  if (scenario !== stored.scenario) return
+  try {
+    return checkRun(id, test, 240, stored.traces.map(t => ({ ...t, checkpoints: new Map(t.checkpoints) })))
+  } catch (error) {
+    console.log('Rechecking in game after changed criteria', error.message)
+  }
+}
 for (const [index, item] of cases.entries()) {
   const [id, test] = item.split(':')
   const file = join(dir, item.replace(':', '-') + '.json')
   const prefix = (index + 1) + '/' + cases.length + ' ' + item
   const stored = existsSync(file) && JSON.parse(readFileSync(file))
-  let evidence
-  if (options.includes('--resume') && stored?.build === build && stored?.source === maps.get(id).map_sha256) {
-    evidence = stored.evidence
+  let evidence = previous(stored, id, test)
+  if (evidence) {
     console.log(prefix, 'previous pass')
   } else {
+    if (existsSync(file)) renameSync(file, file + '.previous')
     console.log(prefix, 'starting')
     const result = spawnSync(process.execPath, [join(root, 'windows', 'pair.mjs'), id, arch, '240',
-      ...(test ? [test] : [])], { encoding: 'utf8', windowsHide: true, env: { ...process.env, COOP_VERBOSE: '1' } })
+      ...(test ? [test] : [])], { encoding: 'utf8', windowsHide: true, maxBuffer: 32 * 1024 * 1024,
+      timeout: test === 'full-clock' ? 3000000 : 640000,
+      env: { ...process.env, COOP_VERBOSE: '1', COOP_CAPTURE: '1' } })
     const pass = result.stdout?.match(/^PASS (\{.+\})\r?$/m)?.[1]
-    if (result.error || result.status !== 0 || !pass) {
+    const captured = result.stdout?.match(/^CAPTURE (\{.+\})\r?$/m)?.[1]
+    if (result.error || result.status !== 0 || !pass || !captured) {
       const error = result.stderr?.trim().slice(-450) || result.error?.message || 'Interrupted'
       console.error(prefix, 'FAIL', error)
       writeFileSync(file + '.failed.log', (result.stdout ?? '') + '\n' + error)
@@ -59,8 +84,9 @@ for (const [index, item] of cases.entries()) {
     evidence = JSON.parse(pass)
     console.log(prefix, 'PASS', evidence.decision || '', 'frame', evidence.frame)
     writeFileSync(file + '.tmp', JSON.stringify({ build, source: maps.get(id).map_sha256,
-      observed: new Date().toISOString(), evidence }) + '\n')
+      observed: new Date().toISOString(), evidence, ...JSON.parse(captured) }) + '\n')
     renameSync(file + '.tmp', file)
+    rmSync(file + '.failed.log', { force: true })
   }
   if (evidence.id !== id || evidence.test !== (test ?? 'opening')) throw Error('Unexpected run in ' + file)
   lines.push(columns.map(k => evidence[k] ?? '').join('\t'))

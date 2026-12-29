@@ -40,6 +40,9 @@ Run one suite at a time, e.g. `node windows/sweep.mjs core x86_64`. The runner c
 | Suite | Scope |
 | --- | --- |
 | `core` | 13 progression, retry and disagreement exercises |
+| `journeys` | Seven multi-step runs on T01–T04, including both arrival orders |
+| `defense` | Full T03 mission clock, with the starting buildings protected |
+| `economy` | Scripted starting army on P10, carrier on T07 and delayed base on BP03 |
 | `quick` | Four representative cases for the other architecture |
 | `splits` | All 21 possible BZ03 ownership variants |
 | `openings` | All 78 unmodified missions, including the center counts in the next maps |
@@ -48,4 +51,13 @@ Run one suite at a time, e.g. `node windows/sweep.mjs core x86_64`. The runner c
 
 A suite publishes a sanitized TSV under `evidence/` only when every case passes. Results include the original record numbers with observed activity. A waiting record may be counted before it finishes. Conversely, the engine can free a list immediately on a terminal action. An outcome without a surviving record change is covered by the dialog and result checks only. The inventory, live opening, controlled outcome and ordinary human playthrough each measure different things.
 
-Pass `--resume` after interruption to reuse locally recorded passes with the same game DLL and source map. Run without it after changing an exercise or its criteria. The sweep command never starts a public match, sends a report to a remote service or commits results itself.
+Pass `--resume` after interruption to reuse locally recorded observations. The game DLL, source map and generated scenario must match. The runner applies the current acceptance criteria to both sets of saved observations. Running without this flag always starts fresh games. The sweep command never starts a public match, sends a report to a remote service or commits results itself.
+
+## Mid-mission checks
+
+[All seven runs on build 13515, x64](evidence/journeys-13515-x86_64.tsv) passed. Each step in [the journey driver](windows/journey.py) waits on in-game conditions and a preceding checkpoint. The driver marks progress using switches that no original trigger reads or writes. Its inputs are restricted to the vocabulary in [fixture.py](windows/fixture.py). A failed check reports the first missing step. The evidence records step names and simulation frames. Progress through the extra steps alone cannot pass a run. The runner also checks the original trigger activity, both players' results and the route.
+
+- T01 rescues the hero, waits for each barracks, then gives only one player ten marines. The other reaches ten later. Both construction messages must run. The test uses two empty regions on a disposable copy for building placement.
+- T02 enters the base with one commander, checks the split, reinforcements and outpost, then sends a scout to the infested base. The alternate run changes the leading commander and scout type. The final destruction input waits for contact.
+- T03 checks the 1,800-second countdown, warnings at ten, five and one minute, and five evacuation transports. The short run moves the timer just past the long gaps. The full defense run leaves it alone. Protected buildings let the scripts run unattended, so this exercise cannot measure combat difficulty.
+- T04 alternates commanders at four security zones and checks the data download, then repeats with the roles reversed.

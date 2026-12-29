@@ -16,12 +16,21 @@ export function checkRun(id, test, goal, peers) {
   }
   const { states, triggers } = compareThrough(id, ...rows, end)
   const latest = states.at(-1).state
+  const start = states.find(s => s.frame === 240)
   const entries = triggers.filter(t => t.row)
   const numbers = [...new Set(entries.map(t => Number(t.row.record)))].sort((a, b) => a - b)
   const evidence = { id, test: test || 'opening', frame: end, samples: 1 + Math.floor(end / 240),
     records: numbers, changes: entries.length, roles: [0, 1].map(i => entries.filter(t => t.role === i).length),
     force: latest.force[0], allied: latest.allies.every(a => a > 0), vision: latest.vision.every(Boolean),
     objectives: latest.objectives.every(Boolean), centers: latest.centers }
+  if (start?.players) {
+    requireThat(start.players.length === 2 && start.minerals.length === 2 && start.gas.length === 2 &&
+      start.differentLimits.length === 3, 'Incomplete economy sample')
+    for (const key of ['workers', 'bases', 'mobile', 'defenses']) {
+      evidence[key] = start.players.map(p => p[key])
+    }
+    Object.assign(evidence, { minerals: start.minerals, gas: start.gas, limits: start.differentLimits })
+  }
   requireThat(evidence.allied, 'Missing two-way alliance')
   if (!test) {
     requireThat(entries.length === triggers.length, 'Unknown trigger on original map')
@@ -35,7 +44,7 @@ export function checkRun(id, test, goal, peers) {
   }
   const decision = decide(id, 1, reports)
   const outcomeCode = decision.kind === 'NEXT' ? decision.next : decision.kind
-  const expected = {
+  const expected = peers[0].proofs.length ? maps.get(id).next : {
     win: maps.get(id).next === 'end' ? 'END' : maps.get(id).next,
     loss: 'RETRY', survive: 'T04', 'lose-first': 'RETRY', 'lose-second': 'RETRY',
     labs: 'BT05a', silos: 'BT05b', bonus: 'BZbonus', finale: 'BZ10',
@@ -47,7 +56,54 @@ export function checkRun(id, test, goal, peers) {
     const matching = entries.filter(t => Number(t.row.record) === record && t.action >= action)
     requireThat(new Set(matching.map(t => t.role)).size === 2, 'Missing both roles at record ' + record)
   }
-  if (id === 'T02') {
+  if (peers[0].proofs.length) {
+    evidence.steps = []
+    let previous = -1
+    for (const [name, key] of peers[0].proofs) {
+      const match = triggers.find(t => !t.row && t.signature === key && t.role === 0 && t.action === 64)
+      // An instantaneous victory frees the entire list before it can be sampled.
+      if (!match && name === 'both-ready' && end >= 80 * 16) continue
+      requireThat(match && match.frame >= previous, 'Unconfirmed or out-of-order step ' + name)
+      previous = match.frame
+      evidence.steps.push(name + '@' + previous)
+    }
+    if (id === 'T01') {
+      bothAt(3, 64)
+      requireThat(numbers.includes(6) && numbers.includes(9), 'Both construction sequences required')
+    }
+    if (id === 'T02') {
+      for (const n of [3, 4, 5, 6, 16]) bothAt(n, 64)
+      const entries16 = entries.filter(t => t.row.record === '16')
+      requireThat(entries16[0].role === (test.endsWith('second') ? 1 : 0), 'Wrong rescue order')
+      requireThat(numbers.includes(10) && numbers.includes(test.endsWith('second') ? 12 : 11),
+        'Missing contact at the infested base')
+      bothAt(15, 12)
+    }
+    if (id === 'T03') {
+      for (const n of [1, 2, 3, 10]) bothAt(n, 64)
+      bothAt(7, 7)
+      requireThat(states.some(s => s.timer === 1800), 'Original timer did not start')
+      if (test === 'full-clock') requireThat(end >= 28800, 'Defense ended early')
+    }
+    if (id === 'T04') for (const n of [4, 6, 7, 8, 10]) bothAt(n, 64)
+    if (id === 'T07') {
+      for (const n of [2, 11]) requireThat(numbers.includes(n), 'Missing commander introduction ' + n)
+      bothAt(3, 3)
+    }
+    if (id === 'P10') {
+      requireThat(entries.some(t => t.role === 1 && t.row.record === '1' && t.action === 64),
+        'Missing second commander spawn')
+      bothAt(2, 64)
+    }
+    if (id === 'BP03') {
+      for (const n of [15, 16, 17, 18, 45]) {
+        requireThat(entries.some(t => t.role === 0 && Number(t.row.record) === n && t.action === 64),
+          'Missing shuttle delivery ' + n)
+      }
+      for (const n of [28, 31, 35]) bothAt(n, 64)
+      bothAt(36, 10)
+    }
+  } else if (id === 'T02') {
     if (test === 'loss') bothAt(7, 4)
     if (test === 'win') bothAt(15, 12)
   }

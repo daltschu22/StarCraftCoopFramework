@@ -28,7 +28,7 @@ def conditions_for(mission, case, action):
     # multi-stage stories seed a late prerequisite, leaving its test and the
     # ending sequence to the original mission. Never submit these to a save.
     win = {
-        "T01": [recovered(19), create(0, count=10, owner=0), create(0, count=10, owner=1), create(111)],
+        "T01": [recovered(19), create(111, 8), create(0, 9, 10, 0), create(0, 9, 10, 1)],
         "T04": [create(20, 20)],
         "T05": [remove(231, 19)],
         "T06": [create(19, 2), create(11, 2, 2)],
