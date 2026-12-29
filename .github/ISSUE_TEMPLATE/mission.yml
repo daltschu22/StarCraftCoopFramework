@@ -1,0 +1,50 @@
+name: Mission issue
+description: Report a stuck objective, different outcomes, a missing scene or a balance problem.
+title: "[Mission] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Save both match reports before starting another mission.
+        Keep room invitations, profile folders, IP addresses and raw logs private.
+  - type: input
+    id: mission
+    attributes:
+      label: Mission ID and commander slots
+      placeholder: "T02, host P1 and guest P2"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Launcher codes and game build
+      description: Include the lower-right build code from both launchers and the StarCraft version.
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: What went wrong?
+      options:
+        - Objective or trigger
+        - Different results or checkpoint
+        - Camera, briefing or sound
+        - Balance or starting resources
+        - Connection during play
+        - Other mission behavior
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did each player do?
+      description: Start with the last working objective. Include timing, order, the Story cameras setting and any retries.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What did you expect and what did both players see?
+      description: Include the last shared In sync frame and relevant lines from the two exported reports if available.
+    validations:
+      required: true

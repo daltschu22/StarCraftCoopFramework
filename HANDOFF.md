@@ -1,28 +1,20 @@
-# Windows handoff
+# Campaign Co-op developer handoff
 
-## What we are building
+Start with the [player guide](PLAY.md) to run a packaged build. For changes to the launcher or mission logic, use the [Windows guide](windows/README.md) and [gameplay audit](AUDIT.md).
 
-The goal is native-feeling two-player co-op for the six StarCraft 1 and Brood War episodes on PC. The user wants to change how the client handles the campaign itself. The existing co-op pack provides a useful starting point. The user had not played the latest update when we inspected it, so the pack findings are file analysis, not playtest feedback.
+## How the game runs
 
-The current launcher keeps the pack's two human commanders and mission scripts. A free, private ShieldBattery fork sends simulation samples and mission results to the launchers. The host and guest stay in the same room across victories, retries, briefings and changes of slot. Each mission uses a fresh game process. Shared command of one army on original single-player missions remains a separate experiment.
+- The [Windows application](runtime/) hosts a private two-player room. Each computer verifies its own game installation, map archive and player build. A fresh StarCraft process loads each mission. The host and guest can stay in the room across changes of slot, retries and mission transitions.
+- The [Rust relay](relay/) carries the game connection. The [Rust planner](route/) uses both reports to decide whether to advance, hold, retry or end the episode. The host stores the mission checkpoint in SQLite. The older Python coordinator is a separate [offline rehearsal](route/README.md).
+- The pack supplies the mission scripts. The launcher stages temporary compatibility copies for P07, P10, BZ02 and BP02. Story camera changes on five maps require both players to opt in. See the [solo comparison](SINGLE-PLAYER.md) and [balance review](BALANCE.md) before changing an objective.
+- Use a private game only. Keep all working copies, personal profiles, game assets, archives, full logs and invitations outside Git. The [earlier offline research](docs/BUILD-13515.md) is preserved for reference.
 
-## Windows progress
+## Verification priorities
 
-The local installation at `C:\Program Files (x86)\StarCraft` matches both recorded build 13515 executable hashes. The latest pack in Downloads matches the archive SHA-256 and all 78 map digests. The pinned sibling checkout already has the current patch. Use [windows/README.md](windows/README.md) to rebuild or repeat the probe. Rust 1.101.0, MSVC 14.44 and SDK 10.0.26100.0 live under ignored `local/` on this PC. No global PATH change is required.
-
-Use the [player guide](PLAY.md) for Windows setup. The native launcher, private room, briefing reader, game integration and host SQLite store live in [runtime](runtime/). The Rust [relay](relay/) carries the two games and the [planner](route/) decides each transition. The Python coordinator remains a separate rehearsal tool. Do not use it to update a live campaign.
-
-The startup diagnostic resolved 32 of 32 checks on both architectures. Real private pairs then verified a loss, in-room retry, rescue, next briefing and remapped players on T03. The [behavior audit](AUDIT.md) explains how to repeat those checks and how to distinguish a controlled test from an unmodified opening. The [balance review](BALANCE.md) tracks asymmetries. P07, P10 and BZ02 receive verified timing corrections in the temporary playable copies. Their source archive stays intact.
-
-Keep the independent host and guest profiles, game logs, invitation codes, map assets and binaries out of Git. Build and verify a portable copy with the [Windows scripts](windows/README.md#portable-release). Use the same verified archive on each PC. Loopback checks cannot establish connectivity or latency across separate PCs.
-
-## Earlier Linux handoff
-
-- Previous work ran offline on Linux. The Windows PC has the Battle.net install that supplied both executable folders. Check it locally in case Battle.net has updated. The project targets modern StarCraft Remastered, including Brood War. No original CD images or 1.16.1 installation are needed.
-- Both supplied Windows executables reported 1.23.10.13515. The on-disk probe located six campaign lists with 79 matching nonterminal rows in each executable. The proposed split into 64 mission rows and 15 interludes is an inference. The other 31 lookup queries were unresolved on disk. The loaded client is the next source of evidence.
-- The patch applied and reversed cleanly against the two pinned source files. The patched analysis crate compiled on Linux. A separate caller exercised the logging block, with 32 lines enabled and zero disabled. There is no full Windows build, live trace, or playable co-op client yet. The game files have not been changed.
-- All 78 map digests in v1.2.3.35 matched. The 100 simulated planner runs produced 94 advances and six endings. The planner consumes simulated action IDs. It has no live trigger feed, networking, checkpoint storage, or user interface in StarCraft.
-- The user wants a practical continuation on Windows. Avoid redoing the earlier audit and do not add unit tests unless requested. Keep unrelated home infrastructure work separate.
+1. Check the [game fingerprints](evidence/identity.json) before testing another build. Both [x86](evidence/loaded-13515-x86.tsv) and [x64](evidence/loaded-13515-x86_64.tsv) startup probes resolved 32 queries on build 13515. Only the 64-bit player package is distributed by the build scripts.
+2. Exercise both sides of any affected objective. Include a delayed second player, the wrong order, or an interrupted sequence when relevant. Confirm the original mission trigger, its visible consequences and both players' results.
+3. Preserve the T02 retry and transition to T03, all BZ03 ownership splits, both BT04 target choices and the BZ09 bonus threshold. A disagreement must leave the current checkpoint available.
+4. Run the release checks against independent player copies. Loopback exercises do not establish connectivity on two separate computers. Record the difference between controlled mission progress and a human playthrough.
 
 ## Reproduce from a fresh checkout
 
@@ -42,15 +34,9 @@ Follow [windows/README.md](windows/README.md) and the [pinned upstream instructi
 
 After an installation update, rerun the startup and behavior checks against the new build. Save only the build, architecture, query names and booleans from the probe. Full logs can contain unrelated personal data. Keep solo saves separate and avoid public matches.
 
-## Regression scenarios
-
-1. In a private session, finish Backwater Station and move to Desperate Alliance. Preserve the players' identities as the slots move from P1/P2 to P2/P3. Verify both clients see the right briefing and starting state. For an initial prototype allow a fresh match process between missions. Existing ShieldBattery match state has a single-match lifetime.
-2. Verify both clients see the committed decision for Brood War Zerg 3. A 2/1 ownership split must select G, while 1/2 must select H. The pack has 21 splits. Preserve exact ownership. If the two clients disagree, keep the last checkpoint and hold the transition.
-3. Check both Terran 5 outcomes and the Zerg bonus mission. Verify whether the multiplayer game actually runs Set Next Scenario before treating it as a signal. Never advance on a missing signal. Shared control of original missions and an uninterrupted single-process transition are later design questions.
-
 ## Local inputs
 
-No game assets or map archives are stored here. The planner and the initial startup investigation do not require another upload. When verifying the pack, keep the original download outside Git and use `py -3 route/verify_pack.py PATH_TO_ZIP`. The catalog targets the following release.
+Verify the exact campaign with `python route/verify_pack.py PATH_TO_ZIP`. Keep the original download outside Git.
 
 | Archive | SHA-256 |
 | --- | --- |

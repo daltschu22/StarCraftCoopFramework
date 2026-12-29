@@ -14,6 +14,18 @@ ShieldBattery/
 *.hits
 *.sqlite3
 *.sqlite3-*
+*.sqlite
+*.sqlite-*
+*.pem
+*.pfx
+*.key
+Coop-*.tsv
+StarCraft Co-op/
+node_modules/
+*.tmp
+*.previous
+Thumbs.db
+Desktop.ini
 /x86*.tsv
 /candidate.tsv
 

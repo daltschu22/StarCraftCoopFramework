@@ -1,44 +1,41 @@
-# StarCraft 1 co-op campaign
+# StarCraft Campaign Co-op
 
-Build a co-op campaign inside StarCraft 1 and Brood War. Two people should be able to start an episode together, watch the briefings, play, retry, and continue without setting up a lobby for every mission.
+Play all six StarCraft and Brood War episodes with a friend in a private Windows game. Each player commands their own units. The host picks a starting mission, sends one invitation and can continue or retry from the same room.
 
-The [single-player comparison](SINGLE-PLAYER.md) pairs all 78 co-op maps with their installed originals and identifies differences in briefings, camera cues, balance and objectives.
+**[Player guide](PLAY.md)** · **[Build from source](windows/README.md)** · **[Gameplay checks](AUDIT.md)** · **[Solo comparison](SINGLE-PLAYER.md)**
 
-**Current state** — Two local StarCraft clients on build 13515 have [retried T02 and continued to T03](evidence/room-recovery-13515-x86_64.tsv) in one private room. Each launcher reads its own briefing, checks its player slot and compares the simulation with its partner. The [live audit](AUDIT.md) covers trigger sequences, outcomes and interruption handling. The earlier manual checkpoint walkthrough is a separate development tool.
+## Play together
 
-## Playing on Windows
+Both players need 64-bit Windows, **StarCraft Remastered 1.23.10.13515**, the same launcher build and the [v1.2.3.35 campaign ZIP from ModDB](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update). Connect through a trusted private LAN or VPN with IPv4 connectivity.
 
-The [two-player guide](PLAY.md) explains how to use the Windows launcher with your own installation and archive. The host chooses the first mission, invites a friend on the same private network and saves the campaign locally. Briefings, updated objectives and results appear in the launcher. This private ShieldBattery fork does not connect to Battle.net.
+1. **Open the launcher.** Run the single-file EXE, or extract the launcher ZIP and open `Campaign Co-op.exe`. Leave the separate campaign ZIP in Downloads, still zipped. Choose **Check files**.
+2. **Host a campaign.** Select the episode, mission and network. Open a private room, then send the invitation privately to your friend.
+3. **Join a friend.** Paste the invitation, check the briefing and choose **Ready to play** on both computers.
 
-## Continue on Windows
+A player build includes the runtime. Players do not need developer tools. The GitHub source archive contains code and documentation. Use the [Releases page](https://github.com/daltschu22/starcraft-coop/releases) when a build is published, a matching download from your host, or the [Windows build instructions](windows/README.md#portable-release).
 
-See the [Windows build and probe guide](windows/README.md), [balance review](BALANCE.md), [checkpoint walkthrough](route/README.md) and [handoff](HANDOFF.md). The [32-bit](evidence/loaded-13515-x86.tsv) and [64-bit](evidence/loaded-13515-x86_64.tsv) results are from the installed game. The earlier [on-disk results](evidence/locators.tsv) are kept for comparison.
+## What to expect
 
-After running the paired checks, use `node windows/review.mjs` to create `local/mission-audit.html`. The [mission audit](AUDIT.md#measuring-coverage) lets you choose a map, compare its two commanders and inspect the original trigger records.
+- **78 playable maps across six episodes.** This count includes branch variants and a bonus mission. Your choices determine which ones you see.
+- **Co-op campaign progression.** The host saves the next mission when both sides agree. Resume starts at the beginning of the saved mission. A disconnect or conflicting result leaves the checkpoint in place.
+- **Voiced briefings and in-game scenes.** The launcher presents mission text and voice cues. StarCraft runs the mission triggers. Both players can opt into [additional solo camera moves](SINGLE-PLAYER.md). Separate movies, interludes and animated briefing portraits are absent.
+- **A two-player conversion.** Objectives, enemy forces and available resources can differ from the original campaign. The [balance review](BALANCE.md) explains the tradeoffs.
 
-Open [report.html](report.html) locally for the earlier interactive walkthrough of 100 simulated transitions. No game installation is needed to view it. With Rust and Cargo installed, try the following from PowerShell at the repository root.
+## Compatibility and testing
 
-~~~powershell
-Start-Process .\report.html
-. .\windows\env.ps1
-cargo run --offline --locked --manifest-path .\route\Cargo.toml -- T02 win win
-cargo run --offline --locked --manifest-path .\route\Cargo.toml -- BZ03 'win,9:175' 'win,9:175'
-~~~
+This is an unofficial, free [ShieldBattery](https://github.com/ShieldBattery/ShieldBattery) fork for private games. Use it separately from Battle.net. The launcher reads your own game and campaign files, verifies their versions and works on temporary mission copies.
 
-## Project files
+The [audit](AUDIT.md) distinguishes untouched map openings, controlled mission sequences and complete two-client results. A [local pair](evidence/room-recovery-13515-x86_64.tsv) has retried T02 and continued into T03 in the same room. Local tests cannot establish connectivity between two separate PCs or the difficulty of a human playthrough.
 
-| Path | Contents |
+If an objective stalls, both players can [save a match report](PLAY.md#if-an-objective-seems-stuck). See [how to report a problem](CONTRIBUTING.md) before sharing any diagnostics.
+
+## Project guide
+
+| Area | Where to start |
 | --- | --- |
-| [PLAY.md](PLAY.md) and [HANDOFF.md](HANDOFF.md) | Player setup and Windows development notes |
-| [runtime](runtime/) | Native launcher, private room, briefings, player checks and saved campaigns |
-| [windows](windows/) | Build, packaging and paired gameplay exercises |
-| [relay](relay/) | Local two-player game relay |
-| [BUILD-13515.md](BUILD-13515.md) | Exact versions, evidence, limitations and reproduction steps |
-| [route](route/) | Offline Rust planner, 78 map identifiers and 25 branch signals |
-| [probe](probe/) and [link_campaign.py](link_campaign.py) | Disk analysis and tentative mission mapping |
-| [coop-locators.patch](coop-locators.patch) | Optional diagnostic changes for the pinned ShieldBattery source |
-| [coop-session.patch](coop-session.patch) | In-game observer for the two commanders |
-| [evidence](evidence/) | Sanitized gameplay results, fingerprints and offline comparisons |
-| [docs](docs/) | Earlier audit of the two map releases, CSV comparison and design notes |
+| Desktop app and private rooms | [Launcher](runtime/) · [Local relay](relay/) · [Campaign planner](route/) |
+| Build, test and package | [Windows guide](windows/README.md) · [Developer handoff](HANDOFF.md) |
+| Mission behavior | [Trigger audit](AUDIT.md) · [Balance](BALANCE.md) · [Evidence](evidence/) |
+| Historical research | [Original build study](docs/BUILD-13515.md) · [Offline route preview](docs/route-preview.html) · [Probe](probe/) |
 
-The reports and planner are self-contained. Live work uses a local Battle.net StarCraft installation. For the two-player map experiments use [Coop Campaign](https://www.moddb.com/mods/starcraft-coop-campaign) v1.2.3.35. Keep game files, downloads, private configuration and logs outside Git.
+Campaign conversion by **R4Z0R84, TyrZ and Radio_Free_Zerg**. This repository contains no StarCraft installation, campaign maps, movie files or recorded dialogue. Keep third-party notices with the complete launcher distribution.
