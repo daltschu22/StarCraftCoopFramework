@@ -68,7 +68,7 @@ internal sealed partial class CampaignWindow {
         Page("home", "PRIVATE GAME");
         if (archive == null) {
             install = LocalFiles.Game(Str(context, "install"));
-            archive = LocalFiles.Archive(Str(context, "archive"));
+            archive = LocalFiles.Archive(Str(context, "archive"), install);
             mute = Yes(context, "muted");
             storyViews = !context.ContainsKey("views") || Yes(context, "views");
         }
@@ -93,7 +93,7 @@ internal sealed partial class CampaignWindow {
         link.TextAlign = ContentAlignment.MiddleLeft;
         var find = ActionButton(right, "Find files", 221, 250, 126, 31, false, () => {
             install = LocalFiles.Game(install);
-            archive = LocalFiles.Archive(archive);
+            archive = LocalFiles.Archive(archive, install);
             Home();
         });
         find.Font = Face(14, true);
@@ -115,19 +115,19 @@ internal sealed partial class CampaignWindow {
     }
 
     void FileChoice(Panel parent, bool pack, int y) {
-        string label = pack ? "Campaign archive" : "StarCraft folder";
+        string label = pack ? "Campaign ZIP or folder" : "StarCraft folder";
         Caption(parent, label, 26, y, 315, 27, 15, Title, true);
         string value = pack ? archive : install;
         bool displaying = false;
         var path = Place(parent, new TextBox {
             Text = value, Font = Face(14), ForeColor = Title, BackColor = Field,
             BorderStyle = BorderStyle.FixedSingle, AccessibleName = label
-        }, 26, y + 32, 229, 29);
+        }, 26, y + 32, pack ? 176 : 229, 29);
         Action preview = () => {
             displaying = true;
             tips.SetToolTip(path, value);
             int split = Math.Max(value.LastIndexOf('\\'), value.LastIndexOf('/'));
-            path.Text = !path.Focused && split >= 0 && TextRenderer.MeasureText(value, path.Font).Width > 221 ?
+            path.Text = !path.Focused && split >= 0 && TextRenderer.MeasureText(value, path.Font).Width > path.Width - 8 ?
                 value.Substring(split + 1) : value;
             displaying = false;
         };
@@ -148,7 +148,7 @@ internal sealed partial class CampaignWindow {
             }
         };
         preview();
-        ActionButton(parent, "Browse", 264, y + 28, 83, 33, false, () => {
+        var browse = ActionButton(parent, pack ? "ZIP" : "Browse", pack ? 209 : 264, y + 28, pack ? 52 : 83, 33, false, () => {
             if (pack) {
                 using (var dialog = new OpenFileDialog {
                     Title = "Choose the original CoopCampaign_v1.2.3.35.zip",
@@ -172,6 +172,24 @@ internal sealed partial class CampaignWindow {
             }
             preview();
         });
+        if (pack) {
+            browse.Font = Face(14, true);
+            tips.SetToolTip(browse, "Choose the original co-op campaign ZIP.");
+            var folders = ActionButton(parent, "Folder", 267, y + 28, 80, 33, false, () => {
+                using (var dialog = new FolderBrowserDialog {
+                    Description = "Choose the folder containing CoopCampaign and CoopCampaignbw.",
+                    ShowNewFolderButton = false
+                }) {
+                    if (Directory.Exists(archive)) dialog.SelectedPath = archive;
+                    if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                    var selected = LocalFiles.MapFolder(dialog.SelectedPath);
+                    path.Text = selected == "" ? dialog.SelectedPath : selected;
+                }
+                preview();
+            });
+            folders.Font = Face(14, true);
+            tips.SetToolTip(folders, "Use the two installed campaign map folders instead of a ZIP.");
+        }
     }
 
     void SwitchTab(bool join) {
@@ -271,6 +289,8 @@ internal sealed partial class CampaignWindow {
     void Request(string op, string invite) {
         var area = Screen.FromControl(this).WorkingArea;
         install = LocalFiles.Normalize(install);
+        var existing = LocalFiles.MapFolder(archive);
+        if (existing != "") archive = existing;
         if (op != "check") typedInvite = "";
         AcceptButton = null;
         body.Enabled = false;

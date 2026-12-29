@@ -2,9 +2,9 @@
 
 ## Before you play
 
-1. Both players need 64-bit Windows, StarCraft Remastered build 1.23.10.13515 and their own [CoopCampaign_v1.2.3.35.zip](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update). Leave the campaign ZIP intact in Downloads. Close StarCraft before starting.
+1. Both players need 64-bit Windows, StarCraft Remastered and the v1.2.3.35 co-op maps. If you already have the maps, choose **Folder** and select the directory containing both `CoopCampaign` and `CoopCampaignbw`. Otherwise download [CoopCampaign_v1.2.3.35.zip](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update) and leave it intact in Downloads. Close StarCraft before starting.
 2. Open the single-file launcher on each PC. It unpacks its own files under your local Windows profile. Keep that EXE for future sessions. If you have the launcher ZIP instead, choose **Extract All**, open the extracted folder and run **Campaign Co-op.exe**. Leave the other files with it.
-3. The launcher looks for the game and campaign ZIP on your PC. Use **Find files** to look again after downloading or **Browse** to choose the files yourself. You can also paste the path to `x86_64\StarCraft.exe` in the game field. Choose **Check files** to verify both versions.
+3. The launcher looks for the game and campaign files on your PC. Use **Find files** to look again after downloading, **Browse** to locate the game, or **ZIP** to select the archive. You can also paste the path to `x86_64\StarCraft.exe` in the game field. Choose **Check files** to verify both versions. One player can use a ZIP while the other uses an installed folder.
 4. Connect both PCs to the same private LAN or a shared private VPN with IPv4 connectivity. No public matchmaking service is involved.
 
 **Restore story camera moves** is on by default. If either player clears it before connecting, the room uses the co-op pack's camera behavior. When both leave it on, the briefing shows **Story cameras** on Z04, P01, P10, BP01 and BP04. It restores selected views of the scene without pausing combat. Either player can move their view again immediately. Other missions keep their existing camera cues.

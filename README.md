@@ -7,7 +7,7 @@ Play the six StarCraft and Brood War campaigns with a friend. Each of you comman
 Each player needs **64-bit Windows**, **StarCraft Remastered** and a copy of the [co-op campaign maps](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update). Use the same private LAN or a shared VPN.
 
 1. Get the **Campaign Co-op** launcher from your host or [Releases](https://github.com/daltschu22/starcraft-coop/releases) when available. Open the single-file EXE. If you have the launcher ZIP, extract it and run `Campaign Co-op.exe`.
-2. Leave `CoopCampaign_v1.2.3.35.zip` in Downloads, still zipped. The launcher looks for the game and campaign files automatically.
+2. Leave `CoopCampaign_v1.2.3.35.zip` in Downloads. Already installed the maps? Choose **Folder** and select the directory containing `CoopCampaign` and `CoopCampaignbw`.
 3. Close StarCraft and choose **Check files** in the launcher.
 
 ## Play together

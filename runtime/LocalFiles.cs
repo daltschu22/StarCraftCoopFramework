@@ -79,8 +79,25 @@ internal static class LocalFiles {
         catch (Exception) { return false; }
     }
 
-    public static string Archive(string suggested) {
+    public static string MapFolder(string path) {
+        if (!Local(path) || !Directory.Exists(path)) return "";
+        try {
+            var parent = new DirectoryInfo(path);
+            if (parent.Name.Equals("CoopCampaign", StringComparison.OrdinalIgnoreCase) ||
+                parent.Name.Equals("CoopCampaignbw", StringComparison.OrdinalIgnoreCase)) parent = parent.Parent;
+            if (parent == null) return "";
+            foreach (var root in new[] { parent.FullName, Path.Combine(parent.FullName, "CoopCampaign_v1.2.3") }) {
+                if (Directory.Exists(Path.Combine(root, "CoopCampaign")) &&
+                    Directory.Exists(Path.Combine(root, "CoopCampaignbw"))) return root;
+            }
+        } catch (Exception) { return ""; }
+        return "";
+    }
+
+    public static string Archive(string suggested, string game) {
         if (PackFound(suggested)) return suggested;
+        var prior = MapFolder(suggested);
+        if (prior.Length > 0) return prior;
         var downloads = Setting(RegistryHive.CurrentUser, RegistryView.Default, ShellFolders,
             "{374DE290-123F-4565-9164-39C4925E467B}");
         var locations = new[] {
@@ -97,6 +114,12 @@ internal static class LocalFiles {
                     SearchOption.TopDirectoryOnly).FirstOrDefault(PackFound);
                 if (other != null) return other;
             } catch (Exception) { continue; }
+        }
+        var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        foreach (var dir in locations.Concat(new[] { Path.Combine(documents, "StarCraft", "Maps"),
+                Path.Combine(game, "Maps") }).Where(Local).Distinct(StringComparer.OrdinalIgnoreCase)) {
+            var existing = MapFolder(dir);
+            if (existing.Length > 0) return existing;
         }
         return "";
     }

@@ -285,8 +285,8 @@ internal sealed partial class CampaignWindow : Form {
                 edition.Text = "CO-OP " + Str(m, "multiplayer") + "   /   APP " + Str(m, "version");
                 Home();
                 break;
-            case "checking": Busy("Checking local files", "Verifying StarCraft and the co-op map archive."); break;
-            case "checked": Home("StarCraft and the 78-map archive verified."); break;
+            case "checking": Busy("Checking local files", "Verifying StarCraft and the co-op campaign maps."); break;
+            case "checked": Home("StarCraft and all 78 maps verified."); break;
             case "hosting": Hosting(Str(m, "invite")); break;
             case "loading":
                 role = Num(m, "role");

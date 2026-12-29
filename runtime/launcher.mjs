@@ -81,7 +81,25 @@ export async function verifyInputs(install, archive) {
   try {
     info = statSync(archive)
   } catch { throw Error('Cannot find the campaign ZIP. Use Find files after downloading it or choose Browse.') }
-  if (info.isDirectory()) throw Error('Choose the campaign ZIP file itself. Only the launcher ZIP needs extracting.')
+  if (info.isDirectory()) {
+    // An existing installation can supply the same maps without another
+    // download. Check the complete set before admitting a player. The
+    // native reader checks the chosen file again on every mission load.
+    for (const map of maps.values()) {
+      const file = resolve(archive, map.relative_path)
+      const top = resolve(archive)
+      if (!file.startsWith(top.endsWith('\\') ? top : top + '\\')) throw Error('Unexpected campaign path')
+      let sum
+      try {
+        const item = statSync(file)
+        if (item.isFile() && item.size > 0 && item.size <= 64 * 1024 * 1024) sum = await digest(file)
+      } catch {}
+      if (sum !== map.map_sha256) {
+        throw Error('Missing or different ' + map.id + '. Select the folder containing CoopCampaign and CoopCampaignbw, or the original v1.2.3.35 ZIP.')
+      }
+    }
+    return
+  }
   if (!info.isFile() || info.size !== 516918152) throw Error(wrong)
   const hash = await digest(archive).catch(() => { throw Error('Cannot read the campaign ZIP. Finish downloading it to a local folder and try again.') })
   if (hash !== packHash) throw Error('This ZIP differs from the verified campaign. Download ' + pack + ' again from ModDB.')

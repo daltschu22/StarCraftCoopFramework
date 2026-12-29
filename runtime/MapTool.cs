@@ -407,15 +407,30 @@ internal static class MapTool {
         }
     }
 
-    static void Stage(ZipArchive zip, string[] map, string dir, bool audit, bool compatible = false, bool views = false) {
+    static Stream OpenMap(ZipArchive zip, string folder, string name) {
+        const int maximum = 64 * 1024 * 1024;
+        if (zip != null) {
+            var entry = zip.Entries.Single(e => e.FullName == "CoopCampaign_v1.2.3/" + name);
+            if (entry.Length < 1 || entry.Length > maximum)
+                throw new InvalidDataException("Unexpected map size.");
+            return entry.Open();
+        }
+        string file = Path.GetFullPath(Path.Combine(folder, name));
+        if (!file.StartsWith(folder, StringComparison.OrdinalIgnoreCase) ||
+            name.Contains("..") || Path.IsPathRooted(name))
+            throw new InvalidDataException("Unexpected map path.");
+        var info = new FileInfo(file);
+        if (!info.Exists || info.Length < 1 || info.Length > maximum)
+            throw new InvalidDataException("Missing or incomplete map. Check the campaign folder.");
+        return File.OpenRead(file);
+    }
+
+    static void Stage(ZipArchive zip, string folder, string[] map, string dir, bool audit, bool compatible = false, bool views = false) {
         string id = map[0];
-        var entry = zip.Entries.Single(e => e.FullName == "CoopCampaign_v1.2.3/" + map[8]);
-        if (entry.Length < 1 || entry.Length > 64 * 1024 * 1024)
-            throw new InvalidDataException("Unexpected map size.");
         string filename = "mission" + (map[8].EndsWith(".scm", StringComparison.OrdinalIgnoreCase) ? ".scm" : ".scx");
         string path = Path.Combine(dir, filename);
         using (var output = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None)) {
-            using (var input = entry.Open()) input.CopyTo(output);
+            using (var input = OpenMap(zip, folder, map[8])) input.CopyTo(output);
             output.Position = 0;
             if (Sha(output) != map[6]) throw new InvalidDataException("Map digest differs for " + id);
         }
@@ -457,19 +472,20 @@ internal static class MapTool {
             if (Directory.Exists(dir)) throw new ArgumentException("Use a fresh map directory.");
             var maps = File.ReadLines(args[0], Encoding.UTF8).Skip(1).Select(l => l.Split('\t')).ToList();
             if (maps.Count != 78) throw new InvalidDataException("Unexpected map catalog.");
-            using (var pack = File.OpenRead(args[1])) {
-                if (pack.Length != 516918152 || Sha(pack) != PackDigest)
+            string folder = Directory.Exists(args[1]) ? Path.GetFullPath(args[1]).TrimEnd('\\', '/') + "\\" : null;
+            using (var pack = folder == null ? File.OpenRead(args[1]) : null) {
+                if (pack != null && (pack.Length != 516918152 || Sha(pack) != PackDigest))
                     throw new InvalidDataException("Select the unmodified CoopCampaign_v1.2.3.35.zip archive.");
-                pack.Position = 0;
+                if (pack != null) pack.Position = 0;
                 Directory.CreateDirectory(dir);
-                using (var zip = new ZipArchive(pack, ZipArchiveMode.Read)) {
+                using (var zip = pack == null ? null : new ZipArchive(pack, ZipArchiveMode.Read)) {
                     if (audit) {
                         Console.WriteLine("map\tobjectives\tcues\ttext_cues\tlocal_voices\tobjective_updates\tvoice_ms");
-                        foreach (var map in maps) Stage(zip, map, dir, true,
+                        foreach (var map in maps) Stage(zip, folder, map, dir, true,
                             map[0] == "P07" || map[0] == "P10" || map[0] == "BP02" || map[0] == "BZ02");
                         Directory.Delete(dir);
                     } else {
-                        Stage(zip, maps.Single(m => m[0] == args[2]), dir, false, compatible, views);
+                        Stage(zip, folder, maps.Single(m => m[0] == args[2]), dir, false, compatible, views);
                     }
                 }
             }

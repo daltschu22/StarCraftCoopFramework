@@ -1,16 +1,12 @@
 {
   "x86": {
     "zip_sha": "ff3a46e630c97b617717c66dd22d96c8706729d7d8fe79db882565804fe00297",
-    "zip_inventory": "ev_fb8cd72eab96d349789842cb8758eeb2285c2c92a34bd8d4b980a41e59c905f4",
     "pe_sha": "32dbbdd001dd381cb1b3a719b7ad1fc918a9d4bc99661c675e00254efecca827",
-    "pe_resources": "ev_73cdd962127e9c282789ed1ebd9325e57415b103dbabd5f5c67e5ce1d361d828",
     "version_file_offset": 12276192
   },
   "x86_64": {
     "zip_sha": "f21b12d2ca133d7130ab71e97a025b6fc0d0415371618dc8095a303bc6dfe2f0",
-    "zip_inventory": "ev_fe8e63ab902e7353b9f63aaaaff7b445a960450ac62b46a6aaba3e9e532eb560",
     "pe_sha": "ce3ab05dc9a6aa35418947e5d95e19651ad6fbcd5e2c1856cd729c5b7c31281c",
-    "pe_resources": "ev_93e41a8e2454ac702bec7639e1239ec93315d2109fc6e21e99dde7b411cfc22c",
     "version_file_offset": 15637984
   }
 }

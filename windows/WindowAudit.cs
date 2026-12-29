@@ -57,7 +57,7 @@ static partial class WindowAudit {
                         File.Exists(Path.Combine((string)foundGame.GetValue(view), "x86_64", "StarCraft.exe")) &&
                         File.Exists((string)foundPack.GetValue(view));
                     if (!discovered()) throw new Exception("First-run discovery failed");
-                    box("Campaign archive").Text = "";
+                    box("Campaign ZIP or folder").Text = "";
                     box("StarCraft folder").Text = "";
                     button("Find files").PerformClick();
                     if (!discovered()) throw new Exception("Rediscovery failed");
@@ -78,21 +78,24 @@ static partial class WindowAudit {
                     box("Private invitation").Text = "local input only";
                     if (!button("Join private room").Enabled) throw new Exception("Invitation field failed");
                     button("Host campaign").PerformClick();
-                    box("Campaign archive").Text = profile;
+                    box("Campaign ZIP or folder").Text = profile;
                     button("Check files").PerformClick();
                     WaitFor(() => button("Back to setup") != null, "bad ZIP");
                     button("Back to setup").PerformClick();
                     WaitFor(() => button("Check files") != null, "return");
-                    box("Campaign archive").Text = args[0];
+                    box("Campaign ZIP or folder").Text = Directory.Exists(args[0]) ?
+                        Path.Combine(args[0], "CoopCampaignbw") : args[0];
                     box("StarCraft folder").Text = Path.Combine(args[1], "x86_64", "StarCraft.exe");
                     Func<string, CheckBox> option = text => All(view).OfType<CheckBox>().Single(x => x.Text == text);
                     if (!option("Restore story camera moves").Checked) throw new Exception("Missing story cameras");
                     option("Restore story camera moves").Checked = false;
                     option("Mute briefing and game audio").Checked = true;
                     button("Check files").PerformClick();
-                    WaitFor(() => All(view).OfType<Label>().Any(l => l.Text.Contains("78-map archive verified")), "verified inputs");
+                    WaitFor(() => All(view).OfType<Label>().Any(l => l.Text.Contains("78 maps verified")), "verified inputs");
                     if (!String.Equals((string)foundGame.GetValue(view), args[1], StringComparison.OrdinalIgnoreCase))
                         throw new Exception("Executable path was not converted to the installation folder");
+                    if (!String.Equals((string)foundPack.GetValue(view), args[0], StringComparison.OrdinalIgnoreCase))
+                        throw new Exception("Incorrect campaign folder or ZIP path");
                     if (!option("Mute briefing and game audio").Checked || option("Restore story camera moves").Checked)
                         throw new Exception("Setup preferences were reset");
                     if (args.Length == 3 && (args[2] == "--host" || args[2] == "--guest"))
