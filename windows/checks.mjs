@@ -129,6 +129,22 @@ export function checkRun(id, test, goal, peers) {
       evidence.steps.push(name + '@' + previous)
     }
     campaignChecks(id, routeTest, entries, states, bothAt)
+    // Three shared loss sequences have a switch writer between the two
+    // owners' turns. Confirm the writer finished before the loss, then
+    // compare every wait and transmission across the two commanders.
+    const lossScene = {
+      'P08:fallen': [3, 2], 'BT07:meltdown': [165, 166], 'BZbonus:loss': [31, 3],
+    }[id + ':' + routeTest]
+    if (lossScene) {
+      const [writer, reader] = lossScene
+      const ready = entries.filter(t => Number(t.row.record) === writer && t.action === 64)
+      const paths = [0, 1].map(role => entries.filter(t => t.role === role && Number(t.row.record) === reader)
+        .map(t => [t.frame, t.action]))
+      requireThat(ready.length && paths[0].length && ready.every(t => t.frame < paths[0][0][0]),
+        'Loss started before the enabling sequence completed')
+      requireThat(JSON.stringify(paths[0]) === JSON.stringify(paths[1]), 'Loss scene timing differed between commanders')
+      evidence.finalCue = paths.map(path => path.at(-1)[0])
+    }
     if (id === 'T01') {
       bothAt(3, 64)
       requireThat(numbers.includes(6) && numbers.includes(9), 'Both construction sequences required')
@@ -371,6 +387,9 @@ export function checkRun(id, test, goal, peers) {
       const frames = evidence.intro = at(2, 2)
       const finale = evidence.finalCue = at(6, 10)
       requireThat([...frames, ...finale].every(Number.isInteger), 'Missing P10 transmission timing')
+      const during = test === 'overlap' || test === 'shared-start'
+      requireThat(at(2, 64).every(frame => during ? previous < frame : previous > frame),
+        'Target destruction missed the intended P10 intro timing')
       requireThat(String(evidence.workers) === '4,4' && String(evidence.bases) === '1,1',
         'Missing P10 production base')
       if (test === 'overlap') {

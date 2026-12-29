@@ -143,6 +143,20 @@ for (const suite of fullSuites) {
   }
 }
 
+if (!missing.includes('intro')) {
+  for (const [original, corrected] of [['overlap', 'shared-start'], ['supply', 'shared-late']]) {
+    const pack = cases.get('P10:' + original)
+    const fixed = cases.get('P10:' + corrected)
+    for (const field of ['steps', 'workers', 'bases', 'mobile', 'frame']) {
+      assert.ok(fixed[field] && pack[field] === fixed[field], 'Different P10 inputs or timing at ' + field)
+    }
+    assert.equal(pack.opening_objectives, '0,34')
+    assert.equal(fixed.opening_objectives, '34,34')
+    assert.equal(pack.result, original === 'overlap' ? '2,3' : '3,3')
+    assert.equal(fixed.decision, 'END')
+  }
+}
+
 // Align the three BT08 endings at the fourth beacon. The unmodified
 // route that clears every flank first supplies the control for timing.
 if (!missing.includes('expedition')) {

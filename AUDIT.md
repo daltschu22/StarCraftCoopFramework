@@ -292,7 +292,16 @@ The [five economy cases](evidence/economy-13515-x86_64.tsv) check P10 production
 
 `python windows/turn_order.py` looks for shared conditions whose inputs can change between the first and second commander's turns. It follows positive switch prerequisites back from the human victory and defeat records, then compares the first active owner's position for each writer against both evaluations of the reader. The [original pack](evidence/turn-order.tsv) has 22 candidates on 11 maps. This screen assumes a writer can run for its earliest active owner. Player-specific conditions, queued waits and combat can change the order in a game.
 
-Only four of the readers contain a wait or transmission. P07 record 5 starts an intermediate scene that controls victory. The other three lead to defeat. P08 record 2 also requires elapsed time and a missing leader. BT07 record 166 checks for a zero countdown. BZbonus record 3 looks for a missing hero, while record 31 requires the hero to be present to set the flag. Check each candidate in play before deciding whether to edit a map.
+Only four of the readers contain a wait or transmission. The following paired games compare every observed action position and frame for both commanders. The last three exercise defeat with the pack's original rules.
+
+| Scene | First frame for each commander | Outcome |
+| --- | --- | --- |
+| [P07 retreat](#p07-retreat-timing), record 5 | 1,217 and 1,192 | The pack split the results. The correction started both scenes at 1,192 and both players won. |
+| P08 leader loss, record 2 | 926 and 926 | Both players lost at 976. The opening had already finished and the leader was gone. |
+| BT07 reactor timeout, record 166 | 8,305 and 8,305 | Both players lost at 8,479 after the orders and countdown. |
+| BZbonus hero loss, record 3 | 1,521 and 1,521 | Record 31 required the hero to arrive before the loss could count. Both players lost at 1,571. |
+
+These games check specific timings. In the three aligned defeat runs the switch writer finished before either commander entered the loss scene. The launcher keeps the pack's timing on those maps.
 
 ## Switch dependencies
 
