@@ -60,6 +60,12 @@ node windows/desktop-audit.mjs release upgrade .\local\previous-package.json
 
 The first check needs the map kit. The second pairs a ZIP extraction with the EXE's installed copy and exercises difficulty selection from setup through the shared briefing. The third needs both releases.
 
+### Retry a failed room check
+
+Look in `local/room-release-<name>.log`. A timeout reports the last synchronized frame, the last observed mission record and any pending test step from each client when available. Confirm the test actually produced the required game state before changing the mission. For example, a computer that can rebuild a Nexus can legitimately prevent a retreat.
+
+After the other games finish, rerun the affected plan with `.\windows\audit.ps1 -Mode Release -Only retreat` or `.\windows\audit.ps1 -Mode ReleaseEasy -Only easy-retreat`. The runner replaces the log for that plan. A previous table may still exist after a failure, so check the latest pass message and match its build digest to `local/release-package.json`.
+
 ## Build
 
 The expected checkout is `..\ShieldBattery-coop-dev` at `a8fc361d18ae3c10fad631b82c830fbba11fc7b6`. See [HANDOFF.md](../HANDOFF.md) for the fresh checkout commands. Apply [coop-locators.patch](../coop-locators.patch) and [coop-session.patch](../coop-session.patch) there once. The script checks the pin and that Git can reverse both patches.

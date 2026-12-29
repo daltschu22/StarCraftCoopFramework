@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url'
 import { dependency, install, launcher, verifyBuild, waitForPlayer } from './probe.mjs'
 import { bridge, maps } from './results.mjs'
 import { guestLink } from './guest-link.mjs'
+import { roomProgress } from './room-progress.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const local = join(root, 'local')
@@ -148,12 +149,16 @@ async function audit() {
   function fail(error) { if (!stopping) job.reject(error) }
   function deadline() {
     clearTimeout(timer)
-    timer = setTimeout(() => fail(Error('Timed out at ' + plan[current]?.[0] + ' step ' + current)), 420000)
+    timer = setTimeout(() => {
+      const [id, test] = plan[current]
+      fail(Error('Timed out at ' + id + ' ' + (test || 'opening') + '. ' + roomProgress(id, info, peers, fixtures)))
+    }, 420000)
   }
   function next() {
     clearTimeout(deferredReady)
     clearTimeout(deferredExit)
     ++current
+    fixtures = undefined
     info = [fresh(), fresh()]
     deadline()
   }
