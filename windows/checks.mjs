@@ -88,7 +88,7 @@ export function checkRun(id, test, goal, peers) {
   const expected = escaped ? 'RETRY' : {
     win: standard,
     loss: 'RETRY', idle: 'RETRY', expired: 'RETRY', timeout: 'RETRY', exposed: 'RETRY', meltdown: 'RETRY',
-    overrun: 'RETRY', collapse: 'RETRY', fallen: 'RETRY', carrier: 'HOLD', stagger: 'HOLD',
+    overrun: 'RETRY', collapse: 'RETRY', fallen: 'RETRY', stranded: 'RETRY', carrier: 'HOLD', stagger: 'HOLD',
     survive: 'T04', 'lose-first': 'RETRY', 'lose-second': 'RETRY',
     labs: 'BT05a', silos: 'BT05b', bonus: 'BZbonus', finale: 'BZ10',
     300: 'BZbonus', 299: 'BZ10', contested: 'BZ04d', both: 'BT05a', 'labs-first': 'BT05a', 'silos-first': 'BT05a',

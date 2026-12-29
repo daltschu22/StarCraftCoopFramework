@@ -11,7 +11,7 @@ import struct
 
 from balance import BASES, DEFENSE, MINERALS
 from cameras import RESTORE, playable as camera_copy, staged_hash
-from fixture import align_ambush, align_disruptor, align_retreat, common_intro
+from fixture import align_ambush, align_disruptor, align_landing, align_retreat, common_intro
 from scenario import MAPS, ROOT, conditions, scenario, sections, triggers
 from scenes import indexed
 
@@ -37,7 +37,8 @@ def regular(key, data, views=False):
         return b"".join(struct.pack("<4sI", name, len(body)) + body
                         for name, section in sections(data)
                         for body in [mirror + section if name == b"TRIG" else section])
-    correction = {"BP02": align_ambush, "BZ02": align_disruptor, "P07": align_retreat}.get(key)
+    correction = {"BP02": align_ambush, "BT06": align_landing,
+                  "BZ02": align_disruptor, "P07": align_retreat}.get(key)
     return correction(data) if correction else data
 
 

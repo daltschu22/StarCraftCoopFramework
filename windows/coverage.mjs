@@ -246,6 +246,15 @@ if (publish) {
     }
   }
   assert.equal(cases.get('BZ02:story-overrun')?.decision, 'RETRY')
+  const stranded = cases.get('BT06:story-stranded')
+  const landing = cases.get('BT06:story-loss')
+  assert.equal(stranded.decision, 'RETRY')
+  assert.equal(landing.decision, 'RETRY')
+  assert.deepEqual(decode(stranded.steps).slice(0, 5), decode(landing.steps),
+    'BT06 control and correction need the same transfers and base removals')
+  assert.ok(Number(stranded.frame) - Number(landing.frame) >= 38 * 16,
+    'BT06 original rule did not stay blocked after the final base fell')
+  assert.equal(cases.get('BT06:story-ferry')?.decision, 'BT07')
   for (const route of routes.filter(r => r.from === 'BZ03')) {
     const row = cases.get('BZ03:' + route.to)
     const opening = cases.get(route.to + ':opening')

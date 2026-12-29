@@ -35,6 +35,13 @@ if (disruptor?.record !== '49' || disruptor.destination || records.has('BZ02/148
 }
 records.set('BZ02/14851751', disruptor)
 
+// The landing gate in BT06 watches both commanders instead of Force 4.
+const landing = records.get('BT06/fcfde8f9')
+if (landing?.record !== '23' || landing.destination || records.has('BT06/f0c9de9a')) {
+  throw Error('Unexpected BT06 record catalog')
+}
+records.set('BT06/f0c9de9a', landing)
+
 // Center View only changes presentation. These records have no branch
 // or verdict, and both the ordinary and optional signatures are pinned.
 export const storyViews = new Map()

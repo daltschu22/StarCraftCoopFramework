@@ -372,6 +372,20 @@ internal static partial class MapTool {
             data = SharedAmbush(source);
             expectedScenario = "4a8cf5ee9b548658afd4e891b86807fe7f285fa528c5310bdba48f8cdd6a209c";
             expectedMap = "291b02865a7270b4f97560ce69b443ba3d2f0872c247c5100929dac43cafb3c6";
+        } else if (map[0] == "BT06" && map[7] == "fcaea66899690e6e11ac54b86461ff4f8d3910354fbbff19ad1218fa9c7edf67") {
+            // Arm the original last-building defeat after the player force
+            // lands, instead of waiting for a building from the air support.
+            int first = TriggerSection(source, 75);
+            int gate = first + 22 * 2400, defeat = first + 8 * 2400;
+            if (source[gate + 4] != 21 || source[gate + 8] != 1 || source[gate + 12] != 231 ||
+                source[gate + 15] != 2 || source[gate + 340] != 3 || source[gate + 346] != 13 ||
+                source[gate + 347] != 4 || source[gate + 2390] != 1 ||
+                source[defeat + 4] != 18 || source[defeat + 36] != 3 || source[defeat + 378] != 2)
+                throw new InvalidDataException("Unexpected BT06 landing or defeat rule.");
+            data = (byte[])source.Clone();
+            data[gate + 4] = 18;
+            expectedScenario = "49d61531a4aa92ee38ada6994dc9afc474786a8e2d43a33cae4b8d45ad7ae2e9";
+            expectedMap = "f6fb6589f9d98058fcde57346a34518363a16bb0c297208bf0f35d5976758c6a";
         } else if (map[0] == "BZ02" && map[7] == "0a5af4f3e26e5c7194147e8edb5e5cad1390b446e3129eed64a0c8082179cf35") {
             data = SharedDisruptor(source);
             expectedScenario = "d5d185156601055ed310d1a1258a31a330a7a15c6566b1942f75b3eb8781e997";
@@ -475,6 +489,7 @@ internal static partial class MapTool {
                 (args[4] == "--shared-retreat" && args[2] == "P07") ||
                 (args[4] == "--shared-intro" && args[2] == "P10") ||
                 (args[4] == "--shared-ambush" && args[2] == "BP02") ||
+                (args[4] == "--shared-landing" && args[2] == "BT06") ||
                 (args[4] == "--shared-disruptor" && args[2] == "BZ02"));
             bool views = args.Length == 5 && args[4] == "--story-views" && args[2] != "--audit";
             if (args.Length != 4 && !compatible && !views) throw new ArgumentException("Expected catalog, archive, mission or --audit and fresh folder.");
@@ -502,7 +517,8 @@ internal static partial class MapTool {
                     if (audit) {
                         Console.WriteLine("map\tobjectives\tcues\ttext_cues\tlocal_voices\tobjective_updates\tvoice_ms");
                         foreach (var map in maps) Stage(zip, folder, map, dir, true,
-                            map[0] == "P07" || map[0] == "P10" || map[0] == "BP02" || map[0] == "BZ02");
+                            map[0] == "P07" || map[0] == "P10" || map[0] == "BP02" ||
+                            map[0] == "BT06" || map[0] == "BZ02");
                         Directory.Delete(dir);
                     } else {
                         Stage(zip, folder, maps.Single(m => m[0] == args[2]), dir, false, compatible, views, easy);

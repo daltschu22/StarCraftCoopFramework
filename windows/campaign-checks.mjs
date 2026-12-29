@@ -135,8 +135,22 @@ export function campaignChecks(id, path, entries, states, bothAt) {
     changed(winSecond, 1, 1)
   }
   if (id === 'BT06') {
-    completed(23, 31, 32, 33, 34, 35, 50, 70, 71, 72, 73, 74, 75)
-    if (!loss) {
+    completed(31, 32, 33, 34, 35, 50, 70, 71, 72, 73, 74, 75)
+    const armed = changed(23, 64)
+    if (path === 'stranded') {
+      // A single commander can arm the shared switch. Instant defeat
+      // frees the trigger list before the next cursor sample.
+      assert.ok(armed >= 155 * 16 && armed < 158 * 16, 'Original defeat missed the Force 4 building')
+    } else {
+      bothAt(23, 64)
+      assert.ok(armed >= 15 * 16 && armed <= 25 * 16, 'Defeat rule missed the landing')
+    }
+    if (loss || path === 'stranded') {
+      const earliest = (loss ? 115 : 155) * 16
+      const final = saved.at(-1)
+      assert.ok(final.frame >= earliest && final.frame < earliest + 5 * 16 &&
+        final.state.result.every(code => code === 2), 'Both players must lose on the first active check')
+    } else {
       completed(7, 25)
       changed(8)
       changed(26)

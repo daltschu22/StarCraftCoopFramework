@@ -132,6 +132,14 @@ The [map reader](runtime/MapTool.cs) now mirrors the initial objective and start
 
 The `openings` suite still uses all original maps. Run `node windows/room-audit.mjs p10 x86_64` to check the actual launcher copy, role order and shared objectives before a deliberate disconnect.
 
+## BT06 landing and defeat
+
+The solo map arms defeat when the player first owns a building. The co-op pack checks that **Force 1** has lost its last building in record 9, but record 23 waits for a building owned by **Force 4**. That computer supplies air support. Neither commander belongs to it.
+
+In `story-stranded` both clients saw the landing, workers and dropships. The driver removed the first player's structures at frame 1,532 and the second player's at 1,842. Neither player lost. At frame 2,493 the driver confirmed that both forces had zero structures and the landing switch was still off. Giving only the air support player a Command Center then armed the switch. Both games reported defeat at 2,524.
+
+The temporary playable copy changes the force number in record 23 from 21 to 18, one byte. In `story-loss` both commanders armed defeat at frame 252. With the same transfers and removals they survived the first loss and both lost at 1,873. In `story-ferry` the original escape sequence and ending took both players to BT07 at frame 4,121. None of these exercises writes the mission switch or supplies a verdict.
+
 ## BZ02 rescue timing
 
 The [emitter runs](evidence/emitter-13515-x86_64.tsv) let the opening battle and SCV delivery play through. The driver protects the SCV and orders it west. It waits for a drone on each side and the original shared supply rule. It then moves the carrier from pen to pen, checking the individual grants before each move. The real game handles the pickups, the transfers, the dialogue and the ending. These inputs compress a rescue into a short time. They do not measure normal travel time or enemy pressure.
@@ -172,7 +180,7 @@ Run one suite at a time, e.g. `node windows/sweep.mjs core x86_64`. The runner c
 | `retreat` | Original and corrected P07, early and late Nexus loss, two leader deaths and the P08 council scene |
 | `rescues` | Z04 chrysalis, BP01 shuttle, BP04 artifact and loss, BP07 escape |
 | `boarding` | BT02 four sectors, 18 pilot and ship transfers, the final fleet and both combat results |
-| `expedition` | BT03 landing and hive gate, both BT05 escape variants, BT06 airlift, BT08 medics |
+| `expedition` | BT03 landing and hive gate, both BT05 escape variants, [BT06 airlift and defeat](#bt06-landing-and-defeat), BT08 medics |
 | `strongholds` | BZ01 seven hives, BZ05 handoff, BZ08 regeneration and BZbonus beacons |
 | `boundaries` | BZ03 exposed buildings, BT04 simultaneous and staggered endings, BZ09 countdown at 300 and 299 |
 | `vigil` | Full BP08 temple clock, with the leaders and buildings protected |

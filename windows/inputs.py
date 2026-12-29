@@ -11,7 +11,7 @@ import json
 import struct
 import subprocess
 
-from fixture import align_ambush, align_disruptor, align_retreat, arrange, common_intro
+from fixture import align_ambush, align_disruptor, align_landing, align_retreat, arrange, common_intro
 from inventory import record_id
 from scenario import MAPS, ROOT, actions, conditions, scenario, sections, triggers
 
@@ -61,7 +61,7 @@ def inspect(mission, case, source):
         updated = arrange(source, mission, case, proofs)
     records = list(triggers(updated))
     # Check original records independently. P07 moves one intact record.
-    # Only the one BZ02 Wait flag may differ within a record.
+    # Only the BZ02 Wait flag and BT06 force may differ within records.
     baseline = original
     if mission == "BP02" and (case.startswith("story-wave-") or case in ("win", "loss")):
         correction = "shared-ambush"
@@ -85,6 +85,13 @@ def inspect(mission, case, source):
         expected[348] |= 2
         if baseline != original[:48] + [bytes(expected)] + original[49:]:
             raise ValueError("Unexpected target correction")
+    if mission == "BT06" and case in ("story-ferry", "story-loss", "win", "loss"):
+        correction = "shared-landing"
+        baseline = list(triggers(align_landing(source)))
+        expected = bytearray(original[22])
+        expected[4] = 18
+        if baseline != original[:22] + [bytes(expected)] + original[23:]:
+            raise ValueError("Unexpected landing correction")
     if records[:len(baseline)] == baseline:
         extra = records[len(baseline):]
     elif records[-len(baseline):] == baseline:

@@ -103,7 +103,7 @@ def conditions_for(mission, case, action):
         "BP06": structures, "BP07": structures, "BP08": structures,
         "BT01": structures, "BT02": [switch(2), remove(12, 18), create(12, owner=0)],
         "BT03": [switch(1), *structures], "BT04": structures,
-        "BT05a": structures, "BT05b": structures, "BT06": [switch(3), *structures],
+        "BT05a": structures, "BT05b": structures, "BT06": structures,
         "BT07": [switch(49), timer(3)], "BT08": structures,
         "BZ01": [switch(253)], "BZ02": [switch(20), *force],
         "BZ03": [remove(78, 18)], "BZ04": structures, "BZ05": [switch(99), *structures],

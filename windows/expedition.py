@@ -37,12 +37,24 @@ def expedition(mission, case, first, second, step, action, move):
         step("rescue", 35, [own(5, 28), own(7, 29), switch(flag + 1, False)])
         step("handoff", 35, [switch(flag + 1), own(1, 71, 10)])
         step("withdrawal", 35, [switch(flag + 2)])
-    elif mission == "BT06" and case in ("story-ferry", "story-loss"):
-        step("transfer", 22, [switch(3), own(first, 106), own(second, 106)])
+    elif mission == "BT06" and case in ("story-ferry", "story-loss", "story-stranded"):
+        # Prove the base transfers independently of the flag used for
+        # defeat. Never set that flag from the test driver.
+        step("transfer", 22, [own(first, 106), own(second, 106)])
         step("workers", 22, [own(first, 7, 3), own(second, 7, 3)], protect(18, 231))
         step("airlift", 22, [own(first, 11), own(second, 11)])
-        step("base", 115, [switch(3), own(7, 106), own(18, 231), switch(7, False)],
-             remove(18, 231) if case == "story-loss" else remove(7, 106))
+        if case != "story-ferry":
+            step("first-base", 95, [own(first, 106), own(second, 106)], remove(first, 231))
+            step("last-base", 115, [condition(2, first, 231, 0, op=10), own(second, 106),
+                 own(7, 106), switch(7, False)], remove(second, 231))
+            if case == "story-stranded":
+                # Original rule 23 watches Force 4. Keep both players without
+                # buildings for 40s, then give only P3 a Command Center.
+                step("wrong-force", 155, [condition(2, 18, 231, 0, op=10),
+                     condition(2, 21, 231, 0, op=10), switch(3, False)],
+                     action(44, player=2, unit=106, location=101, op=1))
+        else:
+            step("base", 115, [switch(3), own(7, 106), own(18, 231), switch(7, False)], remove(7, 106))
         if case == "story-ferry":
             step("transport", 115, [bring(7, 11, 3), switch(7, False)])
             step("escape", 115, [switch(7), switch(8), own(7, 11)])

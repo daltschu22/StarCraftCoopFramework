@@ -84,7 +84,9 @@ def drive(mission, case):
     if case in ("win", "loss"):
         from mission_cases import conditions_for
         owner = int(MAPS[mission]["first_slot"]) - 1
-        return elapsed(owner, 18, *conditions_for(mission, case, action))
+        # BT06 must finish the actual ten-building landing before a loss.
+        seconds = 65 if mission == "BT06" and case == "loss" else 18
+        return elapsed(owner, seconds, *conditions_for(mission, case, action))
     if mission == "T03" and case in ("lose-first", "lose-second"):
         return at(action(24, player=1 if case == "lose-first" else 2, unit=231))
     if mission == "T03" and case == "survive":
@@ -134,6 +136,22 @@ def common_intro(source):
     record[320:384] = b"".join(commands)
     record[2373] = 1
     return record
+
+
+def align_landing(data):
+    # Watch the commanders' first building, just like the last-building
+    # rule. The original gate watches P3's air support instead.
+    if hashlib.sha256(data).hexdigest() != MAPS["BT06"]["scenario_sha256"]:
+        raise ValueError("Unexpected BT06 source")
+    records = list(triggers(data))
+    rule = records[22]
+    gate = struct.pack("<IIIHBBBBH", 0, 21, 1, 231, 0, 2, 0, 16, 0)
+    if (len(records) != 75 or data.count(rule) != 1 or rule[:20] != gate or rule[35]
+            or not rule[2372 + 18] or rule[320:352] != action(13, amount=3, op=4)
+            or records[8][4] != 18 or records[8][36] != 3 or records[8][378] != 2):
+        raise ValueError("Unexpected BT06 landing or defeat rule")
+    pos = data.index(rule) + 4
+    return data[:pos] + bytes([18]) + data[pos + 1:]
 
 
 def align_disruptor(data):
@@ -192,6 +210,8 @@ def align_ambush(data):
 
 
 def arrange(data, mission, case, steps=None):
+    if mission == "BT06" and case in ("story-ferry", "story-loss", "win", "loss"):
+        data = align_landing(data)
     if mission == "BP02" and (case.startswith("story-wave-") or case in ("win", "loss")):
         data = align_ambush(data)
     if mission == "BZ02" and case in ("story-together", "story-overrun", "story-delayed", "win", "loss"):

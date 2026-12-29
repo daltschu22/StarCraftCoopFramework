@@ -220,10 +220,11 @@ BT05b	story-escape	journey		6	34	6		0	0	13,24		2737a4781eba80aa1ebb336e26b006871
 BT05b	win	condition		0	34	1	10	0	0	13		5215216088b32bb2fa91c5f4492a8f9cac03b4f6ef6111f1bb95418fc1776980
 BT05b	loss	condition		0	34	1		0	0	24		59858c21fad572e4926c2863cbaa008e973ea4261ce485b2a1dc35ce853fb0b4
 BT06	opening	original		0	75	0		0	0			fcaea66899690e6e11ac54b86461ff4f8d3910354fbbff19ad1218fa9c7edf67
-BT06	story-ferry	journey		6	75	6		0	1	13,24,43		8d4f5ab1bb0163a20bb07f2baf4b031c3c7753a3570c0c461368fa7fcd32462f
-BT06	story-loss	journey		4	75	4		0	1	13,24,43		200e2d06a56b3ad4bb7ca781eabe830dce5f8c8bce02154ae1ab1b48054c2484
-BT06	win	condition		0	75	1		0	0	44		c7abe64c0dd2aa731834e6f39c5bcd39ef98dd678668dcb971f983b3d494d086
-BT06	loss	condition		0	75	1	3	0	0	13,24		f9003425f032d1951a060c38877a15a99d84d59d507d9d479fadd60e695c118b
+BT06	story-stranded	journey		6	75	6		0	1	13,24,43,44		f4edb17a608aab63f13fb85d94f5bb69331d28880d28f1efa71c3d39efee80dd
+BT06	story-ferry	journey	shared-landing	6	75	6		0	1	13,24,43		fb7de4f6d7eb02eadd0c491454166c14ee450ad06ec5a86cfb6711109f9a8f65
+BT06	story-loss	journey	shared-landing	5	75	5		0	1	13,24,43		f312675df5faeefce184fdb4bf0603ec9d048dc279b6559f84ee342bcc70ed05
+BT06	win	condition	shared-landing	0	75	1		0	0	44		5a3f9157a7e042c76c8f8400e5664891e9186e9e8800d0ad8f4ecd0e4452d951
+BT06	loss	condition	shared-landing	0	75	1		0	0	24		19d44c788db5bfeaa549a5f53a48e838f11be6e2d83c3b8b6754f8bd45f3f7a4
 BT07	opening	original		0	217	0		0	0			92b6926433c0fabc78ec9adf7cc36bbca57656a0bd5c324aea677e0aed171df3
 BT07	story-reactor	journey		21	217	21		0	1	13,39,43		648ce31182ec170d9e0883dea4fb547cc7690e09aef05fc4fead5a578e672d83
 BT07	story-meltdown	journey		18	217	18		1	1	13,14,39,43		eed640922cc69a30a75bee030fe499cd6e3a134a9469d3d60df072e13b4be23a

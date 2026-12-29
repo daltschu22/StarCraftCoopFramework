@@ -15,6 +15,7 @@ const compatibility = new Map([
   ['P07', { option: '--shared-retreat', digest: 'f6d680bc3d592bd3ab08d71ca5a0ef64591136eee74c34883f50a2851c73c66e' }],
   ['P10', { option: '--shared-intro', digest: '7bcd734567ae702b649aef8657adda48dedfdefc56b915a4d83c51e8bb898748' }],
   ['BP02', { option: '--shared-ambush', digest: '291b02865a7270b4f97560ce69b443ba3d2f0872c247c5100929dac43cafb3c6' }],
+  ['BT06', { option: '--shared-landing', digest: 'f6fb6589f9d98058fcde57346a34518363a16bb0c297208bf0f35d5976758c6a' }],
   ['BZ02', { option: '--shared-disruptor', digest: 'ce040fb3d386ca91e7cd9d5adba0084d77aa2c917cbc887ed18cc8316943b6bd' }],
 ])
 const easier = new Map()
