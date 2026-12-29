@@ -64,7 +64,7 @@ pub struct Attempt {
     reporter: u64,
     branch: Option<&'static str>,
     conflict: bool,
-    signals: Vec<(u8, u32, &'static str)>,
+    signals: Vec<(u8, u32, &'static str, u32)>,
 }
 #[derive(Debug)]
 pub struct Report {
@@ -92,7 +92,12 @@ impl Attempt {
                 if p.next()? != game.map.id {
                     return None;
                 }
-                Some((p.next()?.parse().ok()?, p.next()?.parse().ok()?, p.next()?))
+                Some((
+                    p.next()?.parse().ok()?,
+                    p.next()?.parse().ok()?,
+                    p.next()?,
+                    p.next()?.parse().ok()?,
+                ))
             })
             .collect();
         Ok(Self {
@@ -110,8 +115,18 @@ impl Attempt {
         if kind != 9 && kind != 41 {
             return;
         }
-        for &(op, id, to) in &self.signals {
-            if (op, id) == (kind, string_id) {
+        self.note_signal(|op, id, _| (op, id) == (kind, string_id));
+    }
+
+    /// A verified map's original, one-based TRIG record advanced past its
+    /// decision marker. Distinct from observing a particular action handler.
+    pub fn observed_record(&mut self, record: u32) {
+        self.note_signal(|_, _, n| record == n);
+    }
+
+    fn note_signal(&mut self, matches: impl Fn(u8, u32, u32) -> bool) {
+        for &(op, id, to, record) in &self.signals {
+            if matches(op, id, record) {
                 if self.branch.is_some_and(|prev| prev != to) {
                     self.conflict = true;
                 }

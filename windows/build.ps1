@@ -2,12 +2,13 @@ param([switch]$Offline, [switch]$FullChecks)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\env.ps1"
 $sb = (Resolve-Path "$coopRoot\..\ShieldBattery-coop-dev").Path
-$patch = Join-Path $coopRoot 'coop-locators.patch'
 if ((git -C $sb rev-parse HEAD) -ne 'a8fc361d18ae3c10fad631b82c830fbba11fc7b6') {
     throw 'Unexpected ShieldBattery revision. See HANDOFF.md.'
 }
-git -C $sb apply -R --check $patch
-if ($LASTEXITCODE) { throw 'Apply the current coop-locators.patch in the pinned checkout first.' }
+foreach ($patch in 'coop-locators.patch', 'coop-session.patch') {
+    git -C $sb apply -R --check (Join-Path $coopRoot $patch)
+    if ($LASTEXITCODE) { throw "Apply the current $patch in the pinned checkout first." }
+}
 
 $env:CARGO_NET_OFFLINE = if ($Offline) { 'true' } else { 'false' }
 $env:CARGO_NET_GIT_FETCH_WITH_CLI = 'true'

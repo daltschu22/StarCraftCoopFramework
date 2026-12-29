@@ -1,0 +1,201 @@
+diff --git a/game/src/bw_scr/dialog_hook.rs b/game/src/bw_scr/dialog_hook.rs
+index 9a7f657f..734c4e96 100644
+--- a/game/src/bw_scr/dialog_hook.rs
++++ b/game/src/bw_scr/dialog_hook.rs
+@@ -507,6 +507,7 @@ pub unsafe fn spawn_dialog_hook(
+             inited.set_orig(event_handler);
+             inited.func() as usize
+         } else if name == native_dialogs::VICTORY_DIALOG_NAME {
++            crate::rollback::snapshot::campaign::dialog(true);
+             send_game_results();
+             // Victory decides the game for everyone, so the session can end and any further play is
+             // local-only. Defeat is deliberately not handled the same way: a loss doesn't end the
+@@ -518,6 +519,7 @@ pub unsafe fn spawn_dialog_hook(
+                 None => event_handler,
+             }
+         } else if name == native_dialogs::DEFEAT_DIALOG_NAME {
++            crate::rollback::snapshot::campaign::dialog(false);
+             send_game_results();
+             match replacement_at_spawn(name) {
+                 Some(replaced) => replace_at_spawn(raw, replaced, event_handler),
+diff --git a/game/src/bw_scr/patching.rs b/game/src/bw_scr/patching.rs
+index 605e2fdd..efec10aa 100644
+--- a/game/src/bw_scr/patching.rs
++++ b/game/src/bw_scr/patching.rs
+@@ -1019,7 +1019,11 @@ impl BwScr {
+             let address = self.step_triggers.0 as usize - base;
+             exe.hook_closure_address(
+                 StepTriggers,
+-                move |frame_delay_ms, orig| orig(self.trigger_step_elapsed_ms(frame_delay_ms)),
++                move |frame_delay_ms, orig| {
++                    crate::rollback::snapshot::campaign::observe(self, false);
++                    orig(self.trigger_step_elapsed_ms(frame_delay_ms));
++                    crate::rollback::snapshot::campaign::observe(self, true);
++                },
+                 address,
+             );
+             if let Some(step_game_loop) = self.step_game_loop {
+diff --git a/game/src/rollback/snapshot.rs b/game/src/rollback/snapshot.rs
+index cfbf0c95..3dbb9332 100644
+--- a/game/src/rollback/snapshot.rs
++++ b/game/src/rollback/snapshot.rs
+@@ -7,6 +7,8 @@
+ //! the frame it needs and re-simulate from there.
+ 
+ use std::collections::HashMap;
++
++pub(crate) mod campaign;
+ use std::fmt::Write as _;
+ use std::mem::size_of;
+ use std::sync::atomic::{AtomicBool, Ordering};
+diff --git a/game/src/rollback/snapshot/campaign.rs b/game/src/rollback/snapshot/campaign.rs
+new file mode 100644
+index 00000000..aacd2b05
+--- /dev/null
++++ b/game/src/rollback/snapshot/campaign.rs
+@@ -0,0 +1,145 @@
++//! Optional, read-only evidence for a two-human, lockstep campaign match.
++//! Observe progress through live records on the simulation thread. Never hold a
++//! reference to a trigger across the step that can free its owner's list.
++use std::cell::RefCell;
++use std::sync::LazyLock;
++
++use super::{
++    ACTION_FLAGS, ACTION_SIZE, ACTION_TYPE, TRIGGER_ACTIONS, TRIGGER_CURRENT_ACTION, TRIGGER_FLAGS,
++    TRIGGER_LINKS_SIZE, TRIGGER_SIZE, head, list_nodes,
++};
++use crate::bw::Bw;
++use crate::bw_scr::BwScr;
++use crate::{game_thread, rollback};
++
++static SLOTS: LazyLock<Option<[usize; 2]>> = LazyLock::new(|| {
++    let spec = std::env::var("SB_COOP_SLOTS").ok()?;
++    let (first, second) = spec.split_once(',')?;
++    let a = first.parse::<usize>().ok()?.checked_sub(1)?;
++    let b = second.parse::<usize>().ok()?.checked_sub(1)?;
++    (a < b && b < 8).then_some([a, b])
++});
++
++#[derive(Default)]
++struct Watch {
++    records: [Vec<(u8, u8)>; 2],
++    last: Option<Status>,
++}
++
++#[derive(PartialEq, serde::Serialize)]
++struct Status {
++    result: [u8; 2],
++    drop: [u8; 2],
++    force: [u8; 2],
++    allies: [u8; 2],
++    vision: [bool; 2],
++    objectives: [u32; 2],
++    centers: [u32; 2],
++    next: u8,
++}
++
++thread_local! {
++    static WATCH: RefCell<Watch> = RefCell::new(Watch::default());
++}
++
++fn slots() -> Option<[usize; 2]> {
++    let slots = (*SLOTS)?;
++    if rollback::tick_running() || game_thread::is_replay() || !game_thread::is_ums() {
++        return None;
++    }
++    Some(slots)
++}
++
++pub(crate) fn dialog(win: bool) {
++    if slots().is_some() {
++        info!("SC1_COOP_DIALOG {}", if win { "victory" } else { "defeat" });
++    }
++}
++
++// A compact ID for joining a runtime record to the verified scenario's audit
++// inventory. Ignore only the transient "waiting" bit in actions that can wait.
++// File identity is separately checked with SHA-256 before the game is started.
++fn record_id(record: &[u8]) -> u32 {
++    let mut hash = 2166136261u32;
++    for (i, &value) in record[..TRIGGER_FLAGS].iter().enumerate() {
++        let transient = i >= TRIGGER_ACTIONS
++            && (i - TRIGGER_ACTIONS) % ACTION_SIZE == ACTION_FLAGS
++            && super::WAITING_ACTION_TYPES.contains(&record[i - ACTION_FLAGS + ACTION_TYPE]);
++        let byte = if transient { value & !1 } else { value };
++        hash = (hash ^ u32::from(byte)).wrapping_mul(16777619);
++    }
++    hash
++}
++
++pub(crate) unsafe fn observe(bw: &BwScr, after: bool) {
++    let Some(slots) = slots() else { return };
++    // SAFETY: Called immediately around the existing trigger step. Resolve
++    // the same headers as TriggerLists and walk each current list anew.
++    unsafe {
++        let heads = bw.rollback_list_head("player_trigger_lists");
++        let Some(game) = bw.game().as_ref() else {
++            return;
++        };
++        if heads == 0 {
++            return;
++        }
++        let frame = game.frame_count;
++        WATCH.with_borrow_mut(|watch| {
++            let mut changed = false;
++            for (role, p) in slots.into_iter().enumerate() {
++                let records = &mut watch.records[role];
++                for (index, node) in list_nodes(head(heads, p)).enumerate() {
++                    let t = std::slice::from_raw_parts(
++                        (node + TRIGGER_LINKS_SIZE) as *const u8, TRIGGER_SIZE,
++                    );
++                    let (flags, action) = (t[TRIGGER_FLAGS], t[TRIGGER_CURRENT_ACTION]);
++                    if index == records.len() {
++                        records.push((flags, action));
++                        continue;
++                    }
++                    let (before_flags, before_action) = records[index];
++                    if (before_flags, before_action) == (flags, action) {
++                        continue;
++                    }
++                    records[index] = (flags, action);
++                    changed = true;
++                    let id = record_id(t);
++                    info!(
++                        "SC1_COOP_TRIG {frame} {role} {index} {id:08x} {before_flags} {before_action} {flags} {action}"
++                    );
++                }
++            }
++            if !after {
++                return;
++            }
++            let [a, b] = slots;
++            let path = game.next_scenario.split(|&v| v == 0).next().unwrap_or_default();
++            let status = Status {
++                result: slots.map(|p| game.victory_state[p]),
++                drop: slots.map(|p| game.player_was_dropped[p]),
++                force: slots.map(|p| game.player_forces[p]),
++                allies: [game.alliances[a][b], game.alliances[b][a]],
++                vision: [game.visions[a] & (1 << b) != 0, game.visions[b] & (1 << a) != 0],
++                objectives: slots.map(|p| game.player_objectives_string[p]),
++                centers: slots.map(|p| game.all_units_count[130][p]),
++                next: match path {
++                    b"" => 0,
++                    b"Bonus.scx" => 1,
++                    b"Zerg10.scx" => 2,
++                    _ => 3,
++                },
++            };
++            if changed || watch.last.as_ref() != Some(&status) || frame.is_multiple_of(240) {
++                let elapsed = game.elapsed_seconds;
++                let timer = game.countdown_timer;
++                let minerals = slots.map(|p| game.minerals[p]);
++                let row = serde_json::json!({
++                    "frame": frame, "elapsed": elapsed, "timer": timer, "minerals": minerals,
++                    "state": status,
++                });
++                info!("SC1_COOP_STATE {row}");
++                watch.last = Some(status);
++            }
++        });
++    }
++}

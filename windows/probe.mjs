@@ -63,6 +63,7 @@ export function verifyBuild(arch) {
   const built = join(sb, 'game', 'target', arch === 'x86' ? 'i686-pc-windows-msvc' : 'x86_64-pc-windows-msvc',
     'debug', 'shieldbattery.dll')
   check(dll.includes('SB_COOP_PROBE_ONLY') && dll.includes('SC1_COOP_LOCATOR') &&
+    dll.includes('SC1_COOP_TRIG') && dll.includes('SC1_COOP_DIALOG') &&
     dll.equals(readFileSync(built)), 'Rebuild the patched debug DLL with game/build.bat')
   return { appPath, dllPath }
 }
@@ -124,6 +125,7 @@ export async function launcher() {
   check(names.length === 32 && new Set(names).size === 32, 'Unexpected locator catalog')
   check(git('rev-parse', 'HEAD').toString().trim() === pin, 'Wrong ShieldBattery revision')
   git('apply', '--reverse', '--check', join(root, 'coop-locators.patch'))
+  git('apply', '--reverse', '--check', join(root, 'coop-session.patch'))
   mkdirSync(local, { recursive: true })
   return dependency('@shieldbattery/stimpack', '1.2.0')
 }

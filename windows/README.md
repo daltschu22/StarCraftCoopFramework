@@ -4,7 +4,7 @@ This check uses the actual installed StarCraft executables and a private ShieldB
 
 ## Build
 
-The expected checkout is `..\ShieldBattery-coop-dev` at `a8fc361d18ae3c10fad631b82c830fbba11fc7b6`. See [HANDOFF.md](../HANDOFF.md) for the fresh checkout commands. Apply [coop-locators.patch](../coop-locators.patch) there once. The script checks the pin and that Git can reverse the patch.
+The expected checkout is `..\ShieldBattery-coop-dev` at `a8fc361d18ae3c10fad631b82c830fbba11fc7b6`. See [HANDOFF.md](../HANDOFF.md) for the fresh checkout commands. Apply [coop-locators.patch](../coop-locators.patch) and [coop-session.patch](../coop-session.patch) there once. The script checks the pin and that Git can reverse both patches.
 
 Use x64 Node 24, Git, Rust stable MSVC with rustfmt and both Windows MSVC targets, plus Visual C++ and a Windows SDK. On a fresh machine follow the [pinned setup guide](https://github.com/ShieldBattery/ShieldBattery/blob/a8fc361d18ae3c10fad631b82c830fbba11fc7b6/docs/GETTING_STARTED.md). The existing PC also has a project-local toolchain under the ignored `local` directory. The scripts pick that up if present. No binaries, user configuration or game files ship with this repository.
 
@@ -47,3 +47,20 @@ The final argument is a positive multiple of 240 frames. A pass requires both ga
 | T03 | x64 pair | P2, P3 | 480 |
 | BZ03 | x64 pair | P4, P8 | 480 |
 | T02 | x86 pair | P1, P2 | 240 |
+
+## Live trigger evidence
+
+The session patch adds a read-only observer to ShieldBattery's existing simulation and mission dialog callbacks. Set `SB_COOP_SLOTS` to the catalog's two one-based slots separated by a comma for a private lockstep UMS run. Keep rollback off. Outside the opt-in run there is no campaign observer output. Each game has a separate log. Never publish them.
+
+The observer records changes to execution flags and the current action for each human-owned record, the mission dialog, and snapshots of the two commanders' shared state. A signature joins each observed record to [records.tsv](../route/records.tsv) independently of its runtime list position. Each signature is scoped to its SHA-256-verified map. The 32-bit signature by itself cannot verify a map.
+
+Rebuild the catalog from your own unmodified archive with x64 Python 3 on Windows.
+
+```powershell
+.\windows\get-stormlib.ps1
+python windows/inventory.py
+```
+
+The tool verifies the [StormLib 9.40](https://github.com/ladislav-zezula/StormLib/releases/tag/v9.40) archive and DLL digests. All 78 scenarios have one briefing, 2,371 total trigger records and 1,533 records owned by at least one of the human commanders. All 25 branch entries were checked against the original action positions. Metadata and signatures are saved. Neither game assets nor map text are exported.
+
+For a branch, the observer must see the [execution cursor](https://docs.scmjs.dev/triggers/the-trigger-record/) advance past the decision on the same original record for both roles. Starting a trigger, reading a map or seeing a default filename is insufficient. `win,record:24` is the planner input for the completed BZ03 decision on record 24. The proof is progress through the record. It cannot show that every action had an effect. A terminal trigger can free its own list immediately. Check both the raw result and the native dialog in addition to the observed record changes.

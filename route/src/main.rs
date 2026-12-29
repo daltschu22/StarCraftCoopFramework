@@ -13,7 +13,13 @@ fn report(game: Match, id: u64, digest: &str, trace: &str) -> Result<Report, &'s
         _ => return Err("expected win, loss, drop or unknown"),
     };
     for e in fields {
-        let (t, s) = e.split_once(':').ok_or("expected opcode:string_id")?;
+        let (t, s) = e
+            .split_once(':')
+            .ok_or("expected opcode:string_id or record:number")?;
+        if t == "record" {
+            a.observed_record(u32::from_str(s).map_err(|_| "invalid trigger record")?);
+            continue;
+        }
         a.executed(
             u8::from_str(t).map_err(|_| "invalid opcode")?,
             u32::from_str(s).map_err(|_| "invalid string id")?,

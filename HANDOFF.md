@@ -26,13 +26,15 @@ Use a normal local Windows checkout. Verify the installed game version and compa
 
 ~~~powershell
 $pin = 'a8fc361d18ae3c10fad631b82c830fbba11fc7b6'
-$patch = (Resolve-Path .\coop-locators.patch).Path
+$patches = (Resolve-Path .\coop-locators.patch, .\coop-session.patch).Path
 git clone --filter=blob:none --no-checkout https://github.com/ShieldBattery/ShieldBattery.git ..\ShieldBattery-coop-dev
 git -C ..\ShieldBattery-coop-dev checkout --detach $pin
-git -C ..\ShieldBattery-coop-dev apply --check $patch
+git -C ..\ShieldBattery-coop-dev apply --check @patches
+if ($LASTEXITCODE) { throw 'Patch check failed' }
+git -C ..\ShieldBattery-coop-dev apply @patches
 ~~~
 
-Only after a successful check, apply the patch in that separate checkout and follow [BUILD-13515.md](BUILD-13515.md) and the [pinned upstream instructions](https://github.com/ShieldBattery/ShieldBattery/tree/a8fc361d18ae3c10fad631b82c830fbba11fc7b6) to build the Windows client. Set `$env:SB_COOP_PROBE = '1'` before launching the development client in a private session. Setting it before launching stock Battle.net by itself will not run the diagnostic.
+Follow [windows/README.md](windows/README.md) and the [pinned upstream instructions](https://github.com/ShieldBattery/ShieldBattery/tree/a8fc361d18ae3c10fad631b82c830fbba11fc7b6) to build the Windows client. Use the private runner for live checks. Do not use this development build with Battle.net.
 
 Record which of the 32 SC1_COOP_LOCATOR queries resolve after startup, particularly player mappings, trigger actions, dialogs and map initialization. Save only the build, architecture, query names and booleans. Full logs can contain unrelated personal data. A hit is a candidate, not proof that the corresponding behavior works. If startup stops before reporting, find the first build or initialization error. Keep solo campaign saves separate and avoid public matches with development builds.
 
