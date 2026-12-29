@@ -84,6 +84,8 @@ Both defenses ran for their full in-game duration. The tests protected the playe
 | [T03](evidence/defense-13515-x86_64.tsv) | 30 minutes | 145 | Frame 28,801 | Frame 29,033 |
 | [BP08](evidence/vigil-13515-x86_64.tsv) | 15 minutes | 86 | Frame 15,425 | Frame 15,883 |
 
+The [T10 timed reinforcement check](evidence/garrison-13515-x86_64.tsv) kept both enemy command centers intact past the 630-second orders. It confirmed switch 9 was still clear at 1,250 seconds and set after the original 1,260-second deadline with zero command center deaths. That excludes the early destruction shortcut. The test then destroyed the final objective. Both players won at frame 20,244 after 85 matching simulation samples.
+
 From the last opening reset, each sampled countdown matched elapsed game time. Each entry in `clock_cues` gives the trigger record, seconds remaining at the threshold and the two commanders' execution frames. All four T03 cues and seven BP08 cues fired on matching frames within two game seconds of their thresholds.
 
 The [separate T03 shortcut check](evidence/shortcut-13515-x86_64.tsv) destroyed the enemy hatcheries and drones while more than 26 minutes remained. The defense continued, as expected with the early ending disabled. Only then did the test shorten the wait for extraction.
