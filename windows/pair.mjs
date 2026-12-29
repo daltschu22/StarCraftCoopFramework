@@ -8,19 +8,20 @@ import { createInterface } from 'node:readline'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { dependency, install, launcher, verifyBuild } from './probe.mjs'
 import { checkRun } from './checks.mjs'
-import { maps, observed } from './results.mjs'
+import { maps, observed, table } from './results.mjs'
 import { gameSetup, stage, users } from '../runtime/mission.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const local = join(root, 'local')
 const host = '127.0.0.1'
 
-async function scenario(id, peer, reader, test) {
+async function scenario(id, peer, reader, test, views) {
   const source = maps.get(id)
   if (!source) throw Error('Unknown co-op map')
   if (test && test !== 'idle') {
     const fixture = JSON.parse(execFileSync('python',
-      [join(root, 'windows', 'fixture.py'), id, test, peer.dir], { windowsHide: true, encoding: 'utf8' }))
+      [join(root, 'windows', 'fixture.py'), id, test, peer.dir, ...(views ? ['--story-views'] : [])],
+      { windowsHide: true, encoding: 'utf8' }))
     if (fixture.source !== source.map_sha256 || fixture.sha256 === source.map_sha256) throw Error('Unverified fixture')
     peer.scenario = fixture.scenario
     peer.proofs.push(...fixture.steps)
@@ -29,8 +30,9 @@ async function scenario(id, peer, reader, test) {
   const archive = join(local, 'CoopCampaign_v1.2.3.35.zip')
   // Baseline openings deliberately measure the untouched source, including
   // missions that receive timing corrections in the playable copy.
-  const mission = await stage(id, join(peer.dir, 'map'), archive, join(local, 'runtime', 'bin', 'coop-map.exe'), true)
-  peer.scenario = source.scenario_sha256
+  const mission = await stage(id, join(peer.dir, 'map'), archive, join(local, 'runtime', 'bin', 'coop-map.exe'),
+    !views, views)
+  peer.scenario = views ? table('views').find(r => r.map === id).scenario_sha256 : source.scenario_sha256
   peer.briefHash = mission.briefHash
   return gameSetup(id, mission.file, reader, mission.digest)
 }
@@ -91,12 +93,13 @@ function inspect(peer) {
   }
 }
 
-export async function run(id, arch, goal, test) {
+export async function run(id, arch, goal, test, onViews) {
   if (!Number.isSafeInteger(goal) || goal < 240 || goal > 14400 || goal % 240) throw Error('Expected a frame goal divisible by 240')
   if (/\bStarCraft\.exe\b/i.test(execFileSync('tasklist.exe', ['/FI', 'IMAGENAME eq StarCraft.exe', '/NH'],
     { encoding: 'utf8', windowsHide: true }))) throw Error('Close StarCraft before the paired check')
   const client = await launcher()
-  const binaries = verifyBuild(arch)
+  const views = typeof onViews === 'function'
+  const binaries = verifyBuild(arch, views)
   const reader = await dependency('@shieldbattery/broodmap', '0.3.0')
   const { WebSocketServer } = await dependency('ws', '8.22.0')
   const work = mkdtempSync(join(local, 'pair-'))
@@ -109,8 +112,8 @@ export async function run(id, arch, goal, test) {
   process.on('SIGINT', stop)
   process.on('SIGTERM', stop)
   try {
-    const setup = await scenario(id, peers[0], reader, test)
-    const guest = await scenario(id, peers[1], reader, test)
+    const setup = await scenario(id, peers[0], reader, test, views)
+    const guest = await scenario(id, peers[1], reader, test, views)
     if (peers[0].briefHash !== peers[1].briefHash) throw Error('Different mission briefings')
     if (peers[0].scenario !== peers[1].scenario) throw Error('Different scenario inputs')
     if (JSON.stringify(peers[0].proofs) !== JSON.stringify(peers[1].proofs)) throw Error('Different test inputs')
@@ -181,6 +184,15 @@ export async function run(id, arch, goal, test) {
           throw Error('The launcher received a different trigger history')
         }
       }
+      if (views) {
+        onViews(peers.map(p => {
+          const log = readFileSync(join(p.dir, 'logs', 'pair.0.log'), 'utf8')
+          const frames = [...log.matchAll(/SC1_COOP_VIEW (\d+) (\d+) (\d+) (\d+) (\d+)\r?\n/g)]
+            .map(m => m.slice(1).map(Number))
+          return { frames, scenario: p.scenario, observations: p.observations, proofs: p.proofs,
+            dialog: p.dialog, result: p.result, checkpoints: [...p.checkpoints] }
+        }), evidence)
+      }
       if (process.env.COOP_CAPTURE === '1') {
         // Keep just enough information to rerun the assertions on an
         // interrupted sweep. Never include credentials, paths or user logs.
@@ -195,7 +207,7 @@ export async function run(id, arch, goal, test) {
     // Keep long cutscenes and the boarding sequence intact. Short journeys
     // can report a missed objective shortly after the last scheduled step.
     const stopAt = story ? ({
-      P05: 180, Z01: 265, Z02: 250, P09: 200, P07: 290, Z06: 245,
+      P01: 235, BP01: 215, P05: 180, Z01: 265, Z02: 250, P09: 200, P07: 290, Z06: 245,
       BZ07: 245, BT07: 850, BT02: 900, BT08: 720, BZbonus: 700,
     }[id] ?? 450) : 210
     const full = ['full-clock', 'story-vigil', 'story-garrison', 'idle'].includes(test)

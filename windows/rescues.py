@@ -34,14 +34,25 @@ def rescue(mission, case, first, second, step, action, move, add, timer):
              protect(18, 230), move(second, 65, 1))
         step("settlements", 18, [own(18, 77), own(first, 154), own(second, 154),
              own(first, 64, 3), own(second, 64, 3)], protect(18, 229))
-        step("defended", 35, [switch(0), own(18, 77), own(18, 64, 6)],
-             action(23, player=19, unit=229, location=6))
+        # The attack orders in record 14 can still be inbound at 35s.
+        # Repel only attackers inside the settlement at each build step.
+        # Let records 4, 7 and 8 check the original locations themselves.
+        clear = action(23, player=19, unit=230, location=6)
+        step("defended", 35, [switch(0), own(18, 77), own(18, 64, 6)], clear)
+        step("gateway", 70, [switch(0), bring(18, 160, 7), own(18, 64, 6)], clear)
         step("probes", 70, [switch(0), own(18, 77), bring(18, 160, 7),
              condition(3, 19, 229, 0, op=1, location=6)], add(first, 64, 3))
+        # Location 4 is occupied by the first player's pylon. Use the
+        # open ground between the Nexuses and verify the actual cannon.
         step("cannon", 100, [own(18, 64, 7), condition(3, 18, 156, 0, op=1, location=5)],
-             add(second, 162, 4))
-        step("first-front", 130, [own(18, 162), own(0, 231), own(6, 231)], remove(0, 231))
-        step("second-front", 145, [absent(0, 231), own(6, 231), own(18, 77)], remove(6, 231))
+             clear, add(second, 162, 10))
+        step("built", 100, [bring(second, 162, 10), bring(18, 160, 7)], clear)
+        # After the speeches the AI can rebuild with the surviving drones.
+        # Clear each faction separately and verify both structure counts
+        # together before accepting the closing transmission.
+        step("first-front", 130, [own(18, 162), own(0, 231), own(6, 231)], remove(0, 229))
+        step("second-front", 145, [absent(0, 231), own(6, 231), own(18, 77)], remove(6, 229))
+        step("both-bases", 145, [absent(0, 231), absent(6, 231), own(18, 77)])
     elif mission == "BP01" and case in ("story-shuttle", "story-allies"):
         if case == "story-allies":
             step("outpost", 18, [own(first, 75), own(second, 65), bring(5, 68, 166),

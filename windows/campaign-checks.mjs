@@ -85,7 +85,14 @@ export function campaignChecks(id, path, entries, states, bothAt) {
     }
     changed(97, 64, 0)
     bothAt(101, 1)
-    bothAt(104, 1)
+    // The first instruction is a five-second Wait. The terminal result
+    // can release the trigger before its next cursor is recorded.
+    for (const role of [0, 1]) {
+      const end = entries.find(t => t.role === role && t.row.record === '104' &&
+        !(t.prior & 8) && (t.flags & 1))
+      assert.ok(end && end.frame >= changed(101, 64, role) &&
+        states.at(-1).frame >= end.frame + 5 * 16, 'Evacuation wait missing or ended early')
+    }
   }
   if (id === 'BP02') {
     const first = changed(23, 64, 0)

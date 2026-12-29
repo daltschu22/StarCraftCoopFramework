@@ -1,11 +1,29 @@
-param([switch]$Offline, [switch]$FullChecks)
+param([switch]$Offline, [switch]$FullChecks, [switch]$ViewAudit)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\env.ps1"
 $sb = (Resolve-Path "$coopRoot\..\ShieldBattery-coop-dev").Path
 if ((git -C $sb rev-parse HEAD) -ne 'a8fc361d18ae3c10fad631b82c830fbba11fc7b6') {
     throw 'Unexpected ShieldBattery revision. See HANDOFF.md.'
 }
-foreach ($patch in 'coop-locators.patch', 'coop-session.patch') {
+$patches = @('coop-locators.patch', 'coop-session.patch')
+if ($ViewAudit) {
+    # Keep the extra debug logging separate from ordinary run evidence.
+    $base = $sb
+    $sb = Join-Path $coopTools 'sb-view'
+    $patches += 'coop-views.patch'
+    if (!(Test-Path -LiteralPath $sb)) {
+        git -C $base worktree add --quiet --detach $sb HEAD
+        if ($LASTEXITCODE) { throw 'Failed to prepare the viewport checkout.' }
+        foreach ($name in $patches) {
+            git -C $sb apply (Join-Path $coopRoot $name)
+            if ($LASTEXITCODE) { throw "Failed to apply $name" }
+        }
+    }
+    if ((git -C $sb rev-parse HEAD) -ne (git -C $base rev-parse HEAD)) {
+        throw 'Unexpected viewport checkout revision.'
+    }
+}
+foreach ($patch in $patches) {
     git -C $sb apply -R --check (Join-Path $coopRoot $patch)
     if ($LASTEXITCODE) { throw "Apply the current $patch in the pinned checkout first." }
 }
@@ -27,5 +45,6 @@ if ($FullChecks) {
     node "$sb\game\gates.mjs" --only fmt,build,build-x86
 }
 if ($LASTEXITCODE) { throw 'ShieldBattery build checks failed. See the reported gate logs.' }
+if ($ViewAudit) { return }
 cargo build --offline --locked --manifest-path "$coopRoot\route\Cargo.toml"
 if ($LASTEXITCODE) { throw 'Failed to build the co-op planner.' }

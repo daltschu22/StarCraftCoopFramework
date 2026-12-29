@@ -68,20 +68,22 @@ export async function dependency(name, version) {
   return mod
 }
 
-export function verifyBuild(arch) {
+export function verifyBuild(arch, viewAudit = false) {
   check(arch === 'x86' || arch === 'x86_64', 'Unknown architecture')
   const appPath = join(install, arch, 'StarCraft.exe')
   const hash = createHash('sha256').update(readFileSync(appPath)).digest('hex')
   check(hash === identity[arch].pe_sha, 'StarCraft changed. Recheck compatibility before probing.')
   const suffix = arch === 'x86' ? '' : '_64'
-  const dist = join(sb, 'game', 'dist')
+  const checkout = viewAudit ? join(local, 'sb-view') : sb
+  const dist = join(checkout, 'game', 'dist')
   const helper = 'sb_init' + suffix + '.dll'
   check(readFileSync(join(dist, helper)).equals(git('show', 'HEAD:tools/' + helper)), 'Different startup helper')
   const dllPath = join(dist, 'shieldbattery' + suffix + '.dll')
   const dll = readFileSync(dllPath)
-  const built = join(sb, 'game', 'target', arch === 'x86' ? 'i686-pc-windows-msvc' : 'x86_64-pc-windows-msvc',
+  const built = join(checkout, 'game', 'target', arch === 'x86' ? 'i686-pc-windows-msvc' : 'x86_64-pc-windows-msvc',
     'debug', 'shieldbattery.dll')
   check(dll.includes('SB_COOP_PROBE_ONLY') && dll.includes('SC1_COOP_LOCATOR') &&
+    dll.includes('SC1_COOP_VIEW') === viewAudit &&
     dll.includes('SC1_COOP_TRIG') && dll.includes('SC1_COOP_DIALOG') &&
     dll.equals(readFileSync(built)), 'Rebuild the patched debug DLL with game/build.bat')
   return { appPath, dllPath }

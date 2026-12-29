@@ -1,0 +1,18 @@
+diff --git a/game/src/bw_scr.rs b/game/src/bw_scr.rs
+--- a/game/src/bw_scr.rs
++++ b/game/src/bw_scr.rs
+@@ -7134,6 +7134,14 @@ unsafe fn step_game_logic_hook(
+         let game = bw.game();
+         if !game.is_null() && !crate::rollback_live::logs_confirmed_sync_probes() {
+             let frame = (*game).frame_count;
++            // Local presentation only. Never send the viewport to the other player.
++            #[cfg(debug_assertions)]
++            {
++                let (x, y) = bw.screen_position();
++                let width = bw.game_screen_width_bwpx.resolve();
++                let height = bw.game_screen_height_bwpx.resolve();
++                debug!("SC1_COOP_VIEW {frame} {x} {y} {width} {height}");
++            }
+             static LAST_PROBE_FRAME: AtomicU32 = AtomicU32::new(u32::MAX);
+             if crate::rollback::desync_evidence::is_sync_probe_point(frame)
+                 && LAST_PROBE_FRAME.swap(frame, Ordering::Relaxed) != frame

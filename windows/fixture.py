@@ -288,7 +288,7 @@ def arrange(data, mission, case, steps=None):
     return bytes(out)
 
 
-def stage(target, mission, case):
+def stage(target, mission, case, views=False, easy_source=None):
     # Only open a newly staged copy from this runner in write mode.
     target = target.resolve()
     if (target.parent.parent != LOCAL or not target.parent.name.startswith("pair-")
@@ -300,6 +300,23 @@ def stage(target, mission, case):
     data = read(path)
     if hashlib.sha256(data).hexdigest() != source["scenario_sha256"]:
         raise ValueError("Scenario digest differs")
+    if easy_source is not None:
+        # Drive the exact Easy scenario that each launcher just verified.
+        # The retry exercise uses an otherwise unchanged mission.
+        easy_source = Path(easy_source).resolve(strict=True)
+        if views or not easy_source.is_relative_to(LOCAL) or easy_source.name != "mission" + path.suffix.lower():
+            raise ValueError("Expected a locally staged Easy mission")
+        with (ROOT / "route" / "difficulty.tsv").open(encoding="ascii") as f:
+            row, = (r for r in csv.DictReader(f, delimiter="\t") if r["map"] == mission and r["views"] == "0")
+        if (source["scenario_sha256"] != row["regular_sha256"] or
+                hashlib.sha256(easy_source.read_bytes()).hexdigest() != row["map_sha256"]):
+            raise ValueError("Unexpected Easy map")
+        data = read(easy_source)
+        if hashlib.sha256(data).hexdigest() != row["scenario_sha256"]:
+            raise ValueError("Unexpected Easy scenario")
+    if views:
+        from cameras import adjust
+        data = adjust(mission, data)
     steps = []
     updated = arrange(data, mission, case, steps)
     with archive(path, write=True) as handle:
@@ -320,6 +337,16 @@ if __name__ == "__main__":
     if sys.argv[1] == "--digest":
         from scenario import scenario
         mission, case = sys.argv[2:4]
-        print(hashlib.sha256(arrange(scenario(mission), mission, case)).hexdigest())
+        data = scenario(mission)
+        if sys.argv[4:] == ["--story-views"]:
+            from cameras import adjust
+            data = adjust(mission, data)
+        elif sys.argv[4:]:
+            raise ValueError("Unexpected digest option")
+        print(hashlib.sha256(arrange(data, mission, case)).hexdigest())
     else:
-        print(json.dumps(stage(Path(sys.argv[3]), sys.argv[1], sys.argv[2])))
+        flags = sys.argv[4:]
+        easy_source = flags[1] if len(flags) == 2 and flags[0] == "--easy-source" else None
+        if flags not in ([], ["--story-views"]) and not easy_source:
+            raise ValueError("Unexpected fixture option")
+        print(json.dumps(stage(Path(sys.argv[3]), sys.argv[1], sys.argv[2], "--story-views" in flags, easy_source)))

@@ -121,6 +121,20 @@ The reader checks the ZIP digest, selected member digest and embedded scenario d
 
 Audit mode also verifies the final scenario and map hashes of the [BP02](../AUDIT.md#bp02-ambush), [BT06](../AUDIT.md#bt06-landing-and-defeat), [BT08](../AUDIT.md#bt08-medic-evacuation), [P07](../AUDIT.md#p07-retreat-timing), [P10](../AUDIT.md#p10-intro-timing) and [BZ02](../AUDIT.md#bz02-rescue-timing) corrections.
 
+## Camera positions
+
+To measure the optional story cameras, first prepare the ordinary debug environment, planner, relay and maps below. Use a separate build for the local viewport observer.
+
+```powershell
+.\windows\build.ps1 -ViewAudit -FullChecks
+node windows/views.mjs --run
+node windows/views.mjs
+```
+
+The extra [debug patch](../coop-views.patch) lives in the `local/sb-view` worktree. Each game records only its own viewport. The package and ordinary debug build exclude this logging. No camera data goes over the game connection.
+
+The first run starts two clients for each missing measurement. The last command rechecks the saved traces without starting StarCraft. Supply mission IDs after `--run` for a partial retest. Only the complete check writes the results table. If a camera misses its target, check the action frame, the map boundaries and each local viewport before changing a trigger.
+
 ## Probe
 
 Close any running game first. Pass either architecture alone or both in sequence. The runner verifies the installed executable digest against [identity.json](../evidence/identity.json), the unchanged upstream startup helper and that the debug DLL in `dist` matches the build artifact with both diagnostic markers. A changed game requires a compatibility check. The path is fixed to `C:\Program Files (x86)\StarCraft`.
