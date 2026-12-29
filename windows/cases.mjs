@@ -18,6 +18,8 @@ export const groups = {
   operations: ['BP05:story-sectors', 'BP05:story-reverse', 'BT07:story-reactor', 'BT07:story-meltdown'],
   pickup: ['BP06:story-drone-first', 'BP06:story-probe-first'],
   remission: ['BP06:story-remission', 'BP06:story-revival'],
+  colonies: ['T05:story-revolt', 'T06:story-flotilla', 'T08:story-landing', 'T09:story-swarm'],
+  garrison: ['T10:story-garrison'],
   emitter: ['BZ02:story-together', 'BZ02:story-carrier', 'BZ02:story-after',
     'BZ02:story-delayed', 'BZ02:story-overrun'],
   objectives: ['P09:story-east', 'P09:story-west', 'BZ07:story-beacons', 'BZ07:story-backtrack',

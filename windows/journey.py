@@ -180,6 +180,9 @@ def journey(mission, case, data, action):
             step("secured-" + str(zone), 0, [switch(flag)])
         step("extraction", 0, [switch(9), switch(10), own(3, 42)])
         step("arrival", 0, [switch(50), own(3, 51)])
+    elif mission in ("T05", "T06", "T08", "T09", "T10") and case.startswith("story-"):
+        from terran import terran
+        terran(mission, case, first, second, step, action, move, add)
     elif mission in ("Z06", "P07", "P08", "P09", "BZ07", "BP08", "BZ10") and case.startswith("story-"):
         from objectives import objectives
         objectives(mission, case, data, first, second, step, action, move, timer)

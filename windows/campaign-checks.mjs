@@ -21,6 +21,32 @@ export function campaignChecks(id, path, entries, states, bothAt) {
   }
   const saved = states.filter(s => s.frame > 0)
   const loss = path === 'loss'
+  if (id === 'T05') {
+    for (const n of [3, 5, 6, 12]) bothAt(n, 64)
+    ordered([5, 4, 6, 2, 12])
+    assert.ok(saved.some(s => s.players?.every(p => p.bases && p.workers >= 2)), 'Missing transferred bases')
+  }
+  if (id === 'T06') {
+    for (const n of [1, 4, 12]) bothAt(n, 64)
+    bothAt(3, 10)
+    assert.ok(changed(3) >= 75 * 16, 'Evacuation started with one dropship')
+  }
+  if (id === 'T08') {
+    bothAt(5, 64)
+    completed(24, 26)
+    bothAt(2, 9)
+    assert.ok(changed(2) >= 204 * 16, 'Early landing victory')
+  }
+  if (id === 'T09') {
+    bothAt(3, 64)
+    bothAt(1, 10)
+    assert.ok(changed(1) >= 115 * 16 && !entries.some(t => t.row.record === '6'),
+      'Wrong target group or allied base lost')
+  }
+  if (id === 'T10') {
+    bothAt(3, 64)
+    assert.ok(states.at(-1).frame >= 1260 * 16, 'The later AI orders were skipped')
+  }
   if (id === 'Z04') {
     completed(2, 8)
     assert.ok(saved.some(s => s.timer === 600), 'Missing original chrysalis clock')

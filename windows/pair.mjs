@@ -198,7 +198,7 @@ export async function run(id, arch, goal, test) {
       P05: 180, Z01: 265, Z02: 250, P09: 200, P07: 290, Z06: 245,
       BZ07: 245, BT07: 850, BT02: 900, BT08: 720, BZbonus: 700,
     }[id] ?? 450) : 210
-    const full = test === 'full-clock' || test === 'story-vigil' || test === 'idle'
+    const full = ['full-clock', 'story-vigil', 'story-garrison', 'idle'].includes(test)
     const limit = full ? 2700 : test ? stopAt + 120 : 180 + goal / 12
     for (let i = 0; i < limit; ++i) {
       await sleep(1000)
