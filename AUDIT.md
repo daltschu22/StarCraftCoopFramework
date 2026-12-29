@@ -75,6 +75,12 @@ Eleven maps have at least one human slot with no workers or troops in the placem
 
 ### Windows release results
 
+The [v0.1.0 downloads](https://github.com/daltschu22/StarCraftCoopFramework/releases/tag/v0.1.0) use build `167aaae65c`. Two player extractions and the separately downloaded authoring kit ran a [custom campaign](evidence/package-custom-13515-x86_64.tsv) in real local games. The host opened a folder and the guest opened the packaged ZIP. Both lost C01 on Regular, retried on Easy and followed trigger 3 to C03. Both players moved from P1/P2 to P3/P8 and the next mission used Regular because it had no Easy variant. Only the host recorded the three attempts and completion.
+
+The same download passed [78 Regular map pairs](evidence/package-maps-13515-x86_64.tsv), [five extra camera pairs](evidence/package-views-13515-x86_64.tsv) and [83 Easy pairs](evidence/package-easy-13515-x86_64.tsv). A guide-only change allowed the same briefing, while a changed trigger catalog [prevented the room from starting](evidence/package-compatibility.tsv). Both native windows exported matching results when replaying the T03 capture.
+
+### Earlier build
+
 Build `f17394abe6` passed all 30 room plans on one PC. Five plans stopped at the briefing to check map choices and ready votes. The other 25 included 49 game launches per player. The host saved 18 advances, three retries, three episode endings and 25 holds. Of those holds, 22 tested an intentional disconnect just after frame 240 and three protected against conflicting mission results. Each gameplay table includes the exact build digest.
 
 The installed EXE and a ZIP extraction also ran T07 through the Windows interface with an installed map folder and a map archive. Both players saw defeat at frame 2,076. Their reports matched on all 11 trigger changes and 16 army samples. On retry, selecting Easy cleared the guest's pending vote without losing either report. In a separate T02 interruption, the original guest could resume the saved mission on Easy and a different guest could not.
