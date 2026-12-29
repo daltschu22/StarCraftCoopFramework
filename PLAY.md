@@ -2,10 +2,31 @@
 
 ## Before you play
 
-1. Both players need 64-bit Windows and StarCraft installed through Battle.net. Start with the [free StarCraft client](https://shieldbattery.net/faq). [Blizzard sells the HD graphics separately](https://us.forums.blizzard.com/en/starcraft/t/how-to-unlock-starcraft-remastered-for-free/122/2). Close StarCraft before starting.
-2. Make a permanent **Campaign Co-op** folder for the launcher EXE. If you have the launcher ZIP, choose **Extract All** and keep its files together. Move [CoopCampaign_v1.2.3.35.zip](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update) beside the EXE you will open. Keep this map ZIP intact. You can skip the download if the maps are already installed.
-3. Open the launcher. Use **Browse** to locate StarCraft if needed. **Find files** looks for the map ZIP beside the launcher. If you keep it elsewhere, select **ZIP** once. For installed maps, choose **Folder** and select the directory containing `CoopCampaign` and `CoopCampaignbw`. Choose **Check files** to verify and remember your paths. Each player can use a different location or format.
-4. Connect both PCs to the same private LAN or a shared private VPN with IPv4 connectivity. No public matchmaking service is involved.
+Follow these steps on **each 64-bit Windows PC**. You can use different folders on the two computers.
+
+1. In the [Battle.net desktop app](https://us.forums.blizzard.com/en/starcraft/t/sc-and-sc-r-installation-guide/27), install or update **StarCraft**. The [free client](https://shieldbattery.net/faq) includes the game. [Blizzard sells the HD graphics separately](https://us.forums.blizzard.com/en/starcraft/t/how-to-unlock-starcraft-remastered-for-free/122/2). Close StarCraft before opening the launcher.
+2. Create a folder named `Campaign Co-op` somewhere you can write to, such as Documents.
+3. Open [GitHub Releases](https://github.com/daltschu22/starcraft-coop/releases). Both players should choose the same release. Expand **Assets** and save the `Campaign-Coop-<build>.exe` file to your new folder.
+4. Download [the co-op campaign from ModDB](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update). Move the entire `CoopCampaign_v1.2.3.35.zip` file into the same folder. Leave the ZIP intact. No difficulty add-ons are required.
+5. Open the launcher EXE. In **Local files**, click **Check files**. The launcher saves your file locations and displays **StarCraft and all 78 maps verified.**
+6. Connect both PCs to the same private network. If playing remotely, join the same private VPN with IPv4 connectivity. Host a room through the launcher.
+
+Your folder should look like this. The numbers and letters in the EXE name vary by release.
+
+```text
+Campaign Co-op/
+    Campaign-Coop-<build>.exe
+    CoopCampaign_v1.2.3.35.zip
+```
+
+## Other setup options
+
+- **StarCraft wasn't found.** Click **Browse** and select the StarCraft folder that contains `x86_64`. A common location is `C:\Program Files (x86)\StarCraft`.
+- **The map ZIP is elsewhere.** Click **ZIP** and select it. If you just moved it beside the EXE, click **Find files**.
+- **The maps are already installed.** Click **Folder** and select the parent folder containing both `CoopCampaign` and `CoopCampaignbw`. You can skip the map ZIP if the files match.
+- **You downloaded the launcher ZIP.** Use **Extract All** on the `Campaign-Coop-<build>.zip` file from [GitHub Releases](https://github.com/daltschu22/starcraft-coop/releases). Keep the extracted files together. Place the unopened ModDB map ZIP next to `Campaign Co-op.exe` in the extracted folder. Open that EXE.
+
+After changing a path, choose **Check files** again.
 
 **Restore story camera moves** is on by default. If either player clears it before connecting, the room uses the co-op pack's camera behavior. When both leave it on, the briefing shows **Story cameras** on Z04, P01, P10, BP01 and BP04. It restores selected views of the scene without pausing combat. Either player can move their view again immediately. Other missions keep their existing camera cues.
 
@@ -16,6 +37,12 @@ Choose **Host campaign**, select an episode and a starting mission or resume you
 ## Guest
 
 Choose **Join a friend**, paste the entire invitation and select **Join private room**. Check the mission, objectives and your assigned slot. You can review, replay or skip briefing messages independently.
+
+## Mission difficulty
+
+The host can change **Mission difficulty** at every briefing, including retries. **Regular** keeps the co-op pack's balance. **Easy** reduces enemy pressure, weakens selected defenses and increases some mineral and gas deposits near starting bases. The exact changes depend on the mission.
+
+Both players see the same setting. Changing it clears both ready checks, so each player clicks **Ready to play** again. The host's last played setting carries over to the next mission and saved campaign. You can change it again before starting.
 
 ## Playing and saving
 
@@ -48,9 +75,9 @@ Confirm the host chose a reachable private adapter. A guest Wi-Fi network with d
 
 ## Updating and removing the launcher
 
-Close both games and launchers. Each player opens the new EXE or extracts the new launcher ZIP into a fresh folder. Use the same Windows profiles as before. To remove the app, delete your launcher download and any extracted launcher folder. The single-file edition stores verified copies under `%LOCALAPPDATA%\StarCraft Co-op\Builds`. You can remove that Builds folder after closing the launcher.
+Close both games and launchers. Each player downloads the new EXE or launcher ZIP from [GitHub Releases](https://github.com/daltschu22/starcraft-coop/releases). Open the new EXE or extract the launcher ZIP into a fresh folder. Use the same Windows profiles as before. To remove the app, delete your launcher download and any extracted launcher folder. The single-file edition stores verified copies under `%LOCALAPPDATA%\StarCraft Co-op\Builds`. You can remove that Builds folder after closing the launcher.
 
-Keep the rest of `%LOCALAPPDATA%\StarCraft Co-op` to preserve your settings, player identity and host checkpoints. Share only the launcher download. Keep your profile and used invitations private.
+Keep the rest of `%LOCALAPPDATA%\StarCraft Co-op` to preserve your settings, player identity and host checkpoints. Share the GitHub Releases link with your friend. Keep your profile and used invitations private.
 
 ## About this build
 

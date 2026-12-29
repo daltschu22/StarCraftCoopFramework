@@ -297,6 +297,8 @@ internal sealed partial class CampaignWindow : Form {
                 role = Num(m, "role");
                 Briefing(m);
                 break;
+            case "changing": SetDifficulty(m, false); break;
+            case "difficulty": SetDifficulty(m, true); break;
             case "ready": UpdateReady(Yes(m, "local"), Yes(m, "peer")); break;
             case "starting":
                 StartReport(m);

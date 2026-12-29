@@ -9,6 +9,7 @@ import { credential, hostRoom, joinRoom, startRelay } from './room.mjs'
 
 const uuid = v => typeof v === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(v)
 const validHash = v => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v)
+const validDifficulty = v => v === 'regular' || v === 'easy'
 function ensure(ok, why = 'The two launchers disagree on the current mission') {
   if (!ok) throw Error(why)
 }
@@ -104,6 +105,7 @@ export class Session {
       ensure(m.version === this.multiplayer, 'Different co-op versions. Compare the CO-OP codes and update to compatible downloads.')
       ensure(uuid(m.round) && m.round !== this.round && Number.isSafeInteger(m.attempt) && m.attempt > 0)
       ensure(maps.has(m.id) && maps.get(m.id).map_sha256 === m.digest, 'Different mission or map release')
+      ensure(validDifficulty(m.difficulty), 'Unsupported difficulty')
       ensure(typeof m.views === 'boolean' && (!m.views || this.wantViews) &&
         (!this.round || m.views === this.views), 'Different camera settings for this room')
       this.views = m.views
@@ -111,10 +113,19 @@ export class Session {
       clearTimeout(this.handshake)
       return this.prepare(m)
     }
+    // A guest can click Ready just as the host changes difficulty.
+    // That vote belongs to the previous briefing and must never launch.
+    if (m.type === 'ready' && this.role === 0 && this.retired?.has(m.round)) return
     ensure(this.round && m.round === this.round, 'Unexpected message from an earlier mission')
+    if (m.type === 'difficulty' && this.role === 1 && this.phase === 'briefing') {
+      ensure(uuid(m.replacement) && m.replacement !== this.round && !this.retired.has(m.replacement) &&
+        validDifficulty(m.difficulty) && m.difficulty !== this.difficulty, 'Invalid difficulty change')
+      return this.replaceBriefing(m.replacement, m.difficulty)
+    }
     if (m.type === 'ready' && this.phase === 'briefing') {
-      ensure(!this.otherReady && m.brief === this.loaded.briefHash && m.map === this.loaded.digest &&
-        JSON.stringify(m.slots) === JSON.stringify(roles(this.id)), 'Different maps, briefings or player slots')
+      ensure(!this.otherReady && m.difficulty === this.difficulty && m.brief === this.loaded.briefHash &&
+        m.map === this.loaded.digest && JSON.stringify(m.slots) === JSON.stringify(roles(this.id)),
+      'Different maps, difficulty, briefings or player slots')
       this.otherReady = true
       return this.maybeStart()
     }
@@ -149,30 +160,67 @@ export class Session {
   }
 
   offer() {
-    const { mission: id, digest, attempt } = this.saved
-    const data = { id, digest, round: randomUUID(), attempt: attempt + 1, version: this.multiplayer, views: this.views }
+    const { mission: id, digest, attempt, difficulty } = this.saved
+    ensure(validDifficulty(difficulty), 'Unsupported saved difficulty')
+    const data = { id, digest, round: randomUUID(), attempt: attempt + 1, version: this.multiplayer, views: this.views, difficulty }
     this.send('offer', data)
     return this.prepare(data)
   }
 
-  async prepare({ id, round, attempt }) {
-    Object.assign(this, { id, round, attempt, phase: 'loading', otherReady: false,
+  async prepare({ id, round, attempt, difficulty }) {
+    Object.assign(this, { id, round, attempt, difficulty, phase: 'loading', otherReady: false,
       isReady: false, decision: undefined, confirmed: false, reports: [null, null], game: null })
+    this.retired = new Set()
+    this.variants = new Map()
     this.emit('loading', { id, role: this.role })
     this.folder = mkdtempSync(join(this.work, 'mission-'))
-    this.loaded = await this.load(id, this.folder, this.views)
+    this.loaded = await this.variant(difficulty)
     if (this.closed) return
-    ensure(validHash(this.loaded.digest) && validHash(this.loaded.briefHash))
     this.phase = 'briefing'
-    this.emit('briefing', { id, attempt, role: this.role, slots: roles(id), round,
+    this.emit('briefing', { id, attempt, role: this.role, slots: roles(id), round, difficulty,
       title: maps.get(id).title, brief: this.loaded.brief, folder: this.loaded.voices, views: this.loaded.views })
+  }
+
+  async variant(difficulty) {
+    if (!this.variants.has(difficulty)) {
+      const loaded = await this.load(this.id, this.folder, this.views, difficulty)
+      ensure(loaded.difficulty === difficulty && validHash(loaded.digest) && validHash(loaded.briefHash))
+      this.variants.set(difficulty, loaded)
+    }
+    return this.variants.get(difficulty)
+  }
+
+  changeDifficulty(round, difficulty) {
+    return this.queue(() => {
+      if (this.role || this.phase !== 'briefing' || round !== this.round ||
+          !validDifficulty(difficulty) || difficulty === this.difficulty) return
+      const replacement = randomUUID()
+      this.send('difficulty', { replacement, difficulty })
+      return this.replaceBriefing(replacement, difficulty)
+    })
+  }
+
+  async replaceBriefing(replacement, difficulty) {
+    // Keep the existing mission, attempt and audio playback. Give the
+    // selected map its own ready votes, even if switching back again.
+    this.retired.add(this.round)
+    Object.assign(this, { round: replacement, difficulty, phase: 'loading', isReady: false, otherReady: false })
+    this.emit('changing', { difficulty })
+    const loaded = await this.variant(difficulty)
+    if (this.closed) return
+    ensure(loaded.briefHash === this.loaded.briefHash && loaded.views === this.loaded.views &&
+      loaded.digest !== this.loaded.digest, 'Unexpected mission variation')
+    this.loaded = loaded
+    this.phase = 'briefing'
+    this.emit('difficulty', { round: this.round, difficulty })
   }
 
   ready(round) {
     return this.queue(() => {
       if (this.phase !== 'briefing' || round !== this.round || this.isReady) return
       this.isReady = true
-      this.send('ready', { brief: this.loaded.briefHash, map: this.loaded.digest, slots: roles(this.id) })
+      this.send('ready', { brief: this.loaded.briefHash, map: this.loaded.digest, slots: roles(this.id),
+        difficulty: this.difficulty })
       return this.maybeStart()
     })
   }
@@ -186,7 +234,7 @@ export class Session {
     link.child.once('exit', () => {
       if (this.link === link && !this.closed) this.fail(Error('The private game relay stopped'))
     })
-    this.saved = this.store.start(this.saved, this.guest)
+    this.saved = this.store.start(this.saved, this.guest, this.difficulty)
     this.active = true
     const game = this.saved.active
     const seed = randomInt(2147483647)
@@ -200,7 +248,7 @@ export class Session {
     this.samples = [[], []]
     this.cancelGame = new AbortController()
     this.exitGame = new AbortController()
-    this.emit('starting', { id: this.id, role: this.role, slots: roles(this.id) })
+    this.emit('starting', { id: this.id, role: this.role, slots: roles(this.id), difficulty: this.difficulty })
     const notify = (type, data) => {
       if (this.closed) return
       if (type === 'sample') {

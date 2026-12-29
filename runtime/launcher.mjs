@@ -159,6 +159,7 @@ async function main() {
       home()
       return
     }
+    if (action === 'difficulty') return room?.changeDifficulty(round, input.difficulty)
     if (action === 'ready') return room?.ready(round)
     if (action === 'advance') return room?.advance(round)
     if (action === 'return') return room?.returnToRoom()

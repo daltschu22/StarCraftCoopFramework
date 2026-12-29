@@ -13,6 +13,7 @@ internal sealed partial class CampaignWindow {
     string liveObjective, partnerObjective, openingOrder;
     TextBox transcript, objectiveText;
     Label cueNumber, readyMark, sync, audio;
+    ComboBox difficulty;
     Button previous, playAgain, nextCue, ready;
     SoundPlayer voice;
     Timer timing;
@@ -62,13 +63,27 @@ internal sealed partial class CampaignWindow {
         Caption(objectives, "Objectives", 23, 13, 290, 36, 19, Gold, true);
         var goal = CopyText(objectives, BriefingObjectives(Str(data, "id")), 26, 63, 303, 211, Title, 16);
         goal.AccessibleName = "Mission objectives";
-        readyMark = Caption(body, "Ready when you are", 0, 406, 461, 65, 16, Dim);
+        Caption(body, "Difficulty", 0, 414, 85, 50, 15, Dim, true);
+        difficulty = Options(body, "Mission difficulty", 87, 421, 125);
+        difficulty.Items.AddRange(new[] { "Regular", "Easy" });
+        difficulty.SelectedIndex = Str(data, "difficulty") == "easy" ? 1 : 0;
+        difficulty.Enabled = role == 0;
+        tips.SetToolTip(difficulty, "Easy reduces enemy pressure and adds resources near starting bases. " +
+            "The host can change difficulty before each mission or retry. Both players must confirm again.");
+        readyMark = Caption(body, "Ready when you are", 232, 406, 235, 65, 15, Dim);
         ActionButton(body, "Leave room", 484, 414, 164, 50, false, LeaveRoom);
         ready = ActionButton(body, "Ready to play", 666, 414, 250, 50, true, () => {
             StopVoice();
             ready.Enabled = false;
             Send(new { action = "ready", round });
         });
+        difficulty.SelectedIndexChanged += delegate {
+            if (role != 0 || !difficulty.Enabled || screen != "briefing") return;
+            string choice = difficulty.SelectedIndex == 1 ? "easy" : "regular";
+            if (choice == Str(missionInfo, "difficulty")) return;
+            difficulty.Enabled = ready.Enabled = false;
+            Send(new { action = "difficulty", round, difficulty = choice });
+        };
         ShowCue(0);
         BringToFront();
     }
@@ -119,8 +134,27 @@ internal sealed partial class CampaignWindow {
         nextCue.Text = "Next";
     }
 
+    void SetDifficulty(Message data, bool complete) {
+        if (screen != "briefing") return;
+        // Leave the current voice cue and its progress alone while the
+        // two players independently check their new copy of the map.
+        difficulty.Enabled = false;
+        difficulty.SelectedIndex = Str(data, "difficulty") == "easy" ? 1 : 0;
+        ready.Enabled = complete;
+        ready.Text = "Ready to play";
+        readyMark.Text = complete ? "Difficulty changed. Ready up." : "Checking mission…";
+        readyMark.ForeColor = complete ? Gold : Dim;
+        if (complete) {
+            round = Str(data, "round");
+            missionInfo["round"] = round;
+            missionInfo["difficulty"] = Str(data, "difficulty");
+            difficulty.Enabled = role == 0;
+        }
+    }
+
     void UpdateReady(bool local, bool peer) {
         if (screen != "briefing") return;
+        if (local && peer) difficulty.Enabled = false;
         readyMark.Text = local ? (peer ? "Both ready" : "Waiting for your friend…") :
             (peer ? "Your friend is ready." : "Ready when you are");
         readyMark.ForeColor = peer ? Accent : Dim;
@@ -165,7 +199,8 @@ internal sealed partial class CampaignWindow {
         string title = MissionName(Str(missionInfo, "id"));
         Caption(body, title, 0, 0, 910, 57, 29, Title, true);
         var goals = Box(body, 0, 80, 540, 302, Surface);
-        Caption(goals, "Current objectives", 26, 20, 480, 40, 20, Gold, true);
+        string level = Str(missionInfo, "difficulty") == "easy" ? "Easy" : "Regular";
+        Caption(goals, "Current objectives   ·   " + level, 26, 20, 480, 40, 20, Gold, true);
         objectiveText = CopyText(goals, "", 29, 76, 482, 198, Title, 17);
         objectiveText.AccessibleName = "Current objectives";
         DisplayObjectives();

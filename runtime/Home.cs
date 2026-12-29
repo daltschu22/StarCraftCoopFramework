@@ -214,7 +214,8 @@ internal sealed partial class CampaignWindow {
         foreach (var row in saves) {
             var time = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)
                 .AddMilliseconds(Convert.ToDouble(row["updated"])).ToLocalTime().ToString("MMM d, HH:mm");
-            saved.Items.Add("Resume  ·  " + time + "  ·  " + MissionName(Str(row, "mission")));
+            var difficultyName = Str(row, "difficulty") == "easy" ? "Easy" : "Regular";
+            saved.Items.Add("Resume  ·  " + time + "  ·  " + difficultyName + "  ·  " + MissionName(Str(row, "mission")));
             if (Str(row, "id") == selectedCampaign) selected = saved.Items.Count - 1;
         }
         var chapter = Caption(roomForm, "Episode", 0, 71, 455, 24, 15, Dim, true);

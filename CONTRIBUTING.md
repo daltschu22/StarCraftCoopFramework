@@ -7,7 +7,7 @@ If a mission stalls, use **Save match report…** on each launcher before leavin
 Include the following in a [new issue](https://github.com/daltschu22/starcraft-coop/issues/new/choose).
 
 - The mission ID, launcher build code and StarCraft build from both players.
-- Who hosted, each assigned player slot and whether the briefing showed **Story cameras**.
+- Who hosted, each assigned player slot, the mission difficulty and whether the briefing showed **Story cameras**.
 - The last objective that worked, what each player did next and what each launcher reported.
 - The last shared **In sync** frame, if available. Mention any disconnects or retries.
 - Whether it happened once or repeats. For a balance report, include each commander's available units and resources at the point the problem arose.

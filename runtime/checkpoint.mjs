@@ -23,6 +23,14 @@ export class CampaignStore {
       'attempt INTEGER NOT NULL, mission TEXT NOT NULL, decision TEXT, destination TEXT, ' +
       'frames INTEGER, branch INTEGER, UNIQUE(campaign,attempt));')
     this.identity = this.transaction(() => {
+      // Old campaigns and every attempt played before the selector existed
+      // used the regular map. Upgrade them without changing the checkpoint.
+      for (const table of ['campaigns', 'history']) {
+        if (!db.prepare('PRAGMA table_info(' + table + ')').all().some(col => col.name === 'difficulty')) {
+          db.exec('ALTER TABLE ' + table + " ADD COLUMN difficulty TEXT NOT NULL DEFAULT 'regular' " +
+            "CHECK(difficulty IN ('regular','easy'))")
+        }
+      }
       const known = db.prepare('SELECT id FROM installation').get()
       if (known) return known.id
       const id = randomUUID()
@@ -44,7 +52,7 @@ export class CampaignStore {
   }
 
   list() {
-    return this.db.prepare('SELECT id,mission,attempt,updated,completed FROM campaigns ORDER BY updated DESC').all()
+    return this.db.prepare('SELECT id,mission,attempt,updated,completed,difficulty FROM campaigns ORDER BY updated DESC').all()
   }
 
   create(mission) {
@@ -63,7 +71,7 @@ export class CampaignStore {
     return saved
   }
 
-  start(saved, guest) {
+  start(saved, guest, difficulty = saved.difficulty) {
     return this.transaction(() => {
       const row = this.current(saved.id)
       if (row.attempt !== saved.attempt || row.mission !== saved.mission || row.active !== saved.active) {
@@ -78,10 +86,10 @@ export class CampaignStore {
       }
       const game = randomUUID()
       const attempt = row.attempt + 1
-      this.db.prepare('UPDATE campaigns SET active=?, guest=?, attempt=?, updated=? WHERE id=?')
-        .run(game, guest, attempt, Date.now(), row.id)
-      this.db.prepare('INSERT INTO history(game,campaign,attempt,mission) VALUES (?,?,?,?)')
-        .run(game, row.id, attempt, row.mission)
+      this.db.prepare('UPDATE campaigns SET active=?, guest=?, attempt=?, difficulty=?, updated=? WHERE id=?')
+        .run(game, guest, attempt, difficulty, Date.now(), row.id)
+      this.db.prepare('INSERT INTO history(game,campaign,attempt,mission,difficulty) VALUES (?,?,?,?,?)')
+        .run(game, row.id, attempt, row.mission, difficulty)
       return this.current(row.id)
     })
   }

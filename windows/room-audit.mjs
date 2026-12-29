@@ -16,6 +16,7 @@ const plans = {
   hostPack: [['P10', null, 'BRIEF']],
   guestPack: [['P10', null, 'BRIEF']],
   bothViews: [['P10', null, 'BRIEF']],
+  difficulty: [['P10', null, 'BRIEF']],
   opening: [['T02', null, 'HOLD']],
   p10: [['P10', null, 'HOLD']],
   p07: [['P07', null, 'HOLD']],
@@ -55,7 +56,7 @@ async function side(index) {
   const { verifyPlayerBuild, localRuntime, sessionOptions, verifyInputs } = await load('launcher')
   const { CampaignStore } = await load('checkpoint')
   const { Session } = await load('session')
-  const { gameSetup, roles, sha256 } = await load('mission')
+  const { gameSetup, roles, sha256, playableDigest } = await load('mission')
   const { play } = await load('game')
   const archive = join(local, 'CoopCampaign_v1.2.3.35.zip')
   await verifyInputs(install, archive)
@@ -77,7 +78,7 @@ async function side(index) {
       relay: join(root, 'relay', 'target', 'release', 'coop-loopback.exe'),
       helper: join(local, 'runtime', 'bin', 'coop-map.exe') }
   }
-  return { runtime, version, multiplayer, Session, CampaignStore, gameSetup, roles, play, sessionOptions, archive }
+  return { runtime, version, multiplayer, Session, CampaignStore, gameSetup, roles, play, sessionOptions, archive, playableDigest }
 }
 
 async function audit() {
@@ -93,6 +94,8 @@ async function audit() {
   const fresh = () => ({ brief: null, playing: false, synced: -1, sample: null, result: null, decision: null })
   let current = 0, info = [fresh(), fresh()], fixtures
   const peers = [], stores = [], work = [], links = []
+  const levels = ['regular', 'easy', 'regular', 'easy']
+  const revisions = []
   const job = Promise.withResolvers()
   let stopping = false, timer, deferredReady, deferredExit
   function fail(error) { if (!stopping) job.reject(error) }
@@ -107,6 +110,47 @@ async function audit() {
     info = [fresh(), fresh()]
     deadline()
   }
+  function checkDifficulty(index, type, data) {
+    if (type === 'ready' && data.peer && !data.local) {
+      const turn = revisions.length
+      assert.equal(index, (turn - 1) % 2)
+      assert.ok(peers.every(p => p.phase === 'briefing' && p.attempt === 1))
+      peers[0].changeDifficulty(revisions.at(-1), levels[turn])
+      return
+    }
+    if (type !== 'briefing' && type !== 'difficulty') return
+    info[index].revision = data.round
+    if (!info.every(i => i.revision === data.round)) return
+    const turn = revisions.length
+    assert.ok(!revisions.includes(data.round))
+    assert.equal(data.difficulty, levels[turn])
+    for (const [i, p] of peers.entries()) {
+      assert.equal(p.id, 'P10')
+      assert.equal(p.difficulty, levels[turn])
+      assert.equal(p.round, data.round)
+      assert.equal(p.phase, 'briefing')
+      assert.ok(!p.isReady && !p.otherReady)
+      assert.equal(p.loaded.digest, sides[i].playableDigest(p.id, true, levels[turn]))
+      assert.equal(p.loaded.briefHash, peers[0].loaded.briefHash)
+      assert.equal(p.loaded.views, true)
+    }
+    assert.equal(stores[0].list()[0].attempt, 0)
+    console.log('PASS P10', data.difficulty, 'with story cameras, both ready checks clear')
+    if (turn === levels.length - 1) return job.resolve()
+    if (turn === 0) {
+      // Guest requests and unsupported settings cannot change the host's selection.
+      peers[1].changeDifficulty(data.round, 'easy')
+      peers[0].changeDifficulty(data.round, 'invalid')
+    } else {
+      peers[0].ready(revisions.at(-1))
+      // A delayed guest vote from the earlier copy must be harmless even
+      // if the host has since returned to that same difficulty.
+      peers[1].send('ready', { round: revisions[0], map: peers[1].variants.get('regular').digest,
+        difficulty: 'regular', brief: peers[1].loaded.briefHash, slots: sides[1].roles('P10') })
+    }
+    revisions.push(data.round)
+    peers[1 - (turn % 2)].ready(data.round)
+  }
   function observe(index, type, data) {
     if (stopping) return
     try {
@@ -115,6 +159,7 @@ async function audit() {
       const { roles } = sides[index]
       if (type === 'failure') throw Error('Client ' + index + ' ' + data.message)
       if (type === 'hosting') peers[1].join(data.invite).catch(fail)
+      if (name === 'difficulty') return checkDifficulty(index, type, data)
       if (type === 'briefing') {
         assert.equal(data.id, id)
         assert.equal(data.views, ['Z04', 'P01', 'P10', 'BP01', 'BP04'].includes(id) &&
@@ -229,6 +274,7 @@ async function audit() {
         multiplayer: app.multiplayer, store, work: profile, emit: (type, data) => observe(index, type, data) })
       const regular = opt.launch
       const launch = args => {
+        assert.ok(!briefingOnly, 'Launched without two current votes')
         if (!plan[current][1] && arch === 'x86_64') return regular(args)
         const { id, game, seed, loaded, ...rest } = args
         const { client, protocol, reader, dllPath } = app.runtime
