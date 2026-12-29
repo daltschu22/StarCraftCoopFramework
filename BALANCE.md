@@ -1,6 +1,16 @@
 # Co-op balance review
 
-The campaign currently preserves the supplied pack's difficulty. This review checks whether both commanders have useful work and access to the tools their objectives require. A head count alone cannot establish equal fighting power or a fair challenge.
+Regular preserves the supplied pack's difficulty. This review checks whether both commanders have useful work and access to the tools their objectives require. A head count alone cannot establish equal fighting power or a fair challenge.
+
+## Easy
+
+Easy uses a temporary copy of the same mission. The [catalog](route/difficulty.tsv) lists all 78 maps and the five optional camera variations. Rebuild it with `python windows/difficulty.py` using only the verified co-op archive. The Windows map tool independently applies the rules and checks both the resulting scenario and the final map against the catalog.
+
+- On 66 maps, eligible enemy [campaign AI scripts](https://havonz.github.io/SCRMapDocs/epScript-Reference/Constants-Reference/TrgAIScript/) move down one difficulty level within the same race and expansion. The generator verifies that no changed record runs on a human slot. Scripted waves, utility orders and mission-specific scripts keep their original commands.
+- On the 12 maps without a generic difficulty script, plus T02, selected initial enemy troops and defenses start at up to 75% health. Units already below that keep their health. The changes leave heroes, civilians, scripted spawns, rescue forces, invulnerable units and shields alone. Regeneration and repairs still work.
+- Mineral fields below 1,750 and geysers below 7,500 rise to those amounts only within 12 tiles of an initial player base and outside the same radius of any other side's base. Deposits below 100 stay untouched. BZ03 retains its original economy because its route depends on the mineral bank. Neither level grants starting credits or changes a resource objective.
+
+The approach draws on the comparisons below. It retains every placement and leaves mission conditions, slot assignments, dialogue and outcomes intact. [Scenario field definitions](https://www.starcraftai.com/map-making/chk-format) distinguish starting health and available deposits from scripted bank actions. Playtesting with people is still needed to judge how the two settings feel.
 
 ## What the two community alternatives change
 

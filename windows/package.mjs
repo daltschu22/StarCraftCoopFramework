@@ -78,7 +78,7 @@ for (const notice of ['STORMLIB-NOTICES.txt', 'RELAY-NOTICES.txt']) {
   include('licenses/' + notice, file)
 }
 for (const name of ['checkpoint', 'game', 'launcher', 'mission', 'room', 'session']) include('runtime/' + name + '.mjs')
-for (const name of ['maps', 'events', 'records', 'bridge', 'views']) include('route/' + name + '.tsv')
+for (const name of ['maps', 'events', 'records', 'bridge', 'views', 'difficulty']) include('route/' + name + '.tsv')
 include('windows/results.mjs')
 include('evidence/identity.json')
 include('START HERE.txt', join(root, 'PLAY.md'))

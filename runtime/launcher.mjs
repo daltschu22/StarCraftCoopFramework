@@ -33,7 +33,7 @@ const common = [
   'bin/shieldbattery_64.dll', 'bin/sb_init_64.dll', 'bin/coop-loopback.exe',
   'bin/sc1-coop-route.exe', 'runtime/game.mjs', 'runtime/mission.mjs',
   'runtime/room.mjs', 'runtime/session.mjs', 'windows/results.mjs',
-  'route/maps.tsv', 'route/bridge.tsv', 'route/records.tsv', 'route/events.tsv', 'route/views.tsv',
+  'route/maps.tsv', 'route/bridge.tsv', 'route/records.tsv', 'route/events.tsv', 'route/views.tsv', 'route/difficulty.tsv',
   'lib/broodmap/pkg/broodmap_wasm_bg.wasm',
 ]
 
@@ -109,13 +109,13 @@ export function sessionOptions(runtime, { install, archive, preferences, multipl
   const { relay, protocol, reader, planner, helper, client, dllPath } = runtime
   return {
     store, protocol, relay, planner, multiplayer, work, emit, views: preferences.views !== false,
-    async load(id, folder, views) {
-      const voices = join(folder, 'map')
-      const loaded = await stage(id, voices, archive, helper, false, views)
+    async load(id, folder, views, difficulty = 'regular') {
+      const voices = join(folder, difficulty === 'easy' ? 'easy' : 'map')
+      const loaded = await stage(id, voices, archive, helper, false, views, difficulty)
       return { ...loaded, voices }
     },
     launch({ id, loaded, game, seed, ...args }) {
-      if (loaded.digest !== playableDigest(id, loaded.views)) throw Error('Mission changed before launch')
+      if (loaded.digest !== playableDigest(id, loaded.views, loaded.difficulty)) throw Error('Mission changed before launch')
       const setup = gameSetup(id, loaded.file, reader, loaded.digest, game, seed)
       return play({ ...args, client, protocol, dllPath, install, preferences, setup })
     },

@@ -8,7 +8,7 @@ if ((Get-FileHash -LiteralPath $storm).Hash -ne '93321f6f030be5d7d79eb4cbf433d6e
     throw 'StormLib digest differs.'
 }
 Copy-Item -LiteralPath $storm -Destination $bin
-& "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /optimize+ /platform:x64 /reference:System.IO.Compression.dll,System.Web.Extensions.dll "/out:$bin\coop-map.exe" "$root\runtime\MapTool.cs"
+& "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /optimize+ /platform:x64 /reference:System.IO.Compression.dll,System.Web.Extensions.dll "/out:$bin\coop-map.exe" "$root\runtime\MapTool.cs" "$root\runtime\Difficulty.cs"
 if ($LASTEXITCODE) { throw 'Map helper failed to build.' }
 if ($Audit) {
     $target = Join-Path "$root\local" ('brief-audit-' + [guid]::NewGuid().ToString('N'))

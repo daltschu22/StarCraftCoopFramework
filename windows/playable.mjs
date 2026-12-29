@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from '
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { install } from './probe.mjs'
-import { maps, storyViews } from './results.mjs'
+import { maps, storyViews, table } from './results.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const local = realpathSync(join(root, 'local'))
@@ -28,8 +28,9 @@ async function load(folder, input) {
   await verifyInputs(install, input)
   const { stage, gameSetup } = await link('mission')
   const { helper, reader } = localRuntime()
-  return async (id, directory, views = false) => {
-    const m = await stage(id, directory, input, helper, false, views)
+  return async (id, directory, views = false, difficulty = 'regular') => {
+    const m = await stage(id, directory, input, helper, false, views, difficulty)
+    assert.equal(m.difficulty, difficulty)
     assert.equal(m.views, views && storyViews.has(id))
     const { map, slots } = gameSetup(id, m.file, reader, m.digest)
     return { file: m.file, id, map, slots, digest: m.digest, brief: m.briefHash,
@@ -63,6 +64,8 @@ try {
 }
 
 async function compare(host, guest) {
+  const easier = table('difficulty')
+  const easyLines = ['map\tviews\tslots\tbrief_sha256\teasy_sha256\tmanifest_sha256']
   const viewLines = ['map\tslots\tcues\tvoices\tstandard_sha256\tviews_sha256\tmanifest_sha256']
   const lines = ['map\tslots\tcues\tvoices\tcorrection\tcases\tscenario_sha256\tmap_sha256\tmanifest_sha256\thost_source\tguest_source']
   const inventory = readFileSync(join(root, 'evidence', 'inputs.tsv'), 'utf8').trimEnd().split(/\r?\n/)
@@ -80,6 +83,19 @@ async function compare(host, guest) {
       const humans = a.slots.filter(p => p.type === 'human').map(p => p.playerId + 1)
       assert.deepEqual(humans, [Number(source.first_slot), Number(source.second_slot)])
       assert.equal(a.digest !== source.map_sha256, corrections.has(id), id + ' correction mismatch')
+      for (const entry of easier.filter(row => row.map === id)) {
+        const views = entry.views === '1'
+        const { file: left, ...ea } = await host(id, join(dir, 'easy-host-' + entry.views), views, 'easy')
+        const { file: right, ...eb } = await guest(id, join(dir, 'easy-guest-' + entry.views), views, 'easy')
+        assert.notEqual(left, right)
+        assert.deepEqual(ea, eb, id + ' Easy differs between ZIP and folder')
+        assert.notEqual(ea.digest, a.digest)
+        assert.equal(ea.digest, entry.map_sha256)
+        assert.deepEqual(ea.slots, a.slots, 'Easy changed the players')
+        assert.deepEqual(ea.map.mapData, a.map.mapData, 'Easy changed map layout')
+        assert.equal(ea.brief, a.brief, 'Easy changed the briefing')
+        easyLines.push([id, entry.views, humans, ea.brief, ea.digest, pkg.version].join('\t'))
+      }
       if (storyViews.has(id)) {
         const { file: hostView, ...hv } = await host(id, join(dir, 'host-views'), true)
         const { file: guestView, ...gv } = await guest(id, join(dir, 'guest-views'), true)
@@ -106,7 +122,10 @@ async function compare(host, guest) {
   }
   assert.deepEqual([lines.length - 1, cues, voices], [78, 559, 481])
   assert.equal(viewLines.length, 1 + storyViews.size)
+  assert.equal(easyLines.length, 1 + maps.size + storyViews.size)
   return () => {
+    writeFileSync(join(root, 'evidence', 'package-easy-13515-x86_64.tsv'), easyLines.join('\n') + '\n')
+    console.log('PASS Regular and Easy on both sources, including', storyViews.size, 'camera variants')
     writeFileSync(join(root, 'evidence', 'package-views-13515-x86_64.tsv'), viewLines.join('\n') + '\n')
     const out = join(root, 'evidence', 'package-maps-13515-x86_64.tsv')
     writeFileSync(out, lines.join('\n') + '\n')

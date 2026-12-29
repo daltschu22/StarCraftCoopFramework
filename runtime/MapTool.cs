@@ -10,7 +10,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Web.Script.Serialization;
 
-internal static class MapTool {
+internal static partial class MapTool {
     const string PackDigest = "977e0364b308d15e4b213a360f4a59dadd8552799a814d85f75e9d4a921e2953";
     const string StormDigest = "93321f6f030be5d7d79eb4cbf433d6ef7e83ce20d47d8963717f207d54afbe16";
     const string Scenario = @"staredit\scenario.chk";
@@ -318,7 +318,7 @@ internal static class MapTool {
         }
     }
 
-    static string ViewCopy(string file, string[] map, byte[] source) {
+    static string ViewCopy(string file, string[] map, byte[] source, string[] easy) {
         byte[] data = (byte[])source.Clone();
         string expectedScenario, expectedMap;
         if (map[0] == "Z04" && map[7] == "2920f9ffa76eb61aca6f02abee8d909930f87f4c6258a39cb48a61aa185d531b") {
@@ -354,10 +354,10 @@ internal static class MapTool {
             expectedScenario = "e8cec0a0c70c652e52f3f36ff32c99b6cc2ffc2212898c7db62330375f72472c";
             expectedMap = "b2488342cf94c86f7bb02308832395017e30868a768f29dc8958a4d133452ad4";
         } else throw new InvalidDataException("Unsupported camera correction.");
-        return WriteCopy(file, map, data, expectedScenario, expectedMap);
+        return WriteCopy(file, map, data, expectedScenario, expectedMap, easy);
     }
 
-    static string CompatibilityCopy(string file, string[] map, byte[] source) {
+    static string CompatibilityCopy(string file, string[] map, byte[] source, string[] easy) {
         byte[] data;
         string expectedScenario, expectedMap;
         if (map[0] == "P07" && map[7] == "e62f5a8171d58004ff326df160ed3642b10846d1a3f6f52168ebb0cd589eccd6") {
@@ -377,13 +377,21 @@ internal static class MapTool {
             expectedScenario = "d5d185156601055ed310d1a1258a31a330a7a15c6566b1942f75b3eb8781e997";
             expectedMap = "ce040fb3d386ca91e7cd9d5adba0084d77aa2c917cbc887ed18cc8316943b6bd";
         } else throw new InvalidDataException("Unsupported compatibility copy.");
-        return WriteCopy(file, map, data, expectedScenario, expectedMap);
+        return WriteCopy(file, map, data, expectedScenario, expectedMap, easy);
     }
 
-    static string WriteCopy(string file, string[] map, byte[] data, string expectedScenario, string expectedMap) {
+    static string WriteCopy(string file, string[] map, byte[] data, string expectedScenario, string expectedMap, string[] easy) {
         using (var stream = new MemoryStream(data))
             if (Sha(stream) != expectedScenario)
                 throw new InvalidDataException("Unexpected corrected scenario.");
+        if (easy != null) {
+            if (easy.Length != 10 || easy[7] != expectedScenario)
+                throw new InvalidDataException("Wrong source for Easy difficulty.");
+            Easy(data, map, easy);
+            using (var stream = new MemoryStream(data))
+                if (Sha(stream) != easy[8]) throw new InvalidDataException("Unexpected Easy scenario.");
+            expectedMap = easy[9];
+        }
         IntPtr archive, member;
         if (!SFileOpenArchive(file, 0, 0, out archive)) throw new InvalidDataException("Cannot open staged map.");
         try {
@@ -425,7 +433,8 @@ internal static class MapTool {
         return File.OpenRead(file);
     }
 
-    static void Stage(ZipArchive zip, string folder, string[] map, string dir, bool audit, bool compatible = false, bool views = false) {
+    static void Stage(ZipArchive zip, string folder, string[] map, string dir, bool audit, bool compatible = false,
+                      bool views = false, string[] easy = null) {
         string id = map[0];
         string filename = "mission" + (map[8].EndsWith(".scm", StringComparison.OrdinalIgnoreCase) ? ".scm" : ".scx");
         string path = Path.Combine(dir, filename);
@@ -444,7 +453,9 @@ internal static class MapTool {
                 if (Sha(stream) != map[7]) throw new InvalidDataException("Scenario digest differs for " + id);
             brief = Briefing(data, mpq, dir, audit);
         } finally { SFileCloseArchive(mpq); }
-        string digest = views ? ViewCopy(path, map, data) : compatible ? CompatibilityCopy(path, map, data) : map[6];
+        string digest = views ? ViewCopy(path, map, data, easy) :
+            compatible ? CompatibilityCopy(path, map, data, easy) :
+            easy != null ? WriteCopy(path, map, data, map[7], map[6], easy) : map[6];
         if (audit) {
             Console.WriteLine("{0}\t{1}\t{2}\t{3}\t{4}\t{5}\t{6}", id, brief.objectives.Length > 0 ? 1 : 0,
                 brief.cues.Count, brief.cues.Count(c => c.text.Length > 0), brief.cues.Count(c => c.sound != null),
@@ -458,6 +469,8 @@ internal static class MapTool {
     static int Main(string[] args) {
         Console.OutputEncoding = new UTF8Encoding(false);
         try {
+            bool easier = args.Length >= 5 && args[args.Length - 1] == "--easy";
+            if (easier) Array.Resize(ref args, args.Length - 1);
             bool compatible = args.Length == 5 && (
                 (args[4] == "--shared-retreat" && args[2] == "P07") ||
                 (args[4] == "--shared-intro" && args[2] == "P10") ||
@@ -469,6 +482,13 @@ internal static class MapTool {
                 if (Sha(storm) != StormDigest) throw new InvalidDataException("StormLib version differs.");
             string dir = Path.GetFullPath(args[3]);
             bool audit = args[2] == "--audit";
+            string[] easy = null;
+            if (easier) {
+                if (audit) throw new ArgumentException("Select a single mission for Easy.");
+                var path = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[0])), "difficulty.tsv");
+                easy = File.ReadLines(path, Encoding.UTF8).Skip(1).Select(line => line.Split('\t'))
+                    .Single(row => row[0] == args[2] && row[1] == (views ? "1" : "0"));
+            }
             if (Directory.Exists(dir)) throw new ArgumentException("Use a fresh map directory.");
             var maps = File.ReadLines(args[0], Encoding.UTF8).Skip(1).Select(l => l.Split('\t')).ToList();
             if (maps.Count != 78) throw new InvalidDataException("Unexpected map catalog.");
@@ -485,7 +505,7 @@ internal static class MapTool {
                             map[0] == "P07" || map[0] == "P10" || map[0] == "BP02" || map[0] == "BZ02");
                         Directory.Delete(dir);
                     } else {
-                        Stage(zip, folder, maps.Single(m => m[0] == args[2]), dir, false, compatible, views);
+                        Stage(zip, folder, maps.Single(m => m[0] == args[2]), dir, false, compatible, views, easy);
                     }
                 }
             }
