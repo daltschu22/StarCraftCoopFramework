@@ -174,6 +174,8 @@ Record where a human pair ran short of resources or lost control of an objective
 
 ## P07 retreat timing
 
+The retreat tests remove each enemy's probes with its Nexuses. In an earlier test the AI built another Nexus between attacks, so the last attack never met the retreat condition. Before confirming the departure, the test now checks that both opponents have lost all Nexuses and probes. These extra steps only run in disposable test maps. The playable campaign keeps the AI's ability to rebuild.
+
 On the original rules, destroying the last enemy Nexus leaves P7 checking the retreat condition in record 5 before record 7 sets switch 0. P8 sees the new flag on the same pass. In the controlled game P8 started the scene at frame 1,192, P7 at 1,217. The final waits began at frames 3,790 and 3,815. At frame 3,863 P8 received victory and P7 received defeat.
 
 The playable copy moves record 7 before record 5. It keeps the contents of all eleven records, including the full retreat scene and the original victory and defeat conditions. The verified pack stays intact. In the [packaged room check](evidence/package-retreat-13515-x86_64.tsv), the original split held P07. Replaying the same attacks with this ordering started the scene at 1,192 on both sides. Both won at 3,863 and opened P08 in the same room. The last P08 hold is an intentional disconnect after verifying its opening.

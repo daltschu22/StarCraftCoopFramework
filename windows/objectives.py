@@ -40,20 +40,18 @@ def objectives(mission, case, data, first, second, step, action, move, timer):
         # The two normal runs use the same inputs on the original and the
         # corrected scenario. Also try clearing during the introduction.
         first_attack, holding, last = (16, 20, 24) if case == "story-early" else (35, 52, 72)
-        if case == "story-early":
-            # At this point both AIs can immediately rebuild. In a separate
-            # run, P1 controlled another Nexus at frame 2246 after losing
-            # both. Isolate the early retreat from that economic response.
-            step("builders", 8, [own(0, 64), own(4, 64), own(18, 154, 3)], remove(18, 64))
+        # P1 can start rebuilding between attacks. In one early run P1
+        # controlled another Nexus at frame 2246 after losing both. Remove
+        # each opponent's builders with its Nexuses. Removing builders
+        # much earlier would give its surviving Nexus time to train more.
         step("leaders", first_attack, [own(20, 75), own(20, 78), own(20, 79), own(0, 154, 2),
-                             own(4, 154), switch(0, False)], remove(0, 154))
-        step("holding", holding, [none(0, 154), own(4, 154), switch(0, False), switch(4, False)])
+                             own(4, 154), switch(0, False)], remove(0, 64), remove(0, 154))
+        step("holding", holding, [none(0, 64), none(0, 154), own(4, 154), switch(0, False), switch(4, False)])
         if case == "story-fallen":
             step("lost-leader", last, [own(20, 78), own(4, 154), switch(0, False)], destroy(20, 78))
         else:
-            remaining = [none(18, 64), none(0, 154)] if case == "story-early" else []
-            step("last-nexus", last, [own(4, 154), switch(0, False), *remaining], remove(4, 154))
-            step("departure", last, [none(18, 154), switch(0), switch(4, False)])
+            step("last-nexus", last, [none(0, 154), own(4, 154), switch(0, False)], remove(4, 64), remove(4, 154))
+            step("departure", last, [none(18, 64), none(18, 154), switch(0), switch(4, False)])
     elif mission == "P08" and case in ("story-fallen", "story-council"):
         # The original opening sets switch 13 after the loss check. The
         # second leader is spawned and then rescued near one of the bases.

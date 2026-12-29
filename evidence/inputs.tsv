@@ -126,10 +126,10 @@ P06	story-cell	journey		10	24	10		0	4	13,39,43	MRGN	a065b491eda745b773a11fc6f4ba
 P06	win	condition		0	24	1		0	0	44		1f783777bdfe1f2f6c9590896ddb1bafc44cf27d1de477c5070982dffc06c560
 P06	loss	condition		0	24	1		0	0	24		c82b785f506fd94e95e2929c7971b1a3c1ca46ca07df81a5c18e67cc99f2fdb2
 P07	opening	original		0	11	0		0	0			e62f5a8171d58004ff326df160ed3642b10846d1a3f6f52168ebb0cd589eccd6
-P07	story-stagger	journey		4	11	4		0	0	13,24		45ce7b8393857b578edbcd4326a5f35dfc97eb3db70f41a274fdefe0503694ca
-P07	story-retreat	journey	shared-retreat	4	11	4		0	0	13,24		d3347e8e8f7bce2d95097de89da731b44c9cfdfd1bd14e7352345d733d8b5263
-P07	story-early	journey	shared-retreat	5	11	5		0	0	13,24		0d6330e1388b0c980df699a270032a5b53a387c35f070c9e6b6594449e4c6dfb
-P07	story-fallen	journey	shared-retreat	3	11	3		0	0	13,22,24		3bb3c5fa5f045236a99857b6adaec09bb680602a0bd4129540fcaed4fbd8fcca
+P07	story-stagger	journey		4	11	4		0	0	13,24		4ed4edcb86b2f76ed4e893542cc7de0fc5ab6d65c4d4a7548670eafb1b72ae57
+P07	story-retreat	journey	shared-retreat	4	11	4		0	0	13,24		feab6ad64371e492b51e4048cb37365ae993b362c401b2448bc88a9e3732c271
+P07	story-early	journey	shared-retreat	4	11	4		0	0	13,24		50a5ae2311ff34e3a1e04e0c0f586fad7892973994cef773844356b98967fbe4
+P07	story-fallen	journey	shared-retreat	3	11	3		0	0	13,22,24		0e5d2a93842245b7829e6a4d42408c68682a732126c0b742363af021e16d92a0
 P07	win	condition	shared-retreat	0	11	1	4	0	0	13		a33564249f88666241155bbc647cf9ff643b66310f659267f16057801ac460e0
 P07	loss	condition	shared-retreat	0	11	1		0	0	24		32e67b8b67c1937744b34ad7295388fa3625b243757530cdc9ef1920624a1717
 P08	opening	original		0	14	0		0	0			37132cb2122a96026efe9cf63d77805fbfde2c2619b764139819f34bfbb56eef
