@@ -10,7 +10,7 @@ using Message = System.Collections.Generic.Dictionary<string,object>;
 internal sealed partial class CampaignWindow {
     const string PackPage = "https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update";
     string install, archive, selectedNetwork, selectedMission = "T01", selectedCampaign, typedInvite = "";
-    bool guest, mute;
+    bool guest, mute, storyViews = true;
     Panel roomForm;
     Label fileStatus;
     Button hostTab, joinTab;
@@ -70,6 +70,7 @@ internal sealed partial class CampaignWindow {
         if (archive == null) {
             archive = Str(context, "archive");
             mute = Yes(context, "muted");
+            storyViews = !context.ContainsKey("views") || Yes(context, "views");
         }
         var left = Box(body, 0, 0, 523, 481, Surface);
         var right = Box(body, 543, 0, 373, 481, Surface);
@@ -91,9 +92,13 @@ internal sealed partial class CampaignWindow {
         link.BackColor = Surface;
         link.TextAlign = ContentAlignment.MiddleLeft;
         var silent = Place(right, new CheckBox { Text = "Mute briefing and game audio", ForeColor = Title,
-            Font = Face(15), Checked = mute, Cursor = Cursors.Hand }, 28, 294, 320, 32);
+            Font = Face(15), Checked = mute, Cursor = Cursors.Hand }, 28, 284, 320, 28);
         silent.CheckedChanged += delegate { mute = silent.Checked; };
-        Box(right, 26, 339, 320, 1, Hairline);
+        var views = Place(right, new CheckBox { Text = "Restore story camera moves", ForeColor = Title,
+            Font = Face(15), Checked = storyViews, Cursor = Cursors.Hand }, 28, 312, 320, 28);
+        views.CheckedChanged += delegate { storyViews = views.Checked; };
+        tips.SetToolTip(views, "Both players must opt in. Clear this to use the map pack's original camera settings.");
+        Box(right, 26, 345, 320, 1, Hairline);
         fileStatus = Caption(right, notice.Length == 0 ?
             "Use build 13515 and the original v1.2.3.35 ZIP." : notice, 26, 350, 320, 50, 14,
             notice.Length == 0 ? Dim : Accent);
@@ -260,7 +265,7 @@ internal sealed partial class CampaignWindow {
         AcceptButton = null;
         body.Enabled = false;
         Send(new { action = op, archive, install, ip = selectedNetwork, invite, campaign = selectedCampaign,
-            mission = selectedMission, muted = mute, width = area.Width, height = area.Height });
+            mission = selectedMission, muted = mute, views = storyViews, width = area.Width, height = area.Height });
     }
 
     void Hosting(string invite) {

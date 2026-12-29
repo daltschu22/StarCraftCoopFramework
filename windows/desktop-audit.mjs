@@ -66,7 +66,7 @@ function launch(index, profileName) {
 async function files(index) {
   const name = 'Commander ' + (index + 1) + ' é'
   let side = launch(index, name)
-  await side.home()
+  assert.equal((await side.home()).views, true)
   for (const [invalid, pattern] of [[{ install: work }, /StarCraft/], [{ archive: work }, /ZIP/]]) {
     side.send('check', { ...config, ...invalid })
     const failure = await side.wait('failure')
@@ -74,16 +74,18 @@ async function files(index) {
     side.send('leave')
     await side.home()
   }
-  side.send('check', config)
+  const views = index === 0
+  side.send('check', { ...config, views })
   assert.equal((await side.wait('checked')).maps, 78)
   await side.close()
   side = launch(index, name)
   const state = await side.home()
   assert.ok(state.muted && state.install === install && state.archive === archive)
+  assert.equal(state.views, views)
   assert.equal(state.campaigns.length, 0)
   await side.close()
   const stored = JSON.parse(readFileSync(join(side.profile, 'settings.json')))
-  assert.deepEqual(stored, { install, archive, muted: true })
+  assert.deepEqual(stored, { install, archive, muted: true, views })
   console.log('PASS side', index + 1, 'rejected incorrect inputs, verified files and restored preferences')
 }
 

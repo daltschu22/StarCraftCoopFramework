@@ -299,6 +299,64 @@ internal static class MapTool {
         return output;
     }
 
+    // Scene cameras are optional for the pair. Retain all actors, waits,
+    // victory checks and balance settings. Positions are one-based.
+    static void CenterView(byte[] data, int first, int record, int action, int region, bool enable) {
+        int start = first + (record - 1) * 2400 + 320;
+        int pos = start + (action - 1) * 32;
+        if (enable) {
+            if (data[pos + 26] != 10 || (data[pos + 28] & 2) == 0 || Number(data, pos, 4) != region)
+                throw new InvalidDataException("Unexpected camera action.");
+            data[pos + 28] &= 0xfd;
+        } else {
+            int last = start + 63 * 32;
+            if (data[last + 26] != 0) throw new InvalidDataException("No spare camera action.");
+            Buffer.BlockCopy(data, pos, data, pos + 32, last - pos);
+            Array.Clear(data, pos, 32);
+            Buffer.BlockCopy(BitConverter.GetBytes(region), 0, data, pos, 4);
+            data[pos + 26] = 10;
+        }
+    }
+
+    static string ViewCopy(string file, string[] map, byte[] source) {
+        byte[] data = (byte[])source.Clone();
+        string expectedScenario, expectedMap;
+        if (map[0] == "Z04" && map[7] == "2920f9ffa76eb61aca6f02abee8d909930f87f4c6258a39cb48a61aa185d531b") {
+            int first = TriggerSection(data, 12);
+            CenterView(data, first, 2, 17, 1, false);
+            CenterView(data, first, 2, 8, 2, false);
+            CenterView(data, first, 8, 16, 1, false);
+            CenterView(data, first, 8, 8, 2, false);
+            expectedScenario = "a575b645be4ae830f44cea19152062db280e216e969c184d72b795c52f6d92ab";
+            expectedMap = "2880bdb43626c91b53259a11052401001c0788aeb7c2a37cf2d080c836948b91";
+        } else if (map[0] == "P01" && map[7] == "cdcb253c5384a65b0290de17140d7ffd405e45f02bc8ed070a55f7bff051905d") {
+            int first = TriggerSection(data, 15);
+            CenterView(data, first, 2, 1, 1, false);
+            CenterView(data, first, 4, 5, 3, false);
+            CenterView(data, first, 8, 2, 5, false);
+            expectedScenario = "dc3edc5e31e3ceca668f9f336967b1efd516e02795e0269348f8b752356bdbb5";
+            expectedMap = "c2b3f63c92a7bf4f10082a696d2d7feba41a72acdaa5e50f73bfcdfdf8a305bb";
+        } else if (map[0] == "P10" && map[7] == "22fd39ca202ebcab1b16143359f7dbeeb176f5652d5f0819d55ad5832f1752da") {
+            int first = TriggerSection(data, 10);
+            CenterView(data, first, 2, 4, 3, true);
+            CenterView(data, first, 2, 2, 2, true);
+            data = SharedIntro(data);
+            expectedScenario = "4789d4240b063664c995534cfc244bd1586305b9728d9ec76b8803ad5f5374a3";
+            expectedMap = "7d8d4dfa15846afcb3f0eccf4260b397930286d4874e41aa6a3df177831ef551";
+        } else if (map[0] == "BP01" && map[7] == "09931299d9ec32b1996f74135eba159b2d422ae89c24367cba1aa292f03928bc") {
+            int first = TriggerSection(data, 117);
+            CenterView(data, first, 87, 9, 22, true);
+            expectedScenario = "8de44e0d38e6cfa8158c35b00ae50600f279f07f8a75346dd95f88d76fea7a00";
+            expectedMap = "ffe6390097267ea443f436ec0a2c48f50cfe49af448ae8169b7bd29d30c64e2d";
+        } else if (map[0] == "BP04" && map[7] == "a89a2fb4cd898b66a2e5923fd6475a5cf7ad1b6604e6880ed3794b21ef2224c9") {
+            int first = TriggerSection(data, 32);
+            CenterView(data, first, 5, 2, 5, true);
+            expectedScenario = "e8cec0a0c70c652e52f3f36ff32c99b6cc2ffc2212898c7db62330375f72472c";
+            expectedMap = "b2488342cf94c86f7bb02308832395017e30868a768f29dc8958a4d133452ad4";
+        } else throw new InvalidDataException("Unsupported camera correction.");
+        return WriteCopy(file, map, data, expectedScenario, expectedMap);
+    }
+
     static string CompatibilityCopy(string file, string[] map, byte[] source) {
         byte[] data;
         string expectedScenario, expectedMap;
@@ -319,6 +377,10 @@ internal static class MapTool {
             expectedScenario = "d5d185156601055ed310d1a1258a31a330a7a15c6566b1942f75b3eb8781e997";
             expectedMap = "ce040fb3d386ca91e7cd9d5adba0084d77aa2c917cbc887ed18cc8316943b6bd";
         } else throw new InvalidDataException("Unsupported compatibility copy.");
+        return WriteCopy(file, map, data, expectedScenario, expectedMap);
+    }
+
+    static string WriteCopy(string file, string[] map, byte[] data, string expectedScenario, string expectedMap) {
         using (var stream = new MemoryStream(data))
             if (Sha(stream) != expectedScenario)
                 throw new InvalidDataException("Unexpected corrected scenario.");
@@ -345,7 +407,7 @@ internal static class MapTool {
         }
     }
 
-    static void Stage(ZipArchive zip, string[] map, string dir, bool audit, bool compatible = false) {
+    static void Stage(ZipArchive zip, string[] map, string dir, bool audit, bool compatible = false, bool views = false) {
         string id = map[0];
         var entry = zip.Entries.Single(e => e.FullName == "CoopCampaign_v1.2.3/" + map[8]);
         if (entry.Length < 1 || entry.Length > 64 * 1024 * 1024)
@@ -367,7 +429,7 @@ internal static class MapTool {
                 if (Sha(stream) != map[7]) throw new InvalidDataException("Scenario digest differs for " + id);
             brief = Briefing(data, mpq, dir, audit);
         } finally { SFileCloseArchive(mpq); }
-        string digest = compatible ? CompatibilityCopy(path, map, data) : map[6];
+        string digest = views ? ViewCopy(path, map, data) : compatible ? CompatibilityCopy(path, map, data) : map[6];
         if (audit) {
             Console.WriteLine("{0}\t{1}\t{2}\t{3}\t{4}\t{5}\t{6}", id, brief.objectives.Length > 0 ? 1 : 0,
                 brief.cues.Count, brief.cues.Count(c => c.text.Length > 0), brief.cues.Count(c => c.sound != null),
@@ -386,7 +448,8 @@ internal static class MapTool {
                 (args[4] == "--shared-intro" && args[2] == "P10") ||
                 (args[4] == "--shared-ambush" && args[2] == "BP02") ||
                 (args[4] == "--shared-disruptor" && args[2] == "BZ02"));
-            if (args.Length != 4 && !compatible) throw new ArgumentException("Expected catalog, archive, mission or --audit and fresh folder.");
+            bool views = args.Length == 5 && args[4] == "--story-views" && args[2] != "--audit";
+            if (args.Length != 4 && !compatible && !views) throw new ArgumentException("Expected catalog, archive, mission or --audit and fresh folder.");
             using (var storm = File.OpenRead(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "StormLib.dll")))
                 if (Sha(storm) != StormDigest) throw new InvalidDataException("StormLib version differs.");
             string dir = Path.GetFullPath(args[3]);
@@ -406,7 +469,7 @@ internal static class MapTool {
                             map[0] == "P07" || map[0] == "P10" || map[0] == "BP02" || map[0] == "BZ02");
                         Directory.Delete(dir);
                     } else {
-                        Stage(zip, maps.Single(m => m[0] == args[2]), dir, false, compatible);
+                        Stage(zip, maps.Single(m => m[0] == args[2]), dir, false, compatible, views);
                     }
                 }
             }

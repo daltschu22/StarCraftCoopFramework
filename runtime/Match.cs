@@ -41,7 +41,8 @@ internal sealed partial class CampaignWindow {
             "After the battle, move your SCV with the psi emitter west to the two drones. Each of you gets one." :
             "P4 gets the first SCV after the battle. When P4 takes the psi emitter west to the two drones, you each get one.";
         cues = Items(brief, "cues").ToArray();
-        Caption(body, Str(data, "id") + "    /    MISSION BRIEFING", 0, 0, 574, 23, 15, Accent, true, true);
+        Caption(body, Str(data, "id") + "    /    MISSION BRIEFING" +
+            (Yes(data, "views") ? "    /    STORY CAMERAS" : ""), 0, 0, 574, 23, 15, Accent, true, true);
         Caption(body, Str(data, "title"), 0, 22, 670, 48, 29, Title, true);
         var label = Caption(body, (role == 0 ? "Host" : "Guest") + "   ·   You  P" + slots[role] +
             "     /     Friend  P" + slots[1 - role], 640, 11, 276, 42, 15, Dim, true);

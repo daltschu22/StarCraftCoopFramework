@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
-import { maps } from '../windows/results.mjs'
+import { maps, storyViews } from '../windows/results.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 export const users = [{ id: 1001, name: 'PilotOne' }, { id: 1002, name: 'PilotTwo' }]
@@ -17,14 +17,17 @@ const compatibility = new Map([
   ['BP02', { option: '--shared-ambush', digest: '291b02865a7270b4f97560ce69b443ba3d2f0872c247c5100929dac43cafb3c6' }],
   ['BZ02', { option: '--shared-disruptor', digest: 'ce040fb3d386ca91e7cd9d5adba0084d77aa2c917cbc887ed18cc8316943b6bd' }],
 ])
-export const playableDigest = id => compatibility.get(id)?.digest ?? maps.get(id).map_sha256
+export const playableDigest = (id, views = false) => views && storyViews.has(id) ?
+  storyViews.get(id) : compatibility.get(id)?.digest ?? maps.get(id).map_sha256
 
-export async function stage(id, dir, archive, helper, original = false) {
+export async function stage(id, dir, archive, helper, original = false, views = false) {
   const map = maps.get(id)
   if (!map || existsSync(dir)) throw Error('Expected a known mission and a fresh directory')
   const args = [join(root, 'route', 'maps.tsv'), archive, id, dir]
-  const expected = original ? map.map_sha256 : playableDigest(id)
-  if (!original && compatibility.has(id)) args.push(compatibility.get(id).option)
+  const withViews = !original && views && storyViews.has(id)
+  const expected = original ? map.map_sha256 : playableDigest(id, withViews)
+  if (withViews) args.push('--story-views')
+  else if (!original && compatibility.has(id)) args.push(compatibility.get(id).option)
   const { stdout } = await promisify(execFile)(helper, args, { windowsHide: true, encoding: 'utf8' })
     .catch(error => { throw Error(error.stderr?.trim().slice(0, 240) || 'Could not open the campaign archive') })
   const result = JSON.parse(stdout)
@@ -39,7 +42,7 @@ export async function stage(id, dir, archive, helper, original = false) {
     c.text && (c.sound == null || (c.sound === 'voice-' + i + '.wav' && existsSync(join(dir, c.sound)))))) {
     throw Error('Incomplete mission briefing')
   }
-  return { file, digest: result.sha256, brief, briefHash: sha256(JSON.stringify(brief)) }
+  return { file, digest: result.sha256, views: withViews, brief, briefHash: sha256(JSON.stringify(brief)) }
 }
 
 // Build the same UMS setup on each side. File paths are local and never sent to a peer.

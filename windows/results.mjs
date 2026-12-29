@@ -35,6 +35,21 @@ if (disruptor?.record !== '49' || disruptor.destination || records.has('BZ02/148
 }
 records.set('BZ02/14851751', disruptor)
 
+// Center View only changes presentation. These records have no branch
+// or verdict, and both the ordinary and optional signatures are pinned.
+export const storyViews = new Map()
+for (const row of table('views')) {
+  const source = records.get(row.map + '/' + row.source)
+  const key = row.map + '/' + row.signature
+  if (!source || source.record !== row.record || source.destination || source.outcome ||
+      records.has(key) || !/^[a-f0-9]{64}$/.test(row.map_sha256) ||
+      (storyViews.has(row.map) && storyViews.get(row.map) !== row.map_sha256)) {
+    throw Error('Unexpected camera record in ' + row.map)
+  }
+  storyViews.set(row.map, row.map_sha256)
+  records.set(key, source)
+}
+
 export function observed(id, observations) {
   const triggers = [], states = [], dialogs = []
   for (const [kind, value] of observations) {

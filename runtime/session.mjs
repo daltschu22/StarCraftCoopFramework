@@ -23,8 +23,9 @@ function consensus(id, attempt, reports, planner) {
 }
 
 export class Session {
-  constructor({ store, protocol, relay, planner, version, work, load, launch, emit }) {
+  constructor({ store, protocol, relay, planner, version, work, load, launch, emit, views = true }) {
     Object.assign(this, { store, protocol, relay, planner, version, work, load, launch, emit })
+    this.wantViews = views === true
     this.phase = 'new'
     this.pending = Promise.resolve()
   }
@@ -55,7 +56,7 @@ export class Session {
     if (this.closed) return ws.terminate()
     this.ip = ip
     this.bind(ws)
-    this.send('hello', { installation: this.store.identity, version: this.version })
+    this.send('hello', { installation: this.store.identity, version: this.version, views: this.wantViews })
   }
 
   bind(ws) {
@@ -90,6 +91,8 @@ export class Session {
       ensure(m.version === this.version, 'Both players need the same launcher version')
       ensure(uuid(m.installation) && m.installation !== this.store.identity, 'Use two separate player profiles')
       this.guest = m.installation
+      ensure(typeof m.views === 'boolean')
+      this.views = this.wantViews && m.views
       const { campaign, mission } = this.selection
       this.saved = campaign ? this.store.current(campaign) : this.store.create(mission)
       ensure(!this.saved.guest || this.saved.guest === this.guest, 'This save belongs to another pair of players')
@@ -100,6 +103,9 @@ export class Session {
       ensure(m.version === this.version, 'Both players need the same launcher version')
       ensure(uuid(m.round) && m.round !== this.round && Number.isSafeInteger(m.attempt) && m.attempt > 0)
       ensure(maps.has(m.id) && maps.get(m.id).map_sha256 === m.digest, 'Different mission or map release')
+      ensure(typeof m.views === 'boolean' && (!m.views || this.wantViews) &&
+        (!this.round || m.views === this.views), 'Different camera settings for this room')
+      this.views = m.views
       if (this.round) ensure(m.id === this.next && m.attempt === this.attempt + 1)
       clearTimeout(this.handshake)
       return this.prepare(m)
@@ -143,7 +149,7 @@ export class Session {
 
   offer() {
     const { mission: id, digest, attempt } = this.saved
-    const data = { id, digest, round: randomUUID(), attempt: attempt + 1, version: this.version }
+    const data = { id, digest, round: randomUUID(), attempt: attempt + 1, version: this.version, views: this.views }
     this.send('offer', data)
     return this.prepare(data)
   }
@@ -153,12 +159,12 @@ export class Session {
       isReady: false, decision: undefined, confirmed: false, reports: [null, null], game: null })
     this.emit('loading', { id, role: this.role })
     this.folder = mkdtempSync(join(this.work, 'mission-'))
-    this.loaded = await this.load(id, this.folder)
+    this.loaded = await this.load(id, this.folder, this.views)
     if (this.closed) return
     ensure(validHash(this.loaded.digest) && validHash(this.loaded.briefHash))
     this.phase = 'briefing'
     this.emit('briefing', { id, attempt, role: this.role, slots: roles(id), round,
-      title: maps.get(id).title, brief: this.loaded.brief, folder: this.loaded.voices })
+      title: maps.get(id).title, brief: this.loaded.brief, folder: this.loaded.voices, views: this.loaded.views })
   }
 
   ready(round) {

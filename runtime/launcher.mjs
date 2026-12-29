@@ -62,14 +62,14 @@ export async function verifyInputs(install, archive) {
 export function sessionOptions(runtime, { install, archive, preferences, version, store, work, emit }) {
   const { relay, protocol, reader, planner, helper, client, dllPath } = runtime
   return {
-    store, protocol, relay, planner, version, work, emit,
-    async load(id, folder) {
+    store, protocol, relay, planner, version, work, emit, views: preferences.views !== false,
+    async load(id, folder, views) {
       const voices = join(folder, 'map')
-      const loaded = await stage(id, voices, archive, helper)
+      const loaded = await stage(id, voices, archive, helper, false, views)
       return { ...loaded, voices }
     },
     launch({ id, loaded, game, seed, ...args }) {
-      if (loaded.digest !== playableDigest(id)) throw Error('Mission changed before launch')
+      if (loaded.digest !== playableDigest(id, loaded.views)) throw Error('Mission changed before launch')
       const setup = gameSetup(id, loaded.file, reader, loaded.digest, game, seed)
       return play({ ...args, client, protocol, dllPath, install, preferences, setup })
     },
@@ -99,7 +99,7 @@ async function main() {
     send('home', { version: version.slice(0, 10), interfaces: interfaces(),
       archive: settings.archive ?? join(homedir(), 'Downloads', pack),
       install: settings.install ?? String.raw`C:\Program Files (x86)\StarCraft`, muted: Boolean(settings.muted),
-      campaigns: store.list().filter(c => !c.completed),
+      views: settings.views !== false, campaigns: store.list().filter(c => !c.completed),
       missions: [...maps.values()].map(m => ({ id: m.id, title: m.title, races: [m.first_race, m.second_race] })) })
   }
   const release = async () => {
@@ -121,7 +121,7 @@ async function main() {
     const { install, archive } = input
     send('checking', {})
     await verifyInputs(install, archive)
-    settings = { install, archive, muted: Boolean(input.muted) }
+    settings = { install, archive, muted: Boolean(input.muted), views: input.views !== false }
     writeFileSync(config, JSON.stringify(settings))
     if (action === 'check') return send('checked', { maps: maps.size })
     const running = execFileSync(join(process.env.SystemRoot, 'System32', 'tasklist.exe'),
@@ -129,7 +129,7 @@ async function main() {
     if (/\bStarCraft\.exe\b/i.test(running)) throw Error('Close StarCraft before opening the co-op room.')
     // Respect ShieldBattery's local background-launch setting when running
     // paired desktop checks. A remote guest cannot change focus preferences.
-    const preferences = { muted: Boolean(input.muted), background: process.env.SB_GAME_BACKGROUND === '1' }
+    const preferences = { muted: settings.muted, views: settings.views, background: process.env.SB_GAME_BACKGROUND === '1' }
     if (Number.isInteger(input.width)) preferences.width = Math.max(640, Math.min(input.width - 96, 1600))
     if (Number.isInteger(input.height)) preferences.height = Math.max(480, Math.min(input.height - 128, 1000))
     const options = sessionOptions(runtime, { install, archive, preferences, version, store, work, emit: send })

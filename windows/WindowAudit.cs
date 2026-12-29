@@ -73,10 +73,14 @@ static partial class WindowAudit {
                     WaitFor(() => button("Check files") != null, "return");
                     box("Campaign archive").Text = args[0];
                     box("StarCraft folder").Text = args[1];
-                    All(view).OfType<CheckBox>().Single().Checked = true;
+                    Func<string, CheckBox> option = text => All(view).OfType<CheckBox>().Single(x => x.Text == text);
+                    if (!option("Restore story camera moves").Checked) throw new Exception("Missing story cameras");
+                    option("Restore story camera moves").Checked = false;
+                    option("Mute briefing and game audio").Checked = true;
                     button("Check files").PerformClick();
                     WaitFor(() => All(view).OfType<Label>().Any(l => l.Text.Contains("78-map archive verified")), "verified inputs");
-                    if (!All(view).OfType<CheckBox>().Single().Checked) throw new Exception("Mute was reset");
+                    if (!option("Mute briefing and game audio").Checked || option("Restore story camera moves").Checked)
+                        throw new Exception("Setup preferences were reset");
                     if (args.Length == 3 && (args[2] == "--host" || args[2] == "--guest"))
                         PlayTogether(view, button, box, args[2] == "--host");
                     if (args.Length > 2 && args[2] == "--report") {

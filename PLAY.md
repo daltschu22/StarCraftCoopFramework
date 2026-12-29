@@ -7,6 +7,8 @@
 3. Choose your StarCraft installation folder and the original campaign ZIP. Use **Check files**. The game folder contains the x86_64 subfolder.
 4. Connect both PCs to the same private LAN or a shared private VPN with IPv4 connectivity. No public matchmaking service is involved.
 
+**Restore story camera moves** is on by default. If either player clears it before connecting, the room uses the co-op pack's camera behavior. When both leave it on, the briefing shows **Story cameras** on Z04, P01, P10, BP01 and BP04. It restores selected views of the scene without pausing combat. Either player can move their view again immediately. Other missions keep their existing camera cues.
+
 ## Host
 
 Choose **Host campaign**, select an episode and a starting mission or resume your saved campaign. Select the network you share with your friend. Use **Open private room**, then **Copy invitation**. Send the code privately to your friend. It grants access to that room.

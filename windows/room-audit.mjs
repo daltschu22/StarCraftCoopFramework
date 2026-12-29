@@ -14,6 +14,9 @@ const root = resolve(import.meta.dirname, '..')
 const local = join(root, 'local')
 const plans = {
   briefing: [['T02', null, 'BRIEF']],
+  hostPack: [['P10', null, 'BRIEF']],
+  guestPack: [['P10', null, 'BRIEF']],
+  bothViews: [['P10', null, 'BRIEF']],
   opening: [['T02', null, 'HOLD']],
   p10: [['P10', null, 'HOLD']],
   p07: [['P07', null, 'HOLD']],
@@ -76,7 +79,8 @@ async function side(index) {
 }
 
 async function audit() {
-  if (name !== 'briefing' && /\bStarCraft\.exe\b/i.test(execFileSync('tasklist.exe',
+  const briefingOnly = plan[0][2] === 'BRIEF'
+  if (!briefingOnly && /\bStarCraft\.exe\b/i.test(execFileSync('tasklist.exe',
     ['/FI', 'IMAGENAME eq StarCraft.exe', '/NH'], { encoding: 'utf8', windowsHide: true }))) {
     throw Error('Close StarCraft before the paired check')
   }
@@ -111,6 +115,8 @@ async function audit() {
       if (type === 'hosting') peers[1].join(data.invite).catch(fail)
       if (type === 'briefing') {
         assert.equal(data.id, id)
+        assert.equal(data.views, ['Z04', 'P01', 'P10', 'BP01', 'BP04'].includes(id) &&
+          !['hostPack', 'guestPack'].includes(name))
         assert.equal(data.attempt, current + 1)
         assert.deepEqual(data.slots, roles(id))
         assert.ok(data.brief.objectives && data.brief.cues.length)
@@ -170,8 +176,9 @@ async function audit() {
           assert.deepEqual(item.sample.state.objectives, [34, 34])
           assert.deepEqual(item.sample.players.map(p => p.workers), [4, 4])
         }
-        const input = { P07: 'shared-retreat', P10: 'shared-intro', BP02: 'shared-ambush',
-          BZ02: 'shared-disruptor' }[id] ?? 'original'
+        const input = item.brief.views ? 'story-views' :
+          { P07: 'shared-retreat', P10: 'shared-intro', BP02: 'shared-ambush',
+            BZ02: 'shared-disruptor' }[id] ?? 'original'
         rows.push([id, roles(id), input,
           240, 2, item.sample.state.centers, '', 'HOLD'])
         stopping = true
@@ -214,7 +221,8 @@ async function audit() {
       mkdirSync(profile)
       const store = new app.CampaignStore(profile)
       stores.push(store)
-      const preferences = { muted: true, background: true, width: 640, height: 480, x: 20 + index * 660, y: 60 }
+      const preferences = { muted: true, background: true, width: 640, height: 480, x: 20 + index * 660, y: 60,
+        views: name !== (index === 0 ? 'hostPack' : 'guestPack') }
       const opt = app.sessionOptions(app.runtime, { install, archive: app.archive, preferences,
         version: app.version, store, work: profile, emit: (type, data) => observe(index, type, data) })
       const regular = opt.launch
@@ -245,7 +253,7 @@ async function audit() {
     stopping = true
     await peers[1].close()
     await peers[0].close()
-    if (name === 'briefing') {
+    if (briefingOnly) {
       assert.equal(stores[0].list()[0].attempt, 0)
       console.log('PASS verified two local briefings and left before starting')
       return
