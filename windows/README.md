@@ -82,7 +82,7 @@ With StarCraft closed, run the following separately. Each uses its own local Win
 node windows/desktop-audit.mjs lab reconnect
 ```
 
-The live window check loads the application in each independent extraction, clicks through host and guest setup and passes the invitation over a local pipe. Both clients play T07 without orders. It checks the actual mission objectives, initial economy, synchronization and natural defeat, then uses the return and retry buttons. Both players must see the next briefing and retain the result of the previous attempt. The reconnect check leaves during T02, restarts the desktop workers, rejects a different guest and reopens the saved mission with the original guest. Use `release` in place of `lab` for the packaged version.
+The live window check loads the application in each independent extraction, clicks through host and guest setup and passes the invitation over a local pipe. Both clients play T07 without orders. It checks the actual mission objectives, initial economy, synchronization and natural defeat, then uses the return and retry buttons. The two exported reports must agree on the army samples, trigger sequence, verdict and retry decision. At the next briefing the guest readies up, the host changes the difficulty to Easy, and the check requires both votes to clear without losing either report. The reconnect check interrupts T02 on Easy after a shared simulation sample, restarts the desktop workers, rejects a different guest and reopens the saved mission on Easy with the original guest. Use `release` in place of `lab` for the packaged version.
 
 ### Portable release
 

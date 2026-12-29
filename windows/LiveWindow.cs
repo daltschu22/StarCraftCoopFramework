@@ -11,6 +11,7 @@ static partial class WindowAudit {
         var flags = BindingFlags.Instance | BindingFlags.NonPublic;
         Func<string, object> get = name => view.GetType().GetField(name, flags).GetValue(view);
         Func<string> report = () => get("matchReport").ToString();
+        Func<ComboBox> level = () => All(view).OfType<ComboBox>().Single(c => c.AccessibleName == "Mission difficulty");
         Func<string, bool> has = name => All(view).OfType<Label>().Any(l => l.Text == name);
         Action<string, Func<bool>, int> until = (name, done, timeout) => WaitFor(() => {
             if ((string)get("screen") == "failure") throw new Exception("Room failed during " + name);
@@ -38,6 +39,9 @@ static partial class WindowAudit {
             button("Join private room").PerformClick();
         }
         until("briefing", () => button("Ready to play") != null, 120);
+        if (level().Enabled != host || level().SelectedItem.ToString() != "Regular" ||
+            !level().Items.Cast<string>().SequenceEqual(new[] { "Regular", "Easy" }))
+            throw new Exception("Wrong initial difficulty choices or role");
         string firstRound = (string)get("round");
         if ((int)get("role") != (host ? 0 : 1) || !has("T07    /    MISSION BRIEFING") ||
             !box("Mission objectives").Text.StartsWith(host ? "Your SCV carries" : "P1 has the emitter"))
@@ -65,12 +69,26 @@ static partial class WindowAudit {
         if (fields[0] != "T07" || fields[2] != "RETRY" || !report().Contains("\ttrigger\t"))
             throw new Exception("Missing retry report");
         Console.WriteLine("saved " + Int32.Parse(fields[1]));
+        string previous = report();
+        Console.WriteLine("export " + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(previous)));
         if (Console.ReadLine() != "retry") throw new Exception("Interrupted during retry");
         if (host) button("Retry mission").PerformClick();
         until("second briefing", () => button("Ready to play") != null, 90);
         if (firstRound == (string)get("round") || !has("T07    /    MISSION BRIEFING") ||
-            !button("Save match report…").Visible) throw new Exception("Wrong second briefing");
+            !button("Save match report…").Visible || report() != previous)
+            throw new Exception("Wrong second briefing or retained report");
         Console.WriteLine("briefed");
+        if (Console.ReadLine() != "change") throw new Exception("Interrupted before changing difficulty");
+        string retry = (string)get("round");
+        if (host) {
+            until("guest retry vote", () => has("Your friend is ready."), 60);
+            level().SelectedIndex = 1;
+        } else button("Ready to play").PerformClick();
+        until("Easy retry", () => retry != (string)get("round") && level().SelectedIndex == 1 &&
+            button("Ready to play") != null && button("Ready to play").Enabled, 90);
+        if (level().Enabled != host || !has("Difficulty changed. Ready up.") || report() != previous)
+            throw new Exception("The new difficulty lost the report or kept old votes");
+        Console.WriteLine("easy");
         if (Console.ReadLine() != "close") throw new Exception("Interrupted after retry");
     }
 }

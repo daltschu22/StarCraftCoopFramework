@@ -140,6 +140,7 @@ async function reconnect() {
       assert.equal(state.campaigns.length, 1)
       const saved = state.campaigns[0]
       assert.ok(saved.id === campaign && saved.mission === 'T02' && saved.attempt === 1)
+      assert.equal(saved.difficulty, 'easy')
     }
     host.send('host', { ...config, ip: '127.0.0.1', mission: 'T02', campaign })
     const { invite } = await host.wait('hosting')
@@ -156,8 +157,13 @@ async function reconnect() {
       assert.equal(briefs[0].round, briefs[1].round)
       assert.deepEqual(briefs[0].brief, briefs[1].brief)
       assert.equal(briefs[0].attempt, step === 'start' ? 1 : 2)
+      assert.ok(briefs.every(b => b.difficulty === (step === 'start' ? 'regular' : 'easy')))
       if (step === 'start') {
-        sides.forEach((side, i) => side.send('ready', { round: briefs[i].round }))
+        host.send('difficulty', { round: briefs[0].round, difficulty: 'easy' })
+        const next = await Promise.all(sides.map(side => side.wait('difficulty')))
+        assert.ok(next.every(n => n.difficulty === 'easy' && n.round !== briefs[0].round))
+        assert.equal(next[0].round, next[1].round)
+        sides.forEach((side, i) => side.send('ready', { round: next[i].round }))
         await Promise.all(sides.map(side => side.wait('synced', m => m.frame >= 240)))
         guest.send('leave')
         await host.wait('failure')
@@ -170,9 +176,11 @@ async function reconnect() {
       campaign ??= row.id
       assert.equal(row.id, campaign)
       assert.ok(row.mission === 'T02' && !row.active && row.attempt === 1 && !row.completed)
-      assert.deepEqual(db.prepare('SELECT decision FROM history').all().map(h => h.decision), ['HOLD'])
+      assert.equal(row.difficulty, 'easy')
+      assert.deepEqual(db.prepare('SELECT decision,difficulty FROM history').all().map(h => [h.decision, h.difficulty]),
+        [['HOLD', 'easy']])
     } finally { db.close() }
-    console.log('PASS', step, 'T02 remains available after one interrupted attempt')
+    console.log('PASS', step, 'T02 remains available on Easy after one interrupted attempt')
   }
 }
 
