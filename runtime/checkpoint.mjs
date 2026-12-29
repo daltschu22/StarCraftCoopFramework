@@ -1,0 +1,117 @@
+// Only the host owns advancement. A launch is durable before the game starts,
+// and each decision is conditional on the exact still-open attempt.
+import { DatabaseSync } from 'node:sqlite'
+import { randomUUID } from 'node:crypto'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { maps, table } from '../windows/results.mjs'
+
+const branches = table('events')
+
+export class CampaignStore {
+  constructor(dir) {
+    mkdirSync(dir, { recursive: true })
+    const db = this.db = new DatabaseSync(join(dir, 'campaigns.sqlite3'))
+    db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;')
+    db.exec('CREATE TABLE IF NOT EXISTS installation (id TEXT PRIMARY KEY);' +
+      'CREATE TABLE IF NOT EXISTS campaigns (' +
+      'id TEXT PRIMARY KEY, guest TEXT, mission TEXT NOT NULL, digest TEXT NOT NULL, ' +
+      'attempt INTEGER NOT NULL DEFAULT 0, active TEXT, completed INTEGER NOT NULL DEFAULT 0, ' +
+      'updated INTEGER NOT NULL);' +
+      'CREATE TABLE IF NOT EXISTS history (' +
+      'game TEXT PRIMARY KEY, campaign TEXT NOT NULL REFERENCES campaigns(id), ' +
+      'attempt INTEGER NOT NULL, mission TEXT NOT NULL, decision TEXT, destination TEXT, ' +
+      'frames INTEGER, branch INTEGER, UNIQUE(campaign,attempt));')
+    this.identity = this.transaction(() => {
+      const known = db.prepare('SELECT id FROM installation').get()
+      if (known) return known.id
+      const id = randomUUID()
+      db.prepare('INSERT INTO installation(id) VALUES(?)').run(id)
+      return id
+    })
+  }
+
+  transaction(work) {
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      const answer = work()
+      this.db.exec('COMMIT')
+      return answer
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+  }
+
+  list() {
+    return this.db.prepare('SELECT id,mission,attempt,updated,completed FROM campaigns ORDER BY updated DESC').all()
+  }
+
+  create(mission) {
+    const map = maps.get(mission)
+    if (!map) throw Error('Unknown mission')
+    const id = randomUUID()
+    this.db.prepare('INSERT INTO campaigns(id,mission,digest,updated) VALUES (?,?,?,?)')
+      .run(id, mission, map.map_sha256, Date.now())
+    return this.current(id)
+  }
+
+  current(id) {
+    const saved = this.db.prepare('SELECT * FROM campaigns WHERE id=?').get(id)
+    if (!saved || maps.get(saved.mission)?.map_sha256 !== saved.digest) throw Error('Invalid campaign checkpoint')
+    if (saved.completed) throw Error('This episode is already complete')
+    return saved
+  }
+
+  start(saved, guest) {
+    return this.transaction(() => {
+      const row = this.current(saved.id)
+      if (row.attempt !== saved.attempt || row.mission !== saved.mission || row.active !== saved.active) {
+        throw Error('The checkpoint changed. Reopen this campaign.')
+      }
+      if (!guest || guest === this.identity || (row.guest && row.guest !== guest)) {
+        throw Error('This save belongs to a different pair of players')
+      }
+      if (row.active) {
+        // Resumption after an interrupted host process. Never infer a win.
+        this.db.prepare("UPDATE history SET decision='HOLD' WHERE game=? AND decision IS NULL").run(row.active)
+      }
+      const game = randomUUID()
+      const attempt = row.attempt + 1
+      this.db.prepare('UPDATE campaigns SET active=?, guest=?, attempt=?, updated=? WHERE id=?')
+        .run(game, guest, attempt, Date.now(), row.id)
+      this.db.prepare('INSERT INTO history(game,campaign,attempt,mission) VALUES (?,?,?,?)')
+        .run(game, row.id, attempt, row.mission)
+      return this.current(row.id)
+    })
+  }
+
+  settle(active, decision, report = {}) {
+    return this.transaction(() => {
+      const row = this.current(active.id)
+      if (!row.active || row.active !== active.active || row.mission !== active.mission || row.attempt !== active.attempt) {
+        throw Error('Expired or duplicate campaign decision')
+      }
+      if (!['NEXT', 'END', 'HOLD', 'RETRY'].includes(decision.kind)) throw Error('Unknown outcome')
+      const expected = maps.get(row.mission).next
+      if (decision.kind === 'NEXT') {
+        const destination = expected === 'branch' ? branches.find(b =>
+          b.from === row.mission && Number(b.trigger_record) === report.record)?.to : expected
+        if (decision.next !== destination) throw Error('Unexpected campaign destination')
+      }
+      if (decision.kind === 'END' && expected !== 'end') throw Error('Unexpected episode ending')
+      const next = decision.kind === 'NEXT' ? maps.get(decision.next) : maps.get(row.mission)
+      if (!next) throw Error('Missing next mission')
+      const finished = Number(decision.kind === 'END')
+      this.db.prepare('UPDATE campaigns SET active=NULL, mission=?, digest=?, completed=?, updated=? WHERE id=?')
+        .run(next.id, next.map_sha256, finished, Date.now(), row.id)
+      const updated = this.db.prepare('UPDATE history SET decision=?, destination=?, frames=?, branch=? ' +
+        'WHERE game=? AND decision IS NULL').run(decision.kind, next.id, report.frame ?? null,
+        report.record ?? null, row.active)
+      if (updated.changes !== 1) throw Error('Missing active match')
+      return finished ? null : this.current(row.id)
+    })
+  }
+
+  close() { this.db.close() }
+}
