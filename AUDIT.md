@@ -108,6 +108,12 @@ node windows/compare-reports.mjs "C:\path\host.tsv" "C:\path\guest.tsv"
 
 The comparison checks the sequence of sync notices, unit and economy samples, objective IDs, trigger records and cursors. It reports the first difference within each stream. If either report was saved mid-game, the comparison stops at the last shared sync with samples from both commanders. If both sides saw the same final verdict, the comparison includes the remaining triggers through that frame. A shared `HOLD` means the current checkpoint was kept. The comparison reads only the two local files and the project tables.
 
+## P07 retreat timing
+
+On the original rules, destroying the last enemy Nexus leaves P7 checking the retreat condition in record 5 before record 7 sets switch 0. P8 sees the new flag on the same pass. In the controlled game P8 started the scene at frame 1,192, P7 at 1,217. The final waits began at frames 3,790 and 3,815. At frame 3,863 P8 received victory and P7 received defeat.
+
+The playable copy moves record 7 before record 5. It keeps the contents of all eleven records, including the full retreat scene and the original victory and defeat conditions. The verified pack stays intact. In the [packaged room check](evidence/package-retreat-13515-x86_64.tsv), the original split held P07. Replaying the same attacks with this ordering started the scene at 1,192 on both sides. Both won at 3,863 and opened P08 in the same room. The last P08 hold is an intentional disconnect after verifying its opening.
+
 ## P10 intro timing
 
 In the [four paired runs](evidence/intro-13515-x86_64.tsv), P7 started the original introduction at frame 2 and P2 at frame 33. Only P7 received the opening objective. Destroying the target during the introduction at 45 game seconds put the final speech on different frames. P2 saw defeat and P7 saw victory. The planner held the checkpoint. The same input at 90 seconds let both players win. This timing exercise shows a reproducible failure mode. It does not measure its frequency in normal play.

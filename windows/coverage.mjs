@@ -212,9 +212,16 @@ if (publish) {
   for (const key of ['openings', 'control', 'wins', 'losses']) assert.equal(totals[key], maps.size, key)
   assert.equal(totals.routes, routes.length, 'Missing a branch')
   assert.equal(totals.records, recordRows.length, 'Missing records')
-  for (const key of ['BZ03:under-fire', 'BZ09:late-switch', 'P10:overlap', 'BZ02:story-carrier']) {
+  for (const key of ['BZ03:under-fire', 'BZ09:late-switch', 'P10:overlap', 'BZ02:story-carrier', 'P07:story-stagger']) {
     assert.equal(cases.get(key)?.decision, 'HOLD', key + ' must preserve the checkpoint')
   }
+  const original = cases.get('P07:story-stagger')
+  const retreat = cases.get('P07:story-retreat')
+  assert.equal(original.result, '2,3')
+  assert.equal(retreat.decision, 'P08')
+  assert.deepEqual(decode(original.steps).slice(0, 3), decode(retreat.steps).slice(0, 3))
+  assert.equal(cases.get('P07:story-early')?.decision, 'P08')
+  assert.equal(cases.get('P07:story-fallen')?.decision, 'RETRY')
   for (const [before, after] of [['carrier', 'together'], ['after', 'delayed']]) {
     const baseline = cases.get('BZ02:story-' + before)
     const fixed = cases.get('BZ02:story-' + after)

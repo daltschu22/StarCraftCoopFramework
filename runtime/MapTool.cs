@@ -251,10 +251,33 @@ internal static class MapTool {
         return output;
     }
 
+    // Both commanders must see the last Nexus fall before either starts
+    // the retreat. Move record 7 just ahead of 5. Preserve all eleven
+    // records, including every wait, defeat and victory action.
+    static byte[] SharedRetreat(byte[] source) {
+        int scene = TriggerSection(source, 11) + 4 * 2400;
+        int gate = scene + 2 * 2400;
+        if (Number(source, gate + 4, 4) != 18 || Number(source, gate + 8, 4) != 0 ||
+            Number(source, gate + 12, 2) != 154 || source[gate + 14] != 1 ||
+            source[gate + 15] != 2 || source[gate + 35] != 0 || source[gate + 2392] != 1 ||
+            Number(source, gate + 340, 4) != 0 || source[gate + 346] != 13 || source[gate + 347] != 4 ||
+            source[scene + 14] != 2 || source[scene + 15] != 11 ||
+            source[scene + 16] != 0 || source[scene + 2392] != 1)
+            throw new InvalidDataException("Unexpected P07 retreat rules.");
+        var output = (byte[])source.Clone();
+        Buffer.BlockCopy(source, gate, output, scene, 2400);
+        Buffer.BlockCopy(source, scene, output, scene + 2400, gate - scene);
+        return output;
+    }
+
     static string CompatibilityCopy(string file, string[] map, byte[] source) {
         byte[] data;
         string expectedScenario, expectedMap;
-        if (map[0] == "P10" && map[7] == "22fd39ca202ebcab1b16143359f7dbeeb176f5652d5f0819d55ad5832f1752da") {
+        if (map[0] == "P07" && map[7] == "e62f5a8171d58004ff326df160ed3642b10846d1a3f6f52168ebb0cd589eccd6") {
+            data = SharedRetreat(source);
+            expectedScenario = "fceec53d56328fd0cb240d4bea53b9bfc83db585f15aadfdcde15699690785cd";
+            expectedMap = "f6d680bc3d592bd3ab08d71ca5a0ef64591136eee74c34883f50a2851c73c66e";
+        } else if (map[0] == "P10" && map[7] == "22fd39ca202ebcab1b16143359f7dbeeb176f5652d5f0819d55ad5832f1752da") {
             data = SharedIntro(source);
             expectedScenario = "47aa96c401d36d6a0122d3c51eccfcfc8d6a8ef5c5683d4494375f92db19dd62";
             expectedMap = "7bcd734567ae702b649aef8657adda48dedfdefc56b915a4d83c51e8bb898748";
@@ -326,6 +349,7 @@ internal static class MapTool {
         Console.OutputEncoding = new UTF8Encoding(false);
         try {
             bool compatible = args.Length == 5 && (
+                (args[4] == "--shared-retreat" && args[2] == "P07") ||
                 (args[4] == "--shared-intro" && args[2] == "P10") ||
                 (args[4] == "--shared-disruptor" && args[2] == "BZ02"));
             if (args.Length != 4 && !compatible) throw new ArgumentException("Expected catalog, archive, mission or --audit and fresh folder.");
@@ -344,7 +368,7 @@ internal static class MapTool {
                 using (var zip = new ZipArchive(pack, ZipArchiveMode.Read)) {
                     if (audit) {
                         Console.WriteLine("map\tobjectives\tcues\ttext_cues\tlocal_voices\tobjective_updates\tvoice_ms");
-                        foreach (var map in maps) Stage(zip, map, dir, true, map[0] == "P10" || map[0] == "BZ02");
+                        foreach (var map in maps) Stage(zip, map, dir, true, map[0] == "P07" || map[0] == "P10" || map[0] == "BZ02");
                         Directory.Delete(dir);
                     } else {
                         Stage(zip, maps.Single(m => m[0] == args[2]), dir, false, compatible);

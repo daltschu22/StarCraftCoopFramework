@@ -16,6 +16,8 @@ const plans = {
   briefing: [['T02', null, 'BRIEF']],
   opening: [['T02', null, 'HOLD']],
   p10: [['P10', null, 'HOLD']],
+  p07: [['P07', null, 'HOLD']],
+  retreat: [['P07', 'story-stagger', 'HOLD'], ['P07', 'story-retreat', 'P08'], ['P08', null, 'HOLD']],
   bz02: [['BZ02', null, 'HOLD']],
   emitter: [['BZ02', 'story-carrier', 'HOLD'], ['BZ02', 'story-together', 'BZ03'], ['BZ03', null, 'HOLD']],
   recovery: [['T02', 'loss', 'RETRY'], ['T02', 'rescue-second', 'T03'], ['T03', null, 'HOLD']],
@@ -162,7 +164,7 @@ async function audit() {
           assert.deepEqual(item.sample.state.objectives, [34, 34])
           assert.deepEqual(item.sample.players.map(p => p.workers), [4, 4])
         }
-        const input = { P10: 'shared-intro', BZ02: 'shared-disruptor' }[id] ?? 'original'
+        const input = { P07: 'shared-retreat', P10: 'shared-intro', BZ02: 'shared-disruptor' }[id] ?? 'original'
         rows.push([id, roles(id), input,
           240, 2, item.sample.state.centers, '', 'HOLD'])
         stopping = true
@@ -184,7 +186,7 @@ async function audit() {
         assert.deepEqual(info[0].sample, info[1].sample)
         const actual = data.kind === 'NEXT' ? data.next : data.kind
         assert.equal(actual, expected)
-        if (name === 'conflict' || name === 'emitter') {
+        if (name === 'conflict' || name === 'emitter' || name === 'retreat') {
           assert.equal(item.result.trace, current === 0 ? 'unknown' : 'win')
           if (current === 0) assert.equal(data.next, id)
         }

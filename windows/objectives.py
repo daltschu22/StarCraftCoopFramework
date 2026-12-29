@@ -3,10 +3,12 @@
 Each step can alter unit positions or the combat situation on a disposable
 copy. Only original records may set or clear any of the mission's switches.
 """
+import struct
 from journey import bring, condition, countdown, own, switch
+from scenario import actions, sections, triggers
 
 
-def objectives(mission, case, first, second, step, action, move, timer):
+def objectives(mission, case, data, first, second, step, action, move, timer):
     def protect(player, unit):
         return action(43, player=player, unit=unit, location=64, op=4)
 
@@ -20,19 +22,43 @@ def objectives(mission, case, first, second, step, action, move, timer):
         return action(22, player=player, unit=unit)
 
     if mission == "Z06" and case == "story-duel":
-        # The opponent must appear through the map's own arrival rule.
+        # The opponent is a hallucination. Neither Bring nor Command counts
+        # it. Verify the creation action and both property bits in the map.
+        spawn = next(actions(list(triggers(data))[4]))
+        properties = dict(sections(data))[b"UPRP"]
+        valid, status = struct.unpack_from("<H12xH", properties)
+        if (spawn[0] != 1 or spawn[4:8] != (2, 1, 79, 11) or spawn[9] & 2
+                or not valid & status & 8):
+            raise ValueError("Expected Z06's original hallucination at the duel site")
         step("two-zones", 38, [own(first, 51), bring(19, 229, 4), bring(19, 229, 5),
                                switch(0, False), switch(1, False)], remove(1, 229), protect(first, 51))
         step("outpost", 38, [switch(0), switch(1, False), none(17, 79)])
         step("challenge", 92, [switch(0), own(first, 51), switch(1, False)], move(first, 51, 1))
-        step("opponent", 92, [bring(first, 51, 1), bring(2, 79, 1), switch(1)])
-        step("duel", 114, [own(first, 51), own(2, 79), switch(1)], destroy(2, 79))
-    elif mission == "P07" and case == "story-retreat":
-        step("leaders", 35, [own(20, 75), own(20, 78), own(20, 79), own(0, 154, 2),
+        step("illusion", 92, [bring(first, 51, 1), switch(1), none(17, 79)])
+        step("aftermath", 114, [own(first, 51), switch(1), none(17, 79)])
+    elif mission == "P07" and case in ("story-retreat", "story-stagger", "story-early", "story-fallen"):
+        # The two normal runs use the same inputs on the original and the
+        # corrected scenario. Also try clearing during the introduction.
+        first_attack, holding, last = (16, 20, 24) if case == "story-early" else (35, 52, 72)
+        step("leaders", first_attack, [own(20, 75), own(20, 78), own(20, 79), own(0, 154, 2),
                              own(4, 154), switch(0, False)], remove(0, 154))
-        step("holding", 52, [none(0, 154), own(4, 154), switch(0, False), switch(4, False)])
-        step("last-nexus", 72, [own(4, 154), switch(0, False)], remove(4, 154))
-        step("departure", 72, [none(18, 154), switch(0), switch(4, False)])
+        step("holding", holding, [none(0, 154), own(4, 154), switch(0, False), switch(4, False)])
+        if case == "story-fallen":
+            step("lost-leader", last, [own(20, 78), own(4, 154), switch(0, False)], destroy(20, 78))
+        else:
+            step("last-nexus", last, [own(4, 154), switch(0, False)], remove(4, 154))
+            step("departure", last, [none(18, 154), switch(0), switch(4, False)])
+    elif mission == "P08" and case in ("story-fallen", "story-council"):
+        # The original opening sets switch 13 after the loss check. The
+        # second leader is spawned and then rescued near one of the bases.
+        step("rescue", 15, [switch(13), own(18, 78), own(18, 28), own(0, 168), switch(9, False)])
+        if case == "story-fallen":
+            step("lost-leader", 55, [switch(13), own(18, 28), own(18, 78), own(0, 168)],
+                 destroy(18, 78))
+        else:
+            step("council", 55, [switch(13), own(18, 28), own(18, 78), own(0, 168)], destroy(0, 168))
+            step("arrival", 55, [none(0, 168), switch(9), own(17, 79), switch(10, False)])
+            step("support", 55, [switch(10), switch(47), own(17, 75), switch(46, False)])
     elif mission == "P09" and case in ("story-east", "story-west"):
         # First let a cerebrate regenerate with no leader at its site.
         # Then take the required leader to each in turn. The alternate
@@ -43,14 +69,21 @@ def objectives(mission, case, first, second, step, action, move, timer):
         owner, zone, flag = order[0]
         step("without-leader", 24, [own(first, 75), own(second, 78), own(owner, 151),
                                     switch(flag, False)], protect(first, 75), destroy(owner, 151))
-        step("regenerated", 45, [condition(15, owner, 151, 1), bring(owner, 151, zone),
-                                 switch(0, False), switch(1, False)])
+        # P5 checks the empty site before P8 can run the regeneration record.
+        # Verify the replacement at its actual site, including ownership.
+        step("empty", 24, [condition(3, 17, 151, 0, op=1, location=zone),
+                           switch(0, False), switch(1, False)])
+        step("returned", 45, [bring(17, 151, zone), switch(flag, False)])
+        step("regenerated", 45, [bring(owner, 151, zone), switch(0, False), switch(1, False)])
         for i, (owner, zone, flag) in enumerate(order):
             when = 60 + 40 * i
             step("approach-" + str(zone), when, [own(owner, 151), own(first, 75),
                                                  switch(flag, False)], move(first, 75, zone))
+            # Destruction is processed between trigger passes. Keep the
+            # leader moving to the site instead of chasing a nearby enemy.
             step("strike-" + str(zone), when, [bring(first, 75, zone), bring(owner, 151, zone),
-                                               switch(flag, False)], destroy(owner, 151))
+                                               switch(flag, False)], destroy(owner, 151),
+                 action(46, player=first, unit=75, location=64, amount=zone, op=0))
             if not i:
                 step("first-secured", when, [switch(flag), switch(1 - flag, False), none(owner, 151)])
     elif mission == "BZ07" and case in ("story-beacons", "story-backtrack"):

@@ -87,7 +87,7 @@ export function checkRun(id, test, goal, peers) {
   const expected = {
     win: standard,
     loss: 'RETRY', idle: 'RETRY', expired: 'RETRY', timeout: 'RETRY', exposed: 'RETRY', meltdown: 'RETRY',
-    overrun: 'RETRY', collapse: 'RETRY', carrier: 'HOLD',
+    overrun: 'RETRY', collapse: 'RETRY', fallen: 'RETRY', carrier: 'HOLD', stagger: 'HOLD',
     survive: 'T04', 'lose-first': 'RETRY', 'lose-second': 'RETRY',
     labs: 'BT05a', silos: 'BT05b', bonus: 'BZbonus', finale: 'BZ10',
     300: 'BZbonus', 299: 'BZ10', contested: 'BZ04d', both: 'BT05a', 'labs-first': 'BT05a', 'silos-first': 'BT05a',
@@ -167,14 +167,49 @@ export function checkRun(id, test, goal, peers) {
     if (id === 'Z06') {
       bothAt(3, 64)
       bothAt(8, 64)
-      bothAt(6, 3)
-      requireThat(numbers.includes(5), 'Missing the original opponent arrival')
+      const arrival = entries.find(t => t.row.record === '5' && t.role === 0 && t.action === 64)
+      requireThat(arrival, 'Missing the hallucination trigger')
+      for (const role of [0, 1]) {
+        const scene = entries.filter(t => t.role === role && t.row.record === '6')
+        requireThat(scene[0]?.frame === arrival.frame && scene[0].action === 0 &&
+          scene.some(t => t.action >= 11 && t.frame > arrival.frame + 160) &&
+          scene.some(t => t.action >= 13 && t.frame > previous), 'Incomplete duel and departure')
+      }
     }
     if (id === 'P07') {
-      bothAt(7, 64)
-      bothAt(5, 4)
-      const retreat = entries.find(t => t.row.record === '5').frame
-      requireThat(end > retreat + 16 * 55, 'Did not play the retreat scene')
+      bothAt(4, 64)
+      if (routeTest === 'fallen') {
+        bothAt(1, 1)
+        requireThat(!numbers.includes(7) && !numbers.includes(5), 'Retreat after a leader was lost')
+      } else {
+        bothAt(7, 64)
+        bothAt(5, 15)
+        const scenes = [0, 1].map(role => entries.filter(t => t.role === role && t.row.record === '5')
+          .map(t => [t.frame, t.action]))
+        evidence.intro = scenes.map(steps => steps[0][0])
+        evidence.finalCue = scenes.map(steps => steps.find(([, cursor]) => cursor === 15)[0])
+        requireThat(end > Math.max(...evidence.intro) + 16 * 140, 'Missing the full retreat scene')
+        if (routeTest === 'stagger') {
+          requireThat(evidence.intro[0] > evidence.intro[1] && evidence.finalCue[0] > evidence.finalCue[1] &&
+            String(latest.result) === '2,3', 'Expected P8 to finish ahead of P7 on the original map')
+        } else {
+          requireThat(String(scenes[0]) === String(scenes[1]), 'Retreat timing differed between commanders')
+          const introEnd = entries.find(t => t.row.record === '4' && t.action === 64).frame
+          const lastBase = triggers.find(t => t.signature === peers[0].proofs[2][1]).frame
+          requireThat((lastBase < introEnd) === (routeTest === 'early'), 'Wrong introduction overlap')
+        }
+      }
+    }
+    if (id === 'P08') {
+      bothAt(3, 64)
+      requireThat(!numbers.includes(1), 'Lost the wrong leader in P08')
+      if (routeTest === 'fallen') {
+        bothAt(2, 1)
+        requireThat(!numbers.includes(4), 'The council fell before the defeat')
+      } else {
+        bothAt(4, 33)
+        requireThat(!numbers.includes(2) && end > previous + 16 * 90, 'Incomplete council scene')
+      }
     }
     if (id === 'P09') {
       const east = routeTest === 'east'

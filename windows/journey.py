@@ -166,9 +166,9 @@ def journey(mission, case, data, action):
             step("secured-" + str(zone), 0, [switch(flag)])
         step("extraction", 0, [switch(9), switch(10), own(3, 42)])
         step("arrival", 0, [switch(50), own(3, 51)])
-    elif mission in ("Z06", "P07", "P09", "BZ07", "BP08", "BZ10") and case.startswith("story-"):
+    elif mission in ("Z06", "P07", "P08", "P09", "BZ07", "BP08", "BZ10") and case.startswith("story-"):
         from objectives import objectives
-        objectives(mission, case, first, second, step, action, move, timer)
+        objectives(mission, case, data, first, second, step, action, move, timer)
     elif mission in ("Z04", "BP01", "BP04", "BP07") and case.startswith("story-"):
         from rescues import rescue
         rescue(mission, case, first, second, step, action, move, add, timer)

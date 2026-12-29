@@ -11,7 +11,7 @@ import json
 import struct
 import subprocess
 
-from fixture import align_disruptor, arrange, common_intro
+from fixture import align_disruptor, align_retreat, arrange, common_intro
 from inventory import record_id
 from scenario import MAPS, ROOT, actions, conditions, scenario, sections, triggers
 
@@ -60,9 +60,14 @@ def inspect(mission, case, source):
     else:
         updated = arrange(source, mission, case, proofs)
     records = list(triggers(updated))
-    # Check the original records independently from the generator, including
-    # their order. Only the one BZ02 Wait flag may differ within a record.
+    # Check original records independently. P07 moves one intact record.
+    # Only the one BZ02 Wait flag may differ within a record.
     baseline = original
+    if mission == "P07" and case in ("story-retreat", "story-early", "story-fallen", "win", "loss"):
+        correction = "shared-retreat"
+        baseline = list(triggers(align_retreat(source)))
+        if baseline != original[:4] + [original[6], *original[4:6]] + original[7:]:
+            raise ValueError("Unexpected retreat correction")
     if mission == "BZ02" and case in ("story-together", "story-delayed", "story-overrun", "win", "loss"):
         correction = "shared-disruptor"
         baseline = list(triggers(align_disruptor(source)))

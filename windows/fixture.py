@@ -151,9 +151,24 @@ def align_disruptor(data):
     return data[:pos] + bytes([data[pos] | 2]) + data[pos + 1:]
 
 
+def align_retreat(data):
+    # P7 must evaluate the last-Nexus check before starting the retreat,
+    # just as P8 does. Keep every original record byte for byte.
+    if hashlib.sha256(data).hexdigest() != MAPS["P07"]["scenario_sha256"]:
+        raise ValueError("Unexpected P07 source")
+    scene, ai, gate = list(triggers(data))[4:7]
+    old = scene + ai + gate
+    if (data.count(old) != 1 or gate[15] != 2 or gate[12] != 154 or gate[346] != 13
+            or scene[15] != 11 or scene[16] != 0 or not scene[2392] or not gate[2392]):
+        raise ValueError("Unexpected P07 retreat rules")
+    return data.replace(old, gate + scene + ai, 1)
+
+
 def arrange(data, mission, case, steps=None):
     if mission == "BZ02" and case in ("story-together", "story-overrun", "story-delayed", "win", "loss"):
         data = align_disruptor(data)
+    if mission == "P07" and case in ("story-retreat", "story-early", "story-fallen", "win", "loss"):
+        data = align_retreat(data)
     original = list(triggers(data))
     multi = case.startswith(("rally-", "rescue-", "security-", "story-")) or case in (
         "warnings", "full-clock", "no-shortcut", "supply", "delivery", "exposed", "covered", "relief",
