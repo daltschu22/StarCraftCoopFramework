@@ -73,6 +73,8 @@ Eleven maps have at least one human slot with no workers or troops in the placem
 
 The [recovery run](evidence/room-recovery-13515-x86_64.tsv) lost T02, retried without a new invitation, completed a staged rescue, verified the T03 briefing and ran the original T03 with the commanders moving from P1/P2 to P2/P3. The final HOLD is a deliberate guest disconnect. The [opening run](evidence/room-opening-13515-x86_64.tsv) checks that disconnect on the original T02. These runs use one PC and loopback.
 
+Two extractions of the [GitHub build](https://github.com/daltschu22/starcraft-coop/actions/runs/52554282603) also checked [T02](evidence/package-opening-13515-x86_64.tsv), [P10](evidence/package-p10-13515-x86_64.tsv), [P07](evidence/package-p07-13515-x86_64.tsv) and [BP02](evidence/package-bp02-13515-x86_64.tsv) through the first shared army sample. In each case the runner disconnected deliberately and checked that the checkpoint stayed on that mission.
+
 For the development audit, build both debug game DLLs and the release relay and planner, then run the following from PowerShell. The harness can also accept two independently extracted launcher directories after the architecture.
 
 ```powershell
@@ -140,6 +142,8 @@ In `story-stranded` both clients saw the landing, workers and dropships. The dri
 
 The temporary playable copy changes the force number in record 23 from 21 to 18, one byte. In `story-loss` both commanders armed defeat at frame 252. With the same transfers and removals they survived the first loss and both lost at 1,873. In `story-ferry` the original escape sequence and ending took both players to BT07 at frame 4,121. None of these exercises writes the mission switch or supplies a verdict.
 
+In the [packaged retry](evidence/package-landing-13515-x86_64.tsv) both games lost at 1,873, won the retry at 4,121 and reached BT07 in the same room. The guest moved from P7 to P3. The controlled disconnect after frame 240 kept BT07 available.
+
 ## BT08 medic evacuation
 
 Both clients crashed twice during the closing scene when four medics reached the beacons with all three cerebrates still alive. The last recorded frame on each client was 1,939. When the driver destroyed the cerebrates first, the original transfers and dialogue worked and both players won at frame 5,324.
@@ -147,6 +151,8 @@ Both clients crashed twice during the closing scene when four medics reached the
 The original solo script eliminates the remaining cerebrates during the scene. The co-op pack also transfers surviving troops and defenses to P5 when a flank falls. Records 29 and 30 already skip the corresponding announcements once the fourth beacon is captured. The temporary copy adds that same switch 7 condition to computer transfers 9 and 71. It changes six bytes and keeps the normal combat transfers, AI, transmission timing, reinforcements and victory actions.
 
 In [the paired runs](evidence/expedition-13515-x86_64.tsv), the commanders alternated deliveries in `story-medics` with all three cerebrates alive. Both reached the meeting and retreat, entered the final wait and won at frame 4,184. The `story-cleared` control retains the original records. In `story-flank` the driver required P5 to reach at least 100 spore colonies after P1 fell, up from 69 on the map. That check passed at frame 571. Both players won at 4,556. All three routes took 2,507 frames from the fourth beacon to victory. The coverage check compares the timing of the signal, reinforcements, meeting, agreement, retreat, exit and victory with the unmodified control.
+
+The [packaged room](evidence/package-medics-13515-x86_64.tsv) also completed the direct medic route at frame 4,184. Both players agreed on victory and the host saved the end of the episode.
 
 ## BZ02 rescue timing
 
