@@ -1,0 +1,3 @@
+id	slots	input	frame	samples	opening_centers	branch	decision	role_changes	playable_sha256	scenario_sha256	difficulty	manifest_sha256
+BZ02	1,4	story-together	2546	11	0,0		BZ03	58,55	8257f5b775f48e120f48341de4d541f8c550eca76708abe3744bbc769a3946fd	ca867d0296d9c607e54b446b2ff91a8cf23ddea2a46b59a47a88efc37dcaa32c	easy	10d21a5aee52cc1a2e5c9b61657cc59cb558e50fc49c17dca79e145390220159
+BZ03	4,8	easy	240	2	0,0		HOLD		ea717a43116586f225274cceb95ccbb1efb93b1ce46b24439cbad71eeb4877c8		easy	10d21a5aee52cc1a2e5c9b61657cc59cb558e50fc49c17dca79e145390220159

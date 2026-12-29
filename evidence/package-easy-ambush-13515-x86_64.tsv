@@ -1,0 +1,3 @@
+id	slots	input	frame	samples	opening_centers	branch	decision	role_changes	playable_sha256	scenario_sha256	difficulty	manifest_sha256
+BP02	1,6	story-wave-20	3269	14	0,0		BP03	18,18	6fc626a9bbd489cd6f3852bb0d1d545f1af26e69243dc12b2b286cc01a4b6927	176800b251bb8a29549e00de36c0affc9b0bb4adc358c9bc0b65979104fa89af	easy	10d21a5aee52cc1a2e5c9b61657cc59cb558e50fc49c17dca79e145390220159
+BP03	1,2	easy	240	2	0,0		HOLD		306f82569e46022dbedb540f8240e77120d74f2551da5abf0a7a6d5a7b2c0ace		easy	10d21a5aee52cc1a2e5c9b61657cc59cb558e50fc49c17dca79e145390220159

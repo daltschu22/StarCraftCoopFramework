@@ -104,6 +104,20 @@ Both releases produced the same [78 Regular map pairs](evidence/package-maps-135
 
 Build `10d21a5aee` from v0.1.1 passed all 30 room plans on one PC. Five plans stopped at the briefing to check map choices and ready votes. The other 25 included 49 game launches per player. The host saved 18 advances, three retries, three episode endings and 25 holds. Of those holds, 22 tested an intentional disconnect just after frame 240 and three protected against conflicting mission results. Each gameplay table includes the exact build digest.
 
+Six additional rooms on Easy exercised all six mission fixes in 11 local games. Both clients reported the same trigger history through each result. The seven controlled outcomes matched the corresponding Regular checks. Four more games checked the next mission through frame 240 before disconnecting. The tests used the release's Easy maps with 54 staged inputs across the seven scenarios.
+
+| Mission check | Regular result frame | Easy result frame | Decision in both modes |
+| --- | ---: | ---: | --- |
+| [BP02 ambush](evidence/package-easy-ambush-13515-x86_64.tsv) | 3,269 | 3,269 | Advance to BP03 |
+| [P10 introduction and ending](evidence/package-easy-conflict-13515-x86_64.tsv) | 1,616 | 1,616 | Finish the episode |
+| [BZ02 rescue](evidence/package-easy-emitter-13515-x86_64.tsv) | 2,515 | 2,546 | Advance to BZ03 |
+| [BT06 defeat](evidence/package-easy-landing-13515-x86_64.tsv) | 1,873 | 1,873 | Retry BT06 |
+| [BT06 landing](evidence/package-easy-landing-13515-x86_64.tsv) | 4,121 | 4,127 | Advance to BT07 |
+| [BT08 evacuation](evidence/package-easy-medics-13515-x86_64.tsv) | 4,184 | 4,184 | Finish the episode |
+| [P07 retreat](evidence/package-easy-retreat-13515-x86_64.tsv) | 3,863 | 3,863 | Advance to P08 |
+
+Regular frames come from the paired diagnostic captures. Easy frames come from the packaged rooms. The differences of 31 frames on BZ02 and six on BT06 describe these runs. They do not measure how hard either mission will feel for two players.
+
 The installed v0.1.1 EXE and a ZIP extraction also ran T07 through the Windows interface with an installed map folder and a map archive. Both players saw defeat at frame 1,580. Their reports matched on all 11 trigger changes and 12 army samples. On retry, selecting Easy cleared the guest's pending vote without losing either report. In a separate T02 interruption, the original guest could resume the saved mission on Easy and a different guest could not.
 
 The [development recovery run](evidence/room-recovery-13515-x86_64.tsv) lost T02, retried without a new invitation, completed a staged rescue, verified the T03 briefing and ran the original T03 with the commanders moving from P1/P2 to P2/P3. The final HOLD is a deliberate guest disconnect. The [opening run](evidence/room-opening-13515-x86_64.tsv) checks that disconnect on the original T02. These runs use one PC and loopback.
@@ -230,11 +244,13 @@ After the [Windows build](windows/README.md), use the following from PowerShell 
 .\windows\audit.ps1 -Mode Resume
 .\windows\audit.ps1 -Mode Recheck
 .\windows\audit.ps1 -Mode Release
+.\windows\audit.ps1 -Mode ReleaseEasy
 ```
 
 - **Resume** runs the x64 gameplay suites and four x86 cases. It reuses matching observations and starts a game pair for each missing, changed or failed case. A full run can take hours.
 - **Recheck** verifies the same evidence locally without starting any games. This is the default. A complete pass also publishes the coverage, opening balance, defense pressure and local mission reports.
 - **Release** needs the [two packaged copies](windows/README.md#portable-release) and the T03 full defense capture. It checks the map files, native windows, reports, reconnect behavior and room plans using the release build.
+- **ReleaseEasy** checks the six mission fixes on Easy. Use `-Only easy-landing` to repeat just the BT06 defeat, retry and handoff to BT07.
 
 Both Resume and Recheck rebuild the scenario inventory once from the verified maps. Each suite checks the inventory hash before reusing it. This saves a Python startup and a map extraction per cached exercise. The runner still checks the map, game DLL, scenario and both players' observations. Running a suite directly regenerates the scenario hash for each cached exercise.
 

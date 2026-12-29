@@ -1,0 +1,2 @@
+id	slots	input	frame	samples	opening_centers	branch	decision	role_changes	playable_sha256	scenario_sha256	difficulty	manifest_sha256
+P10	2,7	shared-start	1616	7	0,0		END	6,7	4650c66492536459362a80c2796404bb7e0af1712bb1d77e7aa74233be53ce4f	6edd997c6cbaad162fc9f54fd2ec37bdab5023d8c7f5a609de7c4aca8eb68a69	easy	10d21a5aee52cc1a2e5c9b61657cc59cb558e50fc49c17dca79e145390220159
