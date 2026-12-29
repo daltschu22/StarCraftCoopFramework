@@ -29,6 +29,8 @@ for (const filename of ['Different.scx', 'Random.scx', 'Solo.scx']) {
 }
 assert.equal(bad.find(v => v.file === 'Partial.scx')?.status, 'needs-endings')
 assert.equal(bad.find(v => v.file === 'Signal.scx')?.status, 'ready-for-playtest')
+assert.equal(bad.find(v => v.file === 'Allied victory.scx')?.status, 'ready-for-playtest')
+assert.equal(bad.find(v => v.file === 'Allied victory.scx')?.alliedVictory, true)
 assert.deepEqual(bad.find(v => v.file === 'Partial.scx').humans.map(p => [p.victory, p.defeat]), [[true, false], [true, false]])
 assert.equal(bad.find(v => v.file === 'Terrain.scm')?.status, 'needs-endings')
 const layout = bad.find(v => v.file === 'Layout.scm')
@@ -39,6 +41,54 @@ for (const issue of ['Enable Allies', 'fixed race for P1', 'Start Location for P
 const vision = bad.find(v => v.file === 'Separate vision.scx')
 assert.equal(vision.status, 'ready-for-playtest')
 assert.ok(!vision.sharedVision && vision.reviewInGame.some(s => s.includes('Shared Vision')))
+const editFile = join(work, 'edits.json')
+const adapted = join(work, 'Co-op.scm')
+const split = file('Split.scm')
+const savedSource = readFileSync(split)
+const info = run(false, 'inspect', split, '--details').maps[0].details
+assert.equal(info.units[2].slot, 1)
+assert.deepEqual(info.endings.map(t => t.record), [2, 3])
+const guest = { slot: 2, race: 'T', takeUnits: [3] }
+const edits = { sourceSha256: info.sourceSha256, guest, shareEndings: [2, 3] }
+const recipe = obj => writeFileSync(editFile, JSON.stringify(obj))
+for (const override of [{ guest: { ...guest, slot: 1 } }, { guest: { ...guest, takeUnits: [1] } },
+  { guest: { ...guest, takeUnits: [2, 3] } }, { sourceSha256: '0'.repeat(64) }, { shareEndings: [2] }]) {
+  recipe({ ...edits, ...override })
+  run(false, 'adapt', split, editFile, adapted)
+  assert.ok(!existsSync(adapted))
+}
+const relative = file('Relative.scm')
+const related = run(false, 'inspect', relative, '--details').maps[0].details
+assert.equal(related.endings[0].simple, false)
+recipe({ ...edits, sourceSha256: related.sourceSha256 })
+assert.match(run(false, 'adapt', relative, editFile, adapted).error, /Trigger 2 needs author review/)
+assert.ok(!existsSync(adapted))
+recipe(edits)
+const preview = run(true, 'adapt', split, editFile)
+assert.ok(preview.preview && !existsSync(adapted))
+const change = run(true, 'adapt', split, editFile, adapted)
+execFileSync('python', [join(import.meta.dirname, 'test_maps.py'), work, '--check-asset'], { windowsHide: true })
+assert.ok(!change.preview && readFileSync(split).equals(savedSource))
+assert.deepEqual(preview.changes, change.changes)
+assert.deepEqual(change.changes.changedUnits, [3, 4])
+assert.deepEqual(change.changes.changedTriggers, [2, 3])
+assert.deepEqual(change.changes.changedSections.sort(), ['IOWN', 'OWNR', 'SIDE', 'TRIG', 'UNIT'])
+const review = run(true, 'inspect', adapted, '--before', split, '--details').maps[0]
+assert.equal(review.details.sourceSha256, change.mapSha256)
+assert.equal(review.changes.sourceSha256, info.sourceSha256)
+assert.deepEqual(review.details.units.map(u => u.slot), [1, 1, 2, 2])
+assert.deepEqual(review.changes.changedTriggers, [2, 3])
+assert.deepEqual(review.humans.map(h => [h.victory, h.defeat]), [[true, true], [true, true]])
+run(false, 'adapt', split, editFile, adapted)
+run(false, 'adapt', split, editFile, split)
+assert.ok(readFileSync(split).equals(savedSource))
+const together = file('Different.scx')
+recipe({ sourceSha256: run(false, 'inspect', together, '--details').maps[0].details.sourceSha256 })
+assert.deepEqual(run(true, 'adapt', together, editFile, join(work, 'allies.scx')).changes.changedSections, ['FORC'])
+const converted = join(work, 'converted.zip')
+run(true, 'pack', adapted, converted)
+assert.equal(run(true, 'verify', converted).missions[0].variants[0].sha256, change.mapSha256)
+console.log('PASS before/after comparison, optional ally and guest edits, original preservation, ambiguous trigger rejection')
 const incomplete = join(work, 'incomplete.zip')
 run(false, 'pack', file('Partial.scx'), incomplete)
 assert.ok(!existsSync(incomplete))
@@ -83,6 +133,8 @@ const forkZip = join(work, 'fork.zip')
 assert.deepEqual(run(true, 'pack', fork, forkZip).missions[0].branches, { 2: 'C02', 3: 'C03' })
 
 const sides = await Promise.all([build.app, join(parent, 'verify-Coop-Player-Preview')].map(async (dir, role) => {
+  assert.ok(!existsSync(join(dir, 'bin', 'coop-edit-copy.exe')))
+  assert.ok(!existsSync(join(dir, 'custom', 'author.mjs')))
   const load = name => import(pathToFileURL(join(dir, name + '.mjs')))
   const { verifyPlayerBuild, localRuntime } = await load('runtime/launcher')
   const { multiplayer, preview } = await verifyPlayerBuild()
@@ -179,6 +231,7 @@ async function pair(sources, rounds, mismatch = false) {
   }
 }
 await pair([out, loose], [], true)
+await pair([adapted, converted], [{ id: 'C01', kind: 'END' }])
 await pair([source, out], [{ id: 'C01', kind: 'RETRY' },
   { id: 'C01', kind: 'NEXT', switchEasy: true, level: 'easy' }, { id: 'C02', kind: 'END' }])
 await pair([fork, forkZip], [{ id: 'C01', kind: 'HOLD' }, { id: 'C01', markers: [0, 1], kind: 'HOLD' },

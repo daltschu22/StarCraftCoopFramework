@@ -3,7 +3,7 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 
-function sections(data) {
+export function sections(data, visit) {
   const parts = new Map(), triggers = [], briefing = []
   for (let pos = 0; pos < data.length;) {
     if (data.length - pos < 8) throw Error('Incomplete map header.')
@@ -12,12 +12,13 @@ function sections(data) {
     pos += 8
     if (len > data.length - pos) throw Error('Incomplete or protected map section.')
     const bytes = data.subarray(pos, pos + len)
+    visit?.(name, bytes)
     pos += len
     if (name === 'TRIG' || name === 'MBRF') {
       if (len % 2400) throw Error('Incomplete trigger record.')
       const records = name === 'TRIG' ? triggers : briefing
       for (let i = 0; i < len; i += 2400) records.push(bytes.subarray(i, i + 2400))
-    } else if (['FORC', 'STRx', 'STR ', 'UNIT', 'OWNR', 'SIDE'].includes(name)) {
+    } else if (['FORC', 'STRx', 'STR ', 'UNIT', 'OWNR', 'SIDE', 'IOWN', 'DIM '].includes(name)) {
       if (parts.has(name)) throw Error('Duplicate map section ' + name)
       parts.set(name, bytes)
     }
@@ -55,7 +56,7 @@ function signature(t) {
   return (hash >>> 0).toString(16).padStart(8, '0')
 }
 
-function* actions(t) {
+export function* actions(t) {
   for (let pos = 320; pos < 2368 && t[pos + 26]; pos += 32) {
     if (t[pos + 28] & 2) continue
     yield { kind: t[pos + 26], index: t.readUInt32LE(pos + 4),
@@ -63,13 +64,18 @@ function* actions(t) {
   }
 }
 
-export function inspect(file, reader, helper, review = {}) {
+export function readScenario(file, reader, helper) {
   let summary, data
   try {
     summary = JSON.parse(reader.summarizeMapJson(readFileSync(file), '{}'))
     if (!summary.usesEud) data = execFileSync(helper, [file], { timeout: 20000,
       maxBuffer: 32 * 1024 * 1024, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
   } catch { throw Error('Cannot read this map. Export an unprotected SCM or SCX from your editor.') }
+  return { summary, data }
+}
+
+export function inspect(file, reader, helper, review = {}, scenario = readScenario(file, reader, helper)) {
+  const { summary, data } = scenario
   const slots = summary.players.flatMap((p, i) => p.controller === 6 ? [i + 1] : [])
   const players = slots.map(slot => summary.players[slot - 1])
   const races = players.map(p => ['Z', 'T', 'P'][p.race])
@@ -92,7 +98,8 @@ export function inspect(file, reader, helper, review = {}) {
   } else {
     const flags = forces[16 + team]
     if (!(flags & 2)) edits.push('Enable Allies for Force ' + (team + 1) + '.')
-    if (flags & 5) edits.push('Turn off Random Start Location and Random Allies for Force ' + (team + 1) + '.')
+    if (flags & 1) edits.push('Turn off Random Start Location for Force ' + (team + 1) + '.')
+    review.alliedVictory = !!(flags & 4)
     review.sharedVision = !!(flags & 8)
     if (!review.sharedVision) reviewInGame.push('Shared Vision is off. Check that each player can see the objectives they need.')
   }

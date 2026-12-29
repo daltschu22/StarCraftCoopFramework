@@ -41,7 +41,7 @@ function Export-CoopDirectory([string]$Source,[string]$Name) {
     $info[$Name] = $zip
     $info["$Name-SHA256"] = (Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant()
 }
-$toolFiles = @('custom/cli.mjs','custom/pack.mjs','custom/scenario.mjs')
+$toolFiles = @('custom/cli.mjs','custom/pack.mjs','custom/scenario.mjs','custom/author.mjs')
 foreach ($name in $manifest.PSObject.Properties.Name) {
     if ($name -match '^(bin/(node.exe|StormLib.dll)|lib/broodmap/.+|licenses/(Node|STORMLIB-NOTICES).txt)$') {
         Copy-CoopPart $base $name $kit
@@ -50,8 +50,11 @@ foreach ($name in $manifest.PSObject.Properties.Name) {
 }
 foreach ($name in $toolFiles) { Copy-CoopPart $root $name $kit }
 Copy-Item -LiteralPath "$root\custom\AGENTS.md" -Destination "$kit\AGENTS.md"
+Copy-Item -LiteralPath "$root\custom\MAP-READINESS.md" -Destination "$kit\MAP-READINESS.md"
 & $compiler /nologo /optimize+ /platform:x64 /codepage:65001 /warnaserror+ /main:ReadScenario /reference:System.IO.Compression.dll,System.Web.Extensions.dll "/out:$kit\bin\coop-inspect.exe" "$root\runtime\MapTool.cs" "$root\runtime\Difficulty.cs" "$root\custom\ReadScenario.cs"
 if ($LASTEXITCODE) {throw 'Inspector build failed'}
+& $compiler /nologo /optimize+ /platform:x64 /codepage:65001 /warnaserror+ /main:EditCopy /reference:System.IO.Compression.dll,System.Web.Extensions.dll "/out:$kit\bin\coop-edit-copy.exe" "$root\runtime\MapTool.cs" "$root\runtime\Difficulty.cs" "$root\custom\EditCopy.cs"
+if ($LASTEXITCODE) {throw 'Map copy helper build failed'}
 & $compiler /nologo /optimize+ /platform:x64 /codepage:65001 /warnaserror+ "/out:$kit\coop-pack.exe" "$root\custom\PackCommand.cs"
 if ($LASTEXITCODE) {throw 'CLI build failed'}
 $help = & "$kit\coop-pack.exe" --help | ConvertFrom-Json
@@ -60,6 +63,8 @@ Export-CoopDirectory $kit 'Coop-Map-Kit'
 if (!$KitOnly) {
     & "$PSScriptRoot\build-ui.ps1"
     Copy-Item -LiteralPath "$local\runtime\Campaign Co-op.exe" -Destination $app
+    & $compiler /nologo /optimize+ /platform:x64 /codepage:65001 /warnaserror+ /reference:System.IO.Compression.dll,System.Web.Extensions.dll "/out:$app\bin\coop-map.exe" "$root\runtime\MapTool.cs" "$root\runtime\Difficulty.cs"
+    if ($LASTEXITCODE) {throw 'Reference map helper build failed'}
     foreach ($name in @('runtime/mission.mjs','runtime/checkpoint.mjs','runtime/session.mjs','runtime/game.mjs',
         'runtime/launcher.mjs','windows/results.mjs','custom/pack.mjs','custom/scenario.mjs','custom/player.mjs')) {
         Copy-CoopPart $root $name $app

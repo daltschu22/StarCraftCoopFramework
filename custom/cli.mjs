@@ -3,13 +3,15 @@ import { createRequire } from 'node:module'
 import { basename, join, resolve } from 'node:path'
 import { existsSync, lstatSync, readdirSync } from 'node:fs'
 import { exportPack, openPack, fileDigest } from './pack.mjs'
-import { inspect } from './scenario.mjs'
+import { inspect, readScenario } from './scenario.mjs'
+import { adapt, compareWith, details } from './author.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const reader = createRequire(import.meta.url)(join(root, 'lib/broodmap'))
 const helper = join(root, 'bin/coop-inspect.exe')
 const usage = [
-  'coop-pack inspect <map-or-folder>',
+  'coop-pack inspect <map-or-folder> [--details] [--before original-map]',
+  'coop-pack adapt <map> <edits.json> [new-map]',
   'coop-pack check <map-or-folder-or-campaign.json-or-zip> [--title NAME]',
   'coop-pack pack <map-or-folder-or-campaign.json> <new.zip> [--title NAME] [--playtest]',
   'coop-pack verify <campaign.zip> [--sha256 HEX]',
@@ -27,12 +29,15 @@ function describe(pack) {
   return { title: pack.title, campaignSha256: pack.digest, missions, needsEndings }
 }
 
-function auditOne(path) {
+function auditOne(path, options) {
   const report = { file: basename(path) }
   try {
     const stat = lstatSync(path)
     if (!stat.isFile() || stat.size > 64 * 1024 * 1024) throw Error('Select a regular map up to 64 MiB.')
-    const map = inspect(path, reader, helper, report)
+    const scenario = readScenario(path, reader, helper)
+    if (options['--details'] && scenario.data) report.details = details(path, scenario.data)
+    if (options['--before']) report.changes = compareWith(resolve(options['--before']), scenario.data, reader, helper)
+    const map = inspect(path, reader, helper, report, scenario)
     report.warnings = map.warnings
     if (map.triggerCount) report.edits.push(...map.warnings.filter(w => w.includes('no active')))
     report.status = report.edits.length ? 'needs-endings' : 'ready-for-playtest'
@@ -52,10 +57,15 @@ async function main(args) {
     const a = args[i]
     if (!a.startsWith('--')) pos.push(a)
     else if (!Object.hasOwn(options, a) && a === '--playtest' && cmd === 'pack') options[a] = true
+    else if (!Object.hasOwn(options, a) && a === '--details' && cmd === 'inspect') options[a] = true
     else if (!Object.hasOwn(options, a) && i + 1 < args.length &&
-        ((a === '--title' && ['check', 'pack'].includes(cmd)) || (a === '--sha256' && cmd === 'verify'))) {
+        ((a === '--title' && ['check', 'pack'].includes(cmd)) || (a === '--sha256' && cmd === 'verify') ||
+         (a === '--before' && cmd === 'inspect' && args[i + 1]))) {
       options[a] = args[++i]
     } else throw Error('Invalid option ' + a)
+  }
+  if (cmd === 'adapt' && [2, 3].includes(pos.length)) {
+    return { ok: true, ...adapt(resolve(pos[0]), resolve(pos[1]), pos[2] && resolve(pos[2]), reader, helper) }
   }
   if (!['inspect', 'check', 'verify', 'pack'].includes(cmd) || pos.length !== (cmd === 'pack' ? 2 : 1)) {
     throw Error('Unexpected command or number of paths.')
@@ -63,8 +73,10 @@ async function main(args) {
   const [input, output] = pos.map(p => resolve(p))
   if (!/^[a-z]:\\/i.test(input) || input.slice(2).includes(':')) throw Error('Use a local file or folder.')
   if (cmd === 'inspect') {
-    const files = lstatSync(input).isDirectory() ? readdirSync(input).sort().map(n => join(input, n)) : [input]
-    const maps = files.filter(f => /\.sc[mx]$/i.test(f)).map(auditOne)
+    const directory = lstatSync(input).isDirectory()
+    if (directory && (options['--before'] || options['--details'])) throw Error('Use a single map for details or comparison.')
+    const files = directory ? readdirSync(input).sort().map(n => join(input, n)) : [input]
+    const maps = files.filter(f => /\.sc[mx]$/i.test(f)).map(f => auditOne(f, options))
     if (!maps.length) throw Error('No .scm or .scx maps found directly in this folder.')
     return { ok: maps.every(m => m.status === 'ready-for-playtest'), maps }
   }

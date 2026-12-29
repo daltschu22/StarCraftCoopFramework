@@ -18,6 +18,8 @@ Extract `Coop-Map-Kit.zip`. Open that folder with your agent and give it the act
 
 The kit runs offline without a game install. It checks the player setup and who receives Victory and Defeat actions. Playtest the actual map to check whether those actions fire when intended.
 
+For a solo mission, ask the agent to follow the [map readiness playbook](custom/MAP-READINESS.md), adapt a copy in your usual editor or build system and compare both exports. The optional `adapt` command can also make targeted team, starting unit and ending changes to a compiled map. No editing tools are needed on the players' PCs.
+
 ## Reference campaign on ModDB
 
 Play the six StarCraft and Brood War campaigns with a friend. The reference campaign uses the community's maps with the launcher's fixes, difficulty options and camera adjustments. In the preview choose **ModDB** to switch back from a custom pack. For the public reference release, follow the steps below.

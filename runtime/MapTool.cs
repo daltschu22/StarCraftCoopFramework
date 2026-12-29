@@ -423,6 +423,15 @@ internal static partial class MapTool {
                 if (Sha(stream) != easy[8]) throw new InvalidDataException("Unexpected Easy scenario.");
             expectedMap = easy[9];
         }
+        ReplaceStagedScenario(file, data);
+        using (var stream = File.OpenRead(file)) {
+            var digest = Sha(stream);
+            if (digest != expectedMap) throw new InvalidDataException("Staged map digest differs for " + map[0]);
+            return digest;
+        }
+    }
+
+    static void ReplaceStagedScenario(string file, byte[] data) {
         IntPtr archive, member;
         if (!SFileOpenArchive(file, 0, 0, out archive)) throw new InvalidDataException("Cannot open staged map.");
         try {
@@ -439,11 +448,6 @@ internal static partial class MapTool {
         try {
             if (!data.SequenceEqual(Read(archive, Scenario, false))) throw new InvalidDataException("Wrong scenario.");
         } finally { SFileCloseArchive(archive); }
-        using (var stream = File.OpenRead(file)) {
-            var digest = Sha(stream);
-            if (digest != expectedMap) throw new InvalidDataException("Staged map digest differs for " + map[0]);
-            return digest;
-        }
     }
 
     static Stream OpenMap(ZipArchive zip, string folder, string name) {
