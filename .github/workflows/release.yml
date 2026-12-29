@@ -2,6 +2,11 @@ name: Build Windows release
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: Optional new tag for a draft release from main (e.g. v1.2.3). Leave blank for artifacts only.
+        required: false
+        type: string
   push:
     tags: ['v[0-9]*']
 
@@ -20,6 +25,15 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 60
     steps:
+      - name: Check the requested release version
+        if: github.event_name == 'workflow_dispatch' && inputs.version != ''
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if ($env:GITHUB_REF -cne 'refs/heads/main' -or $env:VERSION -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*)?\z') {
+            throw 'For a draft, run on main with a new tag such as v1.2.3 or v1.2.3-rc.1.'
+          }
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -113,7 +127,9 @@ jobs:
 
   draft:
     name: Attach downloads to a draft release
-    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
+    if: >-
+      (github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.version != '')
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -133,12 +149,19 @@ jobs:
       - name: Verify the transferred files and create the draft
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.version || github.ref_name }}
         working-directory: downloads
         shell: bash
         run: |
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]] || { echo "Expected a version tag such as v1.2.0 or v1.2.0-rc.1"; exit 1; }
           sha256sum --strict --check Campaign-Coop-*-SHA256.txt Coop-Map-Kit-SHA256.txt
+          # Build on main so future versions can restore the native caches.
+          # Creating a new ref with GITHUB_TOKEN cannot move an existing tag
+          # or trigger a second push build of these same files.
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f "ref=refs/tags/$TAG" -f "sha=$GITHUB_SHA" --silent
+          fi
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
             --title "StarCraft Coop Framework $TAG" \
             --notes "Download the Campaign-Coop EXE on both Windows PCs. Each player needs StarCraft and the same maps. Choose Custom map for your own games. Only the six community campaigns need the ModDB pack. The Coop-Map-Kit ZIP is optional for authors. [Setup and play](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/PLAY.md)" \

@@ -31,9 +31,11 @@ The first command checks tools and existing checkout revisions. The second prepa
 
 ### GitHub Actions
 
-Run [Build Windows release](https://github.com/daltschu22/StarCraftCoopFramework/actions/workflows/release.yml) manually to build a candidate from the selected branch or tag. **Campaign-Coop-Windows-x64** contains the EXE, player ZIP and SHA-256 list. The separate **Coop-Map-Kit** artifact contains the authoring ZIP and its checksum. Both artifacts remain available for 14 days. A manual run leaves Releases unchanged.
+Run [Build Windows release](https://github.com/daltschu22/StarCraftCoopFramework/actions/workflows/release.yml) manually and leave **version** empty for a candidate from the selected branch or tag. **Campaign-Coop-Windows-x64** contains the EXE, player ZIP and SHA-256 list. The separate **Coop-Map-Kit** artifact contains the authoring ZIP and its checksum. Both artifacts remain available for 14 days.
 
-Push a new version tag such as `v1.2.0` or `v1.2.0-rc.1` to create a draft GitHub release after a successful build. Use a fresh tag for a different build. The release job checks both sets of files and attaches all five assets. The maintainer publishes the draft. Only this job can write a release. The Windows job has read-only repository access.
+For a draft release, select **main** and enter a new **version** such as `v1.2.0` or `v1.2.0-rc.1`. This builds once, verifies both downloads and creates the tag at the exact commit tested. GitHub can reuse [caches from the default branch](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache) across later versions. The workflow uses its [repository token](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow) to create the tag without triggering another build. An existing tag is never moved.
+
+Pushing a version tag directly still builds a draft. Use one method per version. Only the draft job can write to Releases. The Windows job has read-only repository access. Both entry points attach five assets and leave publication to the maintainer.
 
 After source checkout, the workflow looks for separate caches of the x64 game library and the two network helpers. The keys include the Rust toolchain, build scripts and each component's inputs. A launcher change can reuse both. A game patch rebuilds the library. A route or relay code change rebuilds the helpers. Every run verifies dependencies, compiles the launcher and map tool, creates fresh downloads and checks the extractions and checksums.
 

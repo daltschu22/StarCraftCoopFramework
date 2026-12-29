@@ -53,4 +53,4 @@ Run PowerShell from the repository root. The [Windows guide](windows/README.md) 
 
 - Review the diff for unrelated changes and generated files. Keep installs, maps, archives, binaries, saves, invitations, credentials and raw logs out of Git. Use the ignored `local/` directory for scratch work. Keep dependency notices and checksums intact.
 - Report the checks actually run and any untested paths. For gameplay changes include the mission, difficulty, both players' observations and relevant frames. Distinguish static inspection, controlled scenarios, local pairs and separate-PC play.
-- For releases, a manual workflow run produces an artifact. A version tag triggers a draft release. Leave tagging and publication to an explicit release request.
+- A manual build with a blank version produces artifacts. With an explicit release request, run the workflow on `main` with a new version to build and tag a draft. Pushing a version tag directly also creates a draft. Check the packaged downloads before publication.
