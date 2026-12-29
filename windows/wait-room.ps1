@@ -1,5 +1,5 @@
-# A launcher can have a room open before either game starts. Check only the
-# connection state of its worker. An idle setup window can remain open.
+# Give a player opening the launcher during a sweep time to start a room.
+# A setup window already idle at the start can remain open.
 param([int]$SiblingId = 0, [int]$SupervisorId = 0, [int]$MeasureWorker = 0)
 $ErrorActionPreference = 'Stop'
 
@@ -14,8 +14,13 @@ if ($MeasureWorker) {
     }
     return
 }
-function Test-CoopOpenRoom {
+$sweepStart = if ($SupervisorId) { (Get-Process -Id $SupervisorId).StartTime }
+function Test-CoopPlayerActive {
     foreach ($app in (Get-Process -Name 'Campaign Co-op' -ErrorAction SilentlyContinue)) {
+        # The launcher requires StarCraft to be closed BEFORE it can open
+        # a room. Waiting for an established connection alone would keep
+        # blocking a new host or guest with the next diagnostic pair.
+        if ($sweepStart -and $app.StartTime -gt $sweepStart) { return $true }
         $children = Get-CimInstance -ClassName Win32_Process -Property ProcessId `
             -Filter "Name='node.exe' AND ParentProcessId=$($app.Id)"
         foreach ($worker in $children) {
@@ -31,10 +36,13 @@ function Test-CoopOpenRoom {
 }
 
 $announced = $false
-while (Test-CoopOpenRoom) {
-    if (!$announced) { Write-Output 'Waiting for the active co-op room to close before testing.' }
+while (Test-CoopPlayerActive) {
+    if (!$announced) { Write-Output 'Waiting for the player to close the co-op launcher or room before testing.' }
     $announced = $true
     Start-Sleep -Seconds 4
+    if ($sweepStart -and (Get-Process -Id $SupervisorId).StartTime -ne $sweepStart) {
+        throw 'Audit supervisor changed while waiting for the player.'
+    }
 }
 
 # A parallel sweep may overlap one other pair from this same supervisor.

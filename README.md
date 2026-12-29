@@ -8,7 +8,7 @@ Both players need **64-bit Windows** and the same home network or private VPN.
 
 1. **Install [StarCraft through Battle.net](https://us.forums.blizzard.com/en/starcraft/t/sc-and-sc-r-installation-guide/27).** The free edition works. Close the game before you start.
 2. **[Get the launcher](https://github.com/daltschu22/StarCraftCoopFramework/releases/latest).** Under **Assets**, download and run the file ending in `.exe` on both PCs.
-3. **Choose what to play** below, then click **Check files** on both PCs.
+3. **Get the same maps on both PCs** and click **Check files**. The invitation connects you to the room. It doesn’t transfer maps.
 
 | What you want to play | What each player does |
 | --- | --- |

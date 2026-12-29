@@ -30,7 +30,9 @@ export function waitForPlayer(sibling = 0) {
   const task = name => execFileSync('tasklist.exe', ['/FI', 'IMAGENAME eq ' + name, '/NH'],
     { encoding: 'utf8', windowsHide: true }).toLowerCase().includes(name.toLowerCase())
   if (task('Campaign Co-op.exe')) {
-    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', join(root, 'windows', 'wait-room.ps1')],
+    const supervisor = process.connected && process.env.COOP_CAPTURE === '1' ? process.ppid : 0
+    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', join(root, 'windows', 'wait-room.ps1'),
+      '-SupervisorId', String(supervisor)],
       { windowsHide: true, stdio: ['ignore', 'inherit', 'inherit'] })
   }
   if (task('StarCraft.exe')) throw Error('Close StarCraft before the paired check')

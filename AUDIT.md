@@ -336,7 +336,9 @@ Pass `--resume` after interruption to reuse locally recorded observations. The g
 
 Use `--case=BP06:story-drone-first` with the `pickup` suite to isolate one case. Repeat the option to select several cases from the same suite. These runs keep their captures locally. Only the complete suite writes the public evidence table.
 
-To pause between games, create an empty file named `local/pause-sweeps`, or put the name of one suite in the file to pause the queue containing that suite. Wait for the pause message and for all active games to close before using another pair. Remove the file to continue. A build change during a sweep stops that queue to keep captures from different binaries separate. Restart with `--resume` to recheck each case.
+To play while a sweep is running, open the launcher and let the active diagnostic games finish. The next pair waits until you close the newly opened launcher. If the setup window was already open before the sweep started, close it and open it again. A room that is already connected also blocks new tests.
+
+To pause between games manually, create an empty file named `local/pause-sweeps`, or put the name of one suite in the file to pause the queue containing that suite. Wait for the pause message and for all active games to close before using another pair. Remove the file to continue. A build change during a sweep stops that queue to keep captures from different binaries separate. Restart with `--resume` to recheck each case.
 
 ## Measuring coverage
 
