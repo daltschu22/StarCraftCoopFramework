@@ -25,12 +25,16 @@ cargo run --offline --locked --manifest-path .\route\Cargo.toml -- BZ03 'win,9:1
 
 | Path | Contents |
 | --- | --- |
-| [HANDOFF.md](HANDOFF.md) | Project context and the next Windows session |
+| [PLAY.md](PLAY.md) and [HANDOFF.md](HANDOFF.md) | Player setup and Windows development notes |
+| [runtime](runtime/) | Native launcher, private room, briefings, player checks and saved campaigns |
+| [windows](windows/) | Build, packaging and paired gameplay exercises |
+| [relay](relay/) | Local two-player game relay |
 | [BUILD-13515.md](BUILD-13515.md) | Exact versions, evidence, limitations and reproduction steps |
 | [route](route/) | Offline Rust planner, 78 map identifiers and 25 branch signals |
 | [probe](probe/) and [link_campaign.py](link_campaign.py) | Disk analysis and tentative mission mapping |
 | [coop-locators.patch](coop-locators.patch) | Optional diagnostic changes for the pinned ShieldBattery source |
-| [evidence](evidence/) | Fingerprints, offline lookup results and simulated decisions |
+| [coop-session.patch](coop-session.patch) | In-game observer for the two commanders |
+| [evidence](evidence/) | Sanitized gameplay results, fingerprints and offline comparisons |
 | [docs](docs/) | Earlier audit of the two map releases, CSV comparison and design notes |
 
 The reports and planner are self-contained. Live work uses a local Battle.net StarCraft installation. For the two-player map experiments use [Coop Campaign](https://www.moddb.com/mods/starcraft-coop-campaign) v1.2.3.35. Keep game files, downloads, private configuration and logs outside Git.

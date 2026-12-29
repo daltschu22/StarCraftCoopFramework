@@ -95,6 +95,8 @@ Run `node windows/coverage.mjs` to read published x64 results. The report counts
 - T03 checks the 1,800-second countdown, warnings at ten, five and one minute, and five evacuation transports. The short run moves the timer just past the long gaps. The full defense run leaves it alone. Protected buildings let the scripts run unattended, so this exercise cannot measure combat difficulty.
 - T04 alternates commanders at four security zones and checks the data download, then repeats with the roles reversed.
 
+The [full-clock defense](evidence/defense-13515-x86_64.tsv) completed all 1,800 game seconds. Both clients agreed on all 121 simulation samples through frame 28,800. The ten-, five- and one-minute checks fired at frames 19,215, 24,027 and 27,848. The runner confirmed five transports at frame 28,872. Both games reported victory at frame 29,033 and selected T04. All original triggers, waves and timer settings were kept. The diagnostic protects the starting buildings against damage.
+
 ## Switch dependencies
 
 Run `python windows/switch_paths.py` to rebuild [the switch paths](evidence/switch-paths.tsv) for 233 human victory and defeat records. Of these, 75 depend on at least one switch being set. Starting from cleared switches, the script repeatedly finds enabled producers whose own positive switch conditions could be met. It follows the original records, including computer-owned ones. It ignores timing, turns, combat, other condition types and requirements for switches to remain clear. A possible chain still needs a game test.

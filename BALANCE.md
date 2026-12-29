@@ -26,6 +26,10 @@ The [P10 startup and timing runs](evidence/intro-13515-x86_64.tsv) confirmed tha
 
 In [the T02 to T03 handoff](evidence/room-recovery-13515-x86_64.tsv), both games reported the same T03 start at frame 240. Each commander had 250 minerals, zero gas, five workers, one base and 14 mobile units. Static defenses were 9 and 12. The single availability difference was unit 30, the deployed Siege Tank. Both roles disable the trainable tank (unit 5) and Siege Mode research. The different flag therefore gives no ordinary tank production advantage in this mission.
 
+In the [full defense](evidence/defense-13515-x86_64.tsv), the first drop below 14 mobile units appeared at 195 seconds for P2 and 75 seconds for P3. P3 had no mobile units left by 195 seconds. P2 reached zero at 1,680 seconds. Both had lost all workers by 435 seconds. Samples are 15 game seconds apart. The test issued no player orders and protected buildings, which can change what attackers target. These results flag the opening pressure on P3 for an ordinary playthrough. They cannot establish a fair turret count or win rate.
+
+Use `node windows/pressure.mjs` with the paired defense captures to inspect the first sampled loss of each unit group. The script requires matching source and scenario digests, the same game DLL and full agreement between the two traces. Use `--publish` after both the full-clock and unmodified idle runs.
+
 ## Method
 
 Run `python windows/balance.py` after preparing [StormLib and the pack](windows/README.md#live-trigger-evidence). The reader verifies both the archive member and scenario digest. It reads unit placement and the per-player overrides and defaults described by the [CHK format reference](https://www.starcraftai.com/map-making/chk-format). The table uses expansion rules where present. A runtime check is necessary to confirm which limits the game applies.

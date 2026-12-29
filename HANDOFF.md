@@ -4,13 +4,17 @@
 
 The goal is native-feeling two-player co-op for the six StarCraft 1 and Brood War episodes on PC. The user wants to change how the client handles the campaign itself. The existing co-op pack provides a useful starting point. The user had not played the latest update when we inspected it, so the pack findings are file analysis, not playtest feedback.
 
-The proposed first implementation keeps the pack's two human commanders and mission scripts while a private ShieldBattery development build handles progression. Preserve both players across victories, retries, briefings and changes of slot. Longer term, investigate shared command of one army on original single-player missions. That is a separate experiment. Team Melee and Use Map Settings have different player setup and command routing.
+The current launcher keeps the pack's two human commanders and mission scripts. A free, private ShieldBattery fork sends simulation samples and mission results to the launchers. The host and guest stay in the same room across victories, retries, briefings and changes of slot. Each mission uses a fresh game process. Shared command of one army on original single-player missions remains a separate experiment.
 
 ## Windows progress
 
 The local installation at `C:\Program Files (x86)\StarCraft` matches both recorded build 13515 executable hashes. The latest pack in Downloads matches the archive SHA-256 and all 78 map digests. The pinned sibling checkout already has the current patch. Use [windows/README.md](windows/README.md) to rebuild or repeat the probe. Rust 1.101.0, MSVC 14.44 and SDK 10.0.26100.0 live under ignored `local/` on this PC. No global PATH change is required.
 
-The x86 and x64 debug game DLLs passed the upstream format and build steps. Both startup-only runs returned 32 of 32 hits. This covers the loaded-image analysis only. The Electron launcher, online services and live campaign progression are separate. The [local session coordinator](route/README.md) stages only verified maps and saves both manual reports and the next mission in SQLite. The prior Linux notes below are historical.
+Use the [player guide](PLAY.md) for Windows setup. The native launcher, private room, briefing reader, game integration and host SQLite store live in [runtime](runtime/). The Rust [relay](relay/) carries the two games and the [planner](route/) decides each transition. The Python coordinator remains a separate rehearsal tool. Do not use it to update a live campaign.
+
+The startup diagnostic resolved 32 of 32 checks on both architectures. Real private pairs then verified a loss, in-room retry, rescue, next briefing and remapped players on T03. The [behavior audit](AUDIT.md) explains how to repeat those checks and how to distinguish a controlled test from an unmodified opening. The [balance review](BALANCE.md) tracks asymmetries. P10 alone receives a verified introduction correction in the temporary playable copy. Its source archive stays intact.
+
+Keep the independent host and guest profiles, game logs, invitation codes, map assets and binaries out of Git. Build and verify a portable copy with the [Windows scripts](windows/README.md#portable-release). Use the same verified archive on each PC. Loopback checks cannot establish connectivity or latency across separate PCs.
 
 ## Earlier Linux handoff
 
@@ -36,9 +40,9 @@ git -C ..\ShieldBattery-coop-dev apply @patches
 
 Follow [windows/README.md](windows/README.md) and the [pinned upstream instructions](https://github.com/ShieldBattery/ShieldBattery/tree/a8fc361d18ae3c10fad631b82c830fbba11fc7b6) to build the Windows client. Use the private runner for live checks. Do not use this development build with Battle.net.
 
-Record which of the 32 SC1_COOP_LOCATOR queries resolve after startup, particularly player mappings, trigger actions, dialogs and map initialization. Save only the build, architecture, query names and booleans. Full logs can contain unrelated personal data. A hit is a candidate, not proof that the corresponding behavior works. If startup stops before reporting, find the first build or initialization error. Keep solo campaign saves separate and avoid public matches with development builds.
+After an installation update, rerun the startup and behavior checks against the new build. Save only the build, architecture, query names and booleans from the probe. Full logs can contain unrelated personal data. Keep solo saves separate and avoid public matches.
 
-## First playable target
+## Regression scenarios
 
 1. In a private session, finish Backwater Station and move to Desperate Alliance. Preserve the players' identities as the slots move from P1/P2 to P2/P3. Verify both clients see the right briefing and starting state. For an initial prototype allow a fresh match process between missions. Existing ShieldBattery match state has a single-match lifetime.
 2. Verify both clients see the committed decision for Brood War Zerg 3. A 2/1 ownership split must select G, while 1/2 must select H. The pack has 21 splits. Preserve exact ownership. If the two clients disagree, keep the last checkpoint and hold the transition.
