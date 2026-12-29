@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import { createReadStream, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync,
   readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { portable } from './portable.mjs'
 import './dependencies.mjs'
 
 const root = resolve(import.meta.dirname, '..')
@@ -42,6 +43,7 @@ const gameDll = join(dist, 'shieldbattery_64.dll')
 const target = join(sb, 'game', 'target', 'x86_64-pc-windows-msvc', release ? 'release' : 'debug', 'shieldbattery.dll')
 assert.equal(await hash(gameDll), await hash(target), 'Unexpected game DLL for ' + mode)
 assert.ok(readFileSync(gameDll).includes('SC1_COOP_TRIG'), 'Compile the co-op game patch first')
+assert.ok(!readFileSync(gameDll).includes('SC1_COOP_VIEW'), 'Local viewport diagnostics cannot ship')
 assert.ok(readFileSync(join(dist, 'sb_init_64.dll')).equals(git('show', 'HEAD:tools/sb_init_64.dll')))
 for (const [name, original] of [['SB_INIT_BINARY_LICENSE.txt', 'tools/SB_INIT_BINARY_LICENSE.txt'],
   ['ShieldBattery-LICENSE.txt', 'LICENSE']]) {
@@ -150,6 +152,7 @@ if (release) {
   mkdirSync(dirname(final), { recursive: true })
   if (archive !== final) renameSync(archive, final)
   Object.assign(summary, { archive: final, sha256: await hash(final), bytes: lstatSync(final).size })
+  portable(summary, staging)
 }
 writeFileSync(join(local, mode + '-package.json'), JSON.stringify(summary, null, 2) + '\n')
 console.log(summary)

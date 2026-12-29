@@ -1,17 +1,30 @@
-param([ValidateSet("lab","release")][string]$Mode = 'lab', [switch]$Report, [switch]$Live,
+param([ValidateSet("lab","release")][string]$Mode = 'lab', [switch]$Report, [switch]$Live, [switch]$Installed,
       [string]$Pack = "$HOME\Downloads\CoopCampaign_v1.2.3.35.zip",
       [string]$Install = "C:\Program Files (x86)\StarCraft")
 $ErrorActionPreference='Stop'
 $local = (Resolve-Path -LiteralPath "$PSScriptRoot\..\local").Path
-$pkg = Get-Content -Raw -LiteralPath "$local\$Mode-package.json" | ConvertFrom-Json
+$pkg = Get-Content -Raw -Encoding UTF8 -LiteralPath "$local\$Mode-package.json" | ConvertFrom-Json
+$copies = @($pkg.host, $pkg.guest)
+if ($Installed) {
+    if ($Mode -ne 'release' -or !$pkg.installed -or (Get-FileHash -LiteralPath $pkg.portable).Hash -ne $pkg.portableSha256) {
+        throw 'Verify the single-file player build first.'
+    }
+    $copies[1] = $pkg.installed
+}
 if ($Live -and ($Report -or (Get-Process -Name StarCraft -ErrorAction SilentlyContinue))) {
     throw 'Close StarCraft and run the live window audit separately.'
 }
 $harnesses = @()
 try {
-  foreach ($entry in $pkg.host, $pkg.guest) {
+  foreach ($entry in $copies) {
     $dir = (Resolve-Path -LiteralPath $entry).Path
-    if (!$dir.StartsWith("$local\build-$Mode-") -or (Split-Path -Parent (Split-Path -Parent $dir)) -ne $local) {
+    $parent = Split-Path -Parent $dir
+    if ($Installed -and $entry -eq $pkg.installed) {
+        $parent = Split-Path -Parent $pkg.host
+        $expected = Join-Path $parent ("First launch " + [char]0xE9 + "\Builds\" + $pkg.version.Substring(0,16) + '-2')
+        if ($dir -ne $expected) { throw 'Unexpected single-file extraction' }
+    }
+    if (!$dir.StartsWith("$local\build-$Mode-") -or (Split-Path -Parent $parent) -ne $local) {
         throw 'Expected an isolated test extraction'
     }
     $test = Join-Path $dir ("ui-audit-" + [guid]::NewGuid().ToString("N") + ".exe")

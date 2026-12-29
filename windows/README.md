@@ -1,6 +1,6 @@
-# Windows startup diagnostic
+# Building and testing on Windows
 
-This check uses the actual installed StarCraft executables and a private ShieldBattery debug build. It runs the existing loaded-image analysis, waits for the diagnostic log to flush and exits **before** the game adapter installs its gameplay hooks or connects to a match. It does not open a lobby, sign into Battle.net, load a mission or use a solo save.
+Players can open a packaged launcher directly. See [the player guide](../PLAY.md) for setup. This guide covers building the Windows application, preparing a [portable release](#portable-release), and checking both commanders in the installed game.
 
 ## Build
 
@@ -20,7 +20,7 @@ The build uses the upstream `game/gates.mjs` formatting and debug build steps. B
 
 ## Desktop launcher
 
-Run `.\windows\build-ui.ps1` for the native x64 Windows Forms application and icon. It uses the Windows .NET Framework compiler. The application expects the complete portable directory, including a matching manifest, map reader, helper binaries and private game runtime. The EXE alone is insufficient. See [the player guide](../PLAY.md) for the host and guest flows.
+Run `.\windows\build-ui.ps1` for the native x64 Windows Forms application and icon. The Windows .NET Framework compiler builds the inner application. That executable requires its complete portable directory, including the manifest, map reader, helper binaries and game runtime. The release packager also builds a standalone executable that contains the entire player ZIP.
 
 ### Two isolated development copies
 
@@ -68,7 +68,11 @@ node windows/desktop-audit.mjs release files
 .\windows\audit-ui.ps1 -Mode release
 ```
 
-The packager uses an explicit file list and verifies the two independent extractions against a SHA-256 manifest. It checks the unmodified upstream helper, attribution and game DLL build output. Only the x64 release goes into the playable ZIP. The host and guest paths and archive checksum are recorded in `local/release-package.json`. Keep the notices with the binaries. Never distribute the debugging tools, either game installation, map archive, session data or a working directory.
+The packager uses an explicit file list and verifies two independent ZIP extractions against a SHA-256 manifest. It checks the original startup helper, notices and game DLL build output. Only the x64 release goes into the player downloads. The packager compiles a single-file executable from the same ZIP. Its integration check verifies a first run, reuse, repair of changed or unexpected files and a final comparison with every manifest entry.
+
+Find the matching EXE, ZIP and checksum list in `local/releases`. The first ten characters of the manifest digest identify the same launcher in both formats. The EXE also names the unpacker revision. The private `local/release-package.json` records all output paths and hashes. Keep all notices with the binaries. Exclude debugging tools, game files, map archives, profiles, credentials and workspace folders.
+
+Run `.\windows\audit-ui.ps1 -Mode release -Installed` to pair a ZIP copy with the unpacked executable in a disposable profile. Add `-Live` to start two game processes. Normal launchers look for local installations, a registered game folder, the Downloads known folder or an archive next to the download. File suggestions still go through the full digest checks.
 
 To compare all 78 missions on the two extractions, first prepare StormLib and the test inputs as described below. Run the following from the repository root.
 
