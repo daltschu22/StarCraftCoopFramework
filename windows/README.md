@@ -12,10 +12,17 @@ From the co-op project root in PowerShell, run the following. Omit `-Offline` fo
 
 ```powershell
 .\windows\build.ps1 -Offline
+.\windows\build-maps.ps1 -Audit
 node .\windows\probe.mjs x86_64 x86
 ```
 
 The build uses the upstream `game/gates.mjs` formatting and debug build steps. Both builds run through `game/build.bat` to refresh `game/dist`. Pass `-FullChecks` for upstream's extra Clippy and test gates. The script defaults to three compiler jobs and disables debug symbols to limit memory pressure. To work on the planner in this shell, run `. .\windows\env.ps1`.
+
+## Mission and briefing reader
+
+`build-maps.ps1` uses the Windows .NET Framework x64 compiler and a digest-checked StormLib 9.40 DLL. It builds the local reader under `local/runtime/bin`. No Rust, Node or Python installation is required to run the compiled reader. Pass `-Pack PATH` with `-Audit` to use a location other than Downloads.
+
+The reader checks the ZIP digest, selected member digest and embedded scenario digest before reading the briefing. It stages a selected mission and its local voice clips in a new private folder. In audit mode only a verified, temporary map is written. The [78-map briefing audit](../evidence/briefings.tsv) contains counts only. It found 559 text cues and 481 voice clips. Each mission has objectives, voiced text and one unvoiced text cue. These checks establish that the content is readable. Playback and synchronization are separate checks.
 
 ## Probe
 

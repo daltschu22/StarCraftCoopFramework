@@ -1,0 +1,70 @@
+import { execFile } from 'node:child_process'
+import { createHash, randomUUID } from 'node:crypto'
+import { existsSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { promisify } from 'node:util'
+import { maps } from '../windows/results.mjs'
+
+const root = resolve(import.meta.dirname, '..')
+export const users = [{ id: 1001, name: 'PilotOne' }, { id: 1002, name: 'PilotTwo' }]
+export const sha256 = data => createHash('sha256').update(data).digest('hex')
+export const roles = id => [Number(maps.get(id).first_slot), Number(maps.get(id).second_slot)]
+
+export async function stage(id, dir, archive, helper) {
+  const map = maps.get(id)
+  if (!map || existsSync(dir)) throw Error('Expected a known mission and a fresh directory')
+  const args = [join(root, 'route', 'maps.tsv'), archive, id, dir]
+  const { stdout } = await promisify(execFile)(helper, args, { windowsHide: true, encoding: 'utf8' })
+    .catch(error => { throw Error(error.stderr?.trim().slice(0, 240) || 'Could not open the campaign archive') })
+  const result = JSON.parse(stdout)
+  if (result.id !== id || result.sha256 !== map.map_sha256 ||
+      result.filename !== 'mission.' + map.relative_path.slice(-3).toLowerCase()) {
+    throw Error('Staged map differs from the selected mission')
+  }
+  const file = join(dir, result.filename)
+  if (sha256(readFileSync(file)) !== map.map_sha256) throw Error('Staged map digest mismatch')
+  const brief = result.brief
+  if (!brief.objectives || !brief.cues.length || !brief.cues.every((c, i) =>
+    c.text && (c.sound == null || (c.sound === 'voice-' + i + '.wav' && existsSync(join(dir, c.sound)))))) {
+    throw Error('Incomplete mission briefing')
+  }
+  return { file, digest: result.sha256, brief, briefHash: sha256(JSON.stringify(brief)) }
+}
+
+// Build the same UMS setup on each side. File paths are local and never sent to a peer.
+export function gameSetup(id, file, reader, digest, gameId = randomUUID(), seed = 431953) {
+  const map = maps.get(id)
+  const bytes = readFileSync(file)
+  if (!map || sha256(bytes) !== digest) throw Error('Different map bytes')
+  const summary = JSON.parse(reader.summarizeMapJson(bytes, '{}'))
+  const slots = []
+  const forces = Array.from({ length: 4 }, () => ({ players: [] }))
+  const races = [map.first_race, map.second_race]
+  let player = 0
+  for (const [i, p] of summary.players.entries()) {
+    if (p.controller < 1 || p.controller > 7) continue
+    const race = ['z', 't', 'p', 't', 't', 'any'][p.race] ?? 't'
+    const human = p.controller === 6
+    if (human && (roles(id)[player] !== i + 1 || races[player] !== race.toUpperCase())) {
+      throw Error('Map player order or race differs from the campaign catalog')
+    }
+    if (!forces[p.force]) throw Error('Unknown map force')
+    slots.push({ id: 's' + i, playerId: i, typeId: p.controller, teamId: p.force + 1, race,
+      type: human ? 'human' : 'umsComputer', userId: human ? users[player++].id : undefined })
+    forces[p.force].players.push({ id: i, race })
+  }
+  if (player !== 2 || new Set(slots.filter(s => s.userId).map(s => s.teamId)).size !== 1) {
+    throw Error('Expected two allied humans')
+  }
+  const mapData = {
+    height: summary.height, width: summary.width, tileset: summary.tileset,
+    slots: slots.length, umsSlots: 2, umsForces: forces.filter(f => f.players.length),
+    isEud: summary.usesEud,
+  }
+  const hash = createHash('sha256').update(file.slice(-3).toLowerCase()).update(bytes).digest('hex')
+  return {
+    map: { id, hash, name: map.title, description: '', mapData, imageVersion: 0 },
+    name: 'Coop ' + id, mapPath: file, gameType: 'ums', slots, users, seed,
+    host: slots.find(s => s.userId === users[0].id), turnRate: 24, gameId,
+  }
+}
