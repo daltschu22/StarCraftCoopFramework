@@ -96,6 +96,8 @@ In a separate live run, both downloaded clients used a host-only virtual Etherne
 
 Two v0.1.1 player extractions and the separately downloaded authoring kit ran a [custom campaign](evidence/package-custom-13515-x86_64.tsv) in real local games. The host opened a folder and the guest opened the packaged ZIP. Both lost C01 on Regular, retried on Easy and followed trigger 3 to C03. Both players moved from P1/P2 to P3/P8 and the next mission used Regular because it had no Easy variant. Only the host recorded the three attempts and completion.
 
+The [other branch](evidence/package-custom-resume-13515-x86_64.tsv) started C01 on Easy and used trigger 2 to reach C02. Both launchers closed after C01. On restart they restored their map choices, then the players swapped the folder and ZIP. The host reopened the saved campaign with a new invitation. Both completed C02 on Regular in P1/P2. The host's history contained both attempts and the correct branch. The guest had no attempts.
+
 Both releases produced the same [78 Regular map pairs](evidence/package-maps-13515-x86_64.tsv), [five extra camera pairs](evidence/package-views-13515-x86_64.tsv) and [83 Easy pairs](evidence/package-easy-13515-x86_64.tsv). The host read the ZIP and the guest used installed maps. A guide-only change allowed the same briefing, while a changed trigger catalog [prevented the room from starting](evidence/package-compatibility.tsv). Both v0.1.1 windows exported matching reports through the recorded T03 victory at frame 29,033, including 121 sync checks, 40 trigger changes and 240 commander samples.
 
 ### Room results

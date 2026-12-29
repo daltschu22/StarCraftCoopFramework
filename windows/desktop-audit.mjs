@@ -13,8 +13,9 @@ import { install, waitForPlayer } from './probe.mjs'
 
 const [mode, test = 'files'] = process.argv.slice(2)
 const preview = mode === 'preview'
-assert.ok(preview ? ['files', 'custom'].includes(test) : ['release', 'lab'].includes(mode) &&
-  (['files', 'reconnect', 'compatibility', 'custom'].includes(test) || mode === 'release' && test === 'upgrade'))
+const customTest = test === 'custom' || test === 'custom-resume'
+assert.ok(preview ? test === 'files' || customTest : ['release', 'lab'].includes(mode) &&
+  (['files', 'reconnect', 'compatibility'].includes(test) || customTest || mode === 'release' && test === 'upgrade'))
 const local = resolve(import.meta.dirname, '..', 'local')
 const kit = preview && JSON.parse(readFileSync(join(local, 'custom.json')))
 const pkg = preview ? { host: kit.app, kit: kit.kit, guest: join(dirname(kit.app), 'verify-Coop-Player-Preview'),
@@ -45,10 +46,10 @@ function launch(index, profileName, dir = index === 0 ? pkg.host : pkg.guest, ve
           const { value, done } = await lines.next()
           if (done) throw Error('Worker stopped waiting for ' + type)
           const msg = JSON.parse(value)
-          if (test === 'custom' && ['trigger', 'state', 'synced', 'objectives'].includes(msg.type)) side.events.push(msg)
+          if (customTest && ['trigger', 'state', 'synced', 'objectives'].includes(msg.type)) side.events.push(msg)
           if (msg.type === type && check(msg)) return msg
           if (msg.type === 'failure') throw Error('Worker rejected ' + type + ' on side ' + index +
-            (test === 'custom' ? ' ' + msg.message : ''))
+            (customTest ? ' ' + msg.message : ''))
         }
       } finally { clearTimeout(limit) }
     },
@@ -276,49 +277,72 @@ async function reconnect() {
 // independently packed ZIP must share the same campaign and save identity.
 async function custom() {
   waitForPlayer()
+  const resume = test === 'custom-resume'
+  const branch = resume ? 2 : 3
+  const last = resume ? 'C02' : 'C03'
+  const rounds = [['C01', 'easy', 'NEXT'], [last, 'regular', 'END']]
+  if (!resume) rounds.unshift(['C01', 'regular', 'RETRY'])
   const folder = join(work, 'campaign')
   const zip = join(work, 'Live signal.zip')
   assert.ok(pkg.kit, 'Prepare the map kit with the player downloads first')
   const options = { windowsHide: true, encoding: 'utf8',
     env: { ...process.env, COOP_QA_RELEASE: mode === 'release' ? '1' : '0' } }
-  execFileSync('python', [resolve(local, '..', 'custom', 'test_maps.py'), folder, '--live'], options)
+  execFileSync('python', [resolve(local, '..', 'custom', 'test_maps.py'), folder, resume ? '--live-left' : '--live'], options)
   const result = JSON.parse(execFileSync(join(pkg.kit, 'coop-pack.exe'), ['pack', folder, zip], options))
   assert.ok(result.ok && /^[a-f0-9]{64}$/.test(result.campaignSha256))
   assert.deepEqual(result.missions[0].branches, { 2: 'C02', 3: 'C03' })
-  const sides = [launch(0, 'Host'), launch(1, 'Guest')]
-  const [host, guest] = sides
+  let sides, host, guest, code
   const wait = type => Promise.all(sides.map(side => side.wait(type)))
   const inputs = { ...config, archive: '' }
-  const codes = await Promise.all(sides.map(async (side, i) => {
-    await side.home()
-    side.send('select', { file: i ? zip : folder })
-    const pack = await side.wait('home')
-    assert.ok(pack.custom && pack.missions.length === 3 && pack.packCode === result.campaignSha256.slice(0, 10))
-    assert.deepEqual(pack.missions.map(m => m.easyAvailable), [true, false, false])
-    side.send('check', inputs)
-    assert.equal((await side.wait('checked')).maps, 3)
-    return pack.multiplayer
-  }))
-  assert.equal(codes[0], codes[1])
-  host.send('host', { ...inputs, ip: '127.0.0.1', mission: 'C01' })
-  guest.send('join', { ...inputs, invite: (await host.wait('hosting')).invite })
-  const rounds = [['C01', 'regular', 'RETRY'], ['C01', 'easy', 'NEXT'], ['C03', 'regular', 'END']]
+  async function enter(reopen) {
+    host = launch(0, 'Host')
+    guest = launch(1, 'Guest')
+    sides = [host, guest]
+    const packs = await Promise.all(sides.map(async (side, i) => {
+      const initial = await side.wait('home')
+      assert.equal(initial.custom, reopen)
+      // On restart, verify automatic recovery and then swap the ZIP and
+      // folder. Save identity must follow pack contents across both forms.
+      const sources = [folder, zip]
+      const paths = [join(folder, 'campaign.json'), zip]
+      if (reopen) assert.equal(initial.packFile, paths[i])
+      const source = reopen ? 1 - i : i
+      side.send('select', { file: sources[source] })
+      const pack = await side.wait('home')
+      assert.equal(pack.packFile, paths[source])
+      assert.ok(pack.custom && pack.missions.length === 3 && pack.packCode === result.campaignSha256.slice(0, 10))
+      assert.deepEqual(pack.missions.map(m => m.easyAvailable), [true, false, false])
+      assert.deepEqual(pack.campaigns, initial.campaigns)
+      assert.equal(pack.campaigns.length, reopen && !i ? 1 : 0)
+      side.send('check', inputs)
+      assert.equal((await side.wait('checked')).maps, 3)
+      return pack
+    }))
+    code ??= packs[0].multiplayer
+    assert.ok(packs.every(p => p.multiplayer === code))
+    const saved = packs[0].campaigns[0]
+    if (reopen) assert.ok(saved.mission === last && saved.attempt === 1 && saved.difficulty === 'regular')
+    const selection = reopen ? { campaign: saved.id } : { mission: 'C01', difficulty: rounds[0][1] }
+    host.send('host', { ...inputs, ip: '127.0.0.1', ...selection })
+    guest.send('join', { ...inputs, invite: (await host.wait('hosting')).invite })
+  }
+  await enter(false)
   const rows = ['mission\tslots\tdifficulty\tframe\tsamples\tchanges\tbranch\tdecision\tmanifest_sha256']
   for (const [i, [id, level, kind]] of rounds.entries()) {
     const briefs = await wait('briefing')
-    const slots = id === 'C01' ? [1, 2] : [3, 8]
+    const slots = id === 'C03' ? [3, 8] : [1, 2]
     assert.deepEqual(briefs[0].brief, briefs[1].brief)
     assert.deepEqual(briefs.map(b => b.role), [0, 1])
     for (const b of briefs) {
       assert.equal(b.id, id)
       assert.equal(b.attempt, i + 1)
-      assert.equal(b.difficulty, 'regular')
+      assert.equal(b.difficulty, i === 0 ? level : 'regular')
       assert.equal(b.easyAvailable, id === 'C01')
       assert.deepEqual(b.slots, slots)
     }
     let round = briefs[0].round
     assert.equal(round, briefs[1].round)
-    if (level === 'easy') {
+    if (level !== briefs[0].difficulty) {
       guest.send('ready', { round })
       await host.wait('ready', m => m.peer && !m.local)
       host.send('difficulty', { round, difficulty: level })
@@ -335,48 +359,54 @@ async function custom() {
       console.log('Observed records', host.events.filter(e => e.type === 'trigger').map(e =>
         [e.frame, e.role, e.record, e.cursor]))
     }
-    assert.equal(reports[0].trace, ['loss', 'win,record:3', 'win'][i])
+    assert.equal(reports[0].trace, kind === 'RETRY' ? 'loss' : kind === 'NEXT' ? 'win,record:' + branch : 'win')
     for (const side of sides) {
       const state = side.events.find(m => m.type === 'state' && m.frame === 240)
       assert.ok(state?.state.allies.every(Boolean) && state.players.every(p => p.mobile > 0))
       assert.ok(side.events.some(m => m.type === 'objectives' && m.text === 'Reach the relay.'))
-      const triggers = side.events.filter(m => m.type === 'trigger' && m.record === (id === 'C01' ? 3 : 1))
+      const triggers = side.events.filter(m => m.type === 'trigger' && m.record === (id === 'C01' ? branch : 1))
       assert.deepEqual([...new Set(triggers.map(t => t.role))].sort(), [0, 1])
     }
     sides.forEach(s => s.send('return'))
     const pair = await wait('complete')
     for (const [n, m] of pair.entries()) {
       assert.equal(m.kind, kind)
-      assert.equal(m.next, ['C01', 'C03', undefined][i])
+      assert.equal(m.next, rounds[i + 1]?.[0])
       assert.ok(sides[n].events.some(t => t.type === 'synced' && t.frame === 240))
     }
     const { frame, samples, events, record } = reports[0]
     console.log('Custom', id, level, kind, 'frame', frame, 'events', events)
     rows.push([id, slots, level, frame, samples, events, record ?? '', kind, pkg.version].join('\t'))
-    if (kind !== 'END') host.send('advance', { round })
+    if (resume && kind === 'NEXT') {
+      await Promise.all(sides.map(s => s.close()))
+      await enter(true)
+    } else if (kind !== 'END') host.send('advance', { round })
   }
   await Promise.all(sides.map(s => s.close()))
   for (const side of sides) {
     const db = new DatabaseSync(join(side.profile, 'Custom', result.campaignSha256, 'campaigns.sqlite3'), { readOnly: true })
     try {
-      const history = db.prepare('SELECT mission,difficulty,decision FROM history ORDER BY attempt').all()
+      const history = db.prepare('SELECT mission,difficulty,decision,branch,destination FROM history ORDER BY attempt').all()
       assert.deepEqual(history.map(r => [r.mission, r.difficulty, r.decision]), side === host ? rounds : [])
       if (side === host) {
         const save = db.prepare('SELECT * FROM campaigns').get()
-        assert.ok(save.completed && save.mission === 'C03' && save.attempt === 3 && !save.active)
+        assert.ok(save.completed && save.mission === last && save.attempt === rounds.length && !save.active)
+        const chosen = history.find(h => h.decision === 'NEXT')
+        assert.ok(chosen.branch === branch && chosen.destination === last)
       }
     } finally { db.close() }
   }
-  if (mode === 'release') writeFileSync(resolve(local, '..', 'evidence', 'package-custom-13515-x86_64.tsv'),
+  if (mode === 'release') writeFileSync(resolve(local, '..', 'evidence', 'package-' + test + '-13515-x86_64.tsv'),
     rows.join('\n') + '\n')
-  console.log('PASS live custom folder and ZIP, retry, branch, slot switch, completed host save')
+  console.log('PASS live custom folder and ZIP, branch', branch, resume ? 'restarted and swapped sources' :
+    'retry and slot switch', 'completed host save')
 }
 
 try {
   if (test === 'files') for (const index of [0, 1]) await files(index)
   else if (test === 'compatibility') await compatibility()
   else if (test === 'upgrade') await upgrade()
-  else if (test === 'custom') await custom()
+  else if (customTest) await custom()
   else await reconnect()
 } finally {
   await Promise.allSettled([...active].map(side => side.close()))

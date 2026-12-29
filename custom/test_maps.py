@@ -12,6 +12,7 @@ import sys
 
 root = Path(__file__).resolve().parents[1]
 base = root / "local"
+live_pair = sys.argv[2:] in (["--live"], ["--live-left"])
 config = "release-package.json" if os.environ.get("COOP_QA_RELEASE") == "1" else "custom.json"
 kit = Path(json.loads((base / config).read_text("utf8"))["kit"])
 storm = c.WinDLL(str(kit / "bin/StormLib.dll"), use_last_error=True)
@@ -87,7 +88,7 @@ def make(path, slots=(0, 1), forces=(0, 0), alliance=10, title="Relay", branch=F
         extra = units[-36:]
         struct.pack_into("<IHH", extra, 0, 3, 480, 448)
         units += extra
-    if sys.argv[2:] == ["--live"]:
+    if live_pair:
         # StarCraft records a draw when every active slot wins. Give the
         # two allied humans an opposing computer on a separate force.
         owner[5], force[5], race[5] = 5, 1, 0
@@ -124,7 +125,7 @@ def make(path, slots=(0, 1), forces=(0, 0), alliance=10, title="Relay", branch=F
         ("STR ", header + body), ("SPRP", struct.pack("<HH", 1, 2)),
         ("FORC", force), ("MRGN", bytes(255 * 20)), ("TRIG", b"" if no_triggers else triggers),
     ]
-    if sys.argv[2:] == ["--live"]:
+    if live_pair:
         # The map reader accepts a small diagnostic CHK. StarCraft also
         # needs editor settings for a playable map. Use the local editor
         # sections only, keeping our terrain, placements and scripts.
@@ -156,7 +157,7 @@ def make(path, slots=(0, 1), forces=(0, 0), alliance=10, title="Relay", branch=F
 
 if __name__ == "__main__":
     directory = Path(sys.argv[1]).resolve()
-    live = (sys.argv[2:] == ["--live"] and directory.name == "campaign"
+    live = (live_pair and directory.name == "campaign"
             and directory.parent.name.startswith("desktop-") and directory.parent.parent == base)
     if not live and (directory.parent != base or not directory.name.startswith("exercise-")):
         raise ValueError("Expected a new local exercise directory")
@@ -164,11 +165,11 @@ if __name__ == "__main__":
         check_asset(directory / "Co-op.scm")
         sys.exit(0)
     directory.mkdir()
-    if sys.argv[2:] == ["--live"]:
-        # These small maps run through real UMS results. Use a non-default
-        # branch, followed by a different slot pair without an Easy variant.
+    if live_pair:
+        # The regular loss can be retried on Easy. The second exercise
+        # starts on Easy and reaches the other branch before a restart.
         make(directory / "fork.scx", branch="right", lose_first=True)
-        make(directory / "retry.scx", branch="right")
+        make(directory / "retry.scx", branch="left" if sys.argv[2] == "--live-left" else "right")
         make(directory / "left.scx", title="Left")
         make(directory / "right.scx", title="Right", slots=(2, 7))
         (directory / "campaign.json").write_text(json.dumps({

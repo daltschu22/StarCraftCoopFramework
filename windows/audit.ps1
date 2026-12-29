@@ -56,8 +56,10 @@ try {
             & "$PSScriptRoot\audit-ui.ps1" -Mode release -Report
             & "$PSScriptRoot\audit-ui.ps1" -Mode release -Installed -Live
             if ($pkg.kit) {
-                Assert-CoopGamesClosed
-                Invoke-CoopCheck $node @('--no-warnings', 'windows/desktop-audit.mjs', 'release', 'custom')
+                foreach ($exercise in 'custom', 'custom-resume') {
+                    Assert-CoopGamesClosed
+                    Invoke-CoopCheck $node @('--no-warnings', 'windows/desktop-audit.mjs', 'release', $exercise)
+                }
             }
             Assert-CoopGamesClosed
             Invoke-CoopCheck $node @('--no-warnings', 'windows/desktop-audit.mjs', 'release', 'reconnect')

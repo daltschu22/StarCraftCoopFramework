@@ -45,7 +45,7 @@ Before publishing, exercise the actual GitHub downloads locally. The hosted runn
 
 1. Download the player and map kit artifacts from a trusted run of this repository. Extract the outer artifacts into separate empty directories. Keep the EXE, player ZIP and player checksum list together. Keep the map kit ZIP and its checksum list together. Compare the lists with the hashes printed in the completed workflow.
 2. Check out the matching source revision. Run `.\windows\prepare-downloads.ps1 -Directory <player-folder> -KitDirectory <kit-folder>`. This verifies both packages, extracts two player copies and tests the EXE unpacker in an isolated profile. It selects the copies in `local/release-package.json`. Omit `-KitDirectory` for player-only checks. For checksums alone, use `.\windows\verify-downloads.ps1 -Directory <player-folder>`.
-3. With StarCraft closed, run `.\windows\audit.ps1 -Mode Release`. It uses the selected binaries and your local game and map files. With a kit selected, it also runs a custom campaign from a folder on one side and the kit's ZIP on the other, including a retry, difficulty change, branch and slot change.
+3. With StarCraft closed, run `.\windows\audit.ps1 -Mode Release`. It uses the selected binaries and your local game and map files. With a kit selected, it also exercises both branches of a custom campaign. One run covers a retry, difficulty change and slot change. The other restarts both launchers, swaps the folder and ZIP between players and resumes the host checkpoint.
 4. To exercise the six mission corrections on Easy, run `.\windows\audit.ps1 -Mode ReleaseEasy` separately. For a single retry, add `-Only easy-landing`. List the plan names with `node windows/room-audit.mjs --list-easy`. The launcher stages the actual Easy map, including both camera votes on P10. The runner adds only the inputs from the matching Regular exercise. Both launchers must agree on the mission triggers, results and checkpoint. Follow-up openings end with a deliberate disconnect.
 
 ### Check an update without starting a game
@@ -65,6 +65,8 @@ The first check needs the map kit. The second pairs a ZIP extraction with the EX
 Look in `local/room-release-<name>.log`. A timeout reports the last synchronized frame, the last observed mission record and any pending test step from each client when available. Confirm the test actually produced the required game state before changing the mission. For example, a computer that can rebuild a Nexus can legitimately prevent a retreat.
 
 After the other games finish, rerun the affected plan with `.\windows\audit.ps1 -Mode Release -Only retreat` or `.\windows\audit.ps1 -Mode ReleaseEasy -Only easy-retreat`. The runner replaces the log for that plan. A previous table may still exist after a failure, so check the latest pass message and match its build digest to `local/release-package.json`.
+
+To repeat just one custom branch, use `node windows/desktop-audit.mjs release custom` for the retry and slot change, or `node windows/desktop-audit.mjs release custom-resume` for the restart and save check. Both use disposable profiles and require the selected map kit.
 
 ## Build
 
