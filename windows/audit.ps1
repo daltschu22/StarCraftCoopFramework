@@ -2,7 +2,8 @@
 # verifies existing captures and never starts StarCraft.
 param(
     [ValidateSet('Recheck', 'Resume', 'Release', 'ReleaseEasy')][string]$Mode = 'Recheck',
-    [string[]]$Only = @()
+    [string[]]$Only = @(),
+    [ValidateRange(1, 2)][int]$Pairs = 1
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
@@ -20,6 +21,7 @@ function Invoke-CoopCheck {
 Push-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
 try {
     $packaged = $Mode -in 'Release', 'ReleaseEasy'
+    if ($Pairs -gt 1 -and $Mode -ne 'Resume') { throw 'Parallel pairs are only supported for Resume.' }
     if ($packaged) {
         $pkg = Get-Content -LiteralPath .\local\release-package.json -Raw | ConvertFrom-Json
         if ($pkg.mode -ne 'release' -or (Get-FileHash -LiteralPath $pkg.archive).Hash -ne $pkg.sha256) {
@@ -71,6 +73,7 @@ try {
             $arch = if ($name -eq 'quick') { 'x86' } else { 'x86_64' }
             $flag = if ($Mode -eq 'Recheck') { '--verify-only' } else { '--resume' }
             $arguments = @('windows/sweep.mjs', $name, $arch, $flag, "--inputs-sha256=$inputs")
+            if ($Pairs -gt 1) { $arguments += '--jobs=2' }
             $prefix = if ($Mode -eq 'Recheck') { 'recheck' } else { 'sweep' }
             $log = "local/$prefix-$name-$arch.log"
         }
@@ -78,7 +81,11 @@ try {
         & $node @arguments 2>&1 | Tee-Object -FilePath $log
         if ($LASTEXITCODE) { $failures += $name }
     }
-    if ($failures.Count) { throw "Incomplete checks in $failures. See the individual logs in local." }
+    if ($failures.Count) {
+        $retry = ".\windows\audit.ps1 -Mode $Mode -Only '" + ($failures -join "','") + "'"
+        if ($Pairs -gt 1) { $retry += " -Pairs $Pairs" }
+        throw "Incomplete checks in $failures. See the logs in local. Retry just these checks with `n$retry"
+    }
     if (!$Only.Count -and !$packaged) {
         foreach ($report in 'coverage', 'opening-balance', 'pressure') {
             Invoke-CoopCheck $node @("windows/$report.mjs", '--publish')

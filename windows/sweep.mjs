@@ -1,7 +1,9 @@
-// Serialize games so there are never more than two StarCraft processes per sweep.
-import { execFileSync, spawnSync } from 'node:child_process'
+// One pair by default. A second isolated pair is opt-in on machines with room.
+import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { once } from 'node:events'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { freemem } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { maps } from './results.mjs'
@@ -15,8 +17,10 @@ if (!group || !['x86', 'x86_64'].includes(arch)) {
   throw Error('Use one of ' + Object.keys(groups).join(', ') + ' and x86_64 or x86')
 }
 const selected = options.filter(o => o.startsWith('--case=')).map(o => o.slice(7))
+const parallel = options.includes('--jobs=2')
 const inputHash = options.find(o => /^--inputs-sha256=[a-f0-9]{64}$/.test(o))
-if (options.some(o => !o.startsWith('--case=') && !['--resume', '--verify-only', inputHash].includes(o)) ||
+if ((parallel && options.includes('--verify-only')) ||
+    options.some(o => !o.startsWith('--case=') && !['--resume', '--verify-only', '--jobs=2', inputHash].includes(o)) ||
     selected.some(item => !group.includes(item))) throw Error('Unexpected option or case outside this suite')
 const cases = selected.length ? group.filter(item => selected.includes(item)) : group
 const dir = join(root, 'local', 'audit-' + arch)
@@ -75,6 +79,43 @@ if (group.some(item => maps.get(item.split(':')[0]).next === 'branch')) columns.
 columns.push('scenario_sha256', 'dll_sha256')
 const lines = [columns.join('\t')]
 const failures = []
+const running = new Set()
+const freeMiB = () => Math.floor(freemem() / 1048576)
+let pairMiB = 0, fatal
+
+async function play(slot, args, prefix) {
+  const started = Date.now()
+  const before = freeMiB()
+  const sibling = [...running].find(s => s !== slot)
+  const child = spawn(process.execPath, [join(root, 'windows', 'pair.mjs'), ...args], {
+    windowsHide: true, stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+    env: { ...process.env, COOP_VERBOSE: '1', COOP_CAPTURE: '1', COOP_SIBLING_PID: String(sibling?.pid ?? 0) },
+  })
+  slot.pid = child.pid
+  const seconds = () => ((Date.now() - started) / 1000).toFixed(1) + 's'
+  child.on('message', value => {
+    if (value === 'launched') slot.launched.resolve()
+    if (value !== 'loaded' || slot.loaded) return
+    const free = freeMiB()
+    if (!sibling) pairMiB = Math.max(pairMiB, 1280, before - free + 128)
+    console.log(prefix, 'loaded in', seconds(), free, 'MiB free')
+    slot.loaded = true
+    slot.launched.resolve()
+    slot.ready.resolve()
+  })
+  const output = { stdout: '', stderr: '' }
+  for (const key of ['stdout', 'stderr']) {
+    child[key].setEncoding('utf8').on('data', chunk => {
+      if (output[key].length + chunk.length > 32 * 1024 * 1024) {
+        output.error = Error('Diagnostic output exceeded the per-pair limit')
+      } else output[key] += chunk
+    })
+  }
+  // Do not kill a worker on a parent timeout. The worker owns the game
+  // processes and must be able to wait for both exits even after standby.
+  const [status, signal] = await once(child, 'close')
+  return { ...output, status, signal, elapsed: seconds() }
+}
 
 // Recheck cached observations against today's acceptance criteria and
 // today's exact scenario input. A changed exercise must run again.
@@ -92,7 +133,7 @@ function previous(stored, id, test, goal) {
     console.log('Rechecking in game after changed criteria', error.message)
   }
 }
-for (const [index, item] of cases.entries()) {
+async function exercise(index, item, slot) {
   const [id, test] = item.split(':')
   const goal = test ? 240 : openingFrames(id)
   const file = join(dir, item.replace(':', '-') + '.json')
@@ -107,34 +148,61 @@ for (const [index, item] of cases.entries()) {
     await betweenGames()
     if (hash(dll) !== build) throw Error('Game build changed during the suite. Restart with --resume.')
     if (existsSync(file)) renameSync(file, file + '.previous')
+    if (fatal) return
     console.log(prefix, 'starting')
-    const result = spawnSync(process.execPath, [join(root, 'windows', 'pair.mjs'), id, arch, String(goal),
-      ...(test ? [test] : [])], { encoding: 'utf8', windowsHide: true, maxBuffer: 32 * 1024 * 1024,
-      // The pair runner bounds its polling loop and closes both games in
-      // finally. A parent wall-clock timeout can orphan them during standby.
-      env: { ...process.env, COOP_VERBOSE: '1', COOP_CAPTURE: '1' } })
+    const result = await play(slot, [id, arch, String(goal), ...(test ? [test] : [])], prefix)
     const pass = result.stdout?.match(/^PASS (\{.+\})\r?$/m)?.[1]
     const captured = result.stdout?.match(/^CAPTURE (\{.+\})\r?$/m)?.[1]
     if (result.error || result.status !== 0 || !pass || !captured) {
       const error = result.stderr?.trim().slice(-450) || result.error?.message || 'Interrupted'
       console.error(prefix, 'FAIL', error)
       writeFileSync(file + '.failed.log', (result.stdout ?? '') + '\n' + error)
-      if (result.signal || result.status == null || /Cancel|Close StarCraft/.test(error)) process.exit(1)
+      if (result.signal || result.status == null || /Cancel|Close StarCraft/.test(error)) throw Error(error)
       failures.push(item)
-      continue
+      return
     }
     const capture = JSON.parse(captured)
     if (inputHash && capture.scenario !== inputs.get(item)) throw Error('Changed scenario for ' + item)
     evidence = { ...JSON.parse(pass), scenario_sha256: capture.scenario }
-    console.log(prefix, 'PASS', evidence.decision || '', 'frame', evidence.frame)
+    console.log(prefix, 'PASS', evidence.decision || '', 'frame', evidence.frame, 'in', result.elapsed)
     writeFileSync(file + '.tmp', JSON.stringify({ build, source: maps.get(id).map_sha256,
       observed: new Date().toISOString(), evidence, ...capture }) + '\n')
     renameSync(file + '.tmp', file)
     rmSync(file + '.failed.log', { force: true })
   }
   if (evidence.id !== id || evidence.test !== (test ?? 'opening')) throw Error('Unexpected run in ' + file)
-  lines.push(columns.map(k => k === 'dll_sha256' ? build : evidence[k] ?? '').join('\t'))
+  lines[index + 1] = columns.map(k => k === 'dll_sha256' ? build : evidence[k] ?? '').join('\t')
 }
+
+for (const [index, item] of cases.entries()) {
+  while (running.size && !fatal) {
+    const [peer] = running
+    if (parallel && running.size === 1) {
+      // Measure the first pair after both games have loaded. Keep at least
+      // 1.5 GiB in reserve in addition to the measured cost of another pair.
+      // On short openings a slot can free up while its neighbor is loading.
+      // Only overlap those loads if there is still room for two full pairs.
+      if (pairMiB && !peer.loaded) {
+        await Promise.race([peer.launched.promise, peer.done])
+        if (!running.has(peer) || fatal) continue
+        if (!peer.loaded && freeMiB() >= 2 * pairMiB + 1536) break
+      }
+      if (!peer.loaded) {
+        await Promise.race([peer.ready.promise, peer.done])
+        continue
+      }
+      if (freeMiB() >= pairMiB + 1536) break
+      console.log('Keeping one pair active due to available memory')
+    }
+    await Promise.race([...running].map(s => s.done))
+  }
+  if (fatal) break
+  const slot = { launched: Promise.withResolvers(), ready: Promise.withResolvers() }
+  running.add(slot)
+  slot.done = exercise(index, item, slot).catch(error => { fatal ??= error }).finally(() => running.delete(slot))
+}
+await Promise.all([...running].map(s => s.done))
+if (fatal) throw fatal
 if (failures.length) {
   console.error('Failed', failures.join(', '))
   process.exitCode = 1

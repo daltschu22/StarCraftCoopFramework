@@ -15,7 +15,18 @@ const names = readFileSync(join(root, 'evidence', 'locators.tsv'), 'utf8')
   .trimEnd().split(/\r?\n/).slice(1).map(line => line.split('\t')[0])
 const loaded = new Map()
 
-export function waitForPlayer() {
+export function waitForPlayer(sibling = 0) {
+  if (sibling) {
+    check(Number.isSafeInteger(sibling) && sibling > 0 && process.connected, 'Invalid audit worker')
+    try {
+      execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', join(root, 'windows', 'wait-room.ps1'),
+        '-SiblingId', String(sibling), '-SupervisorId', String(process.ppid)],
+      { windowsHide: true, stdio: ['ignore', 'inherit', 'inherit'] })
+    } catch {
+      throw Error('Close StarCraft before the paired check or verify access to the process list')
+    }
+    return
+  }
   const task = name => execFileSync('tasklist.exe', ['/FI', 'IMAGENAME eq ' + name, '/NH'],
     { encoding: 'utf8', windowsHide: true }).toLowerCase().includes(name.toLowerCase())
   if (task('Campaign Co-op.exe')) {

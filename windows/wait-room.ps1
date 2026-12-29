@@ -1,5 +1,6 @@
 # A launcher can have a room open before either game starts. Check only the
 # connection state of its worker. An idle setup window can remain open.
+param([int]$SiblingId = 0, [int]$SupervisorId = 0)
 $ErrorActionPreference = 'Stop'
 function Test-CoopOpenRoom {
     foreach ($app in (Get-Process -Name 'Campaign Co-op' -ErrorAction SilentlyContinue)) {
@@ -22,4 +23,19 @@ while (Test-CoopOpenRoom) {
     if (!$announced) { Write-Output 'Waiting for the active co-op room to close before testing.' }
     $announced = $true
     Start-Sleep -Seconds 4
+}
+
+# A parallel sweep may overlap one other pair from this same supervisor.
+# Never exempt a game by name alone or trust a stale process ID.
+if ($SiblingId) {
+    $games = @(Get-CimInstance Win32_Process -Filter "Name='StarCraft.exe'" -Property ParentProcessId)
+    if ($games.Count) {
+        $worker = Get-CimInstance Win32_Process -Filter "Name='node.exe' AND ProcessId=$SiblingId"
+        $scriptPath = Join-Path $PSScriptRoot 'pair.mjs'
+        if (!$SupervisorId -or !$worker -or $worker.ParentProcessId -ne $SupervisorId -or
+            !$worker.CommandLine -or $worker.CommandLine.IndexOf($scriptPath, [StringComparison]::OrdinalIgnoreCase) -lt 0 -or
+            $games.Count -gt 2 -or @($games | Where-Object { $_.ParentProcessId -ne $SiblingId }).Count) {
+            throw 'Close StarCraft before the paired check'
+        }
+    }
 }

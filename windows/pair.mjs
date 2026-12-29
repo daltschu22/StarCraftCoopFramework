@@ -1,11 +1,12 @@
 // Run the two sides of a real UMS lobby on this computer. Nothing listens off-host.
-import { execFileSync, spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { promisify } from 'node:util'
 import { dependency, install, launcher, verifyBuild, waitForPlayer } from './probe.mjs'
 import { checkRun } from './checks.mjs'
 import { maps, observed, table } from './results.mjs'
@@ -19,9 +20,10 @@ async function scenario(id, peer, reader, test, views) {
   const source = maps.get(id)
   if (!source) throw Error('Unknown co-op map')
   if (test && test !== 'idle') {
-    const fixture = JSON.parse(execFileSync('python',
+    const { stdout } = await promisify(execFile)('python',
       [join(root, 'windows', 'fixture.py'), id, test, peer.dir, ...(views ? ['--story-views'] : [])],
-      { windowsHide: true, encoding: 'utf8' }))
+      { windowsHide: true, encoding: 'utf8' })
+    const fixture = JSON.parse(stdout)
     if (fixture.source !== source.map_sha256 || fixture.sha256 === source.map_sha256) throw Error('Unverified fixture')
     peer.scenario = fixture.scenario
     peer.proofs.push(...fixture.steps)
@@ -52,8 +54,12 @@ function configure(peer, setup, credentials) {
   send(peer, 'blockedUsers', [])
   send(peer, 'serverConfig', { serverUrl: 'http://127.0.0.1:1' })
   send(peer, 'settings', {
-    local: { gameWinX: 20 + index * 660, gameWinY: 60, gameWinWidth: 640, gameWinHeight: 480 },
+    // Skip the HD texture cache in disposable trigger tests. Leave the
+    // camera audit and both packaged players on their usual graphics path.
+    local: { gameWinX: 20 + index * 660, gameWinY: 60, gameWinWidth: 640, gameWinHeight: 480,
+      disableHd: peer.lowMemory },
     scr: { displayMode: 0, musicOn: false, soundOn: false, selectedSkin: 'default',
+      ...(peer.lowMemory ? { hdGraphicsOn: false } : {}),
       showBonusSkins: false, fpsLimitOn: true, fpsLimit: 30 }, settingsFilePath, language: 'en',
   })
   send(peer, 'netcodeV2Setup', credentials)
@@ -95,7 +101,9 @@ function inspect(peer) {
 
 export async function run(id, arch, goal, test, onViews) {
   if (!Number.isSafeInteger(goal) || goal < 240 || goal > 14400 || goal % 240) throw Error('Expected a frame goal divisible by 240')
-  waitForPlayer()
+  const supervised = process.connected && process.env.COOP_CAPTURE === '1'
+  waitForPlayer(supervised ? Number(process.env.COOP_SIBLING_PID) : 0)
+  if (supervised && !process.connected) throw Error('Cancelled')
   const client = await launcher()
   const views = typeof onViews === 'function'
   const binaries = verifyBuild(arch, views)
@@ -103,6 +111,7 @@ export async function run(id, arch, goal, test, onViews) {
   const { WebSocketServer } = await dependency('ws', '8.22.0')
   const work = mkdtempSync(join(local, 'pair-'))
   const peers = users.map((user, index) => ({ index, dir: join(work, 'client' + index),
+    lowMemory: !views && process.env.COOP_CAPTURE === '1',
     key: randomUUID(), started: false, checkpoints: new Map(), observations: [], proofs: [],
     liveSamples: new Map(), channel: [] }))
   let relay
@@ -110,9 +119,13 @@ export async function run(id, arch, goal, test, onViews) {
   const stop = () => { cancelled = true }
   process.on('SIGINT', stop)
   process.on('SIGTERM', stop)
+  if (supervised) process.on('disconnect', stop)
   try {
-    const setup = await scenario(id, peers[0], reader, test, views)
-    const guest = await scenario(id, peers[1], reader, test, views)
+    // Stage independent copies concurrently. Both writers must exit before
+    // cleanup can remove the pair directory, including on a partial failure.
+    const sides = await Promise.allSettled(peers.map(p => scenario(id, p, reader, test, views)))
+    for (const side of sides) if (side.status === 'rejected') throw side.reason
+    const [setup, guest] = sides.map(side => side.value)
     if (peers[0].briefHash !== peers[1].briefHash) throw Error('Different mission briefings')
     if (peers[0].scenario !== peers[1].scenario) throw Error('Different scenario inputs')
     if (JSON.stringify(peers[0].proofs) !== JSON.stringify(peers[1].proofs)) throw Error('Different test inputs')
@@ -169,7 +182,8 @@ export async function run(id, arch, goal, test, onViews) {
         logCallback: () => {} })
       p.exit = client.waitForExit(p.process).then(code => { p.code = code })
     }
-    let last, live = false
+    if (supervised) process.send('launched')
+    let last, live = false, loaded = false
     function finish() {
       const evidence = checkRun(id, test, goal, peers)
       const relevant = ([kind, data]) => kind === 'DIALOG' ||
@@ -216,6 +230,10 @@ export async function run(id, arch, goal, test, onViews) {
       if (cancelled) throw Error('Cancelled')
       for (const p of peers) send(p, 'debugControl', { type: 'queryState' })
       const states = peers.map(inspect)
+      if (supervised && !loaded && states.every(s => s.loop && s.connected && s.started)) {
+        loaded = true
+        process.send('loaded')
+      }
       const status = JSON.stringify(states)
       if (last !== status && process.env.COOP_VERBOSE === '1') console.log(status)
       last = status
@@ -283,6 +301,7 @@ export async function run(id, arch, goal, test, onViews) {
     rmSync(work, { recursive: true, force: true, maxRetries: 4 })
     process.off('SIGINT', stop)
     process.off('SIGTERM', stop)
+    if (supervised) process.off('disconnect', stop)
   }
 }
 
