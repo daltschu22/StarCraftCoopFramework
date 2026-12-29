@@ -156,6 +156,12 @@ export function checkRun(id, test, goal, peers) {
       evidence.steps.push(name + '@' + previous)
     }
     campaignChecks(id, routeTest, entries, states, bothAt)
+    if (routeTest === 'coalition') {
+      const info = bridge.get(id)
+      const expected = [info.p4_centers, info.p8_centers].join(',')
+      requireThat(states.filter(s => s.frame >= 240).every(s => String(s.state.centers) === expected),
+        'The inherited Infested Command Centers changed hands')
+    }
     // Three shared loss sequences have a switch writer between the two
     // owners' turns. Confirm the writer finished before the loss, then
     // compare every wait and transmission across the two commanders.

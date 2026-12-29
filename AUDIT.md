@@ -258,7 +258,8 @@ Run one suite at a time, e.g. `node windows/sweep.mjs core x86_64`. The runner c
 | `strongholds` | BZ01 seven hives, BZ05 handoff, BZ08 regeneration and BZbonus beacons |
 | `boundaries` | BZ03 exposed buildings, BT04 simultaneous and staggered endings, BZ09 countdown at 300 and 299 |
 | `crystals` | Z09 mining by each commander, counterattacks and return, Z10 temple kill and crystal delivery |
-| `fronts` | Both Z03 victory conditions, Z07 early alarm, P03 hive and lair counterattacks, BZ03 five destroyed centers, BZ04a last enemy faction |
+| `fronts` | Both Z03 victory conditions, Z07 early alarm, P03 hive and lair counterattacks, BZ03 five destroyed centers |
+| `korhal` | All 21 BZ04 variants, inherited centers, Ultralisk attack and kill dialogue, all six orders of eliminating three opponents and the return to BZ05 |
 | `escorts` | P02 relief and hero loss, P04 two-hero evacuation, P06 prison rescue, BT01 alliance and agent loss |
 | `vigil` | Full BP08 temple clock, with the leaders and buildings protected |
 | `defense` | Full T03 mission clock, with the starting buildings protected |

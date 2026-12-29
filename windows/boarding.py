@@ -28,9 +28,9 @@ def boarding(case, first, second, step, action, move):
     step("countdown", 0, [switch(3), switch(0, False), condition(1, amount=1), countdown(60)])
     step("last-seconds", 0, [switch(3), switch(0, False), countdown(6)])
     step("enemy-fleet", 0, [switch(0), switch(2), own(0, 12, 12), own(first, 12, 9), own(second, 12, 9)])
-    # The last cutscene creates a revealer, then removes it after the
-    # speeches. Wait through that sequence before resolving combat.
-    step("contact", 0, [switch(2), bring(second, 101, 18)])
-    step("battle", 0, [switch(2), own(0, 12), own(first, 12), own(second, 12),
-                       condition(2, second, 101, 0, op=10)],
+    # A map revealer can show the scene without counting as a unit for
+    # Bring. Check the actual fleet at the rendezvous, then leave time
+    # for both speeches and the first seconds of live combat.
+    step("contact", 0, [switch(2), bring(0, 12, 18), own(first, 12, 9), own(second, 12, 9)])
+    step("battle", 275, [switch(2), own(0, 12), own(first, 12), own(second, 12)],
          action(22, player=18 if case == "story-loss" else 0, unit=12))

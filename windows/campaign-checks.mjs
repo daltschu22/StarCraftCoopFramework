@@ -118,6 +118,9 @@ export function campaignChecks(id, path, entries, states, bothAt) {
     assert.deepEqual(seen.map(t => Number(t.row.record)), boarding, 'A pilot missed or repeated a ship')
     ordered([13, 17, 49, 50, 51, 56, 61, 63, 64, 65, 66])
     completed(63, 100)
+    for (const end of completed(66, 101)) {
+      assert.ok(end < 275 * 16, 'Final fleet encounter interrupted a speech')
+    }
     changed(101)
     const timer = saved.find(s => s.timer === 60)
     assert.ok(timer && changed(64) - timer.frame >= 59 * 16, 'Incomplete regrouping clock')
@@ -206,7 +209,7 @@ export function campaignChecks(id, path, entries, states, bothAt) {
   }
   if (id === 'BZ08') {
     ordered([21, 22, 24, 25, 26, 31])
-    completed(28, 30)
+    completed(28, 30, 31, 38)
   }
   if (id === 'BZbonus') {
     completed(24, 25, 31)
@@ -276,9 +279,11 @@ export function campaignChecks(id, path, entries, states, bothAt) {
     changed(7, 64)
     bothAt(path === 'fallen' ? 10 : 12, 1)
   }
-  if (id === 'BZ04a') {
+  if (/^BZ04[a-u]$/.test(id)) {
+    bothAt(7, 64)
     bothAt(6, 64)
     bothAt(8, 3)
+    assert.ok(changed(7) < changed(6, 64), 'Ultralisk scene missed before the ending')
     assert.ok(changed(6, 64) >= 90 * 16, 'An enemy faction was still standing')
   }
 }

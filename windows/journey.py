@@ -183,7 +183,7 @@ def journey(mission, case, data, action):
     elif mission in ("Z09", "Z10") and case.startswith("story-"):
         from crystals import crystals
         crystals(mission, case, first, second, step, action, move, add, timer)
-    elif mission in ("Z03", "Z07", "P03", "BZ03", "BZ04a") and case.startswith("story-"):
+    elif (mission in ("Z03", "Z07", "P03", "BZ03") or mission.startswith("BZ04")) and case.startswith("story-"):
         from fronts import fronts
         fronts(mission, case, first, second, step, action, move, add)
     elif mission in ("P02", "P04", "P06", "BT01") and case.startswith("story-"):

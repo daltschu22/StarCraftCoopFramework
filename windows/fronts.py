@@ -1,4 +1,6 @@
 """Test separate targets, counterattacks and the final base on both screens."""
+from itertools import permutations
+
 from journey import bring, condition, own, switch
 
 
@@ -64,14 +66,30 @@ def fronts(mission, case, first, second, step, action, move, add):
                                   absent(18, 130)], remove(0, 106))
         step("grant", 120, [condition(4, first, amount=10500, op=10),
                             condition(4, second, amount=10500, op=10), absent(18, 130)])
-    elif mission == "BZ04a" and case == "story-coalition":
-        # The first two opponents can fall in either order. One remaining
-        # faction must be enough to keep the ending locked.
-        step("defense", 20, [own(1, 106, 2), own(6, 106), own(4, 133), switch(0, False)],
+    elif mission.startswith("BZ04") and case == "story-coalition":
+        # All 21 variants start with five enemy Ultralisks. Only BZ04h
+        # lacks the co-op pack's additional spawn order at 20 seconds.
+        index = ord(mission[-1]) - ord("a")
+        pilot = (first, second)[index % 2]
+        defense = 21 if mission[-1] in "bci" else 23
+        extra = mission != "BZ04h"
+        step("defense", 12, [own(1, 106, 2), own(6, 106), own(4, 133), switch(0, False)],
              protect(18, 229))
-        step("first-base", 40, [own(4, 39), switch(0, False)], remove(1, 231))
-        step("second-base", 65, [absent(1, 231), own(6, 106), own(4, 133), switch(0, False)], remove(6, 231))
-        step("hive", 90, [absent(6, 231), own(4, 133), switch(0, False)], remove(4, 231))
+        step("before-wave", 17, [condition(2, 4, 39, 5, op=10), switch(0, False)])
+        # Count the attack before arranging a real kill for the two
+        # transmissions. Moving one enemy avoids a pathfinding dependency.
+        step("six-ultralisks" if extra else "five-ultralisks", 23,
+             [condition(2, 4, 39, 6 if extra else 5, op=10), switch(0, False)],
+             move(4, 39, defense), add(pilot, 43, defense, 20), protect(pilot, 43), attack(pilot, 43, defense))
+        step("intercept", 23, [condition(5, 18, 39, 1), condition(15, 4, 39, 1), switch(0, False)])
+        # Rotate through all orders of defeat. Each remaining opponent
+        # must keep the ending locked. Remove builders to prevent rebuilds.
+        orders = list(permutations((1, 6, 4)))
+        order = orders[index % len(orders)]
+        for i, enemy in enumerate(order):
+            required = [absent(p, 231) if j < i else own(p, 231) for j, p in enumerate(order)]
+            step("clear-p" + str(enemy + 1), 50 + i * 20, [*required, switch(0, False)],
+                 remove(enemy, 41 if enemy == 4 else 7), remove(enemy, 231))
         step("ending", 90, [switch(0), switch(255, False), own(first, 131), own(second, 131)])
     else:
         raise ValueError("Unknown front sequence")

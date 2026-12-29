@@ -77,7 +77,11 @@ def rescue(mission, case, first, second, step, action, move, add, timer):
              action(46, player=first, unit=230, location=64, amount=10, op=2),
              action(46, player=second, unit=230, location=64, amount=10, op=2))
         step("two-buildings", 20, [condition(15, 5, 231, 2), switch(4)])
-        step("transport", 20, [switch(3), own(2, 69)])
+        # One unprotected probe can be picked off during the four drops.
+        # Secure the landing zone only after the original combat and
+        # shuttle triggers. Leave all eight workers to the map.
+        step("transport", 20, [switch(3), own(2, 69)],
+             action(23, player=5, unit=230, location=30))
         step("workers", 20, [switch(5), own(first, 64, 4), own(second, 64, 4)],
              protect(18, 230))
         step("leader", 20, [switch(6), own(18, 51), own(6, 128), switch(7, False)],

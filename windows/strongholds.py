@@ -34,9 +34,12 @@ def stronghold(mission, case, first, second, step, action, move, timer):
                 who = first if i % 2 == 0 else second
                 step("visit-" + str(i + 1), 27 + i * 27, [own(who, 53), score(i), bring(1, 133, hive),
                      switch(254, False)], move(who, 53, zone))
+                # The mission drops invulnerability as each site comes
+                # under attack. Protect a hive only after its ownership and
+                # score change are confirmed. The loss route stays exposed.
                 step("secured-" + str(i + 1), 0, [score(i + 1), bring(recipient, 133, hive),
-                     condition(2, 18, 133, i + 1, op=10)])
-            step("seventh", 200, [own(18, 133, 7), score(7), switch(254, False)], move(first, 53, 85))
+                     condition(2, 18, 133, i + 1, op=10)], protect(recipient, 133))
+            step("seventh", 190, [own(18, 133, 7), score(7), switch(254, False)], move(first, 53, 85))
             step("reinforcements", 0, [switch(50), switch(19)])
             step("last-wave", 0, [switch(55), own(18, 133, 7), switch(254, False)], remove(19, 230))
     elif mission == "BZ05" and case in ("story-revenge", "story-loss"):
@@ -57,16 +60,20 @@ def stronghold(mission, case, first, second, step, action, move, timer):
     elif mission == "BZ08" and case == "story-templar":
         # Without a templar in the target area, the first structure must
         # regenerate. Bring a rescued templar to the original second attempt.
-        step("unguarded", 23, [own(4, 148), own(1, 61), switch(1, False),
+        # The four rescuable templars join the players at their bases
+        # during the opening. Verify the transfer, then use those units.
+        step("unguarded", 23, [own(4, 148), own(18, 61, 4), switch(1, False),
              condition(3, 18, 61, 0, location=24, op=10)], protect(18, 231), remove(4, 148))
         step("returned", 42, [bring(4, 148, 23), switch(1, False)],
-             protect(first, 38), protect(1, 61), move(first, 38, 24), move(1, 61, 24))
+             protect(18, 61), move(18, 61, 24))
         step("rescued", 42, [bring(18, 61, 24), own(4, 148), switch(1, False)], remove(4, 148))
         step("engaged", 42, [switch(1), switch(2)])
         step("second-form", 42, [switch(4), own(4, 201)])
         step("transport", 42, [switch(3), own(2, 75), own(4, 201)], remove(4, 201))
         step("handoff", 42, [switch(51), own(0, 51), own(0, 74)])
-        step("encounter", 42, [switch(55), own(0, 74)], remove(0, 74))
+        # Record 31 orders the two actors to the meeting point. Leave
+        # the final removal to record 33 so a stalled scene cannot pass.
+        step("encounter", 42, [switch(55), own(0, 74), own(2, 75)])
     elif mission == "BZbonus" and case in ("story-signals", "story-loss"):
         step("ship", 0, [switch(1)])
         step("landing", 0, [switch(2), own(first, 66), own(second, 66)])

@@ -237,6 +237,9 @@ if (publish) {
   assert.equal(cases.size, requested.size, 'Missing paired cases')
   assert.equal(cases.size, inputsByCase.size, 'Stale input inventory')
   assert.equal(builds.size, 1, 'Different client builds in paired suites')
+  for (const id of maps.keys()) {
+    assert.ok(byMap(id).journeys > 0, id + ' needs a multi-step run with a confirmed result')
+  }
   assert.equal(unverified.length, 0, 'Missing independent objective paths for ' + unverified.join(', '))
   for (const clock of ['300', '299']) assert.equal(cases.get('BZ09:story-' + clock)?.paused_at, clock)
   for (const [key, expected] of [['BZ03:contested', 'BZ04d'], ['BT04:both', 'BT05a'],
@@ -291,9 +294,18 @@ if (publish) {
   assert.ok(Number(stranded.frame) - Number(landing.frame) >= 38 * 16,
     'BT06 original rule did not stay blocked after the final base fell')
   assert.equal(cases.get('BT06:story-ferry')?.decision, 'BT07')
+  const enemyOrders = new Set()
   for (const route of routes.filter(r => r.from === 'BZ03')) {
     const row = cases.get('BZ03:' + route.to)
     const opening = cases.get(route.to + ':opening')
+    const run = cases.get(route.to + ':story-coalition')
+    assert.equal(run.centers, opening.centers, route.to + ' lost a center in the campaign sequence')
+    assert.equal(run.decision, 'BZ05', route.to + ' failed to rejoin the campaign')
+    const steps = decode(run.steps).map(t => t.split('@')[0])
+    assert.equal(steps[2], route.to === 'BZ04h' ? 'five-ultralisks' : 'six-ultralisks')
+    const order = steps.filter(t => t.startsWith('clear-p'))
+    assert.deepEqual([...order].sort(), ['clear-p2', 'clear-p5', 'clear-p7'])
+    enemyOrders.add(order.join(','))
     const five = decode(opening.centers).reduce((sum, value) => sum + Number(value), 0) === 5
     assert.equal(row.decision, route.to)
     assert.equal(row.bank_before, '10000,9999', route.to)
@@ -303,6 +315,7 @@ if (publish) {
       assert.ok(decode(row[field]).includes('16'), route.to + ' missing the map grant')
     }
   }
+  assert.equal(enemyOrders.size, 6, 'Missing a coalition elimination order')
   writeFileSync(join(evidence, 'alternate-paths-13515-x86_64.tsv'), alternate.join('\n') + '\n')
   writeFileSync(join(evidence, 'coverage-13515-x86_64.tsv'), lines.join('\n') + '\n')
 }
