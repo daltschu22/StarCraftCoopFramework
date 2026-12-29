@@ -69,6 +69,12 @@ The [six boundary runs](evidence/boundaries-13515-x86_64.tsv) include two BZ09 r
 
 Eleven maps have at least one human slot with no workers or troops in the placement data. The original opening check runs through frame 1,920 on T08, P10, BP03, BP04, BT02, BT03, BT06, BT07, BZ05 and BZbonus. It checks for a simultaneous sample with units for both players. T08 also requires the transport sequences for both sides and the workers, bases and troops after landing. BZ02 runs through frame 2,880 and requires an order in a separate run to give the first player units. Other maps run through frame 240. The `first_units_at`, `second_units_at` and `joint_frame` columns give the first matching periodic sample in each case. A unit can arrive between samples.
 
+### Terran objectives
+
+The [four Terran sequences](evidence/colonies-13515-x86_64.tsv) reached shared victories. T05 transferred both colonies and both squads fought a staged final turret. In T06, one dropship and the hero left the evacuation locked until the second ship arrived. T08 delivered both sets of buildings and workers before the two attacks. T09 kept the allied hive intact and started the swarm only after the second enemy base fell.
+
+The first T05 and T08 exercises ran out of time after a single destruction order. T09 later lost an allied structure. The reruns cleared enemy builders with the targets to prevent reconstruction during the gap between attacks. Those controls apply only to the test copies.
+
 ### Boarding the fleet
 
 In the [BT02 trials](evidence/boarding-13515-x86_64.tsv), the runner moved pilots to the 18 ships across four sectors. The mission had to transfer each ship exactly once, assign nine to each commander, run the regrouping countdown and finish both speeches. The test checked for the enemy fleet at the rendezvous and let combat start. At 275 game seconds it destroyed one side's fleet to test each ending.

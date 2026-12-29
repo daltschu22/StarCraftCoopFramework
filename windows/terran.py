@@ -12,6 +12,11 @@ def terran(mission, case, first, second, step, action, move, add):
     def destroy(p, unit):
         return action(22, player=p, unit=unit)
 
+    def clear_base(p, worker):
+        # The second objective can take 20 seconds. A surviving worker
+        # can start rebuilding before the map checks both forces together.
+        return (action(24, player=p, unit=worker), action(24, player=p, unit=231))
+
     if mission == "T05" and case == "story-revolt":
         # Rescue the operative, expose the turret position and reach the
         # command center. The map must transfer both colonies itself.
@@ -28,8 +33,17 @@ def terran(mission, case, first, second, step, action, move, add):
         step("colonies", 86, [switch(4, False), switch(5), own(first, 106), own(second, 106),
              own(first, 111), own(second, 111), own(first, 7, 2), own(second, 7, 2)],
              protect(18, 231))
+        # A single destruction order left the game running well after
+        # both colonies transferred. Stop reconstruction, stage one last
+        # enemy turret at the patrol and let both squads fight it. The
+        # original elimination rule must stay locked until that turret falls.
         step("counterattack", 200, [own(18, 16), own(second, 19), own(19, 231)],
-             destroy(19, 231))
+             action(24, player=19, unit=7), action(24, player=19, unit=231),
+             add(6, 124, 3), protect(6, 124))
+        step("last-turret", 205, [none(19, 7), own(18, 16), own(second, 19),
+             condition(2, 19, 231, 1, op=10), bring(6, 124, 3)],
+             action(43, player=6, unit=124, location=3, op=5),
+             add(first, 0, 3, 8), add(second, 0, 3, 8), protect(18, 0))
     elif mission == "T06" and case == "story-flotilla":
         # A single dropship and the hero must not start the evacuation.
         step("signal", 16, [own(18, 19), none(18, 106), own(17, 126), switch(255, False)],
@@ -54,16 +68,16 @@ def terran(mission, case, first, second, step, action, move, add):
              own(first, 0, 5), own(second, 0, 5), own(17, 29)], protect(18, 229))
         step("reinforcements", 1, [own(first, 8, 2), own(second, 8, 2), own(17, 29),
              condition(15, 5, 230, 2)])
-        step("first-target", 184, [switch(1), own(4, 106), own(5, 106)], destroy(4, 231))
-        step("second-target", 204, [none(4, 231), own(5, 106), own(17, 29)], destroy(5, 231))
+        step("first-target", 184, [switch(1), own(4, 106), own(5, 106)], *clear_base(4, 7))
+        step("second-target", 204, [none(4, 7), none(4, 231), own(5, 106), own(17, 29)], *clear_base(5, 7))
     elif mission == "T09" and case == "story-swarm":
         # Only the two opposing Protoss forces are targets. The allied
         # base has to survive the opening and the final waves.
         step("guard", 15, [own(18, 16), own(1, 154, 2), own(4, 154, 2), own(3, 133),
              switch(4, False)], protect(18, 229))
-        step("first-target", 95, [own(18, 16), own(3, 133), switch(4, False)], destroy(1, 231))
-        step("held", 101, [none(1, 231), own(4, 154), switch(4, False), switch(9, False)])
-        step("second-target", 115, [own(4, 154), own(3, 133), switch(4, False)], destroy(4, 231))
+        step("first-target", 95, [own(18, 16), own(3, 133), switch(4, False)], *clear_base(1, 64))
+        step("held", 101, [none(1, 64), none(1, 231), own(4, 154), switch(4, False), switch(9, False)])
+        step("second-target", 115, [none(1, 231), own(4, 154), own(3, 133), switch(4, False)], *clear_base(4, 64))
         step("swarm", 115, [switch(4), switch(9), none(19, 231), own(3, 133), own(3, 37, 10)])
     elif mission == "T10" and case == "story-garrison":
         # Let the unmodified AI handoffs run after 630 and 1260 seconds.
