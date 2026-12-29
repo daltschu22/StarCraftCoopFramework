@@ -13,6 +13,10 @@ The [layout table](evidence/balance-layout.tsv) covers all 78 files before their
 
 ## Cases to check in play
 
+Run `node windows/opening-balance.mjs` to compare the local two-client observations with the static layout. It rechecks both traces, the map digest and the game DLL. Use `--publish` to write the table once every opening is available. The report counts both files and mission groups so the 21 BZ04 variants do not distort the summary.
+
+The start columns use frame 240 of each untouched mission. The handoff columns use the last scheduled opening sample so a scripted landing has time to finish. BZ02 also needs a player order. Its handoff uses the first simultaneous control sample after the SCV is sent to the drones. This explains why P4 has two workers there, including the SCV. The original opening is checked separately. First control is the first 15-second sample showing a worker or mobile unit. It does not prove that every unit accepts orders. The reported differences identify cases to inspect and do not assign a difficulty score.
+
 | Mission | Layout and script findings | What to observe |
 | --- | --- | --- |
 | T07 | P1 has five SCVs, P8 has four. Only four per side are near their bases. P1 has a separate SCV at the objective item location. Both get 170 minerals in their opening scripts. | Can the item carrier do its job while the other commander can affect the outcome? |
