@@ -25,7 +25,11 @@ def crystals(mission, case, first, second, step, action, move, add, timer):
         step("attack", 50, [switch(11), switch(flag), own(6, 65, 3), own(6, 66, 3)], timer(456))
         step("wave-two", 80, [countdown(450), switch(flag), switch(other, False)], timer(306))
         step("wave-three", 110, [countdown(300), own(6, 83), own(6, 68)], timer(156))
-        step("wave-four", 140, [countdown(150), own(6, 72, 4)], timer(6))
+        # After the four carriers appear, clear the accumulated attackers
+        # at the mine. They killed the returned drone within 25 frames,
+        # before the next check. Record 18 still supplies the final wave.
+        step("wave-four", 140, [countdown(150), own(6, 72, 4)],
+             action(24, player=6, unit=230), timer(6))
         step("returned", 140, [countdown(0), switch(flag), switch(other, False), bring(lead, 41, 3)],
              protect(lead, 41))
         step("delivery", 160, [bring(lead, 41, 3), bring(lead, 219, 3), own(6, 71)],
@@ -42,7 +46,10 @@ def crystals(mission, case, first, second, step, action, move, add, timer):
         step("temple", 20, [condition(5, second, 174, 1), switch(14),
                             condition(2, 17, 174, 0, op=10)], move(first, 41, 1))
         step("pickup", 20, [bring(first, 41, 1), bring(first, 219, 1)])
-        step("delivery", 70, [bring(first, 41, 1), bring(first, 219, 1)], deliver(first, 1, 2))
-        step("ruins", 70, [bring(first, 41, 2), bring(first, 219, 2)])
+        # The two locations are more than 5,000 pixels apart. Delivering
+        # on the pickup frame interrupted the second commander's objective
+        # before the scene's final wait. Leave time to finish on both sides.
+        step("delivery", 115, [bring(first, 41, 1), bring(first, 219, 1)], deliver(first, 1, 2))
+        step("ruins", 115, [bring(first, 41, 2), bring(first, 219, 2)])
     else:
         raise ValueError("Unknown crystal journey")

@@ -77,18 +77,25 @@ def rescue(mission, case, first, second, step, action, move, add, timer):
              action(46, player=first, unit=230, location=64, amount=10, op=2),
              action(46, player=second, unit=230, location=64, amount=10, op=2))
         step("two-buildings", 20, [condition(15, 5, 231, 2), switch(4)])
-        # One unprotected probe can be picked off during the four drops.
-        # Secure the landing zone only after the original combat and
-        # shuttle triggers. Leave all eight workers to the map.
+        # In two runs P2 had two probes at frame 589 and only three when
+        # P5 had all four. Keep the first drop safe and move it off the
+        # landing pad. The scenario must still supply all eight workers.
         step("transport", 20, [switch(3), own(2, 69)],
-             action(23, player=5, unit=230, location=30))
+             action(23, player=5, unit=229, location=30))
+        step("first-workers", 20, [own(first, 64, 2), condition(15, first, 64, 0, op=10)],
+             protect(first, 64), action(39, player=first, unit=64, location=3, amount=2, op=0))
+        step("first-delivery", 20, [own(first, 64, 4)], protect(first, 64))
         step("workers", 20, [switch(5), own(first, 64, 4), own(second, 64, 4)],
              protect(18, 230))
         step("leader", 20, [switch(6), own(18, 51), own(6, 128), switch(7, False)],
              protect(18, 51), add(first, 154))
-        step("production", 20, [switch(99), own(first, 154), switch(7, False)])
+        # The exposed Nexus fell at game second 107, before the planned
+        # reunion. Keep it alive on the crystal route. On the other route
+        # let the enemy take it after the original base-loss rule is armed.
+        step("production", 20, [switch(99), own(first, 154), switch(7, False)],
+             *([] if case == "story-loss" else [protect(first, 154)]))
         if case == "story-loss":
-            step("lost-base", 100, [own(18, 51), own(18, 231), switch(99)], remove(18, 231))
+            step("exposed-base", 80, [own(18, 51), own(first, 154), switch(99), switch(7, False)])
         else:
             step("crystal", 100, [own(6, 128), own(18, 51), switch(7, False)], move(6, 128, 35))
             step("waiting", 100, [bring(17, 128, 35), switch(7, False)])

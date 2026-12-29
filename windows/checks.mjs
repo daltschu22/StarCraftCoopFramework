@@ -156,6 +156,13 @@ export function checkRun(id, test, goal, peers) {
       evidence.steps.push(name + '@' + previous)
     }
     campaignChecks(id, routeTest, entries, states, bothAt)
+    if (['BZ01:hives', 'T05:revolt'].includes(id + ':' + routeTest)) {
+      // The final staged fight must not end the game by simply removing
+      // all opposition. Verify both sides still play after the last input.
+      requireThat(states.some(s => s.frame > previous && s.frame < end &&
+        !s.state.result.some(Boolean) && s.players?.every(p => p.mobile > 0 && p.bases > 0)),
+      'Missing live combat interval after the last objective input')
+    }
     if (routeTest === 'coalition') {
       const info = bridge.get(id)
       const expected = [info.p4_centers, info.p8_centers].join(',')

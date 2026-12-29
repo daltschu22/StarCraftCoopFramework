@@ -41,7 +41,27 @@ def stronghold(mission, case, first, second, step, action, move, timer):
                      condition(2, 18, 133, i + 1, op=10)], protect(recipient, 133))
             step("seventh", 190, [own(18, 133, 7), score(7), switch(254, False)], move(first, 53, 85))
             step("reinforcements", 0, [switch(50), switch(19)])
-            step("last-wave", 0, [switch(55), own(18, 133, 7), switch(254, False)], remove(19, 230))
+            # Record 71 creates burrowed units, then sets switch 55 and
+            # orders them OUT of zone 215. Verify the live attack in the
+            # larger defense area used by record 1. Give the defenders
+            # detection and let the game resolve the fight before victory.
+            step("last-wave", 0, [switch(55), own(18, 133, 7), switch(254, False),
+                 bring(19, 230, 85)],
+                 *(action(44, player=first, unit=42, location=zone, op=1)
+                   for zone in (84, 85, 215, 216)),
+                 action(44, player=first, unit=43, location=85, op=24),
+                 protect(first, 42), protect(first, 43),
+                 action(46, player=19, unit=230, location=85, amount=84, op=2),
+                 action(46, player=first, unit=43, location=64, amount=84, op=2))
+            # Isolated enemies can stay outside the defenders' reach.
+            # After the original attack, replace the remaining attackers
+            # with a final squad next to the hive. The area must still be
+            # contested until the defenders finish the fight.
+            step("last-stand", 265, [switch(55), own(18, 133, 7), switch(254, False),
+                 bring(19, 230, 85), own(first, 43, 10)],
+                 remove(19, 230), action(44, player=4, unit=39, location=84, op=3),
+                 action(44, player=second, unit=43, location=84, op=12), protect(second, 43),
+                 action(46, player=first, unit=43, location=64, amount=84, op=2))
     elif mission == "BZ05" and case in ("story-revenge", "story-loss"):
         step("bases", 20, [switch(50), switch(99), own(first, 131), own(second, 131),
                            own(first, 41), own(second, 41)], protect(18, 231))
@@ -64,9 +84,13 @@ def stronghold(mission, case, first, second, step, action, move, timer):
         # during the opening. Verify the transfer, then use those units.
         step("unguarded", 23, [own(4, 148), own(18, 61, 4), switch(1, False),
              condition(3, 18, 61, 0, location=24, op=10)], protect(18, 231), remove(4, 148))
+        # Keep the rescued squad at the site across two separate trigger
+        # passes. The original regenerates the target if everyone leaves.
         step("returned", 42, [bring(4, 148, 23), switch(1, False)],
-             protect(18, 61), move(18, 61, 24))
-        step("rescued", 42, [bring(18, 61, 24), own(4, 148), switch(1, False)], remove(4, 148))
+             protect(18, 61), action(39, player=18, unit=61, amount=24, location=64, op=0),
+             action(46, player=18, unit=61, location=64, amount=24, op=0))
+        step("rescued", 45, [bring(18, 61, 24), own(4, 148), switch(1, False)],
+             action(22, player=4, unit=148), action(46, player=18, unit=61, location=64, amount=24, op=0))
         step("engaged", 42, [switch(1), switch(2)])
         step("second-form", 42, [switch(4), own(4, 201)])
         step("transport", 42, [switch(3), own(2, 75), own(4, 201)], remove(4, 201))

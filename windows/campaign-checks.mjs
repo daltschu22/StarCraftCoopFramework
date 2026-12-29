@@ -103,7 +103,11 @@ export function campaignChecks(id, path, entries, states, bothAt) {
   }
   if (id === 'BP04') {
     completed(9, 11, 12, 8, 14, 18, 21)
-    if (!loss) {
+    assert.ok(saved.some(s => s.players?.every(p => p.workers === 4)), 'Missing the two worker deliveries')
+    if (loss) {
+      assert.ok(!entries.some(t => ['19', '23'].includes(t.row.record)),
+        'Lost the leader or recovered the crystal before losing the base')
+    } else {
       bothAt(23, 64)
       bothAt(24, 1)
     }
@@ -246,6 +250,9 @@ export function campaignChecks(id, path, entries, states, bothAt) {
     completed(3, 10)
     bothAt(4, 2)
     for (const n of [3, 10]) assert.ok(changed(n, 64) < changed(4), 'Temple scene cut short')
+    // Records 3 and 10 use separate objective strings for the two slots.
+    assert.ok(saved.some(s => s.frame < changed(4) && String(s.state.objectives) === '2,36'),
+      'The two commanders did not receive the crystal objective before delivery')
   }
   if (id === 'P02') {
     bothAt(3, 64)

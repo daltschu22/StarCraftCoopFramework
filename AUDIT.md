@@ -75,6 +75,16 @@ The [four Terran sequences](evidence/colonies-13515-x86_64.tsv) reached shared v
 
 The first T05 and T08 exercises ran out of time after a single destruction order. T09 later lost an allied structure. The reruns cleared enemy builders with the targets to prevent reconstruction during the gap between attacks. Those controls apply only to the test copies.
 
+### Crystal deliveries and rescue scenes
+
+The [Zerg crystal runs](evidence/crystals-13515-x86_64.tsv) used each commander as the miner in Z09. Both reached Z10 at frame 2,841. After the fourth wave, the driver cleared attackers that had killed the returning drone before the next sample. The fifth wave and the worker carrying the crystal still came from the mission.
+
+An instant delivery in Z10 produced two victories while the second player's objective update was still waiting. The pickup and drop-off are over 5,000 pixels apart. Allowing time for the scene produced both objective updates at frame 1,150, delivery at 1,863 and the shared ending at 2,928.
+
+The [six rescue checks](evidence/rescues-13515-x86_64.tsv) include two BP04 runs. Both players received four probes. With the test Nexus protected the reunion led to BP05. Exposing it to attack produced two defeats at frame 1,714 and a retry.
+
+The [Brood War Zerg sequences](evidence/strongholds-13515-x86_64.tsv) include the seven BZ01 hive transfers and a separate hive loss. The victory exercise observed the original last attack. After some enemies stayed out of reach, the test replaced the remaining attackers with a squad beside the hive at frame 4,248. Both clients continued playing before the victory at frame 4,462. BZ08 checked that the target regenerated without the rescued templars, then waited for their return, the transport and the closing encounter before advancing to BZ09.
+
 ### Boarding the fleet
 
 In the [BT02 trials](evidence/boarding-13515-x86_64.tsv), the runner moved pilots to the 18 ships across four sectors. The mission had to transfer each ship exactly once, assign nine to each commander, run the regrouping countdown and finish both speeches. The test checked for the enemy fleet at the rendezvous and let combat start. At 275 game seconds it destroyed one side's fleet to test each ending.
