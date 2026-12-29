@@ -73,7 +73,13 @@ Eleven maps have at least one human slot with no workers or troops in the placem
 
 [The local room audit](windows/room-audit.mjs) uses the private invitation, actual relay, two installation profiles and separate temporary SQLite databases. Each launcher independently opens the pack, verifies the briefing, checks its in-game mapping and sends simulation samples. At the end, they compare the full shared observation digest, result, terminal frame, and local Rust decisions. Only the host commits a confirmed decision. Interrupting a room before consensus leaves that mission available to retry. Saves are mission checkpoints. They do not include units or mid-mission progress.
 
-The [recovery run](evidence/room-recovery-13515-x86_64.tsv) lost T02, retried without a new invitation, completed a staged rescue, verified the T03 briefing and ran the original T03 with the commanders moving from P1/P2 to P2/P3. The final HOLD is a deliberate guest disconnect. The [opening run](evidence/room-opening-13515-x86_64.tsv) checks that disconnect on the original T02. These runs use one PC and loopback.
+### Windows release results
+
+Build `f17394abe6` passed all 30 room plans on one PC. Five plans stopped at the briefing to check map choices and ready votes. The other 25 included 49 game launches per player. The host saved 18 advances, three retries, three episode endings and 25 holds. Of those holds, 22 tested an intentional disconnect just after frame 240 and three protected against conflicting mission results. Each gameplay table includes the exact build digest.
+
+The installed EXE and a ZIP extraction also ran T07 through the Windows interface with an installed map folder and a map archive. Both players saw defeat at frame 2,076. Their reports matched on all 11 trigger changes and 16 army samples. On retry, selecting Easy cleared the guest's pending vote without losing either report. In a separate T02 interruption, the original guest could resume the saved mission on Easy and a different guest could not.
+
+The [development recovery run](evidence/room-recovery-13515-x86_64.tsv) lost T02, retried without a new invitation, completed a staged rescue, verified the T03 briefing and ran the original T03 with the commanders moving from P1/P2 to P2/P3. The final HOLD is a deliberate guest disconnect. The [opening run](evidence/room-opening-13515-x86_64.tsv) checks that disconnect on the original T02. These runs use one PC and loopback.
 
 Two extractions of the [GitHub build](https://github.com/daltschu22/starcraft-coop/actions/runs/52554282603) also checked [T02](evidence/package-opening-13515-x86_64.tsv), [P10](evidence/package-p10-13515-x86_64.tsv), [P07](evidence/package-p07-13515-x86_64.tsv) and [BP02](evidence/package-bp02-13515-x86_64.tsv) through the first shared army sample. In each case the runner disconnected deliberately and checked that the checkpoint stayed on that mission.
 
@@ -106,6 +112,8 @@ $copies = Get-Content -Raw .\local\release-package.json | ConvertFrom-Json
 | `labs`, `silos`, `simultaneous`, `staggeredTargets` | Advance to BT05a or BT05b through separate and overlapping objectives |
 | `bonus`, `finale`, `end` | Play through BZbonus, go directly to BZ10, or finish an episode |
 
+The release launched BT05a after [the labs](evidence/package-labs-13515-x86_64.tsv), [simultaneous targets](evidence/package-simultaneous-13515-x86_64.tsv) and [overlapping targets with the silos first](evidence/package-staggeredTargets-13515-x86_64.tsv). The [silos alone](evidence/package-silos-13515-x86_64.tsv) led to BT05b. Both clients entered BZ10 via [the bonus mission](evidence/package-bonus-13515-x86_64.tsv) and through [the direct route](evidence/package-finale-13515-x86_64.tsv). The [T10 ending](evidence/package-end-13515-x86_64.tsv) closed the episode.
+
 In the [packaged retry](evidence/package-recovery-13515-x86_64.tsv) both commanders lost T02 on Regular. The host changed the retry to Easy. A rescue on the staged Easy scenario reached T03 and the next briefing kept Easy. In the [staggered run](evidence/package-staggered-13515-x86_64.tsv) the host kept Regular through both T02 attempts and switched to Easy at the T03 briefing. Both runs check the saved difficulty for each attempt and the current checkpoint. The T03 openings use the playable Easy map without diagnostic triggers.
 
 The [delayed guest link](windows/guest-link.mjs) works only on loopback. It forwards opaque game traffic with the same initial four-turn buffer used for private LAN connections. The room channel stays local and unmodified. The counters show traffic in both directions. Simulated delay cannot certify a route through a friend's router or firewall. Each room table identifies the exact distribution manifest or development DLL used.
@@ -129,6 +137,15 @@ node windows/compare-reports.mjs "C:\path\host.tsv" "C:\path\guest.tsv"
 ```
 
 The comparison checks the sequence of sync notices, unit and economy samples, objective IDs, trigger records and cursors. It reports the first difference within each stream. If either report was saved mid-game, the comparison stops at the last shared sync with samples from both commanders. If both sides saw the same final verdict, the comparison includes the remaining triggers through that frame. A shared `HOLD` means the current checkpoint was kept. The comparison reads only the two local files and the project tables.
+
+### Remaining two-PC check
+
+1. Follow the [player setup](PLAY.md) on two separate PCs using the same release. Start a new T02 campaign on a private LAN or shared VPN. The host should see P1 and the guest P2.
+2. Listen to the briefing on each PC, then have the guest ready up first. Switch to Easy on the host. Verify that the vote clears, then ready up together. Confirm that each player can move their own units and see their ally.
+3. Play through the rescue and win the mission. Save each report before starting T03. Compare the final frame, difficulty and `NEXT` result. Continue without a new invitation and check that the players move to P2 and P3.
+4. Close the room, restart both launchers and resume the same host save with a fresh invitation. T03 should start from the beginning with the last played difficulty. Record the network type and build codes. Keep invitations and full game logs private.
+
+Record where a human pair ran short of resources or lost control of an objective, including the mission, difficulty and time. A controlled trigger run cannot measure how demanding that encounter felt.
 
 ## P07 retreat timing
 
