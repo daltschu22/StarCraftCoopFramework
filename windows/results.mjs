@@ -74,19 +74,29 @@ export function outcome(id, observations, result) {
   const base = { frame: end.frame, trace: win ? 'win' : 'loss' }
   if (!win || maps.get(id).next !== 'branch') return base
   const choices = triggers.filter(t => t.frame <= end.frame && t.row?.destination)
-  const selected = new Set(choices.map(t => t.row.record))
-  if (selected.size !== 1) return hold(selected.size ? 'conflicting decision triggers' : 'missing decision trigger')
   const crossed = choices.filter(t => t.crossed)
+  const confirmed = new Set(crossed.map(t => t.row.record))
+  if (confirmed.size !== 1) return hold(confirmed.size ? 'conflicting decision markers' : 'missing decision marker')
   if (new Set(crossed.map(t => t.role)).size !== 2) return hold('incomplete decision trigger')
-  const { record, destination } = choices[0].row
+  const { record, destination } = crossed[0].row
+  // A Wait in a competing transmission is not its campaign action. Allow
+  // an interrupted alternative only when both commanders actually observed
+  // the same transitions, and passed one and only one original marker.
+  if (choices.some(t => t.row.record !== record)) {
+    if (!['BZ03', 'BT04'].includes(id)) return hold('conflicting decision triggers')
+    const paths = [0, 1].map(role => choices.filter(t => t.role === role)
+      .map(t => [t.frame, t.row.record, t.action, t.crossed]))
+    if (!equal(...paths) || choices.some(t => t.row.record !== record && t.frame >= crossed[0].frame)) {
+      return hold('different decision sequences')
+    }
+  }
   if (id === 'BZ09' && end.state.next !== (destination === 'BZbonus' ? 1 : 2)) {
     return hold('next scenario differs from the observed decision')
   }
   if (id === 'BZ03') {
-    const variant = bridge.get(destination)
-    const expected = [Number(variant.p4_centers), Number(variant.p8_centers)]
-    for (const role of [0, 1]) {
-      const entry = choices.find(t => t.role === role)
+    for (const entry of choices) {
+      const variant = bridge.get(entry.row.destination)
+      const expected = [Number(variant.p4_centers), Number(variant.p8_centers)]
       const evidence = states.find(s => s.frame === entry.frame)
       if (!evidence || !equal(evidence.state.centers, expected)) return hold('center ownership changed')
     }

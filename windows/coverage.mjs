@@ -113,6 +113,14 @@ for (const suite of fullSuites) {
         const route = routes.find(r => r.from === row.id && r.trigger_record === row.branch)
         assert.equal(row.decision, route?.to, key)
         for (const side of ['first_records', 'second_records']) assert.ok(decode(row[side]).includes(row.branch), key)
+        const changes = decode(row.choices).map(t => t.split('/'))
+        const marked = decode(row.markers).map(t => t.split('/'))
+        assert.deepEqual(new Set(marked.map(t => t[0])), new Set(['1', '2']), key + ' marker owners')
+        for (const [role, record, frame] of marked) {
+          assert.equal(record, row.branch, key + ' crossed conflicting markers')
+          assert.ok(changes.some(([r, n, action, at]) => r === role && n === record &&
+            at === frame && Number(action) >= Number(route.action_position)), key + ' missing campaign action')
+        }
       } else assert.equal(row.decision, expected === 'end' ? 'END' : expected, key)
       m.wins.add(row.decision)
     }
@@ -175,6 +183,12 @@ if (publish) {
   assert.equal(cases.size, inputsByCase.size, 'Stale input inventory')
   assert.equal(builds.size, 1, 'Different client builds in paired suites')
   for (const clock of ['300', '299']) assert.equal(cases.get('BZ09:story-' + clock)?.paused_at, clock)
+  for (const [key, expected] of [['BZ03:contested', 'BZ04d'], ['BT04:both', 'BT05a'],
+    ['BT04:labs-first', 'BT05a'], ['BT04:silos-first', 'BT05a']]) {
+    const row = cases.get(key)
+    assert.equal(row.decision, expected, key)
+    assert.equal(new Set(decode(row.choices).map(t => t.split('/')[1])).size, 2, key + ' missing overlap')
+  }
   for (const key of ['openings', 'control', 'wins', 'losses']) assert.equal(totals[key], maps.size, key)
   assert.equal(totals.routes, routes.length, 'Missing a branch')
   assert.equal(totals.records, recordRows.length, 'Missing records')

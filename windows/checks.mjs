@@ -89,11 +89,21 @@ export function checkRun(id, test, goal, peers) {
     overrun: 'RETRY', collapse: 'RETRY', carrier: 'HOLD',
     survive: 'T04', 'lose-first': 'RETRY', 'lose-second': 'RETRY',
     labs: 'BT05a', silos: 'BT05b', bonus: 'BZbonus', finale: 'BZ10',
-    300: 'BZbonus', 299: 'BZ10', contested: 'HOLD', both: 'HOLD', 'labs-first': 'HOLD', 'silos-first': 'HOLD',
+    300: 'BZbonus', 299: 'BZ10', contested: 'BZ04d', both: 'BT05a', 'labs-first': 'BT05a', 'silos-first': 'BT05a',
     'under-fire': 'HOLD', 'late-switch': 'HOLD', overlap: 'HOLD',
   }[routeTest] ?? (peers[0].proofs.length ? standard : /^BZ04[a-u]$/.test(test) ? test : null)
   requireThat(expected && expected === outcomeCode,
     'Expected ' + expected + ', got ' + outcomeCode + ' ' + (decision.reason ?? ''))
+  if (maps.get(id).next === 'branch') {
+    const choices = entries.filter(t => t.row.destination)
+    const marked = choices.filter(t => t.crossed)
+    evidence.choices = choices.map(t => [t.role + 1, t.row.record, t.action, t.frame].join('/'))
+    evidence.markers = marked.map(t => [t.role + 1, t.row.record, t.frame].join('/'))
+    if (!['HOLD', 'RETRY'].includes(expected)) {
+      requireThat(marked.every(t => t.row.destination === expected) &&
+        new Set(marked.map(t => t.role)).size === 2, 'Missing a joint campaign action')
+    }
+  }
   const bothAt = (record, action = 0) => {
     const matching = entries.filter(t => Number(t.row.record) === record && t.action >= action)
     requireThat(new Set(matching.map(t => t.role)).size === 2, 'Missing both roles at record ' + record)
@@ -348,6 +358,12 @@ export function checkRun(id, test, goal, peers) {
     if (test === 'under-fire' || test === 'contested') {
       requireThat(new Set(entries.filter(t => t.row.destination).map(t => t.row.record)).size > 1,
         'Expected competing ownership branches')
+      if (test === 'contested') {
+        bothAt(24, 2)
+        bothAt(20, 7)
+        requireThat(String(evidence.centers_at_goal) === '2,1' && String(latest.centers) === '1,1',
+          'Expected loss of one P4 building during the speech')
+      }
     }
   }
   if (id === 'BZ09' && expected !== 'RETRY') {
@@ -365,13 +381,15 @@ export function checkRun(id, test, goal, peers) {
       evidence.paused_at = timers[0]
     }
   }
-  if (id === 'BT04' && expected === 'HOLD') {
+  if (id === 'BT04' && ['both', 'labs-first', 'silos-first'].includes(test)) {
     bothAt(29)
     bothAt(30)
     const choice = entries.filter(t => t.row.destination)
     requireThat(choice.every(t => t.frame >= 18 * 16), 'Unexpected early decision')
     requireThat(test === 'both' || choice[0].row.record === (test === 'labs-first' ? '29' : '30'),
       'Wrong first target group')
+    const firstFrames = ['29', '30'].map(n => choice.find(t => t.row.record === n).frame)
+    requireThat((firstFrames[0] === firstFrames[1]) === (test === 'both'), 'Wrong target timing')
   } else if (id === 'BT04' && test !== 'loss') {
     bothAt(routeTest === 'labs' ? 29 : 30, 5)
     for (const n of routeTest === 'labs' ? [21, 23, 25, 27] : [9, 11, 13, 15, 17, 19]) {

@@ -29,7 +29,7 @@ When the fourth argument is omitted the runner plays an opening on the unmodifie
 | BT04 | Destroy the labs or silos. Check the individual destruction rules, both decision records and the BT05a or BT05b route. |
 | BZ03 | Hold a known split at 19,999 team minerals. Verify the route and both owners at 20,000, or at the automatic 21,000 grant after the last enemy center falls. Stable inputs protect just the test centers during the speech. |
 | BZ09 | The default filename is present at startup. The countdown rule, the specific completed choice and the in-game destination must agree. Both commanders must win. |
-| Negative cases | With the BZ03 centers under fire, check that competing decisions hold. With a BZ09 switch deliberately set between players' turns, a split result must also hold. |
+| Negative cases | In BZ03 and BZ09, change the shared state between the two players' turns. A split result must hold. |
 
 The negative cases deliberately create timing hazards. A failure in one of these setups is evidence about that situation. It does not establish how frequently it occurs in ordinary play. Collect per-step diagnostic output locally with `$env:COOP_VERBOSE = '1'`. Full game logs and secrets stay outside the repository.
 
@@ -38,6 +38,20 @@ The negative cases deliberately create timing hazards. A failure in one of these
 BZ03 record 16 gives each commander 10,500 minerals once no enemy Command Centers remain. Converting all five before the match would start the ending on frame 2. Instead the six five-center exercises leave the final enemy center standing until both games have observed a joint bank of 19,999. The driver then replaces it at its original position with an infested center for the intended commander. Only the original record raises the bank. Both owners must finish record 16 and both players must cross the correct branch marker.
 
 The other 15 ownership splits raise the joint bank from 19,999 to exactly 20,000. All 21 compare the branch at selection with the actual center counts in the unmodified follow-up map. To compare one of each kind, run `node windows/sweep.mjs splits x86_64 --case=BZ03:BZ04g --case=BZ03:BZ04p`.
+
+### Two possible endings start
+
+A transmission can start and still lose the race to a different ending. For BZ03 and BT04 the launcher checks the complete sequence of original record numbers, action positions and frames for each commander if two choices start. Both commanders must see identical sequences, both must cross the **same** campaign marker, and no other marker can be crossed. The competing record must stop before that marker. Both clients must also report victory on the same frame. Missing evidence or conflicting choices preserve the mission. The launcher never edits either map to control the outcome.
+
+In the BZ03 `contested` run the team reached 20,000 at frame 417 with two P4 centers and one P8 center. Both commanders entered record 24. P4 lost one center at frame 440. Both commanders entered record 20 at 448 and only crossed its marker at 623. Victory at 672 therefore selects BZ04d, which has one center each. The launcher checks ownership against the relevant variant at every observed branch transition. The separate `under-fire` exercise changes the bank between turns and produces a split verdict, which cannot advance.
+
+On BT04, destroying only the silos selects BT05b. Destroying both target sets simultaneously, or four game seconds apart in either order, crossed only the labs marker for BT05a. Even when the silos fell first, both games reached record 29's marker at frame 721 and won at 794. The marker in the original script determines the destination. Destruction order alone would predict the wrong mission in this case.
+
+In the evidence tables, `choices` lists commander, record, action cursor and frame. `markers` lists commander, record and frame for the observed campaign actions. A cursor waiting on a speech before that action appears only in `choices`.
+
+### The five-minute boundary
+
+The [six boundary runs](evidence/boundaries-13515-x86_64.tsv) include two BZ09 rescues with a one-second difference. At frame 312 the test sets the clock to 331 or 330 seconds. The original extraction freezes it at 300 or 299. Only the mission sets the switch for a late rescue. The test checks the frozen countdown through the cutscene, the in-game next scenario and both role markers at frame 3,014. Exactly five minutes reached BZbonus. Four minutes and 59 seconds reached BZ10. Both victories came at frame 3,119.
 
 ### Scripted arrivals
 
