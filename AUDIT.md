@@ -270,10 +270,11 @@ With two pairs, the x64 suites share one queue. A long defense can run alongside
 
 Use `-Only 'objectives','retreat'` to limit a gameplay run or `-Only 'recovery','latency'` to limit a release run to specific room plans. Partial runs skip the combined reports. The suite names come from `node windows/cases.mjs --suites` and the room plans from `node windows/room-audit.mjs --list`. Keep the local logs private.
 
-Run one suite at a time, e.g. `node windows/sweep.mjs core x86_64`. The runner closes both of its games before starting another pair.
+Run `node windows/sweep.mjs core x86_64` for one suite. Each worker closes both of its games before starting another pair.
 
 | Suite | Scope |
 | --- | --- |
+| `progression` | A multi-step victory on each of the 78 maps and both destinations at each of the two story forks |
 | `core` | 13 progression, retry and disagreement exercises |
 | `journeys` | Seven multi-step runs on T01–T04, including both arrival orders |
 | `stories` | Staged objectives in Z01, Z02, P05, BT04 and BZ09 including recovery and expired clocks |
@@ -319,7 +320,9 @@ To pause between games, create an empty file named `local/pause-sweeps`, or put 
 
 ## Measuring coverage
 
-Run `node windows/review.mjs` to build an offline inspector at `local/mission-audit.html`. Open it in a browser, choose a mission and select a check. The time slider compares the two commanders' 15-second samples. The checkpoint list shows when the conditions were met. Expand **Original trigger records** to compare per-player activity. Missing captures stay pending. A case can appear here before its complete suite is ready to publish. Pass `--complete` to require every x64 capture. The report embeds only selected values from verified observations, with no installation paths, maps, identities or connection details.
+Run `node windows/review.mjs` to refresh the offline inspector at `local/mission-audit.html`. The terminal and report count original openings, maps with a multi-step victory, distinct branch destinations and shared defeats separately. Filter to maps still missing a result in each category. These totals use the local x64 diagnostic captures only.
+
+Open the report in a browser, choose a mission and select a check. The time slider compares the two commanders' 15-second samples. The checkpoint list shows when the conditions were met. Expand **Original trigger records** to compare per-player activity. Missing captures stay pending. A case can appear here before its complete suite is ready to publish. Pass `--complete` to require every x64 capture. The report embeds only selected values from verified observations, with no installation paths, maps, identities or connection details.
 
 Run `python windows/inputs.py` to rebuild the [input inventory](evidence/inputs.tsv). Each row describes one **planned** exercise. A row in this file alone says nothing about whether the game passed. The inventory checks original trigger order and contents, added actions and writes to switches. It checks the specific timing corrections, allows extra destination rectangles only in unused slots and limits initial unit replacements to BZ03 Command Centers. T01 uses empty ground for the barracks. Z01 uses the area near each hatchery for the tutorial. P05 uses the floor by the beacon and tests arrival against the unchanged original rescue area.
 

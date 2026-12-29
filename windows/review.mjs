@@ -65,7 +65,27 @@ for (const row of rows) {
 }
 assert.equal(expected.size, 0, 'Regenerate the input inventory')
 if (process.argv.includes('--complete')) assert.deepEqual(missing, [], 'Some cases need current captures')
-const json = JSON.stringify({ missions, build: build.slice(0, 12), verified, planned: rows.length })
+// Keep openings, staged wins, forks and defeats separate. Count a repeated
+// destination only once, and never count a held checkpoint as a win or retry.
+const routes = table('events')
+const checks = Object.values(missions)
+const shared = (c, outcome) => c.at && c.verdict !== 'HOLD' && String(c.outcomes) === outcome + ',' + outcome
+const progress = []
+function metric(label, items, passed) {
+  const pending = items.filter(item => !passed(item))
+  const maps = [...new Set(pending.map(item => item.id ?? item.from))]
+  const done = items.length - pending.length
+  progress.push({ label, done, total: items.length, maps })
+  console.log(done + '/' + items.length, label.toLowerCase(), pending.length ? '· pending on ' + maps.join(' ') : '')
+}
+metric('Original openings', checks, m => m.cases.some(c => c.test === 'opening' && c.at))
+metric('Multi-step wins', checks, m => m.cases.some(c => c.category === 'journey' &&
+  c.steps?.length && !c.flags && shared(c, 'victory')))
+metric('Branch destinations', routes, r => missions[r.from].cases.some(c =>
+  c.verdict === r.to && String(c.branch) === r.trigger_record && shared(c, 'victory')))
+metric('Shared defeats', checks, m => m.cases.some(c => c.verdict === 'RETRY' && shared(c, 'defeat')))
+if (process.argv.includes('--complete')) for (const m of progress) assert.equal(m.done, m.total, m.label)
+const json = JSON.stringify({ missions, progress, build: build.slice(0, 12), verified, planned: rows.length })
   .replaceAll('<', '\\u003c')
 const template = readFileSync(join(import.meta.dirname, 'review.html'), 'utf8')
 assert.equal(template.split('<!--data-->').length, 2)
