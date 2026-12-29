@@ -8,6 +8,7 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { maps } from '../windows/results.mjs'
+import { campaignCode, customOptions, openCampaign } from '../custom/player.mjs'
 import { CampaignStore } from './checkpoint.mjs'
 import { checkInstall, play } from './game.mjs'
 import { gameSetup, playableDigest, sha256, stage } from './mission.mjs'
@@ -33,6 +34,7 @@ const common = [
   'bin/shieldbattery_64.dll', 'bin/sb_init_64.dll', 'bin/coop-loopback.exe',
   'bin/sc1-coop-route.exe', 'runtime/game.mjs', 'runtime/mission.mjs',
   'runtime/room.mjs', 'runtime/session.mjs', 'windows/results.mjs',
+  'bin/coop-inspect.exe', 'custom/player.mjs', 'custom/pack.mjs', 'custom/scenario.mjs',
   'route/maps.tsv', 'route/bridge.tsv', 'route/records.tsv', 'route/events.tsv', 'route/views.tsv', 'route/difficulty.tsv',
   'lib/broodmap/pkg/broodmap_wasm_bg.wasm',
 ]
@@ -53,7 +55,7 @@ export async function verifyPlayerBuild() {
   }
   const game = JSON.parse(readFileSync(join(root, 'evidence', 'identity.json'))).x86_64.pe_sha
   const multiplayer = sha256(JSON.stringify(['campaign-room-1', game, common.map(n => [n, manifest[n]])]))
-  return { version: sha256(bytes), multiplayer }
+  return { version: sha256(bytes), multiplayer, preview: Object.hasOwn(manifest, 'custom/preview.txt') }
 }
 
 export async function verifyPackage() {
@@ -68,6 +70,7 @@ export function localRuntime() {
     relay: join(bin, 'coop-loopback.exe'),
     planner: join(bin, 'sc1-coop-route.exe'),
     helper: join(bin, 'coop-map.exe'),
+    inspector: join(bin, 'coop-inspect.exe'),
     dllPath: join(bin, 'shieldbattery_64.dll'),
   }
 }
@@ -127,25 +130,37 @@ async function main() {
   const send = (type, fields) => {
     if (!closing) process.stdout.write(JSON.stringify({ type, ...fields }) + '\n')
   }
-  const profile = join(process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'StarCraft Co-op')
+  const { version, multiplayer, preview } = await verifyPlayerBuild()
+  const profile = join(process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'),
+    preview ? 'StarCraft Co-op Preview' : 'StarCraft Co-op')
   const work = join(profile, 'Sessions')
   mkdirSync(work, { recursive: true })
-  const store = new CampaignStore(profile)
+  const reference = new CampaignStore(profile)
   const config = join(profile, 'settings.json')
   let settings = {}
   try {
     const previous = JSON.parse(readFileSync(config))
     if (typeof previous.install === 'string' && typeof previous.archive === 'string') settings = previous
   } catch {}
-  let room
+  let room, custom
   let sequence = Promise.resolve()
-  const { version, multiplayer } = await verifyPlayerBuild()
   const runtime = localRuntime()
-  function home() {
-    send('home', { version: version.slice(0, 10), multiplayer: multiplayer.slice(0, 10), interfaces: interfaces(),
+  if (settings.custom) {
+    try { custom = openCampaign(settings.custom, runtime, profile) }
+    catch { delete settings.custom }
+  }
+  function home(changed = false) {
+    const store = custom?.store ?? reference
+    const source = custom?.pack
+    const code = source ? campaignCode(multiplayer, source) : multiplayer
+    const warnings = source ? [...source.all.values()].flatMap(v => v.warnings.map(w => v.name + '  ' + w)) : []
+    send('home', { version: version.slice(0, 10), multiplayer: code.slice(0, 10), interfaces: interfaces(),
+      custom: !!source, packName: source?.title, packCode: source?.digest.slice(0, 10),
+      packFile: source?.input, warning: warnings.slice(0, 2).join(' '), changed,
       archive: settings.archive ?? '', install: settings.install ?? '', muted: Boolean(settings.muted),
-      views: settings.views !== false, campaigns: store.list().filter(c => !c.completed),
-      missions: [...maps.values()].map(m => ({ id: m.id, title: m.title, races: [m.first_race, m.second_race] })) })
+      views: settings.views !== false, campaigns: store.list().filter(c => !c.completed).map(c =>
+        store.catalog.get(c.mission)?.easy === null ? { ...c, difficulty: 'regular' } : c),
+      missions: [...store.catalog.values()].map(m => ({ id: m.id, title: m.title, races: [m.first_race, m.second_race] })) })
   }
   const release = async () => {
     const previous = room
@@ -163,13 +178,31 @@ async function main() {
     if (action === 'ready') return room?.ready(round)
     if (action === 'advance') return room?.advance(round)
     if (action === 'return') return room?.returnToRoom()
+    if (!room && action === 'select') {
+      send('checking', {})
+      const next = input.file ? openCampaign(input.file, runtime, profile) : null
+      custom?.close()
+      custom = next
+      return home(true)
+    }
     if (room || !['host', 'join', 'check'].includes(action)) return
     const { install, archive } = input
     send('checking', {})
-    await verifyInputs(install, archive)
-    settings = { install, archive, muted: Boolean(input.muted), views: input.views !== false }
+    if (custom) {
+      checkInstall(install)
+      const fresh = openCampaign(custom.pack.input, runtime, profile)
+      if (fresh.pack.digest !== custom.pack.digest) {
+        fresh.close()
+        throw Error('Campaign changed. Reopen the custom map or pack on both PCs.')
+      }
+      custom.close()
+      custom = fresh
+    } else await verifyInputs(install, archive)
+    const store = custom?.store ?? reference
+    settings = { install, archive: archive ?? '', custom: custom?.pack.input,
+      muted: Boolean(input.muted), views: input.views !== false }
     writeFileSync(config, JSON.stringify(settings))
-    if (action === 'check') return send('checked', { maps: maps.size })
+    if (action === 'check') return send('checked', { maps: store.catalog.size })
     const running = execFileSync(join(process.env.SystemRoot, 'System32', 'tasklist.exe'),
       ['/FI', 'IMAGENAME eq StarCraft.exe', '/NH'], { encoding: 'utf8', windowsHide: true })
     if (/\bStarCraft\.exe\b/i.test(running)) throw Error('Close StarCraft before opening the co-op room.')
@@ -178,7 +211,8 @@ async function main() {
     const preferences = { muted: settings.muted, views: settings.views, background: process.env.SB_GAME_BACKGROUND === '1' }
     if (Number.isInteger(input.width)) preferences.width = Math.max(640, Math.min(input.width - 96, 1600))
     if (Number.isInteger(input.height)) preferences.height = Math.max(480, Math.min(input.height - 128, 1000))
-    const options = sessionOptions(runtime, { install, archive, preferences, multiplayer, store, work, emit: send })
+    const selection = { install, archive, preferences, multiplayer, store, work, emit: send }
+    const options = custom ? customOptions(runtime, selection, custom.pack) : sessionOptions(runtime, selection)
     room = new Session(options)
     if (action === 'host') await room.host(input.ip, input)
     else await room.join(input.invite)
@@ -199,7 +233,8 @@ async function main() {
     closing = true
     await sequence
     await release()
-    store.close()
+    custom?.close()
+    reference.close()
   })
   home()
 }

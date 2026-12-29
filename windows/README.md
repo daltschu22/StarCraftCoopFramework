@@ -2,6 +2,20 @@
 
 Players can open a packaged launcher directly. See [the player guide](../PLAY.md) for setup. This guide covers building the Windows application, preparing a [portable release](#portable-release), and checking both commanders in the installed game.
 
+## Build the map kit and player preview
+
+On Windows x64, extract a trusted, matching launcher ZIP into a fresh directory containing `build.json`. Use its path with `-Base`, or put the extraction under `local\base`. The preview build compiles the map reader, CLI and window with the .NET Framework compiler. It checks the copied runtime files against the base manifest and verifies both new ZIPs after extraction.
+
+```powershell
+.\windows\build-custom.ps1 -Base 'C:\Builds\Campaign Co-op'
+Get-Content -Raw .\local\custom.json
+.\windows\check-custom.ps1 -Install 'C:\Program Files (x86)\StarCraft'
+```
+
+Use `-KitOnly` to build just the agent kit. The check needs the full preview and Python 3 x64. Without `-Install` it skips the installed game check. It creates synthetic SCM and SCX fixtures, runs the packaged CLI and two loopback clients, simulates game results and checks the desktop selectors. It never starts StarCraft. Test gameplay separately with two players and the author's maps.
+
+The [map kit guide](../custom/AGENTS.md) ships beside `coop-pack.exe`. The [preview player guide](../custom/PLAY.md) ships in the player ZIP. Custom saves in the preview use a separate local profile.
+
 ## Build player downloads
 
 Open a 64-bit Visual Studio developer PowerShell at the repository root. Install Git, the C++ build tools, a Windows SDK and Rust stable for x86_64 Windows MSVC. Leave space for an independent release checkout.

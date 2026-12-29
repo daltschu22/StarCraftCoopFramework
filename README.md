@@ -1,8 +1,28 @@
-# StarCraft Campaign Co-op
+# StarCraft Co-op
 
-Play the six StarCraft and Brood War campaigns with a friend. Each of you commands your own army. Pick a starting mission, listen to the briefings and keep playing together through retries and branching missions.
+Make a two-player StarCraft or Brood War mission in your usual editor. Open the map directly with a friend or link several maps into a campaign with briefings, difficulty choices, retries, branches and saved progress.
 
-## Set up both PCs
+## Make your own maps
+
+Custom support is a **local Windows preview** on this branch. Use the [preview build instructions](windows/README.md#build-the-map-kit-and-player-preview) or extract the two preview ZIPs. The existing public launcher may lack these controls.
+
+1. **Author** — Export an ordinary `.scm` or `.scx` for **Use Map Settings**. Give two allied humans starting positions and a shared way to win and lose. A working two-player mission can stay as it is. A melee layout will need mission rules.
+2. **Package** — For one mission, share the same map directly. For a campaign, number the files in play order and use `Coop-Map-Kit.zip` to make a single ZIP. A `campaign.json` is optional. See the [authoring guide](custom/AGENTS.md) for variants, briefings and branches.
+3. **Play** — Both players extract `Coop-Player-Preview.zip`, open the EXE and choose **Custom map…**. Select the map or campaign ZIP, compare pack codes and click **Check files**. Follow the [player guide](custom/PLAY.md) to open a private room. Custom maps need no ModDB downloads.
+
+### Give your agent the map kit
+
+Extract `Coop-Map-Kit.zip`. Open that folder with your agent and give it the actual map path.
+
+> Read AGENTS.md. Inspect the maps in C:\Maps\My Project. Tell me what needs changing for two-player co-op and what we need to playtest. Keep my originals intact. If the missions are compatible, package them in filename order, verify the ZIP and give me its path and pack code.
+
+The kit runs offline without a game install. It checks the player setup and who receives Victory and Defeat actions. Playtest the actual map to check whether those actions fire when intended.
+
+## Reference campaign on ModDB
+
+Play the six StarCraft and Brood War campaigns with a friend. The reference campaign uses the community's maps with the launcher's fixes, difficulty options and camera adjustments. In the preview choose **ModDB** to switch back from a custom pack. For the public reference release, follow the steps below.
+
+### Set up both PCs
 
 Both players follow these steps on their own **64-bit Windows** PC.
 
@@ -13,7 +33,7 @@ Both players follow these steps on their own **64-bit Windows** PC.
 
 Already installed the maps or prefer the launcher ZIP? See [other setup options](PLAY.md#other-setup-options).
 
-## Play together
+### Play together
 
 Connect both PCs to the same home network. If you're playing from different places, join the same private VPN first.
 

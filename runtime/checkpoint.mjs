@@ -9,7 +9,8 @@ import { maps, table } from '../windows/results.mjs'
 const branches = table('events')
 
 export class CampaignStore {
-  constructor(dir) {
+  constructor(dir, catalog = maps) {
+    this.catalog = catalog
     mkdirSync(dir, { recursive: true })
     const db = this.db = new DatabaseSync(join(dir, 'campaigns.sqlite3'))
     db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;')
@@ -56,7 +57,7 @@ export class CampaignStore {
   }
 
   create(mission) {
-    const map = maps.get(mission)
+    const map = this.catalog.get(mission)
     if (!map) throw Error('Unknown mission')
     const id = randomUUID()
     this.db.prepare('INSERT INTO campaigns(id,mission,digest,updated) VALUES (?,?,?,?)')
@@ -66,7 +67,7 @@ export class CampaignStore {
 
   current(id) {
     const saved = this.db.prepare('SELECT * FROM campaigns WHERE id=?').get(id)
-    if (!saved || maps.get(saved.mission)?.map_sha256 !== saved.digest) throw Error('Invalid campaign checkpoint')
+    if (!saved || this.catalog.get(saved.mission)?.map_sha256 !== saved.digest) throw Error('Invalid campaign checkpoint')
     if (saved.completed) throw Error('This episode is already complete')
     return saved
   }
@@ -101,14 +102,16 @@ export class CampaignStore {
         throw Error('Expired or duplicate campaign decision')
       }
       if (!['NEXT', 'END', 'HOLD', 'RETRY'].includes(decision.kind)) throw Error('Unknown outcome')
-      const expected = maps.get(row.mission).next
+      const mission = this.catalog.get(row.mission)
+      const expected = mission.next
       if (decision.kind === 'NEXT') {
-        const destination = expected === 'branch' ? branches.find(b =>
-          b.from === row.mission && Number(b.trigger_record) === report.record)?.to : expected
+        const destination = expected !== 'branch' ? expected : mission.targets ?
+          mission.targets.get(report.record) : branches.find(b =>
+            b.from === row.mission && Number(b.trigger_record) === report.record)?.to
         if (decision.next !== destination) throw Error('Unexpected campaign destination')
       }
       if (decision.kind === 'END' && expected !== 'end') throw Error('Unexpected episode ending')
-      const next = decision.kind === 'NEXT' ? maps.get(decision.next) : maps.get(row.mission)
+      const next = decision.kind === 'NEXT' ? this.catalog.get(decision.next) : mission
       if (!next) throw Error('Missing next mission')
       const finished = Number(decision.kind === 'END')
       this.db.prepare('UPDATE campaigns SET active=NULL, mission=?, digest=?, completed=?, updated=? WHERE id=?')

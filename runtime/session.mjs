@@ -20,13 +20,14 @@ function consensus(id, attempt, reports, planner) {
       a.samples !== b.samples || a.events !== b.events || a.trace !== b.trace) {
     return { kind: 'HOLD', reason: 'The two results or simulation histories differ' }
   }
-  return decide(id, attempt, reports, planner)
+  return typeof planner === 'function' ? planner(id, attempt, reports) : decide(id, attempt, reports, planner)
 }
 
 export class Session {
   constructor({ store, protocol, relay, planner, multiplayer, work, load, launch, emit, views = true }) {
     ensure(validHash(multiplayer), 'Missing multiplayer compatibility information')
     Object.assign(this, { store, protocol, relay, planner, multiplayer, work, load, launch, emit })
+    this.catalog = store.catalog ?? maps
     this.wantViews = views === true
     this.phase = 'new'
     this.pending = Promise.resolve()
@@ -39,7 +40,7 @@ export class Session {
     this.phase = 'connecting'
     this.selection = selection
     if (selection.campaign) this.store.current(selection.campaign)
-    else ensure(maps.has(selection.mission), 'Choose a mission')
+    else ensure(this.catalog.has(selection.mission), 'Choose a mission')
     const room = await hostRoom({ protocol: this.protocol, relay: this.relay, ip })
     if (this.closed) return room.close()
     this.room = room
@@ -90,7 +91,7 @@ export class Session {
 
   async receive(m) {
     if (m.type === 'hello' && this.role === 0 && this.phase === 'handshake') {
-      ensure(m.version === this.multiplayer, 'Different co-op versions. Compare the CO-OP codes and update to compatible downloads.')
+      ensure(m.version === this.multiplayer, 'Different co-op versions or campaign packs. Check that both players selected the same campaign and have matching CO-OP codes.')
       ensure(uuid(m.installation) && m.installation !== this.store.identity, 'Use two separate player profiles')
       this.guest = m.installation
       ensure(typeof m.views === 'boolean')
@@ -102,10 +103,10 @@ export class Session {
       return this.offer()
     }
     if (m.type === 'offer' && this.role === 1 && ['handshake', 'complete'].includes(this.phase)) {
-      ensure(m.version === this.multiplayer, 'Different co-op versions. Compare the CO-OP codes and update to compatible downloads.')
+      ensure(m.version === this.multiplayer, 'Different co-op versions or campaign packs. Check that both players selected the same campaign and have matching CO-OP codes.')
       ensure(uuid(m.round) && m.round !== this.round && Number.isSafeInteger(m.attempt) && m.attempt > 0)
-      ensure(maps.has(m.id) && maps.get(m.id).map_sha256 === m.digest, 'Different mission or map release')
-      ensure(validDifficulty(m.difficulty), 'Unsupported difficulty')
+      ensure(this.catalog.has(m.id) && this.catalog.get(m.id).map_sha256 === m.digest, 'Different mission or map release')
+      ensure(this.allows(m.id, m.difficulty), 'Unsupported difficulty')
       ensure(typeof m.views === 'boolean' && (!m.views || this.wantViews) &&
         (!this.round || m.views === this.views), 'Different camera settings for this room')
       this.views = m.views
@@ -119,12 +120,12 @@ export class Session {
     ensure(this.round && m.round === this.round, 'Unexpected message from an earlier mission')
     if (m.type === 'difficulty' && this.role === 1 && this.phase === 'briefing') {
       ensure(uuid(m.replacement) && m.replacement !== this.round && !this.retired.has(m.replacement) &&
-        validDifficulty(m.difficulty) && m.difficulty !== this.difficulty, 'Invalid difficulty change')
+        this.allows(this.id, m.difficulty) && m.difficulty !== this.difficulty, 'Invalid difficulty change')
       return this.replaceBriefing(m.replacement, m.difficulty)
     }
     if (m.type === 'ready' && this.phase === 'briefing') {
       ensure(!this.otherReady && m.difficulty === this.difficulty && m.brief === this.loaded.briefHash &&
-        m.map === this.loaded.digest && JSON.stringify(m.slots) === JSON.stringify(roles(this.id)),
+        m.map === this.loaded.digest && JSON.stringify(m.slots) === JSON.stringify(roles(this.id, this.catalog)),
       'Different maps, difficulty, briefings or player slots')
       this.otherReady = true
       return this.maybeStart()
@@ -159,9 +160,14 @@ export class Session {
     throw Error('Unexpected campaign message')
   }
 
+  allows(id, level) {
+    return validDifficulty(level) && (level === 'regular' || this.catalog.get(id)?.easy !== null)
+  }
+
   offer() {
-    const { mission: id, digest, attempt, difficulty } = this.saved
-    ensure(validDifficulty(difficulty), 'Unsupported saved difficulty')
+    const { mission: id, digest, attempt } = this.saved
+    ensure(validDifficulty(this.saved.difficulty), 'Unsupported saved difficulty')
+    const difficulty = this.allows(id, this.saved.difficulty) ? this.saved.difficulty : 'regular'
     const data = { id, digest, round: randomUUID(), attempt: attempt + 1, version: this.multiplayer, views: this.views, difficulty }
     this.send('offer', data)
     return this.prepare(data)
@@ -177,8 +183,9 @@ export class Session {
     this.loaded = await this.variant(difficulty)
     if (this.closed) return
     this.phase = 'briefing'
-    this.emit('briefing', { id, attempt, role: this.role, slots: roles(id), round, difficulty,
-      title: maps.get(id).title, brief: this.loaded.brief, folder: this.loaded.voices, views: this.loaded.views })
+    this.emit('briefing', { id, attempt, role: this.role, slots: roles(id, this.catalog), round, difficulty,
+      easyAvailable: this.allows(id, 'easy'),
+      title: this.catalog.get(id).title, brief: this.loaded.brief, folder: this.loaded.voices, views: this.loaded.views })
   }
 
   async variant(difficulty) {
@@ -193,7 +200,7 @@ export class Session {
   changeDifficulty(round, difficulty) {
     return this.queue(() => {
       if (this.role || this.phase !== 'briefing' || round !== this.round ||
-          !validDifficulty(difficulty) || difficulty === this.difficulty) return
+          !this.allows(this.id, difficulty) || difficulty === this.difficulty) return
       const replacement = randomUUID()
       this.send('difficulty', { replacement, difficulty })
       return this.replaceBriefing(replacement, difficulty)
@@ -219,7 +226,7 @@ export class Session {
     return this.queue(() => {
       if (this.phase !== 'briefing' || round !== this.round || this.isReady) return
       this.isReady = true
-      this.send('ready', { brief: this.loaded.briefHash, map: this.loaded.digest, slots: roles(this.id),
+      this.send('ready', { brief: this.loaded.briefHash, map: this.loaded.digest, slots: roles(this.id, this.catalog),
         difficulty: this.difficulty })
       return this.maybeStart()
     })
@@ -248,7 +255,7 @@ export class Session {
     this.samples = [[], []]
     this.cancelGame = new AbortController()
     this.exitGame = new AbortController()
-    this.emit('starting', { id: this.id, role: this.role, slots: roles(this.id), difficulty: this.difficulty })
+    this.emit('starting', { id: this.id, role: this.role, slots: roles(this.id, this.catalog), difficulty: this.difficulty })
     const notify = (type, data) => {
       if (this.closed) return
       if (type === 'sample') {
@@ -301,7 +308,7 @@ export class Session {
     this.release()
     this.next = this.decision.kind === 'END' ? undefined : this.decision.next ?? this.id
     this.emit('complete', { ...this.decision, next: this.next, id: this.id,
-      nextTitle: maps.get(this.next)?.title, role: this.role, report: this.reports[this.role], round: this.round })
+      nextTitle: this.catalog.get(this.next)?.title, role: this.role, report: this.reports[this.role], round: this.round })
   }
 
   advance(round) {

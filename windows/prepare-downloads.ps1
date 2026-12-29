@@ -32,7 +32,7 @@ foreach ($file in $files) {
     if ($file.Name -notmatch '^[a-zA-Z0-9 _.-]+(/[a-zA-Z0-9 _.-]+)*$' -or $file.Name.Contains('..')) {
         throw 'Invalid package path.'
     }
-    if ($file.Name -match '^(runtime/|route/|evidence/|windows/)' -or $file.Name -eq 'START HERE.txt') {
+    if ($file.Name -match '^(runtime/|route/|evidence/|windows/|custom/)' -or $file.Name -eq 'START HERE.txt') {
         $path = if ($file.Name -eq 'START HERE.txt') { 'PLAY.md' } else { $file.Name }
         if ((Get-CoopHash (Join-Path $root $path)) -cne $file.Value) { throw "Different source file $path" }
     }

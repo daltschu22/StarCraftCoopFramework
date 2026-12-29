@@ -8,7 +8,7 @@ import { maps, storyViews, table } from '../windows/results.mjs'
 const root = resolve(import.meta.dirname, '..')
 export const users = [{ id: 1001, name: 'PilotOne' }, { id: 1002, name: 'PilotTwo' }]
 export const sha256 = data => createHash('sha256').update(data).digest('hex')
-export const roles = id => [Number(maps.get(id).first_slot), Number(maps.get(id).second_slot)]
+export const roles = (id, catalog = maps) => [Number(catalog.get(id).first_slot), Number(catalog.get(id).second_slot)]
 // The original pack hash remains the campaign identity. The two players
 // additionally compare the exact bytes of any verified compatibility copy.
 const compatibility = new Map([
@@ -66,8 +66,8 @@ export async function stage(id, dir, archive, helper, original = false, views = 
 }
 
 // Build the same UMS setup on each side. File paths are local and never sent to a peer.
-export function gameSetup(id, file, reader, digest, gameId = randomUUID(), seed = 431953) {
-  const map = maps.get(id)
+export function gameSetup(id, file, reader, digest, gameId = randomUUID(), seed = 431953, catalog = maps) {
+  const map = catalog.get(id)
   const bytes = readFileSync(file)
   if (!map || sha256(bytes) !== digest) throw Error('Different map bytes')
   const summary = JSON.parse(reader.summarizeMapJson(bytes, '{}'))
@@ -79,7 +79,7 @@ export function gameSetup(id, file, reader, digest, gameId = randomUUID(), seed 
     if (p.controller < 1 || p.controller > 7) continue
     const race = ['z', 't', 'p', 't', 't', 'any'][p.race] ?? 't'
     const human = p.controller === 6
-    if (human && (roles(id)[player] !== i + 1 || races[player] !== race.toUpperCase())) {
+    if (human && (roles(id, catalog)[player] !== i + 1 || races[player] !== race.toUpperCase())) {
       throw Error('Map player order or race differs from the campaign catalog')
     }
     if (!forces[p.force]) throw Error('Unknown map force')

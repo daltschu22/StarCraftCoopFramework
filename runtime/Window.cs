@@ -281,12 +281,16 @@ internal sealed partial class CampaignWindow : Form {
         catch (Exception) { Failure("Invalid response from the local launcher."); return; }
         switch (Str(m, "type")) {
             case "home":
+                if (context == null || Yes(m, "changed")) {
+                    selectedCampaign = null;
+                    selectedMission = Yes(m, "custom") ? "C01" : "T01";
+                }
                 context = m;
                 edition.Text = "CO-OP " + Str(m, "multiplayer") + "   /   APP " + Str(m, "version");
                 Home();
                 break;
             case "checking": Busy("Checking local files", "Verifying StarCraft and the co-op campaign maps."); break;
-            case "checked": Home("StarCraft and all 78 maps verified."); break;
+            case "checked": Home(Custom ? "StarCraft and the selected campaign verified." : "StarCraft and all 78 maps verified."); break;
             case "hosting": Hosting(Str(m, "invite")); break;
             case "loading":
                 role = Num(m, "role");
