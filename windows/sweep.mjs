@@ -1,11 +1,12 @@
 // One pair by default. A second isolated pair is opt-in on machines with room.
-import { execFileSync, spawn } from 'node:child_process'
+import { execFile, execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { freemem } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
+import { promisify } from 'node:util'
 import { maps } from './results.mjs'
 import { checkRun } from './checks.mjs'
 import { checkProgression, groups, openingFrames } from './cases.mjs'
@@ -103,16 +104,18 @@ const failures = []
 const running = new Set()
 const freeMiB = () => Math.floor(freemem() / 1048576)
 const reserveMiB = 1280
+const measure = promisify(execFile)
 let pairMiB = 0, fatal
 
-function roomForLoad(peer) {
+async function roomForLoad(peer) {
   if (freeMiB() >= 2 * pairMiB + reserveMiB) return true
   // Available RAM already excludes the first worker's resident pages.
   // Subtract only the measured portion from its outstanding load budget.
   try {
-    const resident = Number(execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-File',
+    const { stdout } = await measure('powershell.exe', ['-NoProfile', '-NonInteractive', '-File',
       join(root, 'windows', 'wait-room.ps1'), '-MeasureWorker', String(peer.pid)],
-    { encoding: 'utf8', windowsHide: true, timeout: 5000 }).trim())
+    { encoding: 'utf8', windowsHide: true, timeout: 5000 })
+    const resident = Number(stdout.trim())
     return Number.isSafeInteger(resident) && resident > 0 &&
       freeMiB() >= reserveMiB + pairMiB + Math.max(0, pairMiB - resident)
   } catch {
@@ -230,7 +233,18 @@ for (const [index, item] of cases.entries()) {
       if (pairMiB && !peer.loaded) {
         await Promise.race([peer.launched.promise, peer.done])
         if (!running.has(peer) || fatal) continue
-        if (!peer.loaded && roomForLoad(peer)) break
+        if (!peer.loaded) {
+          const room = await roomForLoad(peer)
+          if (!running.has(peer) || fatal) continue
+          if (!peer.loaded && room) break
+          // A short opening may have just released its client memory.
+          // Give Windows one more chance to return it during the load.
+          if (!peer.loaded && !peer.rechecked) {
+            peer.rechecked = true
+            await Promise.race([peer.ready.promise, peer.done, wait(4000, undefined, { ref: false })])
+            continue
+          }
+        }
       }
       if (!peer.loaded) {
         await Promise.race([peer.ready.promise, peer.done])
