@@ -28,6 +28,7 @@ Before publishing, exercise the actual GitHub downloads locally. The hosted runn
 1. Download the artifact from a trusted run of this repository. Extract the outer artifact into an empty directory, leaving the EXE, player ZIP and SHA-256 list together. Compare the list with the hashes printed in the completed workflow.
 2. Check out the corresponding source revision. Run `.\windows\prepare-downloads.ps1 -Directory <folder>` to check the files, extract two ZIP copies and run the EXE's unpacker in an isolated profile. This selects those copies in `local/release-package.json`. Only use this command with a build you trust. For checksums alone, run `.\windows\verify-downloads.ps1 -Directory <folder>`.
 3. With StarCraft closed, run `.\windows\audit.ps1 -Mode Release`. It uses the selected binaries and your local game and map files.
+4. To exercise the six mission corrections on Easy, run `.\windows\audit.ps1 -Mode ReleaseEasy` separately. For a single retry, add `-Only easy-landing`. List the plan names with `node windows/room-audit.mjs --list-easy`. The launcher stages the actual Easy map, including both camera votes on P10. The runner adds only the inputs from the matching Regular exercise. Both launchers must agree on the mission triggers, results and checkpoint. Follow-up openings end with a deliberate disconnect.
 
 ## Build
 

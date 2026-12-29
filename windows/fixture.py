@@ -294,6 +294,30 @@ def arrange(data, mission, case, steps=None):
     return bytes(out)
 
 
+def with_easy_drivers(mission, case, original, easy_data, catalog, steps):
+    # Reuse precisely the inputs from the Regular exercise. Strip them
+    # back off and verify the entire Regular scenario, including any fixes
+    # or camera changes, before attaching them to the staged Easy data.
+    if catalog["views"] == "1":
+        from cameras import adjust
+        original = adjust(mission, original)
+    regular = arrange(original, mission, case, steps)
+    if (not steps or hashlib.sha256(easy_data).hexdigest() != catalog["scenario_sha256"]):
+        raise ValueError("Expected a staged Easy mission and a multi-step exercise")
+    baseline = bytearray()
+    drivers = None
+    for name, body in sections(regular):
+        if name == b"TRIG":
+            count = 2400 * len(steps)
+            drivers, body = body[:count], body[count:]
+        baseline += struct.pack("<4sI", name, len(body)) + body
+    if not drivers or hashlib.sha256(baseline).hexdigest() != catalog["regular_sha256"]:
+        raise ValueError("Removing test inputs must restore the matching Regular mission")
+    return b"".join(struct.pack("<4sI", name, len(body)) + body
+                    for name, chunk in sections(easy_data)
+                    for body in [drivers + chunk if name == b"TRIG" else chunk])
+
+
 def stage(target, mission, case, views=False, easy_source=None):
     # Only open a newly staged copy from this runner in write mode.
     target = target.resolve()
@@ -306,25 +330,22 @@ def stage(target, mission, case, views=False, easy_source=None):
     data = read(path)
     if hashlib.sha256(data).hexdigest() != source["scenario_sha256"]:
         raise ValueError("Scenario digest differs")
+    steps = []
     if easy_source is not None:
-        # Drive the exact Easy scenario that each launcher just verified.
-        # The retry exercise uses an otherwise unchanged mission.
+        # Match the launcher's exact camera and difficulty selection.
         easy_source = Path(easy_source).resolve(strict=True)
         if views or not easy_source.is_relative_to(LOCAL) or easy_source.name != "mission" + path.suffix.lower():
             raise ValueError("Expected a locally staged Easy mission")
+        easy_hash = hashlib.sha256(easy_source.read_bytes()).hexdigest()
         with (ROOT / "route" / "difficulty.tsv").open(encoding="ascii") as f:
-            row, = (r for r in csv.DictReader(f, delimiter="\t") if r["map"] == mission and r["views"] == "0")
-        if (source["scenario_sha256"] != row["regular_sha256"] or
-                hashlib.sha256(easy_source.read_bytes()).hexdigest() != row["map_sha256"]):
-            raise ValueError("Unexpected Easy map")
-        data = read(easy_source)
-        if hashlib.sha256(data).hexdigest() != row["scenario_sha256"]:
-            raise ValueError("Unexpected Easy scenario")
-    if views:
-        from cameras import adjust
-        data = adjust(mission, data)
-    steps = []
-    updated = arrange(data, mission, case, steps)
+            row, = (r for r in csv.DictReader(f, delimiter="\t")
+                    if r["map"] == mission and r["map_sha256"] == easy_hash)
+        updated = with_easy_drivers(mission, case, data, read(easy_source), row, steps)
+    else:
+        if views:
+            from cameras import adjust
+            data = adjust(mission, data)
+        updated = arrange(data, mission, case, steps)
     with archive(path, write=True) as handle:
         f = H()
         check(lib.SFileCreateFile(handle, CHK, 0, len(updated), 0, 0x80000200, c.byref(f)))

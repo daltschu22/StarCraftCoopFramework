@@ -43,14 +43,57 @@ const plans = {
   finale: [['BZ09', 'finale', 'BZ10'], ['BZ10', null, 'HOLD']],
   end: [['T10', 'win', 'END']],
 }
+// Easy always includes the six compatibility changes. Omit just the
+// deliberately broken pack controls. Keep retries and real follow-ups.
+const easyPlans = Object.fromEntries(['ambush', 'conflict', 'emitter', 'landing', 'medics', 'retreat']
+  .map(key => ['easy-' + key, plans[key].filter(([, test, result]) => !test || result !== 'HOLD')]))
 const [name = 'briefing', arch = 'x86_64', ...packages] = process.argv.slice(2)
-if (name === '--list') {
-  console.log(Object.keys(plans).join('\n'))
+if (name === '--list' || name === '--list-easy') {
+  console.log(Object.keys(name === '--list' ? plans : easyPlans).join('\n'))
   process.exit(0)
 }
-assert.ok(plans[name] && ['x86_64', 'x86'].includes(arch))
+const easyReplay = Object.hasOwn(easyPlans, name)
+assert.ok((easyReplay || Object.hasOwn(plans, name)) && ['x86_64', 'x86'].includes(arch))
 assert.ok(!packages.length || (packages.length === 2 && resolve(packages[0]) !== resolve(packages[1]) && arch === 'x86_64'))
-const plan = plans[name]
+const plan = easyReplay ? easyPlans[name] : plans[name]
+
+// Check the actual campaign records delivered to each launcher. The
+// injected steps have no record in the catalog and cannot satisfy a cue.
+function easyCues(id, info) {
+  const sequences = info.map(i => i.triggers.filter(t => t.frame <= i.result.frame))
+  assert.deepEqual(sequences[0], sequences[1])
+  const cues = sequences[0]
+  assert.equal(cues.length, info[0].result.events)
+  const both = (n, cursor = 64) => [0, 1].map(role => {
+    const t = cues.find(t => t.role === role && t.record === n && t.cursor >= cursor)
+    assert.ok(t, id + ' missing trigger ' + n + ' on role ' + role)
+    return t.frame
+  })
+  if (id === 'P07' || id === 'P10') {
+    const [a, b] = id === 'P07' ? both(5, 15) : both(6, 10)
+    assert.equal(a, b, 'Final speeches started apart')
+    if (id === 'P10') {
+      assert.deepEqual(info[0].sample.state.objectives, [34, 34])
+      const [x, y] = both(2, 2)
+      assert.equal(x, y, 'Intro started apart')
+    } else both(7)
+  } else if (id === 'BP02') {
+    both(34)
+    for (const [role, record] of [[0, 24], [1, 41]]) {
+      assert.ok(cues.some(t => t.role === role && t.record === record && t.cursor === 64))
+    }
+  } else if (id === 'BT06') {
+    assert.ok(both(23).every(f => f >= 15 * 16 && f <= 25 * 16), 'Landing failed to arm defeat')
+  } else if (id === 'BT08') {
+    assert.ok(!cues.some(t => t.record === 29 || t.record === 30), 'Unexpected surrender')
+    assert.ok(both(75, 0).every(f => info[0].result.frame >= f + 3 * 16), 'Short evacuation')
+  } else if (id === 'BZ02') {
+    for (const record of [36, 39, 40, 41, 45, 70, 71, 72, 74, 77, 78, 80]) {
+      assert.ok(cues.some(t => t.record === record && t.cursor === 64), 'Missing rescue ' + record)
+    }
+  } else throw Error('Unexpected Easy correction ' + id)
+  return [0, 1].map(role => cues.filter(t => t.role === role).length)
+}
 
 async function side(index) {
   const base = packages.length ? resolve(packages[index]) : root
@@ -93,13 +136,14 @@ async function audit() {
   assert.equal(sides[0].multiplayer, sides[1].multiplayer)
   const dir = mkdtempSync(join(local, 'room-'))
   const rows = []
-  const fresh = () => ({ brief: null, playing: false, synced: -1, sample: null, result: null, decision: null })
+  const fresh = () => ({ brief: null, playing: false, synced: -1, sample: null, result: null, decision: null,
+    triggers: [] })
   let current = 0, info = [fresh(), fresh()], fixtures
   const peers = [], stores = [], work = [], links = []
   const levels = ['regular', 'easy', 'regular', 'easy']
   // Change the retry in one room and the next mission in another.
   // Check the inherited setting before switching either briefing.
-  const changeAt = { recovery: 1, staggered: 2 }[name]
+  const changeAt = easyReplay ? 0 : { recovery: 1, staggered: 2 }[name]
   const plannedLevel = i => changeAt !== undefined && i >= changeAt ? 'easy' : 'regular'
   const revisions = []
   const job = Promise.withResolvers()
@@ -246,6 +290,7 @@ async function audit() {
         item.sample = data
       }
       if (type === 'synced') item.synced = data.frame
+      if (easyReplay && type === 'trigger') item.triggers.push(data)
       if (!test && expected === 'HOLD' && info.every(i => i.playing && i.synced >= 240 && i.sample)) {
         assert.deepEqual(info[0].sample, info[1].sample)
         const variant = bridge.get(id)
@@ -261,6 +306,7 @@ async function audit() {
             BT06: 'shared-landing', BT08: 'shared-surrender', BZ02: 'shared-disruptor' }[id] ?? 'original'
         rows.push([id, roles(id), input,
           240, 2, item.sample.state.centers, '', 'HOLD'])
+        if (easyReplay) rows.at(-1).push('', peers[0].loaded.digest, '')
         stopping = true
         return job.resolve()
       }
@@ -288,6 +334,7 @@ async function audit() {
         assert.equal(stores[1].list().length, 0)
         rows.push([id, roles(id), test, data.report.frame, data.report.samples, item.sample.state.centers,
           data.report.record ?? '', actual])
+        if (easyReplay) rows.at(-1).push(easyCues(id, info), peers[0].loaded.digest, fixtures[0].scenario)
         console.log(id, 'committed', actual)
         if (current === plan.length - 1) return job.resolve()
         next()
@@ -355,6 +402,7 @@ async function audit() {
     const label = distributed ? 'package' : packages.length ? 'lab' : 'room'
     const file = label + '-' + name + '-13515-' + arch + '.tsv'
     let header = 'id\tslots\tinput\tframe\tsamples\topening_centers\tbranch\tdecision'
+    if (easyReplay) header += '\trole_changes\tplayable_sha256\tscenario_sha256'
     if (changeAt !== undefined) {
       header += '\tdifficulty'
       for (const [i, row] of rows.entries()) row.push(history[i].difficulty)
