@@ -138,6 +138,25 @@ def common_intro(source):
     return record
 
 
+def align_surrender(data):
+    # Once the four beacons are captured, the closing scene eliminates
+    # the cerebrates itself. The pack already guards the corresponding
+    # announcements at 29 and 30 against this phase.
+    if hashlib.sha256(data).hexdigest() != MAPS["BT08"]["scenario_sha256"]:
+        raise ValueError("Unexpected BT08 source")
+    records = list(triggers(data))
+    guard = struct.pack("<IIIHBBBBH", 0, 0, 0, 0, 3, 11, 7, 0, 0)
+    for n, notice, player in [(9, 29, 5), (71, 30, 0)]:
+        rule, message = records[n - 1], records[notice - 1]
+        if (len(records) != 77 or data.count(rule) != 1 or not rule[2372 + player]
+                or rule[:20] != message[:20] or message[20:40] != guard or rule[20:40] != bytes(20)
+                or [rule[i] for i in (346, 378, 410)] != [48, 48, 48]):
+            raise ValueError("Unexpected BT08 army transfer")
+        pos = data.index(rule) + 20
+        data = data[:pos] + guard + data[pos + 20:]
+    return data
+
+
 def align_landing(data):
     # Watch the commanders' first building, just like the last-building
     # rule. The original gate watches P3's air support instead.
@@ -210,6 +229,8 @@ def align_ambush(data):
 
 
 def arrange(data, mission, case, steps=None):
+    if mission == "BT08" and case in ("story-medics", "story-flank", "win", "loss"):
+        data = align_surrender(data)
     if mission == "BT06" and case in ("story-ferry", "story-loss", "win", "loss"):
         data = align_landing(data)
     if mission == "BP02" and (case.startswith("story-wave-") or case in ("win", "loss")):

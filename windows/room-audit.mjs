@@ -22,6 +22,7 @@ const plans = {
   p07: [['P07', null, 'HOLD']],
   bp02: [['BP02', null, 'HOLD']],
   landing: [['BT06', 'story-loss', 'RETRY'], ['BT06', 'story-ferry', 'BT07'], ['BT07', null, 'HOLD']],
+  medics: [['BT08', 'story-medics', 'END']],
   ambush: [['BP02', 'story-wave-20', 'BP03'], ['BP03', null, 'HOLD']],
   retreat: [['P07', 'story-stagger', 'HOLD'], ['P07', 'story-retreat', 'P08'], ['P08', null, 'HOLD']],
   bz02: [['BZ02', null, 'HOLD']],
@@ -226,7 +227,7 @@ async function audit() {
         }
         const input = item.brief.views ? 'story-views' :
           { P07: 'shared-retreat', P10: 'shared-intro', BP02: 'shared-ambush',
-            BT06: 'shared-landing', BZ02: 'shared-disruptor' }[id] ?? 'original'
+            BT06: 'shared-landing', BT08: 'shared-surrender', BZ02: 'shared-disruptor' }[id] ?? 'original'
         rows.push([id, roles(id), input,
           240, 2, item.sample.state.centers, '', 'HOLD'])
         stopping = true

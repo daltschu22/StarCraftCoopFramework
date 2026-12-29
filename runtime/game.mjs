@@ -2,7 +2,7 @@
 // match UUID, and the guest's slot credentials from the private room.
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { observed, outcome } from '../windows/results.mjs'
@@ -84,7 +84,7 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
   const token = randomUUID()
   const samples = [], rows = []
   const done = Promise.withResolvers()
-  let ws, game, exit, result, report, timer, error, objectives
+  let ws, game, exit, result, report, timer, crashCheck, error, objectives
   let connected = false, mapped = false, started = false, playing = false, finished = false
   function send(command, payload) {
     if (ws?.readyState === 1) ws.send(JSON.stringify({ command, payload }))
@@ -190,12 +190,19 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
       if (!finished) stop('StarCraft exited before the result could be verified')
       return code
     }, () => stop('Lost the local game process'))
+    // A crash dialog can leave the process and socket open indefinitely.
+    // Each attempt has its own folder. Never read or share the dump.
+    const dump = join(folder, 'logs', 'latest_crash.dmp')
+    crashCheck = setInterval(() => {
+      if (!finished && existsSync(dump)) stop('StarCraft crashed. Resume the mission from the last checkpoint.')
+    }, 2000)
     await done.promise
     if (error) throw error
     if (!report) throw Error('Missing the final co-op result')
     return report
   } finally {
     clearTimeout(timer)
+    clearInterval(crashCheck)
     signal.removeEventListener('abort', cancel)
     returnSignal?.removeEventListener('abort', returnFromResult)
     try {

@@ -140,6 +140,14 @@ In `story-stranded` both clients saw the landing, workers and dropships. The dri
 
 The temporary playable copy changes the force number in record 23 from 21 to 18, one byte. In `story-loss` both commanders armed defeat at frame 252. With the same transfers and removals they survived the first loss and both lost at 1,873. In `story-ferry` the original escape sequence and ending took both players to BT07 at frame 4,121. None of these exercises writes the mission switch or supplies a verdict.
 
+## BT08 medic evacuation
+
+Both clients crashed twice during the closing scene when four medics reached the beacons with all three cerebrates still alive. The last recorded frame on each client was 1,939. When the driver destroyed the cerebrates first, the original transfers and dialogue worked and both players won at frame 5,324.
+
+The original solo script eliminates the remaining cerebrates during the scene. The co-op pack also transfers surviving troops and defenses to P5 when a flank falls. Records 29 and 30 already skip the corresponding announcements once the fourth beacon is captured. The temporary copy adds that same switch 7 condition to computer transfers 9 and 71. It changes six bytes and keeps the normal combat transfers, AI, transmission timing, reinforcements and victory actions.
+
+In [the paired runs](evidence/expedition-13515-x86_64.tsv), the commanders alternated deliveries in `story-medics` with all three cerebrates alive. Both reached the meeting and retreat, entered the final wait and won at frame 4,184. The `story-cleared` control retains the original records. In `story-flank` the driver required P5 to reach at least 100 spore colonies after P1 fell, up from 69 on the map. That check passed at frame 571. Both players won at 4,556.
+
 ## BZ02 rescue timing
 
 The [emitter runs](evidence/emitter-13515-x86_64.tsv) let the opening battle and SCV delivery play through. The driver protects the SCV and orders it west. It waits for a drone on each side and the original shared supply rule. It then moves the carrier from pen to pen, checking the individual grants before each move. The real game handles the pickups, the transfers, the dialogue and the ending. These inputs compress a rescue into a short time. They do not measure normal travel time or enemy pressure.
@@ -180,7 +188,7 @@ Run one suite at a time, e.g. `node windows/sweep.mjs core x86_64`. The runner c
 | `retreat` | Original and corrected P07, early and late Nexus loss, two leader deaths and the P08 council scene |
 | `rescues` | Z04 chrysalis, BP01 shuttle, BP04 artifact and loss, BP07 escape |
 | `boarding` | BT02 four sectors, 18 pilot and ship transfers, the final fleet and both combat results |
-| `expedition` | BT03 landing and hive gate, both BT05 escape variants, [BT06 airlift and defeat](#bt06-landing-and-defeat), BT08 medics |
+| `expedition` | BT03 landing and hive gate, both BT05 escape variants, [BT06 airlift and defeat](#bt06-landing-and-defeat), [BT08 medic evacuation](#bt08-medic-evacuation) |
 | `strongholds` | BZ01 seven hives, BZ05 handoff, BZ08 regeneration and BZbonus beacons |
 | `boundaries` | BZ03 exposed buildings, BT04 simultaneous and staggered endings, BZ09 countdown at 300 and 299 |
 | `vigil` | Full BP08 temple clock, with the leaders and buildings protected |

@@ -85,7 +85,8 @@ function inspect(peer) {
     link: peer.turn?.netStats?.linkUp ?? false,
     roster: peer.turn?.slots?.map(s => [s.slot, s.userId, s.stormId, s.required]),
     frame: Math.max(-1, ...peer.checkpoints.keys()),
-    error: log.match(/Error handling message: Invalid ([a-zA-Z ]+)/)?.[1] ??
+    error: log.includes('[CRASH]') ? 'StarCraft crashed' :
+      log.match(/Error handling message: Invalid ([a-zA-Z ]+)/)?.[1] ??
       log.match(/Panic at [\w\\/.]+?(\w+\.rs:\d+)/)?.[1],
   }
 }
@@ -243,7 +244,7 @@ export async function run(id, arch, goal, test) {
       return ['client ' + (p.index + 1), 'frame ' + (states.at(-1)?.frame ?? '?'),
         pending ? 'waiting for ' + pending[0] : test ? 'waiting for result' : 'waiting for opening sample',
         entry && 'last record ' + entry.row.record + ' at ' + entry.frame,
-        p.dialog && 'dialog ' + p.dialog].filter(Boolean).join(', ')
+        p.dialog && 'dialog ' + p.dialog, inspect(p).error].filter(Boolean).join(', ')
     })
     throw Error('Incomplete run after sync. ' + progress.join(' / '))
   } finally {

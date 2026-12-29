@@ -386,6 +386,23 @@ internal static partial class MapTool {
             data[gate + 4] = 18;
             expectedScenario = "49d61531a4aa92ee38ada6994dc9afc474786a8e2d43a33cae4b8d45ad7ae2e9";
             expectedMap = "f6fb6589f9d98058fcde57346a34518363a16bb0c297208bf0f35d5976758c6a";
+        } else if (map[0] == "BT08" && map[7] == "3733a76902a504092014daf65863fabe5f8c40591af341096b27bab6349fa0d7") {
+            // Once the medics capture all four beacons, script 44 clears
+            // the enemy bases. Apply the same end-scene guard used by the
+            // surrender announcements to the two computer army transfers.
+            data = (byte[])source.Clone();
+            int first = TriggerSection(data, 77);
+            foreach (int number in new[] { 9, 71 }) {
+                int rule = first + (number - 1) * 2400;
+                int notice = first + (number == 9 ? 28 : 29) * 2400;
+                if (data[rule + 35] != 0 || data[rule + 346] != 48 || data[rule + 378] != 48 ||
+                    data[rule + 410] != 48 || data[rule + 16] != data[notice + 16] ||
+                    data[notice + 34] != 3 || data[notice + 35] != 11 || data[notice + 36] != 7)
+                    throw new InvalidDataException("Unexpected BT08 army transfer.");
+                Buffer.BlockCopy(data, notice + 20, data, rule + 20, 20);
+            }
+            expectedScenario = "2bf3a7ec8204b8bf75091ea1ecbcd159d2b0d559cc9973b75a166fcd8b089cd3";
+            expectedMap = "973b1034ecd17d936a0eedef484d1cb936d959cf9b5f384d5a5bd2e66b3e8155";
         } else if (map[0] == "BZ02" && map[7] == "0a5af4f3e26e5c7194147e8edb5e5cad1390b446e3129eed64a0c8082179cf35") {
             data = SharedDisruptor(source);
             expectedScenario = "d5d185156601055ed310d1a1258a31a330a7a15c6566b1942f75b3eb8781e997";
@@ -490,6 +507,7 @@ internal static partial class MapTool {
                 (args[4] == "--shared-intro" && args[2] == "P10") ||
                 (args[4] == "--shared-ambush" && args[2] == "BP02") ||
                 (args[4] == "--shared-landing" && args[2] == "BT06") ||
+                (args[4] == "--shared-surrender" && args[2] == "BT08") ||
                 (args[4] == "--shared-disruptor" && args[2] == "BZ02"));
             bool views = args.Length == 5 && args[4] == "--story-views" && args[2] != "--audit";
             if (args.Length != 4 && !compatible && !views) throw new ArgumentException("Expected catalog, archive, mission or --audit and fresh folder.");
@@ -518,7 +536,7 @@ internal static partial class MapTool {
                         Console.WriteLine("map\tobjectives\tcues\ttext_cues\tlocal_voices\tobjective_updates\tvoice_ms");
                         foreach (var map in maps) Stage(zip, folder, map, dir, true,
                             map[0] == "P07" || map[0] == "P10" || map[0] == "BP02" ||
-                            map[0] == "BT06" || map[0] == "BZ02");
+                            map[0] == "BT06" || map[0] == "BT08" || map[0] == "BZ02");
                         Directory.Delete(dir);
                     } else {
                         Stage(zip, folder, maps.Single(m => m[0] == args[2]), dir, false, compatible, views, easy);

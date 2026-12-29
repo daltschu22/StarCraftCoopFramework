@@ -13,6 +13,7 @@ The comparison uses the installed English StarCraft Remastered build 1.23.10.135
 | BP06 | Pick up the crystal or put the Overmind into remission | The Overmind can recover. A worker still has to get the crystal. The two commanders use different races. |
 | BT02 | One player receives the boarding announcements | The second slot owns the 18 ship acknowledgements. Both armies still need their share of the fleet. |
 | BT06 | Defeat becomes possible once your base arrives | The [shared landing check](AUDIT.md#bt06-landing-and-defeat) arms defeat when either player gets a building. Both players must lose all their buildings to trigger it. |
+| BT08 | The four medics start the scene that destroys the remaining cerebrates | The co-op pack transfers enemy forces when a cerebrate falls in combat. The [closing scene](AUDIT.md#bt08-medic-evacuation) now skips those transfers once the fourth beacon is captured. |
 | BZ03 | One bank of 10,000 minerals, six possible next maps | The trigger checks 20,000 combined. Ownership of each converted center selects one of 21 variants. |
 | BZ05 | Six minutes to prepare | Three minutes. The changed briefing and clock agree. This is the only pair with different positive countdown reset values. |
 

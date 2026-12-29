@@ -58,13 +58,28 @@ def expedition(mission, case, first, second, step, action, move):
         if case == "story-ferry":
             step("transport", 115, [bring(7, 11, 3), switch(7, False)])
             step("escape", 115, [switch(7), switch(8), own(7, 11)])
-    elif mission == "BT08" and case == "story-medics":
+    elif mission == "BT08" and case in ("story-medics", "story-cleared", "story-flank"):
         step("both-squads", 23, [own(first, 34, 2), own(second, 34, 2), own(7, 194, 4),
                                  switch(7, False)], protect(18, 34), protect(18, 231))
+        start = 30
+        if case == "story-flank":
+            # During combat P5 should still inherit P1's surviving defenses.
+            step("first-cerebrate", 30, [own(0, 151), own(0, 144, 40), switch(1, False)],
+                 action(22, player=0, unit=151))
+            step("inherited", 31, [switch(1), own(4, 144, 100), own(5, 151), switch(7, False)])
+            start = 54
+        elif case == "story-cleared":
+            # A methodical assault destroys the three cerebrates before the
+            # medics arrive. Let each original defeat rule run in sequence.
+            for slot, flag in [(0, 1), (5, 2), (4, 18)]:
+                step("cerebrate-" + str(slot + 1), start, [own(slot, 151), switch(flag, False)],
+                     action(22, player=slot, unit=151))
+                step("fallen-" + str(slot + 1), start, [switch(flag), switch(7, False)])
+                start += 24
         for n, zone in enumerate((14, 13, 16, 17)):
             player = first if n % 2 == 0 else second
             remaining = 2 - n // 2
-            step("medic-" + str(n + 1), 30 + n * 24,
+            step("medic-" + str(n + 1), start + n * 24,
                  [switch(253 - n, False), own(player, 34, remaining), bring(7, 194, zone),
                   switch(7, False)], move(player, 34, zone))
             step("active-" + str(n + 1), 0, [switch(253 - n), bring(second, 194, zone),

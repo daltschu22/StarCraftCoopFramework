@@ -231,9 +231,11 @@ BT07	story-meltdown	journey		18	217	18		1	1	13,14,39,43		eed640922cc69a30a75bee0
 BT07	win	condition		0	217	1		0	0	44		49f869946847f321d97c907bf2577a5808387381b49ade59f86b6e144fac1c5e
 BT07	loss	condition		0	217	1	49	1	0	13,14		071b44fd3ce8878b90b2eef3ce98b42a0d398aed80059d8a5a1202d767f9436c
 BT08	opening	original		0	77	0		0	0			3733a76902a504092014daf65863fabe5f8c40591af341096b27bab6349fa0d7
-BT08	story-medics	journey		16	77	16		0	2	13,39,43		45e312b23dee3aeecea62d9914912d5f1f566016ae07e25137b135f18e15f891
-BT08	win	condition		0	77	1	255	0	0	13		1ef9c03a2fbf44ab31a2ecaea4fe365cbe65e9000a08892912fe7011ff4b6e08
-BT08	loss	condition		0	77	1		0	0	24		e91bdcd3bd3f6c20977ad76bbf57fe770bf9ac6f2221f99fcbd8a67ecdc83f4e
+BT08	story-medics	journey	shared-surrender	16	77	16		0	2	13,39,43		e1bcbce8fe3abb81a0f1b38030fa54a1f96adf5ec6a476a8b49f3624cfeadbeb
+BT08	story-cleared	journey		22	77	22		0	2	13,22,39,43		192ba35019f2e032504db17050a52392d8b3e16f842c84e23da253bd44365b2a
+BT08	story-flank	journey	shared-surrender	18	77	18		0	2	13,22,39,43		ce7f713d29d2e71b604ed75e3cc9e32f88d72916d4f5ba59c763bc427db8f449
+BT08	win	condition	shared-surrender	0	77	1	255	0	0	13		315ee12a543aed5c92c9d6c99bbb937ae924e859c922f5e71ea942dd1a1e42be
+BT08	loss	condition	shared-surrender	0	77	1		0	0	24		74dab3e58532a1586deefd68fbf6330d17654eb1e499f687414c2c402801476f
 BZ01	opening	original		0	86	0		0	0			dab092c607bd07b4a18e15d3aee06de144a97d6fc59a9ed592cdbafbbd30dddd
 BZ01	story-hives	journey		18	86	18		0	2	13,24,39,43		1a8d1f78c18efb884e722691d20d14f6ef390b642cbf71a0d137b94b7ffeee38
 BZ01	story-loss	journey		6	86	6		0	1	13,39,43,46		7ace3ba2a2bdca85f99873875bb78d838d3a2d06cb3c80ca91e8c00f98b03f11

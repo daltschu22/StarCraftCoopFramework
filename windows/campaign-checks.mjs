@@ -157,8 +157,21 @@ export function campaignChecks(id, path, entries, states, bothAt) {
     }
   }
   if (id === 'BT08') {
-    ordered([32, 33, 34, 35, 36, 44, 46, 47, 48, 49, 52, 53, 75])
-    completed(63)
+    for (const [record, active] of [[29, path === 'cleared'], [30, path !== 'medics']]) {
+      if (active) bothAt(record, 64)
+      else assert.ok(!entries.some(t => Number(t.row.record) === record), 'Unexpected surrender announcement')
+    }
+    ordered([32, 33, 34, 35, 36, 44, 46, 47, 48, 49, 52, 53])
+    completed(44, 63, 46, 64, 49, 66, 53)
+    // Record 75 starts with a three-second Wait. The following instant
+    // victory frees the list before the new cursor can be observed.
+    const end = saved.at(-1)
+    for (const role of [0, 1]) {
+      const wait = entries.find(t => t.role === role && t.row.record === '75' &&
+        !(t.prior & 8) && (t.flags & 1))
+      assert.ok(wait && wait.frame >= changed(53, 64) && end.frame >= wait.frame + 3 * 16 &&
+        end.state.result[role] === 3, 'Missing BT08 evacuation or victory after the wait')
+    }
   }
   if (id === 'BZ01') {
     if (loss) {
