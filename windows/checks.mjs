@@ -6,6 +6,33 @@ function requireThat(condition, message) {
   if (!condition) throw Error(message)
 }
 
+// The full defenses should advance with the game's elapsed clock. A long
+// run by itself wouldn't catch a jump, pause or missed wave. BP08 starts
+// the timer on each commander's turn during the opening transmission.
+function defenseClock(states, entries, duration, events) {
+  const first = states.find(s => s.timer === duration)
+  const start = states.findLast(s => s.timer === duration)
+  requireThat(first && start.elapsed - first.elapsed < 5, 'Missing or restarted defense clock')
+  const samples = states.filter(s => s.frame >= start.frame)
+  requireThat(samples.every(s => s.timer === Math.max(0, duration - (s.elapsed - start.elapsed))),
+    'Countdown disagreed with elapsed game time')
+  const byFrame = new Map(samples.map(s => [s.frame, s]))
+  const cues = []
+  for (const [number, threshold] of events) {
+    const times = [0, 1].map(role => {
+      const cue = entries.find(t => t.role === role && Number(t.row.record) === number)
+      const sample = byFrame.get(cue?.frame)
+      // UMS triggers run in cycles. Allow two game seconds to notice the
+      // crossing, including the last cycle when the clock reads zero.
+      const delay = sample?.elapsed - start.elapsed - (duration - threshold)
+      requireThat(delay >= 0 && delay <= 2, 'Mistimed defense record ' + number + ' on role ' + role)
+      return sample.frame
+    })
+    cues.push([number, threshold, ...times].join('/'))
+  }
+  return { clock_start: start.frame, clock_samples: samples.length, clock_cues: cues }
+}
+
 export function checkRun(id, test, goal, peers) {
   const rows = peers.map(p => p.observations)
   const reports = test && peers.map(p => outcome(id, p.observations, p.result))
@@ -162,7 +189,10 @@ export function checkRun(id, test, goal, peers) {
       requireThat(!numbers.includes(5), 'Disabled T03 early ending ran unexpectedly')
       bothAt(7, 7)
       requireThat(states.some(s => s.timer === 1800), 'Original timer did not start')
-      if (test === 'full-clock') requireThat(end >= 28800, 'Defense ended early')
+      if (test === 'full-clock') {
+        requireThat(end >= 28800, 'Defense ended early')
+        Object.assign(evidence, defenseClock(states, entries, 1800, [[2, 600], [3, 300], [10, 60], [7, 0]]))
+      }
     }
     if (id === 'T04') for (const n of [4, 6, 7, 8, 10]) bothAt(n, 64)
     if (id === 'Z01') {
@@ -263,7 +293,11 @@ export function checkRun(id, test, goal, peers) {
       } else {
         for (const n of [19, 20, 21, 22, 23, 24, 28, 12, 29]) bothAt(n, 1)
         const start = states.find(s => s.timer === 900)
-        if (routeTest === 'vigil') requireThat(end - start.frame >= 900 * 16, 'Temple defense ended early')
+        if (routeTest === 'vigil') {
+          requireThat(end - start.frame >= 900 * 16, 'Temple defense ended early')
+          Object.assign(evidence, defenseClock(states, entries, 900,
+            [[20, 750], [21, 600], [22, 450], [23, 300], [24, 120], [28, 60], [12, 0]]))
+        }
       }
     }
     if (id === 'P05') {

@@ -69,6 +69,19 @@ The [six boundary runs](evidence/boundaries-13515-x86_64.tsv) include two BZ09 r
 
 Eleven maps have at least one human slot with no workers or troops in the placement data. The original opening check runs through frame 1,920 on T08, P10, BP03, BP04, BT02, BT03, BT06, BT07, BZ05 and BZbonus. It checks for a simultaneous sample with units for both players. T08 also requires the transport sequences for both sides and the workers, bases and troops after landing. BZ02 runs through frame 2,880 and requires an order in a separate run to give the first player units. Other maps run through frame 240. The `first_units_at`, `second_units_at` and `joint_frame` columns give the first matching periodic sample in each case. A unit can arrive between samples.
 
+### Defense clocks
+
+Both defenses ran for their full in-game duration. The tests protected the players' buildings, moved the two leaders into the temple and protected the temple after the handoff. They left the countdowns and the original waves alone. These runs check timing and shared victory. They cannot tell us how difficult it is to survive.
+
+| Mission | Game clock | Samples | Final timed trigger on both clients | Both players won |
+| --- | --- | --- | --- | --- |
+| [T03](evidence/defense-13515-x86_64.tsv) | 30 minutes | 145 | Frame 28,801 | Frame 29,033 |
+| [BP08](evidence/vigil-13515-x86_64.tsv) | 15 minutes | 86 | Frame 15,425 | Frame 15,883 |
+
+From the last opening reset, each sampled countdown matched elapsed game time. Each entry in `clock_cues` gives the trigger record, seconds remaining at the threshold and the two commanders' execution frames. All four T03 cues and seven BP08 cues fired on matching frames within two game seconds of their thresholds.
+
+The [separate T03 shortcut check](evidence/shortcut-13515-x86_64.tsv) destroyed the enemy hatcheries and drones while more than 26 minutes remained. The defense continued, as expected with the early ending disabled. Only then did the test shorten the wait for extraction.
+
 ## Launcher and saves
 
 [The local room audit](windows/room-audit.mjs) uses the private invitation, actual relay, two installation profiles and separate temporary SQLite databases. Each launcher independently opens the pack, verifies the briefing, checks its in-game mapping and sends simulation samples. At the end, they compare the full shared observation digest, result, terminal frame, and local Rust decisions. Only the host commits a confirmed decision. Interrupting a room before consensus leaves that mission available to retry. Saves are mission checkpoints. They do not include units or mid-mission progress.
