@@ -119,7 +119,7 @@ def common_intro(source):
 def arrange(data, mission, case, steps=None):
     original = list(triggers(data))
     multi = case.startswith(("rally-", "rescue-", "security-")) or case in (
-        "warnings", "full-clock", "no-shortcut", "supply", "delivery", "relief",
+        "warnings", "full-clock", "no-shortcut", "supply", "delivery", "exposed", "covered", "relief",
         "overlap", "shared-start", "shared-late")
     if multi:
         from journey import journey

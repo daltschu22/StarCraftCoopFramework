@@ -1,0 +1,123 @@
+// Summarize only passing two-client sweeps. A changed cursor is evidence
+// that the record changed. It cannot prove that each action took effect.
+import assert from 'node:assert/strict'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { bridge, maps, table } from './results.mjs'
+
+const root = resolve(import.meta.dirname, '..')
+const evidence = join(root, 'evidence')
+const publish = process.argv.includes('--publish')
+const suites = ['openings', 'core', 'journeys', 'defense', 'intro', 'shortcut', 'economy',
+  'idle', 'splits', 'victories', 'defeats']
+const recordRows = table('records')
+const routes = table('events')
+const sets = new Map()
+const cases = new Map()
+const missing = []
+const decode = value => value ? value.split(',') : []
+function byMap(id) {
+  if (!sets.has(id)) {
+    const records = new Map(recordRows.filter(r => r.map === id).map(r => [r.record, r]))
+    sets.set(id, { records, hits: [new Set(), new Set()], done: [new Set(), new Set()],
+      opening: false, wins: new Set(), losses: 0, hazards: 0, journeys: 0, count: 0 })
+  }
+  return sets.get(id)
+}
+for (const suite of suites) {
+  const file = join(evidence, suite + '-13515-x86_64.tsv')
+  if (!existsSync(file)) { missing.push(suite); continue }
+  const [header, ...lines] = readFileSync(file, 'utf8').trimEnd().split(/\r?\n/)
+  const keys = header.split('\t')
+  if (!keys.includes('second_finished')) { missing.push(suite); continue }
+  for (const line of lines) {
+    const fields = line.split('\t')
+    const row = Object.fromEntries(keys.map((name, n) => [name, fields[n] ?? '']))
+    const key = row.id + ':' + row.test
+    if (cases.has(key)) {
+      for (const field of ['result', 'branch', 'decision']) assert.equal(row[field], cases.get(key)[field], key)
+      continue
+    }
+    assert.ok(maps.has(row.id) && row.test && row.allied === 'true', key)
+    assert.ok(Number(row.frame) >= 240 && Number(row.samples) === 1 + Math.floor(Number(row.frame) / 240), key)
+    cases.set(key, row)
+    const m = byMap(row.id)
+    ++m.count
+    if (row.decision === 'HOLD') { ++m.hazards; continue }
+    if (row.test === 'opening') {
+      assert.ok(!row.result && !row.decision, key)
+      m.opening = true
+      const variant = bridge.get(row.id)
+      if (variant.p4_centers) assert.equal(row.centers, [variant.p4_centers, variant.p8_centers].join(','))
+    } else if (row.decision === 'RETRY') {
+      assert.equal(row.result, '2,2', key)
+      assert.equal(row.dialog, 'defeat,defeat', key)
+      ++m.losses
+    } else {
+      assert.equal(row.result, '3,3', key)
+      assert.equal(row.dialog, 'victory,victory', key)
+      const expected = maps.get(row.id).next
+      if (expected === 'branch') {
+        const route = routes.find(r => r.from === row.id && r.trigger_record === row.branch)
+        assert.equal(row.decision, route?.to, key)
+        for (const side of ['first_records', 'second_records']) assert.ok(decode(row[side]).includes(row.branch), key)
+      } else assert.equal(row.decision, expected === 'end' ? 'END' : expected, key)
+      m.wins.add(row.decision)
+    }
+    if (row.steps) ++m.journeys
+    const union = new Set()
+    for (const [role, name] of ['first', 'second'].entries()) {
+      const hits = decode(row[name + '_records'])
+      for (const n of hits) {
+        assert.ok(m.records.get(n)?.roles.includes(String(role + 1)), key + ' record ' + n)
+        m.hits[role].add(n)
+        union.add(n)
+      }
+      for (const n of decode(row[name + '_finished'])) {
+        assert.ok(hits.includes(n), key + ' unexplained completion')
+        m.done[role].add(n)
+      }
+    }
+    assert.deepEqual(union, new Set(decode(row.records)), key + ' incomplete role summary')
+  }
+}
+
+const totals = { cases: cases.size, openings: 0, wins: 0, losses: 0, routes: 0, journeys: 0, hazards: 0,
+  records: 0, changed: 0, allOwners: 0, finished: 0 }
+const lines = ['map\tcases\topening\twon\tlost\tbranches\tjourneys\tholds\trecords\tchanged\tall_owners\tfinished_all\tunseen\tpartial_owners']
+for (const [id, map] of maps) {
+  const m = byMap(id)
+  const branches = map.next === 'branch' ? [...m.wins].sort() : []
+  const unseen = [], partial = []
+  let finished = 0
+  for (const [n, record] of m.records) {
+    const owners = [...record.roles].map(r => Number(r) - 1)
+    if (owners.every(r => !m.hits[r].has(n))) unseen.push(n)
+    else if (owners.some(r => !m.hits[r].has(n))) partial.push(n)
+    if (owners.every(r => m.done[r].has(n))) ++finished
+  }
+  const changed = m.records.size - unseen.length
+  const all = changed - partial.length
+  totals.openings += Number(m.opening)
+  totals.wins += Number(m.wins.size > 0)
+  totals.losses += Number(m.losses > 0)
+  totals.routes += branches.length
+  totals.journeys += m.journeys
+  totals.hazards += m.hazards
+  totals.records += m.records.size
+  totals.changed += changed
+  totals.allOwners += all
+  totals.finished += finished
+  lines.push([id, m.count, Number(m.opening), Number(m.wins.size > 0), Number(m.losses > 0),
+    branches, m.journeys, m.hazards, m.records.size, changed, all, finished, unseen, partial].join('\t'))
+}
+console.log(totals)
+if (missing.length) console.log('Unpublished or older format', missing.join(', '))
+if (publish) {
+  assert.equal(missing.length, 0, 'Complete every required suite before publishing')
+  for (const key of ['openings', 'wins', 'losses']) assert.equal(totals[key], maps.size, key)
+  assert.equal(totals.routes, routes.length, 'Missing a branch')
+  assert.equal(totals.records, recordRows.length, 'Missing records')
+  assert.ok(totals.hazards >= 3, 'Missing controlled disagreement cases')
+  writeFileSync(join(evidence, 'coverage-13515-x86_64.tsv'), lines.join('\n') + '\n')
+}

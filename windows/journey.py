@@ -123,14 +123,25 @@ def journey(mission, case, data, action):
                           own(follow, 0, 12), own(follow, 32, 2), own(lead, 74, 4)])
         finish = 45 if case in ("overlap", "shared-start") else 90
         step("heroes", finish, [own(18, 75), own(18, 82), own(18, 28)], action(22, player=3, unit=147))
-    elif mission == "T07" and case == "delivery":
+    elif mission == "T07" and case in ("delivery", "exposed", "covered"):
         step("carrier", 1, [bring(first, 7, 4), own(first, 7, 5), own(second, 7, 4)])
         step("economies", 20, [own(first, 106), own(second, 106), own(first, 114), own(second, 114),
                                condition(4, first, amount=170, op=10), condition(4, second, amount=170, op=10)])
-        step("escort", 40, [own(18, 16)], action(43, player=second, unit=8, location=64, op=4),
-             move(second, 8, 1))
-        step("delivered", 65, [bring(second, 8, 1), bring(first, 7, 4)],
-             action(39, player=first, unit=7, location=4, amount=1, op=1))
+        # Compare an early delivery, leaving the hero exposed, and a later
+        # delivery with the hero relocated to safety. No invulnerability.
+        if case == "delivery":
+            step("escort", 40, [own(18, 16)], move(second, 8, 3))
+            step("delivered", 65, [bring(second, 8, 3), bring(first, 7, 4)],
+                 action(39, player=first, unit=7, location=4, amount=1, op=1))
+        elif case == "exposed":
+            step("depart", 40, [own(18, 16), own(second, 8)], move(second, 8, 1))
+            step("exposed", 60, [own(18, 16), bring(first, 7, 4)])
+        else:
+            step("reinforce", 40, [own(18, 16), own(second, 8)], move(second, 8, 4))
+            step("cover", 40, [bring(second, 8, 4), bring(first, 7, 4)], move(18, 16, 3))
+            step("safe", 55, [bring(18, 16, 3)])
+            step("delivered", 100, [bring(18, 16, 3), bring(first, 7, 4)],
+                 action(39, player=first, unit=7, location=4, amount=1, op=1))
     elif mission == "BP03" and case == "relief":
         # The drops, ownership transfer, worker delivery, and final cutscene
         # come from the map. Order the delivered units to attack through the

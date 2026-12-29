@@ -19,7 +19,7 @@ const host = '127.0.0.1'
 async function scenario(id, peer, reader, test) {
   const source = maps.get(id)
   if (!source) throw Error('Unknown co-op map')
-  if (test) {
+  if (test && test !== 'idle') {
     const fixture = JSON.parse(execFileSync('python',
       [join(root, 'windows', 'fixture.py'), id, test, peer.dir], { windowsHide: true, encoding: 'utf8' }))
     if (fixture.source !== source.map_sha256 || fixture.sha256 === source.map_sha256) throw Error('Unverified fixture')
@@ -190,7 +190,7 @@ export async function run(id, arch, goal, test) {
       console.log('PASS', JSON.stringify(evidence))
       return evidence
     }
-    const limit = test === 'full-clock' ? 2700 : test === 'relief' ? 500 : test ? 300 : 180 + goal / 12
+    const limit = test === 'full-clock' || test === 'idle' ? 2700 : test === 'relief' ? 500 : test ? 300 : 180 + goal / 12
     for (let i = 0; i < limit; ++i) {
       await sleep(1000)
       if (cancelled) throw Error('Cancelled')

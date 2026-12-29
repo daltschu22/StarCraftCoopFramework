@@ -18,22 +18,33 @@ export function checkRun(id, test, goal, peers) {
   const latest = states.at(-1).state
   const start = states.find(s => s.frame === 240)
   const entries = triggers.filter(t => t.row)
-  const numbers = [...new Set(entries.map(t => Number(t.row.record)))].sort((a, b) => a - b)
+  const records = events => [...new Set(events.map(t => Number(t.row.record)))].sort((a, b) => a - b)
+  const numbers = records(entries)
   const evidence = { id, test: test || 'opening', frame: end, samples: 1 + Math.floor(end / 240),
     records: numbers, changes: entries.length, roles: [0, 1].map(i => entries.filter(t => t.role === i).length),
     force: latest.force[0], allied: latest.allies.every(a => a > 0), vision: latest.vision.every(Boolean),
     objectives: latest.objectives.every(Boolean), centers: latest.centers }
+  for (const [role, key] of ['first', 'second'].entries()) {
+    const owned = entries.filter(t => t.role === role)
+    evidence[key + '_records'] = records(owned)
+    evidence[key + '_finished'] = records(owned.filter(t => t.action === 64))
+  }
+  requireThat(states.every(s => s.state.force[0] === s.state.force[1] && !s.state.drop.some(Boolean)),
+    'Different teams or a player drop during the mission')
   if (start?.players) {
     requireThat(start.players.length === 2 && start.minerals.length === 2 && start.gas.length === 2 &&
       start.differentLimits.length === 3, 'Incomplete economy sample')
     for (const key of ['workers', 'bases', 'mobile', 'defenses']) {
       evidence[key] = start.players.map(p => p[key])
     }
-    Object.assign(evidence, { minerals: start.minerals, gas: start.gas, limits: start.differentLimits })
+    Object.assign(evidence, { minerals: start.minerals, gas: start.gas, limits: start.differentLimits,
+      opening_objectives: start.state.objectives })
   }
   requireThat(evidence.allied, 'Missing two-way alliance')
-  if (!test) {
+  if (!test || test === 'idle') {
     requireThat(entries.length === triggers.length, 'Unknown trigger on original map')
+  }
+  if (!test) {
     requireThat(!latest.result.some(Boolean), 'Unexpected end during opening')
     const info = bridge.get(id)
     if (info.p4_centers !== '') {
@@ -45,9 +56,9 @@ export function checkRun(id, test, goal, peers) {
   const decision = decide(id, 1, reports)
   const outcomeCode = decision.kind === 'NEXT' ? decision.next : decision.kind
   const standard = maps.get(id).next === 'end' ? 'END' : maps.get(id).next
-  const expected = test === 'overlap' ? 'HOLD' : peers[0].proofs.length ? standard : {
+  const expected = test === 'overlap' ? 'HOLD' : test === 'exposed' ? 'RETRY' : peers[0].proofs.length ? standard : {
     win: standard,
-    loss: 'RETRY', survive: 'T04', 'lose-first': 'RETRY', 'lose-second': 'RETRY',
+    loss: 'RETRY', idle: 'RETRY', survive: 'T04', 'lose-first': 'RETRY', 'lose-second': 'RETRY',
     labs: 'BT05a', silos: 'BT05b', bonus: 'BZbonus', finale: 'BZ10',
     'under-fire': 'HOLD', 'late-switch': 'HOLD',
   }[test] ?? (/^BZ04[a-u]$/.test(test) ? test : null)
@@ -57,7 +68,14 @@ export function checkRun(id, test, goal, peers) {
     const matching = entries.filter(t => Number(t.row.record) === record && t.action >= action)
     requireThat(new Set(matching.map(t => t.role)).size === 2, 'Missing both roles at record ' + record)
   }
-  if (peers[0].proofs.length) {
+  if (test === 'idle') {
+    requireThat(!peers.some(peer => peer.proofs.length), 'Unexpected input in idle scenario')
+    if (id === 'T07') bothAt(1, 3)
+    if (id === 'T03') {
+      bothAt(1, 64)
+      requireThat(start.timer === 1785 && end > 240 && end < 28800, 'Unexpected defense countdown')
+    }
+  } else if (peers[0].proofs.length) {
     evidence.steps = []
     let previous = -1
     for (const [name, key] of peers[0].proofs) {
@@ -90,7 +108,9 @@ export function checkRun(id, test, goal, peers) {
     if (id === 'T04') for (const n of [4, 6, 7, 8, 10]) bothAt(n, 64)
     if (id === 'T07') {
       for (const n of [2, 11]) requireThat(numbers.includes(n), 'Missing commander introduction ' + n)
-      bothAt(3, 3)
+      requireThat(String(evidence.workers) === '5,4' && String(evidence.minerals) === '170,170',
+        'Unexpected worker split or resources')
+      bothAt(test === 'exposed' ? 1 : 3, 3)
     }
     if (id === 'P10') {
       requireThat(entries.some(t => t.role === 1 && t.row.record === '1' && t.action === 64),
@@ -119,7 +139,12 @@ export function checkRun(id, test, goal, peers) {
         requireThat(entries.some(t => t.role === 0 && Number(t.row.record) === n && t.action === 64),
           'Missing shuttle delivery ' + n)
       }
-      for (const n of [28, 31, 35]) bothAt(n, 64)
+      // #28 requires switch 2 clear and sets it during the transfer.
+      // It must run exactly once. Both commanders then run the extraction.
+      const transfers = entries.filter(t => t.row.record === '28' && t.action === 64)
+      requireThat(transfers.length === 1 && transfers[0].role === 0,
+        'The joint transfer must run once on the first commander’s turn')
+      for (const n of [29, 31, 35]) bothAt(n, 64)
       bothAt(36, 10)
     }
   } else if (id === 'T02') {

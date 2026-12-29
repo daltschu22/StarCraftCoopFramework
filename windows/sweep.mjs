@@ -20,9 +20,10 @@ const groups = {
   journeys: ['T02:rescue-first', 'T02:rescue-second', 'T03:warnings', 'T01:rally-first',
     'T01:rally-second', 'T04:security-first', 'T04:security-second'],
   defense: ['T03:full-clock'],
+  idle: ['T07:idle', 'T03:idle'],
   intro: ['P10:supply', 'P10:overlap', 'P10:shared-start', 'P10:shared-late'],
   shortcut: ['T03:no-shortcut'],
-  economy: ['P10:supply', 'T07:delivery', 'BP03:relief'],
+  economy: ['P10:supply', 'T07:delivery', 'T07:exposed', 'T07:covered', 'BP03:relief'],
   victories: [...maps.values()].filter(m => m.next !== 'branch')
     .map(m => m.id + (m.id === 'T03' ? ':survive' : ':win')),
   defeats: [...maps.keys()].map(id => id + (id === 'T03' ? ':lose-first' : ':loss')),
@@ -39,7 +40,8 @@ const build = hash(resolve(root, '..', 'ShieldBattery-coop-dev', 'game', 'dist',
   arch === 'x86' ? 'shieldbattery.dll' : 'shieldbattery_64.dll'))
 const columns = ['id', 'test', 'frame', 'samples', 'changes', 'roles', 'records', 'force', 'allied',
   'vision', 'objectives', 'centers', 'dialog', 'result', 'branch', 'decision', 'reason', 'steps',
-  'workers', 'bases', 'mobile', 'defenses', 'minerals', 'gas', 'limits', 'intro', 'finalCue']
+  'workers', 'bases', 'mobile', 'defenses', 'minerals', 'gas', 'limits', 'intro', 'finalCue',
+  'opening_objectives', 'first_records', 'second_records', 'first_finished', 'second_finished']
 const lines = [columns.join('\t')]
 const failures = []
 
@@ -49,7 +51,7 @@ function previous(stored, id, test) {
   const map = maps.get(id)
   if (!(options.includes('--resume') || options.includes('--verify-only')) || stored?.build !== build ||
       stored.source !== map.map_sha256 || stored.traces?.length !== 2) return
-  const scenario = test ? execFileSync('python', [join(root, 'windows', 'fixture.py'),
+  const scenario = test && test !== 'idle' ? execFileSync('python', [join(root, 'windows', 'fixture.py'),
     '--digest', id, test], { encoding: 'utf8', windowsHide: true }).trim() : map.scenario_sha256
   if (scenario !== stored.scenario) return
   try {

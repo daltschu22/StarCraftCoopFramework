@@ -66,9 +66,10 @@ Run one suite at a time, e.g. `node windows/sweep.mjs core x86_64`. The runner c
 | `core` | 13 progression, retry and disagreement exercises |
 | `journeys` | Seven multi-step runs on T01–T04, including both arrival orders |
 | `defense` | Full T03 mission clock, with the starting buildings protected |
+| `idle` | Leave both original commanders idle on T07 and T03 to check natural loss and attack pressure |
 | `shortcut` | Clear enemy hatcheries with time remaining and check whether T03 ends early |
 | `intro` | Overlap and delayed finish on P10, each with and without the introduction fix |
-| `economy` | Scripted starting army on P10, carrier on T07 and delayed base on BP03 |
+| `economy` | Scripted army on P10, early delivery, exposed hero and safe delivery on T07, delayed base on BP03 |
 | `quick` | Four representative cases for the other architecture |
 | `splits` | All 21 possible BZ03 ownership variants |
 | `openings` | All 78 unmodified missions, including the center counts in the next maps |
@@ -78,6 +79,12 @@ Run one suite at a time, e.g. `node windows/sweep.mjs core x86_64`. The runner c
 A suite publishes a sanitized TSV under `evidence/` only when every case passes. Results include the original record numbers with observed activity. A waiting record may be counted before it finishes. Conversely, the engine can free a list immediately on a terminal action. An outcome without a surviving record change is covered by the dialog and result checks only. The inventory, live opening, controlled outcome and ordinary human playthrough each measure different things.
 
 Pass `--resume` after interruption to reuse locally recorded observations. The game DLL, source map and generated scenario must match. The runner applies the current acceptance criteria to both sets of saved observations. Use `--verify-only` to require those observations for every case without launching a game. Omitting both flags starts fresh games. The sweep command never starts a public match, sends a report to a remote service or commits results itself.
+
+## Measuring coverage
+
+Run `node windows/coverage.mjs` to read published x64 results. The report counts distinct cases across overlapping suites. Each case lists changes and completed cursors (64) separately for each commander, using the original record numbers. The controlled disagreement cases are counted as holds and excluded from successful trigger coverage. A changed record might still be waiting. The engine may release the whole list before an immediate victory or defeat action can be observed.
+
+`node windows/coverage.mjs --publish` requires current-format evidence from every listed x64 suite, a verified original opening, win and loss for every map, all 25 branch choices and the intentional disagreements. The output lists records with no observed change and records seen for only some assigned owners. The record inventory covers human-owned triggers. A computer-owned switch or transfer needs a separate proof of its effect in the mission.
 
 ## Mid-mission checks
 
