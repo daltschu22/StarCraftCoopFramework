@@ -41,12 +41,24 @@ After source checkout, the workflow looks for separate caches of the x64 game li
 
 When editing ShieldBattery game code, run `.\windows\build.ps1 -FullChecks` with the development prerequisites below. This runs the upstream Rust checks and builds both debug targets for local gameplay testing.
 
-Before publishing, exercise the actual GitHub downloads locally. The hosted runner checks the build, extractions and file integrity. Gameplay requires StarCraft and the campaign pack.
+Before publishing, exercise the actual GitHub downloads locally. The hosted runner checks the build, extractions and file integrity. Gameplay requires StarCraft and the campaign pack. Live checks wait for open player rooms to close before starting a pair. A launcher sitting on its setup screen can stay open.
 
-1. Download the artifact from a trusted run of this repository. Extract the outer artifact into an empty directory, leaving the EXE, player ZIP and SHA-256 list together. Compare the list with the hashes printed in the completed workflow.
-2. Check out the corresponding source revision. Run `.\windows\prepare-downloads.ps1 -Directory <folder>` to check the files, extract two ZIP copies and run the EXE's unpacker in an isolated profile. This selects those copies in `local/release-package.json`. Only use this command with a build you trust. For checksums alone, run `.\windows\verify-downloads.ps1 -Directory <folder>`.
-3. With StarCraft closed, run `.\windows\audit.ps1 -Mode Release`. It uses the selected binaries and your local game and map files.
+1. Download the player and map kit artifacts from a trusted run of this repository. Extract the outer artifacts into separate empty directories. Keep the EXE, player ZIP and player checksum list together. Keep the map kit ZIP and its checksum list together. Compare the lists with the hashes printed in the completed workflow.
+2. Check out the matching source revision. Run `.\windows\prepare-downloads.ps1 -Directory <player-folder> -KitDirectory <kit-folder>`. This verifies both packages, extracts two player copies and tests the EXE unpacker in an isolated profile. It selects the copies in `local/release-package.json`. Omit `-KitDirectory` for player-only checks. For checksums alone, use `.\windows\verify-downloads.ps1 -Directory <player-folder>`.
+3. With StarCraft closed, run `.\windows\audit.ps1 -Mode Release`. It uses the selected binaries and your local game and map files. With a kit selected, it also runs a custom campaign from a folder on one side and the kit's ZIP on the other, including a retry, difficulty change, branch and slot change.
 4. To exercise the six mission corrections on Easy, run `.\windows\audit.ps1 -Mode ReleaseEasy` separately. For a single retry, add `-Only easy-landing`. List the plan names with `node windows/room-audit.mjs --list-easy`. The launcher stages the actual Easy map, including both camera votes on P10. The runner adds only the inputs from the matching Regular exercise. Both launchers must agree on the mission triggers, results and checkpoint. Follow-up openings end with a deliberate disconnect.
+
+### Check an update without starting a game
+
+Before preparing a new version, save a copy of the previous `local/release-package.json` in `local/previous-package.json` and keep its extracted files. After preparing the new version, use the commands below. The last check runs both trusted builds in disposable profiles. It checks the original pair's settings, reopens a retry and an interrupted mission, then backs out of both briefings and compares the saved attempts.
+
+```powershell
+.\windows\check-custom.ps1 -Release -Install 'C:\Program Files (x86)\StarCraft'
+.\windows\audit-ui.ps1 -Mode release -Installed -Briefing
+node windows/desktop-audit.mjs release upgrade .\local\previous-package.json
+```
+
+The first check needs the map kit. The second pairs a ZIP extraction with the EXE's installed copy and exercises difficulty selection from setup through the shared briefing. The third needs both releases.
 
 ## Build
 

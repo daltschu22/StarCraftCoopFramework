@@ -9,12 +9,15 @@ import { pathToFileURL } from 'node:url'
 import { setTimeout as wait } from 'node:timers/promises'
 
 const local = resolve(import.meta.dirname, '../local')
-const build = JSON.parse(readFileSync(join(local, 'custom.json')))
+const release = process.argv[2] === '--release'
+const build = JSON.parse(readFileSync(join(local, release ? 'release-package.json' : 'custom.json')))
 const parent = dirname(build.kit)
-const kit = join(parent, 'verify-Coop-Map-Kit', 'coop-pack.exe')
+const kit = join(release ? build.kit : join(parent, 'verify-Coop-Map-Kit'), 'coop-pack.exe')
 const work = mkdtempSync(join(local, 'exercise-'))
 const fixture = work + '-maps'
-execFileSync('python', [join(import.meta.dirname, 'test_maps.py'), fixture], { windowsHide: true })
+execFileSync('python', [join(import.meta.dirname, 'test_maps.py'), fixture], {
+  env: { ...process.env, COOP_QA_RELEASE: release ? '1' : '0' }, windowsHide: true,
+})
 const file = n => join(fixture, n)
 const run = (expected, ...args) => {
   const result = spawnSync(kit, args, { encoding: 'utf8', windowsHide: true, cwd: work, timeout: 90000 })
@@ -133,13 +136,16 @@ writeFileSync(fork, JSON.stringify({ format: 1, title: 'Fork', missions: [
 const forkZip = join(work, 'fork.zip')
 assert.deepEqual(run(true, 'pack', fork, forkZip).missions[0].branches, { 2: 'C02', 3: 'C03' })
 
-const sides = await Promise.all([build.app, join(parent, 'verify-Coop-Player-Preview')].map(async (dir, role) => {
+const copies = release ? [build.host, build.guest] : [build.app, join(parent, 'verify-Coop-Player-Preview')]
+assert.notEqual(copies[0], copies[1])
+const sides = await Promise.all(copies.map(async (dir, role) => {
   assert.ok(!existsSync(join(dir, 'bin', 'coop-edit-copy.exe')))
   assert.ok(!existsSync(join(dir, 'custom', 'author.mjs')))
   const load = name => import(pathToFileURL(join(dir, name + '.mjs')))
   const { verifyPlayerBuild, localRuntime } = await load('runtime/launcher')
-  const { multiplayer, preview } = await verifyPlayerBuild()
-  assert.ok(preview)
+  const { multiplayer, preview, version } = await verifyPlayerBuild()
+  assert.equal(preview, !release)
+  if (release) assert.equal(version, build.version)
   const folder = join(work, 'PC ' + role)
   mkdirSync(folder)
   const runtime = localRuntime()

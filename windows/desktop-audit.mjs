@@ -8,15 +8,16 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writ
 import { dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { DatabaseSync } from 'node:sqlite'
-import { install } from './probe.mjs'
+import { pathToFileURL } from 'node:url'
+import { install, waitForPlayer } from './probe.mjs'
 
 const [mode, test = 'files'] = process.argv.slice(2)
 const preview = mode === 'preview'
 assert.ok(preview ? ['files', 'custom'].includes(test) : ['release', 'lab'].includes(mode) &&
-  ['files', 'reconnect', 'compatibility', 'custom'].includes(test))
+  (['files', 'reconnect', 'compatibility', 'custom'].includes(test) || mode === 'release' && test === 'upgrade'))
 const local = resolve(import.meta.dirname, '..', 'local')
-const kit = (preview || test === 'custom') && JSON.parse(readFileSync(join(local, 'custom.json')))
-const pkg = preview ? { host: kit.app, guest: join(dirname(kit.app), 'verify-Coop-Player-Preview'),
+const kit = preview && JSON.parse(readFileSync(join(local, 'custom.json')))
+const pkg = preview ? { host: kit.app, kit: kit.kit, guest: join(dirname(kit.app), 'verify-Coop-Player-Preview'),
   version: createHash('sha256').update(readFileSync(join(kit.app, 'build.json'))).digest('hex') } :
   JSON.parse(readFileSync(join(local, mode + '-package.json')))
 assert.notEqual(pkg.host, pkg.guest)
@@ -146,7 +147,68 @@ async function compatibility() {
   if (mode === 'release') writeFileSync(join(local, '..', 'evidence', 'package-compatibility.tsv'), rows.join('\n') + '\n')
 }
 
+// Exercise both releases in the same two disposable profiles. The old
+// release writes the retry and interrupted game. Never open a player's save.
+async function upgrade() {
+  const prior = JSON.parse(readFileSync(process.argv[4]))
+  assert.equal(prior.mode, 'release')
+  assert.notEqual(prior.version, pkg.version)
+  const profiles = ['Returning host', 'Returning guest']
+  const old = profiles.map((name, i) => launch(i, name, i ? prior.guest : prior.host, prior.version))
+  await Promise.all(old.map(async (side, i) => {
+    await side.home()
+    side.send('check', { ...config, views: i === 1 })
+    assert.equal((await side.wait('checked')).maps, 78)
+    await side.close()
+  }))
+  const { CampaignStore } = await import(pathToFileURL(join(prior.host, 'runtime', 'checkpoint.mjs')))
+  const [host, guest] = old.map(side => new CampaignStore(side.profile))
+  const ids = [host.identity, guest.identity]
+  const pending = []
+  try {
+    for (const mission of ['T02', 'T03']) {
+      const attempt = host.start(host.create(mission), guest.identity, 'easy')
+      pending.push(mission === 'T02' ? host.settle(attempt, { kind: 'RETRY' }, { frame: 312 }) : attempt)
+    }
+  } finally { host.close(); guest.close() }
+  for (const [index, save] of pending.entries()) {
+    const sides = profiles.map((name, i) => launch(i, name))
+    const homes = await Promise.all(sides.map(side => side.home()))
+    assert.ok(homes.every((h, i) => h.muted && h.views === (i === 1) && h.install === install && h.archive === archive))
+    assert.equal(homes[1].campaigns.length, 0)
+    assert.equal(homes[0].campaigns.length, 2)
+    const before = homes[0].campaigns.find(c => c.id === save.id)
+    assert.ok(before && before.attempt === 1 && before.difficulty === 'easy' && before.mission === save.mission)
+    const difficulty = index ? 'regular' : undefined
+    sides[0].send('host', { ...config, views: false, ip: '127.0.0.1', campaign: save.id, difficulty })
+    const { invite } = await sides[0].wait('hosting')
+    sides[1].send('join', { ...config, invite })
+    const briefs = await Promise.all(sides.map(side => side.wait('briefing')))
+    assert.ok(briefs.every((b, i) => b.role === i && b.id === save.mission && b.attempt === 2 &&
+      b.difficulty === (difficulty ?? 'easy') && b.round === briefs[0].round))
+    assert.deepEqual(briefs[0].slots, index ? [2, 3] : [1, 2])
+    assert.deepEqual(briefs[0].brief, briefs[1].brief)
+    await Promise.all(sides.map(side => side.close()))
+    // Backing out of an offer, including a new difficulty, must not
+    // consume an attempt or change the interrupted attempt's history.
+    for (const [i, side] of sides.entries()) {
+      const db = new DatabaseSync(join(side.profile, 'campaigns.sqlite3'), { readOnly: true })
+      try {
+        assert.equal(db.prepare('SELECT id FROM installation').get().id, ids[i])
+        if (i === 0) {
+          assert.deepEqual(db.prepare('SELECT * FROM campaigns WHERE id=?').get(save.id), save)
+          const history = db.prepare('SELECT difficulty,decision FROM history WHERE campaign=?').all(save.id)
+          assert.deepEqual(history.map(h => [h.difficulty, h.decision]), [['easy', index ? null : 'RETRY']])
+        } else assert.equal(db.prepare('SELECT COUNT(*) AS n FROM history').get().n, 0)
+      } finally { db.close() }
+    }
+    console.log('PASS upgrade', prior.version.slice(0, 10), 'to', pkg.version.slice(0, 10), save.mission,
+      briefs[0].difficulty, 'briefing, original identities, preferences and Easy save intact')
+  }
+}
+
 async function reconnect() {
+  waitForPlayer()
   let campaign
   for (const step of ['start', 'different guest', 'resume']) {
     const host = launch(0, 'Host')
@@ -204,11 +266,14 @@ async function reconnect() {
 // Run real game processes via both desktop workers. A folder and its
 // independently packed ZIP must share the same campaign and save identity.
 async function custom() {
+  waitForPlayer()
   const folder = join(work, 'campaign')
   const zip = join(work, 'Live signal.zip')
-  const options = { windowsHide: true, encoding: 'utf8' }
+  assert.ok(pkg.kit, 'Prepare the map kit with the player downloads first')
+  const options = { windowsHide: true, encoding: 'utf8',
+    env: { ...process.env, COOP_QA_RELEASE: mode === 'release' ? '1' : '0' } }
   execFileSync('python', [resolve(local, '..', 'custom', 'test_maps.py'), folder, '--live'], options)
-  const result = JSON.parse(execFileSync(join(kit.kit, 'coop-pack.exe'), ['pack', folder, zip], options))
+  const result = JSON.parse(execFileSync(join(pkg.kit, 'coop-pack.exe'), ['pack', folder, zip], options))
   assert.ok(result.ok && /^[a-f0-9]{64}$/.test(result.campaignSha256))
   assert.deepEqual(result.missions[0].branches, { 2: 'C02', 3: 'C03' })
   const sides = [launch(0, 'Host'), launch(1, 'Guest')]
@@ -301,6 +366,7 @@ async function custom() {
 try {
   if (test === 'files') for (const index of [0, 1]) await files(index)
   else if (test === 'compatibility') await compatibility()
+  else if (test === 'upgrade') await upgrade()
   else if (test === 'custom') await custom()
   else await reconnect()
 } finally {

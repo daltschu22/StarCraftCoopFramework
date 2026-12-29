@@ -2,7 +2,7 @@
 # as a local build. Run from the corresponding checkout. No recompilation
 # of the downloaded programs and no use of a real player profile.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$Directory)
+param([Parameter(Mandatory)][string]$Directory, [string]$KitDirectory)
 $ErrorActionPreference = 'Stop'
 $dir = (Resolve-Path -LiteralPath $Directory).Path
 & "$PSScriptRoot\verify-downloads.ps1" -Directory $dir
@@ -63,6 +63,37 @@ $pkg = [ordered]@{
     archive = $zip.FullName; sha256 = $zipHash; bytes = $zip.Length
     portable = $exe.FullName; portableSha256 = Get-CoopHash $exe.FullName; portableBytes = $exe.Length
     checksums = $checksums.FullName; installed = $installed
+}
+if ($KitDirectory) {
+    $kitDir = (Resolve-Path -LiteralPath $KitDirectory).Path
+    $archive = Join-Path $kitDir 'Coop-Map-Kit.zip'
+    $hash = Get-CoopHash $archive
+    $listed = Get-Content -LiteralPath "$kitDir\Coop-Map-Kit-SHA256.txt" -Raw -Encoding ASCII
+    if ($listed.TrimEnd() -cne "$hash  Coop-Map-Kit.zip") { throw 'Incorrect authoring kit checksum.' }
+    $kit = Join-Path $stage 'Map Kit'
+    [IO.Compression.ZipFile]::ExtractToDirectory($archive, $kit)
+    $compiled = @('bin/coop-inspect.exe','bin/coop-edit-copy.exe','coop-pack.exe')
+    $expected = $compiled + @('AGENTS.md','MAP-READINESS.md','bin/node.exe','bin/StormLib.dll',
+        'custom/cli.mjs','custom/pack.mjs','custom/scenario.mjs','custom/author.mjs',
+        'licenses/Node.txt','licenses/STORMLIB-NOTICES.txt')
+    foreach ($part in 'LICENSE-APACHE','LICENSE-MIT','package.json','node-entry.js','pkg/broodmap_wasm.js','pkg/broodmap_wasm_bg.wasm') {
+        $expected += "lib/broodmap/$part"
+    }
+    $actual = @(Get-ChildItem -LiteralPath $kit -Recurse -File -Force | ForEach-Object {
+        $_.FullName.Substring($kit.Length + 1).Replace('\','/')
+    })
+    if (Compare-Object $expected $actual -CaseSensitive) { throw 'Unexpected authoring kit contents.' }
+    foreach ($name in $expected) {
+        if ($compiled -contains $name) { continue }
+        $source = if ($name.StartsWith('custom/')) { Join-Path $root $name }
+            elseif ($name.EndsWith('.md')) { Join-Path "$root\custom" $name }
+            else { Join-Path $left $name }
+        if ((Get-CoopHash $source) -cne (Get-CoopHash "$kit\$name")) { throw "Different kit file $name" }
+    }
+    $pkg.kit = $kit
+    $pkg.kitArchive = $archive
+    $pkg.kitSha256 = $hash
+    Write-Output "Verified the separate authoring kit ($($actual.Count) files)."
 }
 [IO.File]::WriteAllText("$local\release-package.json", ($pkg | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
 Write-Output "Prepared build $($version.Substring(0,10)) from the downloaded ZIP and EXE for local play checks."

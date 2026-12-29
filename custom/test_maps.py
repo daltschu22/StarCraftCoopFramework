@@ -5,13 +5,15 @@ editor settings from a verified local map, with no art, voice or scripts.
 """
 import ctypes as c
 import json
+import os
 from pathlib import Path
 import struct
 import sys
 
 root = Path(__file__).resolve().parents[1]
 base = root / "local"
-kit = Path(json.loads((base / "custom.json").read_text("utf8"))["kit"])
+config = "release-package.json" if os.environ.get("COOP_QA_RELEASE") == "1" else "custom.json"
+kit = Path(json.loads((base / config).read_text("utf8"))["kit"])
 storm = c.WinDLL(str(kit / "bin/StormLib.dll"), use_last_error=True)
 H, U = c.c_void_p, c.c_uint32
 for name, args in {
