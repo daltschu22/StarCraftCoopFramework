@@ -2,6 +2,17 @@
 
 The campaign currently preserves the supplied pack's difficulty. This review checks whether both commanders have useful work and access to the tools their objectives require. A head count alone cannot establish equal fighting power or a fair challenge.
 
+## What the two community alternatives change
+
+The [comparison table](evidence/addon-comparison.tsv) measures the supplied archives against v1.2.3.35 and the installed English solo scenarios. The launcher needs only the standard pack.
+
+- [Even Easier Mode by Smackstar](https://www.moddb.com/mods/starcraft-coop-campaign/addons/starcraft-co-op-campaign-even-easier-mode) keeps both player slots, terrain and normalized briefing words in all 78 files. The AI script IDs change in 66. It removes 1,545 preplaced static defenses across 71 files, increases 874 mineral fields and 199 geysers, and adds no unit placements. Counting the 21 BZ04 variants separately inflates totals. These are file counts, not a typical playthrough.
+- [BALANCED by TheHuntress](https://www.moddb.com/mods/starcraft-coop-campaign/addons/starcraft-co-op-campaign-balanced) covers the original three episodes plus two unused Terran missions. For the 30 corresponding levels, AI script IDs match 75 of 89 solo actions by count, up from 32 in the standard pack. This includes utility orders and does not establish that the commands run at the same time. The human slot pairs differ on 23 maps and terrain tiles differ on eight. None of the 30 trigger lists match byte for byte after masking AI script IDs.
+
+Changing whole maps would also change the triggers and slots used to confirm campaign progress. Our comparison treats the add-ons as independent references. The two extra missions stay outside the normal campaign route.
+
+To repeat the comparison, follow the [solo reader setup](SINGLE-PLAYER.md#repeat-the-comparison), place the original archive under `local/` and the two optional files `EvenEasierMode.zip` and `Starcraft_Co-Op_Campaign.rar` under `local/addons/`. Run `python windows/addons.py` with a Windows `tar.exe` that reads RAR. The script checks both archive hashes and opens one map at a time. It compares enabled AI IDs as multisets and unit placements by owner, type and position. A move counts as a removal and an addition. Only aggregate measurements enter Git.
+
 ## Starting layout
 
 The [layout table](evidence/balance-layout.tsv) covers all 78 files before their scripts run. Each pair is in the same first and second commander order as [maps.tsv](route/maps.tsv). The 21 versions of BZ04 are separate rows. Counting them as independent missions would overstate patterns in that level.
