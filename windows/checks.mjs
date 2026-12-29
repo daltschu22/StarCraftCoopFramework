@@ -275,11 +275,26 @@ export function checkRun(id, test, goal, peers) {
     if (test === 'win') bothAt(15, 12)
   }
   if (id === 'BZ03' && test !== 'loss') {
-    const threshold = states.find(s => s.minerals[0] + s.minerals[1] === 20000)
+    const threshold = states.find(s => s.minerals[0] + s.minerals[1] >= 20000)
     const below = states.find(s => s.minerals[0] + s.minerals[1] === 19999)
     requireThat(below && threshold && below.frame < threshold.frame, 'Mineral threshold was not exercised')
     requireThat(entries.filter(t => t.row.destination).every(t => t.frame >= threshold.frame),
       'Early branch before 20,000 minerals')
+    const variant = bridge.get(test)
+    if (variant && Number(variant.p4_centers) + Number(variant.p8_centers) === 5) {
+      bothAt(16, 64)
+      requireThat(below.state.centers[0] + below.state.centers[1] === 4 &&
+        threshold.state.centers[0] + threshold.state.centers[1] === 5 &&
+        String(threshold.minerals) === '10500,10500' &&
+        entries.filter(t => t.row.record === '16').every(t => t.frame === threshold.frame),
+        'Missing grant from the last enemy Command Center')
+    } else {
+      requireThat(String(threshold.minerals) === '10000,10000', 'Unexpected grant before the bank check')
+    }
+    evidence.bank_before = below.minerals
+    evidence.bank_at_goal = threshold.minerals
+    evidence.centers_before = below.state.centers
+    evidence.centers_at_goal = threshold.state.centers
     if (test === 'under-fire') {
       requireThat(new Set(entries.filter(t => t.row.destination).map(t => t.row.record)).size > 1,
         'Expected competing ownership branches')

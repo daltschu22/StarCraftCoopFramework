@@ -44,12 +44,15 @@ def center_counts(variant):
 
 
 def assign_centers(units, counts, stable):
-    # Infest a subset of the five pre-placed enemy Command Centers in situ.
+    # Leave one enemy center until the bank check. With none remaining,
+    # record 16 sets 10,500 minerals per player on the first trigger pass.
     units = bytearray(units)
     centers = [i for i in range(0, len(units), 36) if struct.unpack_from("<H", units, i + 8)[0] == 106]
-    if len(centers) != 5 or sum(counts) > len(centers):
+    if (len(centers) != 5 or sum(counts) > len(centers)
+            or struct.unpack_from("<HH", units, centers[-1] + 4) != (3584, 3696)
+            or units[centers[-1] + 16] != 0):
         raise ValueError("Unexpected Command Center layout")
-    for offset, player in zip(centers, [3] * counts[0] + [7] * counts[1]):
+    for offset, player in zip(centers[:-1], [3] * counts[0] + [7] * counts[1]):
         struct.pack_into("<H", units, offset + 8, 130)
         units[offset + 16] = player
         if stable:
@@ -89,11 +92,19 @@ def drive(mission, case):
     if mission == "BT04" and case in ("labs", "silos"):
         return at(action(22, player=17, unit=118 if case == "labs" else 108))
     if mission == "BZ03":
-        center_counts("BZ04g" if case == "under-fire" else case)
+        counts = center_counts("BZ04g" if case == "under-fire" else case)
         # Set total minerals to 19,999, then cross the threshold eight seconds later.
+        if sum(counts) == 5:
+            # Replace P1's last Command Center at its original location. Only
+            # the scenario can raise the bank above 19,999 in these six cases.
+            owner = 7 if counts[1] else 3
+            finish = at(action(24, player=0, unit=106),
+                        action(44, player=owner, unit=130, location=4, op=1),
+                        action(43, player=owner, unit=130, location=4, op=4), seconds=26)
+        else:
+            finish = at(action(26, player=7, amount=10000, op=7), seconds=26)
         return at(action(26, player=3, amount=10000, op=7),
-                  action(26, player=7, amount=9999, op=7)) + at(
-                  action(26, player=7, amount=10000, op=7), seconds=26)
+                  action(26, player=7, amount=9999, op=7)) + finish
     if mission == "BZ09" and case in ("bonus", "finale", "late-switch"):
         # The original timer rule sets Switch 9 at <=299. Leave it untouched.
         return (at(action(14, op=7, time=299 if case == "finale" else 700))

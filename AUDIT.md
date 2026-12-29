@@ -27,11 +27,17 @@ When the fourth argument is omitted the runner plays an opening on the unmodifie
 | T02 loss and win | Both commanders reach the loss or win sequence, finish its waits, see the corresponding dialog and agree to retry or advance to T03. |
 | T03 | Survive the shortened countdown, then separately lose each commander's buildings. Check both commanders on each run. |
 | BT04 | Destroy the labs or silos. Check the individual destruction rules, both decision records and the BT05a or BT05b route. |
-| BZ03 | Start with a known split of infested centers. No choice at 19,999 minerals. At 20,000 verify ownership and progress beyond the original decision on both roles. Stable inputs protect just the pre-placed test centers during the speech. |
+| BZ03 | Hold a known split at 19,999 team minerals. Verify the route and both owners at 20,000, or at the automatic 21,000 grant after the last enemy center falls. Stable inputs protect just the test centers during the speech. |
 | BZ09 | The default filename is present at startup. The countdown rule, the specific completed choice and the in-game destination must agree. Both commanders must win. |
 | Negative cases | With the BZ03 centers under fire, check that competing decisions hold. With a BZ09 switch deliberately set between players' turns, a split result must also hold. |
 
 The negative cases deliberately create timing hazards. A failure in one of these setups is evidence about that situation. It does not establish how frequently it occurs in ordinary play. Collect per-step diagnostic output locally with `$env:COOP_VERBOSE = '1'`. Full game logs and secrets stay outside the repository.
+
+### Infested Command Centers
+
+BZ03 record 16 gives each commander 10,500 minerals once no enemy Command Centers remain. Converting all five before the match would start the ending on frame 2. Instead the six five-center exercises leave the final enemy center standing until both games have observed a joint bank of 19,999. The driver then replaces it at its original position with an infested center for the intended commander. Only the original record raises the bank. Both owners must finish record 16 and both players must cross the correct branch marker.
+
+The other 15 ownership splits raise the joint bank from 19,999 to exactly 20,000. All 21 compare the branch at selection with the actual center counts in the unmodified follow-up map. To compare one of each kind, run `node windows/sweep.mjs splits x86_64 --case=BZ03:BZ04g --case=BZ03:BZ04p`.
 
 ### Scripted arrivals
 
@@ -110,7 +116,7 @@ To pause between games, create an empty file named `local/pause-sweeps`, or put 
 
 ## Measuring coverage
 
-Run `node windows/coverage.mjs` to read published x64 results. The report counts distinct cases across overlapping suites. Each case lists changes and completed cursors (64) separately for each commander, using the original record numbers. The controlled disagreement cases are counted as holds and excluded from successful trigger coverage. A changed record might still be waiting. The engine may release the whole list before an immediate victory or defeat action can be observed.
+Run `node windows/coverage.mjs` to read published x64 results. The report checks each suite against [the runner's case list](windows/cases.mjs) and counts distinct cases across overlapping suites. A partial suite does not count. Each case lists changes and completed cursors (64) separately for each commander, using the original record numbers. The controlled disagreement cases are counted as holds and excluded from successful trigger coverage. A changed record might still be waiting. The engine may release the whole list before an immediate victory or defeat action can be observed.
 
 `node windows/coverage.mjs --publish` requires current-format evidence from every listed x64 suite, a verified original opening, win and loss for every map, all 25 branch choices and the intentional disagreements. The output lists records with no observed change and records seen for only some assigned owners. The record inventory covers human-owned triggers. A computer-owned switch or transfer needs a separate proof of its effect in the mission.
 

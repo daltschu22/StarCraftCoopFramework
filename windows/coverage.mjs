@@ -4,12 +4,12 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { bridge, maps, table } from './results.mjs'
+import { fullSuites, groups } from './cases.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const evidence = join(root, 'evidence')
 const publish = process.argv.includes('--publish')
-const suites = ['openings', 'core', 'journeys', 'stories', 'operations', 'defense', 'intro', 'shortcut', 'economy',
-  'idle', 'pickup', 'emitter', 'splits', 'victories', 'defeats']
+const requested = new Set(fullSuites.flatMap(name => groups[name]))
 const recordRows = table('records')
 const routes = table('events')
 const sets = new Map()
@@ -24,15 +24,23 @@ function byMap(id) {
   }
   return sets.get(id)
 }
-for (const suite of suites) {
+for (const suite of fullSuites) {
   const file = join(evidence, suite + '-13515-x86_64.tsv')
   if (!existsSync(file)) { missing.push(suite); continue }
   const [header, ...lines] = readFileSync(file, 'utf8').trimEnd().split(/\r?\n/)
   const keys = header.split('\t')
   if (!keys.includes('second_finished')) { missing.push(suite); continue }
-  for (const line of lines) {
+  const rows = lines.map(line => {
     const fields = line.split('\t')
-    const row = Object.fromEntries(keys.map((name, n) => [name, fields[n] ?? '']))
+    return Object.fromEntries(keys.map((name, n) => [name, fields[n] ?? '']))
+  })
+  const inputs = rows.map(row => row.test === 'opening' ? row.id : row.id + ':' + row.test)
+  assert.equal(new Set(inputs).size, inputs.length, 'Duplicate case in ' + suite)
+  if (groups[suite].length !== inputs.length || !groups[suite].every(item => inputs.includes(item))) {
+    missing.push(suite)
+    continue
+  }
+  for (const row of rows) {
     const key = row.id + ':' + row.test
     if (cases.has(key)) {
       for (const field of ['result', 'branch', 'decision']) assert.equal(row[field], cases.get(key)[field], key)
@@ -127,10 +135,12 @@ for (const [id, map] of maps) {
     branches, m.journeys, m.hazards, m.records.size, changed, all, finished, unseen, partial,
     m.control?.test, m.control?.joint_frame].join('\t'))
 }
+console.log('Paired cases in complete suites:', cases.size, 'of', requested.size)
 console.log(totals)
 if (missing.length) console.log('Unpublished or older format', missing.join(', '))
 if (publish) {
   assert.equal(missing.length, 0, 'Complete every required suite before publishing')
+  assert.equal(cases.size, requested.size, 'Missing paired cases')
   for (const key of ['openings', 'control', 'wins', 'losses']) assert.equal(totals[key], maps.size, key)
   assert.equal(totals.routes, routes.length, 'Missing a branch')
   assert.equal(totals.records, recordRows.length, 'Missing records')
@@ -146,5 +156,17 @@ if (publish) {
     }
   }
   assert.equal(cases.get('BZ02:story-overrun')?.decision, 'RETRY')
+  for (const route of routes.filter(r => r.from === 'BZ03')) {
+    const row = cases.get('BZ03:' + route.to)
+    const opening = cases.get(route.to + ':opening')
+    const five = decode(opening.centers).reduce((sum, value) => sum + Number(value), 0) === 5
+    assert.equal(row.decision, route.to)
+    assert.equal(row.bank_before, '10000,9999', route.to)
+    assert.equal(row.bank_at_goal, five ? '10500,10500' : '10000,10000', route.to)
+    assert.equal(row.centers_at_goal, opening.centers, route.to + ' changed center ownership on transition')
+    if (five) for (const field of ['first_finished', 'second_finished']) {
+      assert.ok(decode(row[field]).includes('16'), route.to + ' missing the map grant')
+    }
+  }
   writeFileSync(join(evidence, 'coverage-13515-x86_64.tsv'), lines.join('\n') + '\n')
 }

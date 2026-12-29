@@ -6,37 +6,10 @@ import { join, resolve } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { maps } from './results.mjs'
 import { checkRun } from './checks.mjs'
+import { groups } from './cases.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const [suite, arch = 'x86_64', ...options] = process.argv.slice(2)
-const main = [
-  'BZ03:BZ04g', 'BZ03:BZ04h', 'BZ09:bonus', 'BZ09:finale', 'T02:loss', 'T02:win',
-  'T03:survive', 'T03:lose-first', 'T03:lose-second', 'BT04:labs', 'BT04:silos',
-  'BZ03:under-fire', 'BZ09:late-switch',
-]
-const groups = {
-  core: main,
-  splits: [...maps.keys()].filter(k => /^BZ04[a-u]$/.test(k)).map(k => 'BZ03:' + k),
-  openings: [...maps.keys()],
-  journeys: ['T02:rescue-first', 'T02:rescue-second', 'T03:warnings', 'T01:rally-first',
-    'T01:rally-second', 'T04:security-first', 'T04:security-second'],
-  stories: ['BT04:story-labs', 'BT04:story-silos', 'BZ09:story-bonus', 'BZ09:story-finale',
-    'BZ09:story-timeout', 'P05:story-rescue-first', 'P05:story-rescue-second', 'Z01:story-development',
-    'Z02:story-expired', 'Z02:story-recover'],
-  operations: ['BP05:story-sectors', 'BP05:story-reverse', 'BT07:story-reactor', 'BT07:story-meltdown'],
-  pickup: ['BP06:story-drone-first', 'BP06:story-probe-first'],
-  emitter: ['BZ02:story-together', 'BZ02:story-carrier', 'BZ02:story-after',
-    'BZ02:story-delayed', 'BZ02:story-overrun'],
-  defense: ['T03:full-clock'],
-  idle: ['T07:idle', 'T03:idle'],
-  intro: ['P10:supply', 'P10:overlap', 'P10:shared-start', 'P10:shared-late'],
-  shortcut: ['T03:no-shortcut'],
-  economy: ['P10:supply', 'T07:delivery', 'T07:exposed', 'T07:covered', 'BP03:relief'],
-  victories: [...maps.values()].filter(m => m.next !== 'branch')
-    .map(m => m.id + (m.id === 'T03' ? ':survive' : ':win')),
-  defeats: [...maps.keys()].map(id => id + (id === 'T03' ? ':lose-first' : ':loss')),
-  quick: ['T02:loss', 'BZ03:BZ04h', 'BZ09:bonus', 'BT04:silos'],
-}
 const group = Object.hasOwn(groups, suite) && groups[suite]
 if (!group || !['x86', 'x86_64'].includes(arch)) {
   throw Error('Use one of ' + Object.keys(groups).join(', ') + ' and x86_64 or x86')
@@ -71,6 +44,9 @@ const columns = ['id', 'test', 'frame', 'samples', 'changes', 'roles', 'records'
   'workers', 'bases', 'mobile', 'defenses', 'minerals', 'gas', 'limits', 'intro', 'finalCue',
   'opening_objectives', 'first_records', 'second_records', 'first_finished', 'second_finished',
   'first_units_at', 'second_units_at', 'joint_frame', 'joint_workers', 'joint_bases', 'joint_mobile']
+if (group.some(test => test.startsWith('BZ03:') && test !== 'BZ03:loss')) {
+  columns.push('bank_before', 'bank_at_goal', 'centers_before', 'centers_at_goal')
+}
 const lines = [columns.join('\t')]
 const failures = []
 
