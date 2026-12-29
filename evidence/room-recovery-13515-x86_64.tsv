@@ -1,0 +1,4 @@
+id	slots	input	frame	samples	opening_centers	branch	decision
+T02	1,2	loss	371	2	0,0		RETRY
+T02	1,2	rescue-second	2793	12	0,0		T03
+T03	2,3	original	240	2	0,0		HOLD

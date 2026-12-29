@@ -2,7 +2,7 @@
 
 Build a co-op campaign inside StarCraft 1 and Brood War. Two people should be able to start an episode together, watch the briefings, play, retry, and continue without setting up a lobby for every mission.
 
-**Current state** — Two local StarCraft clients can join a private match on build 13515. The [live audit](AUDIT.md) exercises actual mission triggers, compares the two simulations and sends the observed decisions to the Rust planner. The separate checkpoint walkthrough still takes manual reports.
+**Current state** — Two local StarCraft clients on build 13515 have [retried T02 and continued to T03](evidence/room-recovery-13515-x86_64.tsv) in one private room. Each launcher reads its own briefing, checks its player slot and compares the simulation with its partner. The [live audit](AUDIT.md) covers trigger sequences, outcomes and interruption handling. The earlier manual checkpoint walkthrough is a separate development tool.
 
 ## Continue on Windows
 

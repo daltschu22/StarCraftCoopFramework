@@ -99,7 +99,8 @@ export async function run(id, arch, goal, test) {
   const { WebSocketServer } = await dependency('ws', '8.22.0')
   const work = mkdtempSync(join(local, 'pair-'))
   const peers = users.map((user, index) => ({ index, dir: join(work, 'client' + index),
-    key: randomUUID(), started: false, checkpoints: new Map(), observations: [], proofs: [] }))
+    key: randomUUID(), started: false, checkpoints: new Map(), observations: [], proofs: [],
+    liveSamples: new Map(), channel: [] }))
   let relay
   let cancelled = false
   const stop = () => { cancelled = true }
@@ -141,6 +142,14 @@ export async function run(id, arch, goal, test) {
           if (command === '/game/result') p.result = users.map(u => payload.results[u.id]?.result)
           if (command === '/game/networkStatus') p.transport = payload.transport
           if (command === '/game/debug/state') p.turn = payload.turnState
+          if (command === '/game/coop') {
+            const [kind, value] = payload
+            if (kind === 'ROSTER') p.mapping = JSON.parse(value)
+            else if (kind === 'SYNC') {
+              const [frame, timer, hash] = value.split(' ')
+              p.liveSamples.set(Number(frame), timer + '/' + hash)
+            } else p.channel.push([kind, value])
+          }
           if (command === '/game/setupProgress' && payload.status?.extra) {
             console.log('Setup', p.index, payload.status.state,
               String(payload.status.extra).replaceAll(work, '<session>').slice(0, 180))
@@ -159,6 +168,17 @@ export async function run(id, arch, goal, test) {
     let last, live = false
     function finish() {
       const evidence = checkRun(id, test, goal, peers)
+      const relevant = ([kind, data]) => kind === 'DIALOG' ||
+        (kind === 'STATE' ? JSON.parse(data).frame : Number(data.split(' ')[0])) <= evidence.frame
+      for (const p of peers) {
+        if (JSON.stringify(p.mapping) !== JSON.stringify([p.index, expected])) throw Error('Incorrect live roster')
+        for (let f = 0; f <= evidence.frame; f += 240) {
+          if (p.liveSamples.get(f) !== p.checkpoints.get(f)) throw Error('Live sample differs at ' + f)
+        }
+        if (JSON.stringify(p.observations.filter(relevant)) !== JSON.stringify(p.channel.filter(relevant))) {
+          throw Error('The launcher received a different trigger history')
+        }
+      }
       if (process.env.COOP_CAPTURE === '1') {
         // Keep just enough information to rerun the assertions on an
         // interrupted sweep. Never include credentials, paths or user logs.
@@ -169,7 +189,7 @@ export async function run(id, arch, goal, test) {
       console.log('PASS', JSON.stringify(evidence))
       return evidence
     }
-    const limit = test === 'full-clock' ? 2700 : test === 'relief' ? 500 : test ? 300 : 90 + goal / 12
+    const limit = test === 'full-clock' ? 2700 : test === 'relief' ? 500 : test ? 300 : 180 + goal / 12
     for (let i = 0; i < limit; ++i) {
       await sleep(1000)
       if (cancelled) throw Error('Cancelled')
@@ -192,12 +212,13 @@ export async function run(id, arch, goal, test) {
       if (ready && complete && peers.every(p => p.observations.length)) live = true
       if (test && test !== 'full-clock' && peers[0].proofs.length &&
           states.every(s => s.frame >= 16 * (test === 'relief' ? 450 : 210) && !s.dialog)) break
-      if (test && peers.every(p => p.dialog && p.result)) {
+      if (test && peers.every(p => p.dialog && p.result && p.channel.some(([k]) => k === 'DIALOG'))) {
         if (!live) throw Error('Game ended before the required samples')
         console.log('Observed', id, test, peers.map(p => [p.dialog, p.result]))
         return finish()
       }
-      if (!test && live && peers.every(p => p.observations.some(([k,v]) => k === 'STATE' && JSON.parse(v).frame === goal))) {
+      if (!test && live && peers.every(p => p.liveSamples.has(goal) &&
+          [p.channel, p.observations].every(rows => rows.some(([k,v]) => k === 'STATE' && JSON.parse(v).frame === goal)))) {
         return finish()
       }
     }

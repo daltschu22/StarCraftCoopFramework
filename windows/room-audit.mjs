@@ -1,0 +1,212 @@
+// Two independent, disposable installations. Only this development harness
+// can substitute a diagnostic mission. The launcher always checks the catalog.
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { dependency, install, launcher, verifyBuild } from './probe.mjs'
+import { bridge, maps } from './results.mjs'
+
+const root = resolve(import.meta.dirname, '..')
+const local = join(root, 'local')
+const plans = {
+  briefing: [['T02', null, 'BRIEF']],
+  opening: [['T02', null, 'HOLD']],
+  recovery: [['T02', 'loss', 'RETRY'], ['T02', 'rescue-second', 'T03'], ['T03', null, 'HOLD']],
+  g: [['BZ03', 'BZ04g', 'BZ04g'], ['BZ04g', null, 'HOLD']],
+  h: [['BZ03', 'BZ04h', 'BZ04h'], ['BZ04h', null, 'HOLD']],
+  labs: [['BT04', 'labs', 'BT05a'], ['BT05a', null, 'HOLD']],
+  silos: [['BT04', 'silos', 'BT05b'], ['BT05b', null, 'HOLD']],
+  bonus: [['BZ09', 'bonus', 'BZbonus'], ['BZbonus', 'win', 'BZ10'], ['BZ10', null, 'HOLD']],
+  finale: [['BZ09', 'finale', 'BZ10'], ['BZ10', null, 'HOLD']],
+  end: [['T10', 'win', 'END']],
+}
+const [name = 'briefing', arch = 'x86_64', ...packages] = process.argv.slice(2)
+assert.ok(plans[name] && ['x86_64', 'x86'].includes(arch))
+assert.ok(!packages.length || (packages.length === 2 && resolve(packages[0]) !== resolve(packages[1]) && arch === 'x86_64'))
+const plan = plans[name]
+
+async function side(index) {
+  const base = packages.length ? resolve(packages[index]) : root
+  const load = file => import(pathToFileURL(join(base, 'runtime', file + '.mjs')))
+  const { verifyPackage, localRuntime, sessionOptions, verifyInputs } = await load('launcher')
+  const { CampaignStore } = await load('checkpoint')
+  const { Session } = await load('session')
+  const { gameSetup, roles, sha256 } = await load('mission')
+  const { play } = await load('game')
+  const archive = join(homedir(), 'Downloads', 'CoopCampaign_v1.2.3.35.zip')
+  await verifyInputs(install, archive)
+  let runtime, version
+  if (packages.length) {
+    version = await verifyPackage()
+    runtime = localRuntime()
+  } else {
+    const client = await launcher()
+    const protocol = await dependency('ws', '8.22.0')
+    const reader = await dependency('@shieldbattery/broodmap', '0.3.0')
+    const dllPath = verifyBuild(arch).dllPath
+    version = sha256(readFileSync(dllPath))
+    runtime = { client, reader, protocol, dllPath,
+      planner: join(root, 'route', 'target', 'release', 'sc1-coop-route.exe'),
+      relay: join(root, 'relay', 'target', 'release', 'coop-loopback.exe'),
+      helper: join(local, 'runtime', 'bin', 'coop-map.exe') }
+  }
+  return { runtime, version, Session, CampaignStore, gameSetup, roles, play, sessionOptions, archive }
+}
+
+async function audit() {
+  if (name !== 'briefing' && /\bStarCraft\.exe\b/i.test(execFileSync('tasklist.exe',
+    ['/FI', 'IMAGENAME eq StarCraft.exe', '/NH'], { encoding: 'utf8', windowsHide: true }))) {
+    throw Error('Close StarCraft before the paired check')
+  }
+  const sides = [await side(0), await side(1)]
+  assert.equal(sides[0].version, sides[1].version)
+  const dir = mkdtempSync(join(local, 'room-'))
+  const rows = []
+  const fresh = () => ({ brief: null, playing: false, synced: -1, sample: null, result: null, decision: null })
+  let current = 0, info = [fresh(), fresh()], fixtures
+  const peers = [], stores = [], work = []
+  const job = Promise.withResolvers()
+  let stopping = false, timer
+  function fail(error) { if (!stopping) job.reject(error) }
+  function deadline() {
+    clearTimeout(timer)
+    timer = setTimeout(() => fail(Error('Timed out at ' + plan[current]?.[0] + ' step ' + current)), 420000)
+  }
+  function next() {
+    ++current
+    info = [fresh(), fresh()]
+    deadline()
+  }
+  function observe(index, type, data) {
+    if (stopping) return
+    try {
+      const [id, test, expected] = plan[current]
+      const item = info[index]
+      const { roles } = sides[index]
+      if (type === 'failure') throw Error('Client ' + index + ' ' + data.message)
+      if (type === 'hosting') peers[1].join(data.invite).catch(fail)
+      if (type === 'briefing') {
+        assert.equal(data.id, id)
+        assert.equal(data.attempt, current + 1)
+        assert.deepEqual(data.slots, roles(id))
+        assert.ok(data.brief.objectives && data.brief.cues.length)
+        item.brief = data
+        if (!info.every(i => i.brief)) return
+        assert.deepEqual(info[0].brief.brief, info[1].brief.brief)
+        assert.notEqual(info[0].brief.folder, info[1].brief.folder)
+        console.log(id, 'two verified briefings, slots', roles(id).join(','))
+        if (expected === 'BRIEF') return job.resolve()
+        if (test) {
+          const folder = mkdtempSync(join(local, 'pair-'))
+          work.push(folder)
+          fixtures = [0, 1].map(i => JSON.parse(execFileSync('python',
+            [join(root, 'windows', 'fixture.py'), id, test, join(folder, 'client' + i)],
+            { windowsHide: true, encoding: 'utf8' })))
+          assert.equal(fixtures[0].sha256, fixtures[1].sha256)
+          assert.ok(fixtures.every(f => f.source === maps.get(id).map_sha256 && f.source !== f.sha256))
+        }
+        peers.forEach(p => p.ready(data.round))
+      }
+      if (type === 'playing') {
+        assert.deepEqual(data.slots, roles(id))
+        item.playing = true
+        if (info.every(s => s.playing)) console.log(id, 'both games running')
+      }
+      if (type === 'state' && data.frame === 240) {
+        assert.ok(data.players?.length === 2 && data.state.allies.every(Boolean))
+        item.sample = data
+      }
+      if (type === 'synced') item.synced = data.frame
+      if (!test && expected === 'HOLD' && info.every(i => i.playing && i.synced >= 240 && i.sample)) {
+        assert.deepEqual(info[0].sample, info[1].sample)
+        const variant = bridge.get(id)
+        if (variant.p4_centers !== '') {
+          assert.deepEqual(item.sample.state.centers, [Number(variant.p4_centers), Number(variant.p8_centers)])
+        }
+        rows.push([id, roles(id), 'original', 240, 2, item.sample.state.centers, '', 'HOLD'])
+        stopping = true
+        return job.resolve()
+      }
+      if (type === 'result') {
+        console.log(index, id, data.trace, data.frame ?? '-', data.reason ?? '')
+        item.result = data
+        if (info.every(i => i.result)) peers.forEach(p => p.returnToRoom())
+      }
+      if (type === 'complete') {
+        item.decision = data
+        if (!info.every(i => i.decision)) return
+        assert.ok(info.every(i => i.playing && i.sample && i.synced >= 240))
+        assert.deepEqual(info[0].result, info[1].result)
+        assert.deepEqual(info[0].sample, info[1].sample)
+        const actual = data.kind === 'NEXT' ? data.next : data.kind
+        assert.equal(actual, expected)
+        assert.equal(stores[0].list()[0].mission, data.next || id)
+        assert.equal(stores[1].list().length, 0)
+        rows.push([id, roles(id), test, data.report.frame, data.report.samples, item.sample.state.centers,
+          data.report.record ?? '', actual])
+        console.log(id, 'committed', actual)
+        if (current === plan.length - 1) return job.resolve()
+        next()
+        peers[0].advance(data.round)
+      }
+    } catch (e) { fail(e) }
+  }
+  try {
+    for (const [index, app] of sides.entries()) {
+      const profile = join(dir, 'side' + index)
+      mkdirSync(profile)
+      const store = new app.CampaignStore(profile)
+      stores.push(store)
+      const preferences = { muted: true, background: true, width: 640, height: 480, x: 20 + index * 660, y: 60 }
+      const opt = app.sessionOptions(app.runtime, { install, archive: app.archive, preferences,
+        version: app.version, store, work: profile, emit: (type, data) => observe(index, type, data) })
+      const regular = opt.launch
+      opt.launch = args => {
+        if (!plan[current][1] && arch === 'x86_64') return regular(args)
+        const { id, game, seed, loaded, ...rest } = args
+        const { client, protocol, reader, dllPath } = app.runtime
+        const fixture = plan[current][1] ? fixtures[index] : { path: loaded.file, sha256: loaded.digest }
+        const setup = app.gameSetup(id, fixture.path, reader, fixture.sha256, game, seed)
+        return app.play({ ...rest, setup, install, client, protocol, arch, dllPath, preferences })
+      }
+      peers.push(new app.Session(opt))
+    }
+    assert.notEqual(stores[0].identity, stores[1].identity)
+    deadline()
+    await peers[0].host('127.0.0.1', { mission: plan[0][0] })
+    await job.promise
+    stopping = true
+    await peers[1].close()
+    await peers[0].close()
+    if (name === 'briefing') {
+      assert.equal(stores[0].list()[0].attempt, 0)
+      console.log('PASS verified two local briefings and left before starting')
+      return
+    }
+    assert.equal(stores[0].db.prepare('SELECT count(*) AS n FROM history WHERE decision IS NULL').get().n, 0)
+    const history = stores[0].db.prepare('SELECT mission,decision FROM history ORDER BY attempt').all()
+    assert.deepEqual(history.map(h => [h.mission, h.decision]), plan.map(([id,,target]) =>
+      [id, ['END', 'RETRY', 'HOLD'].includes(target) ? target : 'NEXT']))
+    assert.equal(stores[0].list()[0].mission, plan.at(-1)[0])
+    assert.equal(stores[1].list().length, 0)
+    const label = packages.length ? 'package' : 'room'
+    const file = label + '-' + name + '-13515-' + arch + '.tsv'
+    const header = 'id\tslots\tinput\tframe\tsamples\topening_centers\tbranch\tdecision'
+    writeFileSync(join(root, 'evidence', file), header + '\n' + rows.map(r => r.join('\t')).join('\n') + '\n')
+    console.log('PASS', file)
+  } finally {
+    clearTimeout(timer)
+    stopping = true
+    await Promise.allSettled(peers.map(p => p.close()))
+    stores.forEach(s => s.close())
+    for (const folder of [...work, dir]) rmSync(folder, { recursive: true, force: true, maxRetries: 5 })
+  }
+}
+audit().catch(e => {
+  console.error(e.message, e.stack?.split('\n')[1]?.trim() ?? '')
+  process.exitCode = 1
+  setTimeout(() => process.exit(1), 3000).unref()
+})

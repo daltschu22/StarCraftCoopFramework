@@ -20,6 +20,10 @@ The [layout table](evidence/balance-layout.tsv) covers all 78 files before their
 | BP03 | P1 has no base in the placement data. Records 15–18 create combat units on shuttle arrival. Records 44–47 are involved in later base and worker access. | Check the first time P1 can act, then check that the later transfer works. |
 | BZ03 and BZ04 | The two players can earn different numbers of centers. | Preserve the earned allocation and check both roles after the transition. |
 
+## Live checks
+
+In [the T02 to T03 handoff](evidence/room-recovery-13515-x86_64.tsv), both games reported the same T03 start at frame 240. Each commander had 250 minerals, zero gas, five workers, one base and 14 mobile units. Static defenses were 9 and 12. The single availability difference was unit 30, the deployed Siege Tank. Both roles disable the trainable tank (unit 5) and Siege Mode research. The different flag therefore gives no ordinary tank production advantage in this mission.
+
 ## Method
 
 Run `python windows/balance.py` after preparing [StormLib and the pack](windows/README.md#live-trigger-evidence). The reader verifies both the archive member and scenario digest. It reads unit placement and the per-player overrides and defaults described by the [CHK format reference](https://www.starcraftai.com/map-making/chk-format). The table uses expansion rules where present. A runtime check is necessary to confirm which limits the game applies.

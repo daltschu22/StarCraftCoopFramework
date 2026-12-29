@@ -1,0 +1,146 @@
+// Local stdin/stdout interface for the Windows desktop launcher.
+// Credentials never go to a command line or a campaign database.
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { createReadStream, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { homedir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { createInterface } from 'node:readline'
+import { maps } from '../windows/results.mjs'
+import { CampaignStore } from './checkpoint.mjs'
+import { checkInstall, play } from './game.mjs'
+import { gameSetup, sha256, stage } from './mission.mjs'
+import { interfaces } from './room.mjs'
+import { Session } from './session.mjs'
+
+const root = resolve(import.meta.dirname, '..')
+const bin = join(root, 'bin')
+const require = createRequire(import.meta.url)
+const pack = 'CoopCampaign_v1.2.3.35.zip'
+const packHash = '977e0364b308d15e4b213a360f4a59dadd8552799a814d85f75e9d4a921e2953'
+
+async function digest(file) {
+  const hash = createHash('sha256')
+  for await (const bytes of createReadStream(file, { highWaterMark: 1024 * 1024 })) hash.update(bytes)
+  return hash.digest('hex')
+}
+
+export async function verifyPackage() {
+  const bytes = readFileSync(join(root, 'build.json'))
+  const entries = Object.entries(JSON.parse(bytes))
+  if (entries.length === 0) throw Error('Incomplete co-op build')
+  for (const [path, hash] of entries) {
+    const file = resolve(root, path)
+    if (!file.startsWith(root + '\\') || await digest(file) !== hash) {
+      throw Error('Damaged package. Extract the launcher again. File ' + path)
+    }
+  }
+  return sha256(bytes)
+}
+
+export function localRuntime() {
+  return {
+    protocol: require(join(root, 'lib', 'ws')),
+    client: require(join(root, 'lib', 'stimpack')),
+    reader: require(join(root, 'lib', 'broodmap')),
+    relay: join(bin, 'coop-loopback.exe'),
+    planner: join(bin, 'sc1-coop-route.exe'),
+    helper: join(bin, 'coop-map.exe'),
+    dllPath: join(bin, 'shieldbattery_64.dll'),
+  }
+}
+
+export async function verifyInputs(install, archive) {
+  checkInstall(install)
+  const wrong = 'Select the original ' + pack + ' in ZIP format.'
+  try {
+    if (statSync(archive).size !== 516918152 || await digest(archive) !== packHash) throw Error(wrong)
+  } catch { throw Error(wrong) }
+}
+
+export function sessionOptions(runtime, { install, archive, preferences, version, store, work, emit }) {
+  const { relay, protocol, reader, planner, helper, client, dllPath } = runtime
+  return {
+    store, protocol, relay, planner, version, work, emit,
+    async load(id, folder) {
+      const voices = join(folder, 'map')
+      const loaded = await stage(id, voices, archive, helper)
+      return { ...loaded, voices }
+    },
+    launch({ id, loaded, game, seed, ...args }) {
+      if (loaded.digest !== maps.get(id).map_sha256) throw Error('Mission changed before launch')
+      const setup = gameSetup(id, loaded.file, reader, loaded.digest, game, seed)
+      return play({ ...args, client, protocol, dllPath, install, preferences, setup })
+    },
+  }
+}
+
+async function main() {
+  const send = (type, fields) => process.stdout.write(JSON.stringify({ type, ...fields }) + '\n')
+  const profile = join(process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'StarCraft Co-op')
+  const work = join(profile, 'Sessions')
+  mkdirSync(work, { recursive: true })
+  const store = new CampaignStore(profile)
+  let room
+  let sequence = Promise.resolve()
+  const version = await verifyPackage()
+  const runtime = localRuntime()
+  function home() {
+    send('home', { version: version.slice(0, 10), interfaces: interfaces(),
+      archive: join(homedir(), 'Downloads', pack), install: String.raw`C:\Program Files (x86)\StarCraft`,
+      campaigns: store.list().filter(c => !c.completed),
+      missions: [...maps.values()].map(m => ({ id: m.id, title: m.title, races: [m.first_race, m.second_race] })) })
+  }
+  const release = async () => {
+    const previous = room
+    room = null
+    await previous?.close()
+  }
+  async function act(input) {
+    const { action, round } = input
+    if (action === 'leave') {
+      await release()
+      home()
+      return
+    }
+    if (action === 'ready') return room?.ready(round)
+    if (action === 'advance') return room?.advance(round)
+    if (action === 'return') return room?.returnToRoom()
+    if (room || !['host', 'join', 'check'].includes(action)) return
+    const { install, archive } = input
+    send('checking', {})
+    await verifyInputs(install, archive)
+    if (action === 'check') return send('checked', { maps: maps.size })
+    const running = execFileSync(join(process.env.SystemRoot, 'System32', 'tasklist.exe'),
+      ['/FI', 'IMAGENAME eq StarCraft.exe', '/NH'], { encoding: 'utf8', windowsHide: true })
+    if (/\bStarCraft\.exe\b/i.test(running)) throw Error('Close StarCraft before opening the co-op room.')
+    const preferences = { muted: Boolean(input.muted) }
+    if (Number.isInteger(input.width)) preferences.width = Math.max(640, Math.min(input.width - 96, 1600))
+    if (Number.isInteger(input.height)) preferences.height = Math.max(480, Math.min(input.height - 128, 1000))
+    const options = sessionOptions(runtime, { install, archive, preferences, version, store, work, emit: send })
+    room = new Session(options)
+    if (action === 'host') await room.host(input.ip, input)
+    else await room.join(input.invite)
+  }
+
+  const ui = createInterface({ input: process.stdin })
+  ui.on('line', line => {
+    sequence = sequence.then(() => act(JSON.parse(line))).catch(async error => {
+      await release()
+      send('failure', { message: error.message })
+    })
+  })
+  ui.once('close', async () => {
+    await sequence
+    await release()
+    store.close()
+  })
+  home()
+}
+
+if (import.meta.main) main().catch(() => {
+  process.stdout.write(JSON.stringify({ type: 'failure',
+    message: 'Could not open this co-op build. Extract the entire ZIP to a new folder and try again.' }) + '\n')
+  process.exitCode = 1
+})

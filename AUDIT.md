@@ -33,6 +33,22 @@ When the fourth argument is omitted the runner plays an opening on the unmodifie
 
 The negative cases deliberately create timing hazards. A failure in one of these setups is evidence about that situation. It does not establish how frequently it occurs in ordinary play. Collect per-step diagnostic output locally with `$env:COOP_VERBOSE = '1'`. Full game logs and secrets stay outside the repository.
 
+## Launcher and saves
+
+[The local room audit](windows/room-audit.mjs) uses the private invitation, actual relay, two installation profiles and separate temporary SQLite databases. Each launcher independently opens the pack, verifies the briefing, checks its in-game mapping and sends simulation samples. At the end, they compare the full shared observation digest, result, terminal frame, and local Rust decisions. Only the host commits a confirmed decision. Interrupting a room before consensus leaves that mission available to retry. Saves are mission checkpoints. They do not include units or mid-mission progress.
+
+The [recovery run](evidence/room-recovery-13515-x86_64.tsv) lost T02, retried without a new invitation, completed a staged rescue, verified the T03 briefing and ran the original T03 with the commanders moving from P1/P2 to P2/P3. The final HOLD is a deliberate guest disconnect. The [opening run](evidence/room-opening-13515-x86_64.tsv) checks that disconnect on the original T02. These runs use one PC and loopback.
+
+For the development audit, build both debug game DLLs and the release relay and planner, then run the following from PowerShell. The harness can also accept two independently extracted launcher directories after the architecture.
+
+```powershell
+node windows/room-audit.mjs briefing
+node windows/room-audit.mjs opening x86_64
+node windows/room-audit.mjs recovery x86_64
+```
+
+The room harness is separate from the launcher. Only the development harness can substitute a diagnostic case after both briefings. The normal launcher always verifies the exact catalog digest immediately before starting the game.
+
 ## Sweeps
 
 Run one suite at a time, e.g. `node windows/sweep.mjs core x86_64`. The runner closes both of its games before starting another pair.

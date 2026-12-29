@@ -1,3 +1,19 @@
+diff --git a/game/src/bw_scr.rs b/game/src/bw_scr.rs
+index 90d86599..efa0d7e5 100644
+--- a/game/src/bw_scr.rs
++++ b/game/src/bw_scr.rs
+@@ -7141,6 +7141,11 @@ unsafe fn step_game_logic_hook(
+                 && let Some(probe) = bw.rollback_sync_probe(None)
+             {
+                 debug!("Sync probe: {probe}");
++                crate::rollback::snapshot::campaign::sample(
++                    frame,
++                    probe.trigger_timer,
++                    probe.hash.combined(),
++                );
+             }
+             #[cfg(debug_assertions)]
+             crate::rollback::desync_evidence::write_requested_unit_table(bw, frame);
 diff --git a/game/src/bw_scr/dialog_hook.rs b/game/src/bw_scr/dialog_hook.rs
 index 9a7f657f..734c4e96 100644
 --- a/game/src/bw_scr/dialog_hook.rs
@@ -35,25 +51,65 @@ index 605e2fdd..efec10aa 100644
                  address,
              );
              if let Some(step_game_loop) = self.step_game_loop {
+diff --git a/game/src/game_state.rs b/game/src/game_state.rs
+index 8da3b91e..e09a26ba 100644
+--- a/game/src/game_state.rs
++++ b/game/src/game_state.rs
+@@ -1202,6 +1202,11 @@ impl GameState {
+         use crate::game_thread::GameThreadMessage::*;
+         match message {
+             WindowMove(..) | WindowShown => (),
++            Campaign(kind, data) => {
++                return app_socket::send_message(&self.ws_send, "/game/coop", (kind, data))
++                    .map(|_| ())
++                    .boxed();
++            }
+             ReplaySaved(..) => (),
+             SetUserBlocked { .. } | ReportPlayer(..) => (),
+             MinimapSettings {
+diff --git a/game/src/game_thread.rs b/game/src/game_thread.rs
+index ec3dfcf9..0a2e1946 100644
+--- a/game/src/game_thread.rs
++++ b/game/src/game_thread.rs
+@@ -157,6 +157,8 @@ pub enum GameThreadMessage {
+     /// Once this message is sent, any game player ids used so far should be
+     /// considered invalid and updated to match this mapping.
+     PlayersRandomized([Option<BwPlayerId>; bw::MAX_STORM_PLAYERS]),
++    /// Evidence for the private lockstep campaign launcher.
++    Campaign(&'static str, String),
+     GameStarting,
+     Results(GameThreadResults),
+     NetworkStall(Duration),
+@@ -690,6 +692,10 @@ pub unsafe fn after_init_game_data() {
+             (*game_data).game_template.allies_enabled = 0;
+         }
+ 
++        crate::rollback::snapshot::campaign::mapping(
++            bw.local_storm_id(),
++            [mapping[0], mapping[1]].map(|slot| slot.map(|id| id.0 + 1)),
++        );
+         send_game_msg_to_async(GameThreadMessage::PlayersRandomized(mapping));
+ 
+         // Netcode v2 games never run the native lobby force-settings command that team-force
 diff --git a/game/src/rollback/snapshot.rs b/game/src/rollback/snapshot.rs
-index cfbf0c95..3dbb9332 100644
+index cfbf0c95..2997f246 100644
 --- a/game/src/rollback/snapshot.rs
 +++ b/game/src/rollback/snapshot.rs
-@@ -7,6 +7,8 @@
+@@ -6,6 +6,8 @@
+ //! simulation had reached when it was taken, so a rollback can restore the newest one at or before
  //! the frame it needs and re-simulate from there.
  
- use std::collections::HashMap;
-+
 +pub(crate) mod campaign;
++
+ use std::collections::HashMap;
  use std::fmt::Write as _;
  use std::mem::size_of;
- use std::sync::atomic::{AtomicBool, Ordering};
 diff --git a/game/src/rollback/snapshot/campaign.rs b/game/src/rollback/snapshot/campaign.rs
 new file mode 100644
-index 00000000..aacd2b05
+index 00000000..ed585025
 --- /dev/null
 +++ b/game/src/rollback/snapshot/campaign.rs
-@@ -0,0 +1,145 @@
+@@ -0,0 +1,194 @@
 +//! Optional, read-only evidence for a two-human, lockstep campaign match.
 +//! Observe progress through live records on the simulation thread. Never hold a
 +//! reference to a trigger across the step that can free its owner's list.
@@ -106,9 +162,26 @@ index 00000000..aacd2b05
 +    Some(slots)
 +}
 +
++fn send(kind: &'static str, data: String) {
++    game_thread::send_game_msg_to_async(game_thread::GameThreadMessage::Campaign(kind, data));
++}
++
++pub(crate) fn mapping(local: u32, assigned: [Option<u8>; 2]) {
++    if slots().is_some() {
++        send("ROSTER", serde_json::json!([local, assigned]).to_string());
++    }
++}
++
++pub(crate) fn sample(frame: u32, timer: u16, hash: u64) {
++    if slots().is_some() {
++        send("SYNC", format!("{frame} {timer} {hash:016x}"));
++    }
++}
++
 +pub(crate) fn dialog(win: bool) {
 +    if slots().is_some() {
 +        info!("SC1_COOP_DIALOG {}", if win { "victory" } else { "defeat" });
++        send("DIALOG", if win { "victory" } else { "defeat" }.to_owned());
 +    }
 +}
 +
@@ -160,9 +233,11 @@ index 00000000..aacd2b05
 +                    records[index] = (flags, action);
 +                    changed = true;
 +                    let id = record_id(t);
-+                    info!(
-+                        "SC1_COOP_TRIG {frame} {role} {index} {id:08x} {before_flags} {before_action} {flags} {action}"
++                    let event = format!(
++                        "{frame} {role} {index} {id:08x} {before_flags} {before_action} {flags} {action}"
 +                    );
++                    info!("SC1_COOP_TRIG {event}");
++                    send("TRIG", event);
 +                }
 +            }
 +            if !after {
@@ -189,11 +264,41 @@ index 00000000..aacd2b05
 +                let elapsed = game.elapsed_seconds;
 +                let timer = game.countdown_timer;
 +                let minerals = slots.map(|p| game.minerals[p]);
++                let gas = slots.map(|p| game.gas[p]);
++                // Read only aggregate counts for the two human commanders.
++                // Count support units and heroes among the mobiles. This is
++                // a head count, not a combat strength or mineral value.
++                let workers = [7, 41, 64];
++                let total = |p: usize, ids: &[usize]| {
++                    ids.iter().map(|&u| game.all_units_count[u][p]).sum::<u32>()
++                };
++                let players = slots.map(|p| {
++                    let mobile = (0..106)
++                        .filter(|u| !workers.contains(u))
++                        .map(|u| game.all_units_count[u][p])
++                        .sum::<u32>();
++                    serde_json::json!({
++                        "workers": total(p, &workers),
++                        "bases": total(p, &[106, 131, 132, 133, 154]),
++                        "defenses": total(p, &[124, 125, 144, 146, 162]),
++                        "mobile": mobile,
++                    })
++                });
++                let differences = |one: &[u8], two: &[u8]| {
++                    one.iter().zip(two).filter(|(a, b)| a != b).count()
++                };
++                let unit_rules = differences(&game.unit_availability[a], &game.unit_availability[b]);
++                let tech = differences(&game.tech_availability_sc[a], &game.tech_availability_sc[b])
++                    + differences(&game.tech_availability_bw[a], &game.tech_availability_bw[b]);
++                let upgrades = differences(&game.upgrade_limit_sc[a], &game.upgrade_limit_sc[b])
++                    + differences(&game.upgrade_limit_bw[a], &game.upgrade_limit_bw[b]);
 +                let row = serde_json::json!({
 +                    "frame": frame, "elapsed": elapsed, "timer": timer, "minerals": minerals,
-+                    "state": status,
++                    "state": status, "gas": gas, "players": players,
++                    "differentLimits": [unit_rules, tech, upgrades],
 +                });
 +                info!("SC1_COOP_STATE {row}");
++                send("STATE", row.to_string());
 +                watch.last = Some(status);
 +            }
 +        });
