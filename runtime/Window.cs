@@ -79,8 +79,11 @@ internal sealed partial class CampaignWindow : Form {
         Box(canvas, 36, 87, 916, 1, Hairline);
         body = Box(canvas, 36, 109, 916, 481, Navy);
         Box(canvas, 36, 611, 916, 1, Hairline);
-        Caption(canvas, "Free ShieldBattery fork    /    Private games only", 36, 614, 510, 25, 13, Dim);
-        edition = Caption(canvas, "BUILD 13515", 540, 614, 412, 25, 13, Dim, false, true);
+        Caption(canvas, "Free ShieldBattery fork    /    Private games only", 36, 614, 350, 25, 13, Dim);
+        saveReport = ActionButton(canvas, "Save match report…", 396, 615, 196, 26, false, SaveReport);
+        saveReport.Font = Face(14, true);
+        saveReport.Visible = false;
+        edition = Caption(canvas, "BUILD 13515", 600, 614, 352, 25, 13, Dim, false, true);
         edition.TextAlign = ContentAlignment.MiddleRight;
         FormClosing += ClosingWindow;
         FormClosed += delegate {
@@ -296,15 +299,27 @@ internal sealed partial class CampaignWindow : Form {
                 break;
             case "ready": UpdateReady(Yes(m, "local"), Yes(m, "peer")); break;
             case "starting":
+                StartReport(m);
                 Busy("Launching " + Str(m, "id"), "Starting a fresh game for both commanders. Keep this window open.");
                 screen = "starting";
                 break;
             case "playing": Playing(); break;
             case "objectives": UpdateObjectives(m); break;
-            case "synced": Synced(Num(m, "frame")); break;
-            case "result": Result(m); break;
+            case "trigger": ReportTrigger(m); break;
+            case "state": ReportState(m); break;
+            case "synced":
+                Synced(Num(m, "frame"));
+                ReportEvent(Num(m, "frame"), "synced");
+                break;
+            case "result":
+                ReportResult(m);
+                Result(m);
+                break;
             case "verifying": Busy("Comparing results", "Waiting for both commanders to leave the game and confirm the result."); break;
-            case "complete": Complete(m); break;
+            case "complete":
+                ReportDecision(m);
+                Complete(m);
+                break;
             case "departed":
                 status.Text = "FRIEND LEFT";
                 if (AcceptButton != null) ((Button)AcceptButton).Enabled = false;

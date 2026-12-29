@@ -150,15 +150,14 @@ internal sealed partial class CampaignWindow {
         objectiveText.AccessibleName = "Current objectives";
         DisplayObjectives();
         var detail = Box(body, 560, 80, 356, 302, Surface);
-        Caption(detail, "Two commanders", 24, 20, 302, 40, 20, Title, true);
-        sync = Caption(detail, "Waiting for first comparison…", 25, 75, 300, 55, 16, Accent, true);
-        Caption(detail, "Leave this window open during play. The host saves your next mission once both results agree.",
-            26, 135, 304, 130, 16, Dim);
-        Caption(body, "Alt+Tab switches between StarCraft and these objectives.", 0, 411, 660, 55, 15, Dim);
+        CommanderPanel(detail);
+        Caption(body, "Keep this window open. Alt+Tab switches between the game and your objectives.",
+            0, 411, 680, 55, 15, Dim);
         ActionButton(body, "Leave match", 711, 413, 205, 49, false, LeaveRoom);
     }
 
     void Synced(int frame) {
+        lastSync = frame;
         if (screen == "match") sync.Text = "In sync through frame " + frame.ToString("N0");
     }
 

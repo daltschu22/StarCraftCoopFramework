@@ -69,6 +69,12 @@ async function slowExit(exit, ms) {
   return Promise.race([exit.then(() => false), wait(ms, true, { ref: false })])
 }
 
+export function triggerChange(id, value) {
+  const [change] = observed(id, [['TRIG', value]]).triggers
+  if (change.row) return { frame: change.frame, role: change.role,
+    record: Number(change.row.record), cursor: change.action }
+}
+
 export async function play({ client, protocol, dllPath, install, arch, folder, role, setup,
   credentials, signal, returnSignal, preferences = {}, notify = () => {} }) {
   signal.throwIfAborted()
@@ -129,6 +135,10 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
         notify('sample', { frame: Number(frame), stamp: timer + '/' + hash })
       } else if (['TRIG', 'DIALOG', 'STATE'].includes(kind)) {
         rows.push([kind, value])
+        if (kind === 'TRIG') {
+          const change = triggerChange(id, value)
+          if (change) notify('trigger', change)
+        }
         if (kind === 'STATE') {
           const state = JSON.parse(value)
           if (state.state.drop.some(Boolean)) throw Error('A player dropped from the game')
@@ -190,11 +200,11 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
     returnSignal?.removeEventListener('abort', returnFromResult)
     try {
       if (!finished) send('quit')
-      if (game && exit && await slowExit(exit, 7000)) {
+      if (game && exit && await slowExit(exit, 10000)) {
         // Terminate only the process we started. A concurrent normal exit
         // can cause the native function to fail, so verify via the handle.
         try { client.terminate(game) } catch {}
-        if (await slowExit(exit, 12000)) throw Error('StarCraft is still closing')
+        if (await slowExit(exit, 60000)) throw Error('StarCraft is still closing')
       }
     } finally {
       ws?.terminate()

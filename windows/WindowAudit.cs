@@ -77,6 +77,19 @@ static class WindowAudit {
                     button("Check files").PerformClick();
                     WaitFor(() => All(view).OfType<Label>().Any(l => l.Text.Contains("78-map archive verified")), "verified inputs");
                     if (!All(view).OfType<CheckBox>().Single().Checked) throw new Exception("Mute was reset");
+                    if (args.Length > 2 && args[2] == "--report") {
+                        var read = type.GetMethod("Read", flags);
+                        var report = type.GetField("matchReport", flags);
+                        var save = button("Save match report…");
+                        if (save.Visible) throw new Exception("Unexpected previous report");
+                        string message;
+                        while ((message = Console.ReadLine()) != null) {
+                            read.Invoke(view, new object[] { message });
+                        }
+                        Application.DoEvents();
+                        if (!save.Visible || !save.Enabled) throw new Exception("Missing report");
+                        Console.Write(report.GetValue(view).ToString());
+                    }
                     view.Close();
                     WaitFor(() => !File.Exists(Path.Combine(profile, "StarCraft Co-op", "campaigns.sqlite3-wal")), "worker exit");
                 }
@@ -84,7 +97,8 @@ static class WindowAudit {
                 // A private folder created above in the disposable QA copy.
                 Directory.Delete(profile, true);
             }
-            Console.WriteLine("PASS native window, six episodes, 78 selections, invalid ZIP, recovery and file check");
+            if (args.Length == 2)
+                Console.WriteLine("PASS native window, six episodes, 78 selections, invalid ZIP, recovery and file check");
             return 0;
         } catch (Exception e) {
             Console.Error.WriteLine(e.Message);

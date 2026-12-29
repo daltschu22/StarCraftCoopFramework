@@ -190,7 +190,8 @@ export async function run(id, arch, goal, test) {
       console.log('PASS', JSON.stringify(evidence))
       return evidence
     }
-    const limit = test === 'full-clock' || test === 'idle' ? 2700 : test === 'relief' ? 500 : test ? 300 : 180 + goal / 12
+    const story = test === 'relief' || test?.startsWith('story-')
+    const limit = test === 'full-clock' || test === 'idle' ? 2700 : story ? 500 : test ? 300 : 180 + goal / 12
     for (let i = 0; i < limit; ++i) {
       await sleep(1000)
       if (cancelled) throw Error('Cancelled')
@@ -212,7 +213,7 @@ export async function run(id, arch, goal, test) {
       }
       if (ready && complete && peers.every(p => p.observations.length)) live = true
       if (test && test !== 'full-clock' && peers[0].proofs.length &&
-          states.every(s => s.frame >= 16 * (test === 'relief' ? 450 : 210) && !s.dialog)) break
+          states.every(s => s.frame >= 16 * (story ? 450 : 210) && !s.dialog)) break
       if (test && peers.every(p => p.dialog && p.result && p.channel.some(([k]) => k === 'DIALOG'))) {
         if (!live) throw Error('Game ended before the required samples')
         console.log('Observed', id, test, peers.map(p => [p.dialog, p.result]))
@@ -232,13 +233,14 @@ export async function run(id, arch, goal, test) {
   } finally {
     for (const p of peers) send(p, 'quit')
     const stopped = await Promise.allSettled(peers.map(async p => {
+      const waiting = ms => Promise.race([p.exit.then(() => false), sleep(ms, true, { ref: false })])
       try {
-        if (p.process && await Promise.race([p.exit.then(() => false), sleep(5000).then(() => true)])) {
+        if (p.process && await waiting(10000)) {
           // The process may be finishing between the timeout and the call.
           // Only a confirmed exit counts as successful cleanup.
           let problem
           try { if (p.code === undefined) client.terminate(p.process) } catch (error) { problem = error }
-          if (await Promise.race([p.exit.then(() => false), sleep(10000).then(() => true)])) {
+          if (await waiting(60000)) {
             throw problem ?? Error('Timed out waiting for a diagnostic client to exit')
           }
         }

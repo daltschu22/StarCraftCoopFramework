@@ -17,10 +17,16 @@ Choose **Join a friend**, paste the entire invitation and select **Join private 
 
 ## Playing and saving
 
-- Choose **Ready to play** on both PCs. Keep the launcher open. Alt+Tab shows current objectives and the last simulation check.
+- Choose **Ready to play** on both PCs. Keep the launcher open. Alt+Tab shows current objectives, the last simulation check and both commanders' resources and unit counts.
 - When the mission ends, finish StarCraft's result screen or use **Return to room** in the launcher. Wait for both games to close. The host can continue or retry without sending another invitation.
 - The host saves the next mission after both results agree. A disconnect or conflicting result leaves the current mission available. Resuming restarts that mission from the beginning. Use the same host and guest Windows profiles.
 - Start the next episode from setup when an episode ends. Your solo saves are separate.
+
+## If an objective seems stuck
+
+Use **Save match report…** in the launcher while playing or after the mission ends. Save it before starting another mission or closing the launcher. Each player can do this independently. The tab-separated file contains the mission ID, in-game frames, original trigger numbers, objective IDs, sample counts for both armies and any confirmed outcome. It excludes player names, network addresses, invitations and paths. Nothing is uploaded.
+
+The report tracks progress through mission scripts. It cannot restore a game. When comparing two reports, match the mission and frame numbers. The last **In sync** frame indicates how far the two games agreed.
 
 ## If a connection fails
 

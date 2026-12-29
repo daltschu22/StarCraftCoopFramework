@@ -49,6 +49,12 @@ node windows/room-audit.mjs recovery x86_64
 
 The room harness is separate from the launcher. Only the development harness can substitute a diagnostic case after both briefings. The launcher verifies the source map against the catalog, then checks the exact playable file digest immediately before starting the game. P10 has one compatibility change described below.
 
+### Following a problem during play
+
+Choose **Save match report…** in each launcher's footer before starting another mission. The optional TSV uses the original map slot numbers. Compare `synced` frames first. Find the last `trigger` row for the relevant slot and match its record to [records.tsv](route/records.tsv). A change in cursor can mean a transmission is still running. Check later frames for another change or a terminal decision. A cursor of 64 signals completion of a non-preserved record. A missing final cursor alone cannot prove that a trigger never fired.
+
+The `sample` rows include the game's elapsed time, countdown, objective index and economy every 240 frames. Sync messages cross the private network and may arrive later than the corresponding local events. Compare by frame and slot, regardless of file order. The optional export records only the most recent attempt. It contains no map text or room credentials. It does not participate in the decision to save.
+
 ## P10 intro timing
 
 In the [four paired runs](evidence/intro-13515-x86_64.tsv), P7 started the original introduction at frame 2 and P2 at frame 33. Only P7 received the opening objective. Destroying the target during the introduction at 45 game seconds put the final speech on different frames. P2 saw defeat and P7 saw victory. The planner held the checkpoint. The same input at 90 seconds let both players win. This timing exercise shows a reproducible failure mode. It does not measure its frequency in normal play.

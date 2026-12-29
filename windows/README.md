@@ -46,6 +46,8 @@ node windows/room-audit.mjs briefing x86_64 $copies.host $copies.guest
 
 The development build produces two separate local directories and no ZIP. The desktop audit runs the bundled Node executable in each copy, rejects bad inputs and checks preferences after restart. The native window audit loads the actual Windows application in a temporary harness, visits all six episodes, checks all 78 selections and recovers from a bad archive. It uses a temporary profile and leaves the real campaign history alone.
 
+After running `node windows/sweep.mjs defense x86_64`, add `-Report` to the window audit command. It replays each commander's local observations through the extracted application's report view. It checks all 121 simulation comparisons, 240 commander samples, 40 original trigger changes and the mission decision. It also checks the previous mission was cleared and only allowlisted fields appear in the report.
+
 ### Portable release
 
 After fetching the runtime and building the reader and desktop application, use `.\windows\build-release.ps1` to run upstream checks, build both release DLLs, statically link the relay and planner C runtimes and generate notices. Use `-SkipGates` only after the same checkout passed the complete upstream gates. Both the build script and the package command accept a different pinned ShieldBattery checkout.

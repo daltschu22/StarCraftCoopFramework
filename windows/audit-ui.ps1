@@ -1,4 +1,4 @@
-param([ValidateSet("lab","release")][string]$Mode = 'lab',
+param([ValidateSet("lab","release")][string]$Mode = 'lab', [switch]$Report,
       [string]$Pack = "$HOME\Downloads\CoopCampaign_v1.2.3.35.zip",
       [string]$Install = "C:\Program Files (x86)\StarCraft")
 $ErrorActionPreference='Stop'
@@ -13,7 +13,12 @@ foreach ($entry in $pkg.host, $pkg.guest) {
     & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:exe /codepage:65001 /platform:x64 /optimize+ /warnaserror+ /reference:System.Windows.Forms.dll,System.Drawing.dll "/out:$test" "$PSScriptRoot\WindowAudit.cs"
     if ($LASTEXITCODE) {throw 'The window audit did not build'}
     try {
-        & $test $Pack $Install
+        if ($Report) {
+            $role = [int]($entry -eq $pkg.guest)
+            & "$dir\bin\node.exe" --no-warnings "$PSScriptRoot\audit-report.mjs" $dir $test $Pack $Install $role
+        } else {
+            & $test $Pack $Install
+        }
         if ($LASTEXITCODE) {throw 'Window integration check failed'}
     } finally {
         Remove-Item -LiteralPath $test
