@@ -26,17 +26,38 @@ async function digest(file) {
   return hash.digest('hex')
 }
 
-export async function verifyPackage() {
+// A launcher refresh or a new guide must not strand the other commander.
+// These inputs determine the simulation, transport, route and result rules.
+// Each staged map and briefing is additionally checked in the ready exchange.
+const common = [
+  'bin/shieldbattery_64.dll', 'bin/sb_init_64.dll', 'bin/coop-loopback.exe',
+  'bin/sc1-coop-route.exe', 'runtime/game.mjs', 'runtime/mission.mjs',
+  'runtime/room.mjs', 'runtime/session.mjs', 'windows/results.mjs',
+  'route/maps.tsv', 'route/bridge.tsv', 'route/records.tsv', 'route/events.tsv', 'route/views.tsv',
+  'lib/broodmap/pkg/broodmap_wasm_bg.wasm',
+]
+
+export async function verifyPlayerBuild() {
   const bytes = readFileSync(join(root, 'build.json'))
-  const entries = Object.entries(JSON.parse(bytes))
-  if (entries.length === 0) throw Error('Incomplete co-op build')
+  const manifest = JSON.parse(bytes)
+  const entries = Object.entries(manifest)
+  if (![...common, 'evidence/identity.json', 'Campaign Co-op.exe', 'runtime/launcher.mjs',
+    'bin/coop-map.exe', 'bin/node.exe'].every(name => /^[a-f0-9]{64}$/.test(manifest[name]))) {
+    throw Error('Incomplete co-op build')
+  }
   for (const [path, hash] of entries) {
     const file = resolve(root, path)
     if (!file.startsWith(root + '\\') || await digest(file) !== hash) {
       throw Error('Damaged package. Extract the launcher again. File ' + path)
     }
   }
-  return sha256(bytes)
+  const game = JSON.parse(readFileSync(join(root, 'evidence', 'identity.json'))).x86_64.pe_sha
+  const multiplayer = sha256(JSON.stringify(['campaign-room-1', game, common.map(n => [n, manifest[n]])]))
+  return { version: sha256(bytes), multiplayer }
+}
+
+export async function verifyPackage() {
+  return (await verifyPlayerBuild()).version
 }
 
 export function localRuntime() {
@@ -66,10 +87,10 @@ export async function verifyInputs(install, archive) {
   if (hash !== packHash) throw Error('This ZIP differs from the verified campaign. Download ' + pack + ' again from ModDB.')
 }
 
-export function sessionOptions(runtime, { install, archive, preferences, version, store, work, emit }) {
+export function sessionOptions(runtime, { install, archive, preferences, multiplayer, store, work, emit }) {
   const { relay, protocol, reader, planner, helper, client, dllPath } = runtime
   return {
-    store, protocol, relay, planner, version, work, emit, views: preferences.views !== false,
+    store, protocol, relay, planner, multiplayer, work, emit, views: preferences.views !== false,
     async load(id, folder, views) {
       const voices = join(folder, 'map')
       const loaded = await stage(id, voices, archive, helper, false, views)
@@ -100,10 +121,10 @@ async function main() {
   } catch {}
   let room
   let sequence = Promise.resolve()
-  const version = await verifyPackage()
+  const { version, multiplayer } = await verifyPlayerBuild()
   const runtime = localRuntime()
   function home() {
-    send('home', { version: version.slice(0, 10), interfaces: interfaces(),
+    send('home', { version: version.slice(0, 10), multiplayer: multiplayer.slice(0, 10), interfaces: interfaces(),
       archive: settings.archive ?? '', install: settings.install ?? '', muted: Boolean(settings.muted),
       views: settings.views !== false, campaigns: store.list().filter(c => !c.completed),
       missions: [...maps.values()].map(m => ({ id: m.id, title: m.title, races: [m.first_race, m.second_race] })) })
@@ -138,7 +159,7 @@ async function main() {
     const preferences = { muted: settings.muted, views: settings.views, background: process.env.SB_GAME_BACKGROUND === '1' }
     if (Number.isInteger(input.width)) preferences.width = Math.max(640, Math.min(input.width - 96, 1600))
     if (Number.isInteger(input.height)) preferences.height = Math.max(480, Math.min(input.height - 128, 1000))
-    const options = sessionOptions(runtime, { install, archive, preferences, version, store, work, emit: send })
+    const options = sessionOptions(runtime, { install, archive, preferences, multiplayer, store, work, emit: send })
     room = new Session(options)
     if (action === 'host') await room.host(input.ip, input)
     else await room.join(input.invite)

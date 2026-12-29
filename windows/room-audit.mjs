@@ -53,16 +53,18 @@ const plan = plans[name]
 async function side(index) {
   const base = packages.length ? resolve(packages[index]) : root
   const load = file => import(pathToFileURL(join(base, 'runtime', file + '.mjs')))
-  const { verifyPackage, localRuntime, sessionOptions, verifyInputs } = await load('launcher')
+  const { verifyPlayerBuild, localRuntime, sessionOptions, verifyInputs } = await load('launcher')
   const { CampaignStore } = await load('checkpoint')
   const { Session } = await load('session')
   const { gameSetup, roles, sha256 } = await load('mission')
   const { play } = await load('game')
   const archive = join(homedir(), 'Downloads', 'CoopCampaign_v1.2.3.35.zip')
   await verifyInputs(install, archive)
-  let runtime, version
+  let runtime, version, multiplayer
   if (packages.length) {
-    version = await verifyPackage()
+    const build = await verifyPlayerBuild()
+    version = build.version
+    multiplayer = build.multiplayer
     runtime = localRuntime()
   } else {
     const client = await launcher()
@@ -70,12 +72,13 @@ async function side(index) {
     const reader = await dependency('@shieldbattery/broodmap', '0.3.0')
     const dllPath = verifyBuild(arch).dllPath
     version = sha256(readFileSync(dllPath))
+    multiplayer = version
     runtime = { client, reader, protocol, dllPath,
       planner: join(root, 'route', 'target', 'release', 'sc1-coop-route.exe'),
       relay: join(root, 'relay', 'target', 'release', 'coop-loopback.exe'),
       helper: join(local, 'runtime', 'bin', 'coop-map.exe') }
   }
-  return { runtime, version, Session, CampaignStore, gameSetup, roles, play, sessionOptions, archive }
+  return { runtime, version, multiplayer, Session, CampaignStore, gameSetup, roles, play, sessionOptions, archive }
 }
 
 async function audit() {
@@ -85,7 +88,7 @@ async function audit() {
     throw Error('Close StarCraft before the paired check')
   }
   const sides = [await side(0), await side(1)]
-  assert.equal(sides[0].version, sides[1].version)
+    assert.equal(sides[0].multiplayer, sides[1].multiplayer)
   const dir = mkdtempSync(join(local, 'room-'))
   const rows = []
   const fresh = () => ({ brief: null, playing: false, synced: -1, sample: null, result: null, decision: null })
@@ -224,7 +227,7 @@ async function audit() {
       const preferences = { muted: true, background: true, width: 640, height: 480, x: 20 + index * 660, y: 60,
         views: name !== (index === 0 ? 'hostPack' : 'guestPack') }
       const opt = app.sessionOptions(app.runtime, { install, archive: app.archive, preferences,
-        version: app.version, store, work: profile, emit: (type, data) => observe(index, type, data) })
+        multiplayer: app.multiplayer, store, work: profile, emit: (type, data) => observe(index, type, data) })
       const regular = opt.launch
       const launch = args => {
         if (!plan[current][1] && arch === 'x86_64') return regular(args)
@@ -284,6 +287,10 @@ async function audit() {
     }
     header += packages.length ? '\tmanifest_sha256' : '\tdll_sha256'
     for (const row of rows) row.push(sides[0].version)
+    if (packages.length && sides[1].version !== sides[0].version) {
+      header += '\tguest_manifest_sha256'
+      for (const row of rows) row.push(sides[1].version)
+    }
     writeFileSync(join(root, 'evidence', file), header + '\n' + rows.map(r => r.join('\t')).join('\n') + '\n')
     console.log('PASS', file)
   } finally {

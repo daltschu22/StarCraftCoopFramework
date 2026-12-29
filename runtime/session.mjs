@@ -23,8 +23,9 @@ function consensus(id, attempt, reports, planner) {
 }
 
 export class Session {
-  constructor({ store, protocol, relay, planner, version, work, load, launch, emit, views = true }) {
-    Object.assign(this, { store, protocol, relay, planner, version, work, load, launch, emit })
+  constructor({ store, protocol, relay, planner, multiplayer, work, load, launch, emit, views = true }) {
+    ensure(validHash(multiplayer), 'Missing multiplayer compatibility information')
+    Object.assign(this, { store, protocol, relay, planner, multiplayer, work, load, launch, emit })
     this.wantViews = views === true
     this.phase = 'new'
     this.pending = Promise.resolve()
@@ -56,7 +57,7 @@ export class Session {
     if (this.closed) return ws.terminate()
     this.ip = ip
     this.bind(ws)
-    this.send('hello', { installation: this.store.identity, version: this.version, views: this.wantViews })
+    this.send('hello', { installation: this.store.identity, version: this.multiplayer, views: this.wantViews })
   }
 
   bind(ws) {
@@ -88,7 +89,7 @@ export class Session {
 
   async receive(m) {
     if (m.type === 'hello' && this.role === 0 && this.phase === 'handshake') {
-      ensure(m.version === this.version, 'Both players need the same launcher version')
+      ensure(m.version === this.multiplayer, 'Different co-op versions. Compare the CO-OP codes and update to compatible downloads.')
       ensure(uuid(m.installation) && m.installation !== this.store.identity, 'Use two separate player profiles')
       this.guest = m.installation
       ensure(typeof m.views === 'boolean')
@@ -100,7 +101,7 @@ export class Session {
       return this.offer()
     }
     if (m.type === 'offer' && this.role === 1 && ['handshake', 'complete'].includes(this.phase)) {
-      ensure(m.version === this.version, 'Both players need the same launcher version')
+      ensure(m.version === this.multiplayer, 'Different co-op versions. Compare the CO-OP codes and update to compatible downloads.')
       ensure(uuid(m.round) && m.round !== this.round && Number.isSafeInteger(m.attempt) && m.attempt > 0)
       ensure(maps.has(m.id) && maps.get(m.id).map_sha256 === m.digest, 'Different mission or map release')
       ensure(typeof m.views === 'boolean' && (!m.views || this.wantViews) &&
@@ -149,7 +150,7 @@ export class Session {
 
   offer() {
     const { mission: id, digest, attempt } = this.saved
-    const data = { id, digest, round: randomUUID(), attempt: attempt + 1, version: this.version, views: this.views }
+    const data = { id, digest, round: randomUUID(), attempt: attempt + 1, version: this.multiplayer, views: this.views }
     this.send('offer', data)
     return this.prepare(data)
   }

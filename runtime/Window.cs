@@ -282,7 +282,7 @@ internal sealed partial class CampaignWindow : Form {
         switch (Str(m, "type")) {
             case "home":
                 context = m;
-                edition.Text = "BUILD 13515    /    " + Str(m, "version");
+                edition.Text = "CO-OP " + Str(m, "multiplayer") + "   /   APP " + Str(m, "version");
                 Home();
                 break;
             case "checking": Busy("Checking local files", "Verifying StarCraft and the co-op map archive."); break;

@@ -44,6 +44,7 @@ try {
         if ($Mode -eq 'Release') {
             Invoke-CoopCheck $node @('--no-warnings', 'windows/playable.mjs')
             Invoke-CoopCheck $node @('--no-warnings', 'windows/desktop-audit.mjs', 'release', 'files')
+            Invoke-CoopCheck $node @('--no-warnings', 'windows/desktop-audit.mjs', 'release', 'compatibility')
             & "$PSScriptRoot\audit-ui.ps1" -Mode release -Report
             & "$PSScriptRoot\audit-ui.ps1" -Mode release -Installed -Live
             Assert-CoopGamesClosed

@@ -76,10 +76,13 @@ After fetching the runtime and building the reader and desktop application, use 
 .\windows\build-release.ps1
 node windows/package.mjs release
 node windows/desktop-audit.mjs release files
+node windows/desktop-audit.mjs release compatibility
 .\windows\audit-ui.ps1 -Mode release
 ```
 
 The packager uses an explicit file list and verifies two independent ZIP extractions against a SHA-256 manifest. It checks the original startup helper, notices and game DLL build output. Only the x64 release goes into the player downloads. The packager compiles a single-file executable from the same ZIP. Its integration check verifies a first run, reuse, repair of changed or unexpected files and a final comparison with every manifest entry.
+
+The **APP** code identifies the full package manifest. The **CO-OP** code identifies the shared game client, game adapter, transport, planner, map reader, catalogs and session logic. Each side verifies all its local files. The room compares the full multiplayer digest and then checks the exact staged map, slot order and briefing before a game starts. The compatibility exercise uses two independently verified packages with differing guides, then changes the route catalog and requires rejection before loading. Run this check with StarCraft closed.
 
 Find the matching EXE, ZIP and checksum list in `local/releases`. The first ten characters of the manifest digest identify the same launcher in both formats. The EXE also names the unpacker revision. The private `local/release-package.json` records all output paths and hashes. Keep all notices with the binaries. Exclude debugging tools, game files, map archives, profiles, credentials and workspace folders.
 

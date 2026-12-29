@@ -3,7 +3,7 @@
 ## Before you play
 
 1. Both players need 64-bit Windows, StarCraft Remastered build 1.23.10.13515 and their own [CoopCampaign_v1.2.3.35.zip](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update). Leave the campaign ZIP intact in Downloads. Close StarCraft before starting.
-2. Share the **same launcher build** with your friend. Open the single-file launcher on each PC. It unpacks its own files under your local Windows profile. Keep that EXE for future sessions. If you have the launcher ZIP instead, choose **Extract All**, open the extracted folder and run **Campaign Co-op.exe**. Leave the other files with it.
+2. Open the single-file launcher on each PC. It unpacks its own files under your local Windows profile. Keep that EXE for future sessions. If you have the launcher ZIP instead, choose **Extract All**, open the extracted folder and run **Campaign Co-op.exe**. Leave the other files with it.
 3. The launcher looks for the game and campaign ZIP on your PC. Use **Find files** to look again after downloading or **Browse** to choose the files yourself. You can also paste the path to `x86_64\StarCraft.exe` in the game field. Choose **Check files** to verify both versions.
 4. Connect both PCs to the same private LAN or a shared private VPN with IPv4 connectivity. No public matchmaking service is involved.
 
@@ -42,7 +42,9 @@ The report tracks progress through mission scripts. It cannot restore a game. Wh
 
 ## If a connection fails
 
-Check the build code at the lower right on both PCs. Use the same launcher build and a new invitation. Confirm the host chose a reachable private adapter. A guest Wi-Fi network with device isolation can prevent communication. The host uses a temporary TCP port for the room and a temporary UDP port for the game. Use only a trusted private network. The launcher makes no router or firewall changes.
+Compare the **CO-OP** codes at the lower right on both PCs. They must match. Different **APP** codes are fine. If the CO-OP codes differ, use the same launcher download and a new invitation. The game check runs automatically. Build 13515 is the currently verified StarCraft client.
+
+Confirm the host chose a reachable private adapter. A guest Wi-Fi network with device isolation can prevent communication. The host uses a temporary TCP port for the room and a temporary UDP port for the game. Use only a trusted private network. The launcher makes no router or firewall changes.
 
 ## Updating and removing the launcher
 

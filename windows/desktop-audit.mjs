@@ -2,8 +2,9 @@
 // this exact stdin/stdout protocol. Never print room invitations or paths.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -11,7 +12,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { install } from './probe.mjs'
 
 const [mode, test = 'files'] = process.argv.slice(2)
-assert.ok(['release', 'lab'].includes(mode) && ['files', 'reconnect'].includes(test))
+assert.ok(['release', 'lab'].includes(mode) && ['files', 'reconnect', 'compatibility'].includes(test))
 const local = resolve(import.meta.dirname, '..', 'local')
 const pkg = JSON.parse(readFileSync(join(local, mode + '-package.json')))
 assert.notEqual(pkg.host, pkg.guest)
@@ -19,8 +20,7 @@ const work = mkdtempSync(join(local, 'desktop-'))
 const archive = join(homedir(), 'Downloads', 'CoopCampaign_v1.2.3.35.zip')
 const config = { install, archive, muted: true, width: 736, height: 608 }
 const active = new Set()
-function launch(index, profileName) {
-  const dir = index === 0 ? pkg.host : pkg.guest
+function launch(index, profileName, dir = index === 0 ? pkg.host : pkg.guest, version = pkg.version) {
   const env = { ...process.env, LOCALAPPDATA: join(work, profileName), SB_GAME_BACKGROUND: '1' }
   delete env.NODE_OPTIONS
   delete env.NODE_PATH
@@ -48,7 +48,8 @@ function launch(index, profileName) {
     async home() {
       const m = await side.wait('home')
       assert.equal(m.missions.length, 78)
-      assert.equal(m.version, pkg.version.slice(0, 10))
+      assert.equal(m.version, version.slice(0, 10))
+      assert.match(m.multiplayer, /^[0-9a-f]{10}$/)
       return m
     },
     async close() {
@@ -87,6 +88,46 @@ async function files(index) {
   const stored = JSON.parse(readFileSync(join(side.profile, 'settings.json')))
   assert.deepEqual(stored, { install, archive, muted: true, views })
   console.log('PASS side', index + 1, 'rejected incorrect inputs, verified files and restored preferences')
+}
+
+async function compatibility() {
+  const hash = data => createHash('sha256').update(data).digest('hex')
+  const variant = join(work, 'Another release')
+  cpSync(pkg.guest, variant, { recursive: true, errorOnExist: true, force: false })
+  const catalog = join(variant, 'build.json')
+  const original = JSON.parse(readFileSync(catalog))
+  const rows = ['change\thost_build\tguest_build\thost_multiplayer\tguest_multiplayer\toutcome']
+  for (const [label, file] of [['guide', 'START HERE.txt'], ['catalog', 'route/records.tsv']]) {
+    // Produce two self-consistent builds from one release. Change only
+    // the selected file, with no alteration to the original extractions.
+    const next = Buffer.concat([readFileSync(join(pkg.guest, file)), Buffer.from('\n')])
+    writeFileSync(join(variant, file), next)
+    const manifest = JSON.stringify({ ...original, [file]: hash(next) }, null, 2) + '\n'
+    writeFileSync(catalog, manifest)
+    const host = launch(0, label + ' host')
+    const guest = launch(1, label + ' guest', variant, hash(manifest))
+    const [a, b] = await Promise.all([host.home(), guest.home()])
+    assert.notEqual(a.version, b.version)
+    assert.equal(a.multiplayer === b.multiplayer, label === 'guide')
+    host.send('host', { ...config, ip: '127.0.0.1', mission: 'T02' })
+    const { invite } = await host.wait('hosting')
+    guest.send('join', { ...config, invite })
+    if (label === 'guide') {
+      const [x, y] = await Promise.all([host.wait('briefing'), guest.wait('briefing')])
+      assert.equal(x.id, 'T02')
+      assert.equal(x.round, y.round)
+      assert.deepEqual(x.brief, y.brief)
+    } else {
+      assert.match((await host.wait('failure')).message, /Different co-op versions/)
+      await guest.wait('failure')
+    }
+    await Promise.all([host.close(), guest.close()])
+    rows.push([label, a.version, b.version, a.multiplayer, b.multiplayer,
+      label === 'guide' ? 'T02 briefing' : 'incompatible'].join('\t'))
+    writeFileSync(join(variant, file), readFileSync(join(pkg.guest, file)))
+    console.log('PASS', label, 'different APP codes,', label === 'guide' ? 'shared briefing' : 'blocked before loading')
+  }
+  if (mode === 'release') writeFileSync(join(local, '..', 'evidence', 'package-compatibility.tsv'), rows.join('\n') + '\n')
 }
 
 async function reconnect() {
@@ -138,6 +179,7 @@ async function reconnect() {
 
 try {
   if (test === 'files') for (const index of [0, 1]) await files(index)
+  else if (test === 'compatibility') await compatibility()
   else await reconnect()
 } finally {
   await Promise.allSettled([...active].map(side => side.close()))
