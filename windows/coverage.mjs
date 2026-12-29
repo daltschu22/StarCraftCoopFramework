@@ -143,6 +143,28 @@ for (const suite of fullSuites) {
   }
 }
 
+// Align the three BT08 endings at the fourth beacon. The unmodified
+// route that clears every flank first supplies the control for timing.
+if (!missing.includes('expedition')) {
+  function evacuation(path) {
+    const key = 'BT08:story-' + path
+    const row = cases.get(key)
+    assert.equal(row.decision, 'END', key)
+    assert.equal(inputsByCase.get(key).compatibility, path === 'cleared' ? '' : 'shared-surrender')
+    const frames = new Map(decode(row.steps).map(s => s.split('@')))
+    const start = Number(frames.get('captured'))
+    if (path === 'flank') assert.ok(Number(frames.get('inherited')) < start, 'Missing BT08 combat transfer')
+    const scene = ['signal', 'reinforcements', 'meeting', 'agreement', 'retreat', 'exit']
+    const timing = [...scene.map(name => Number(frames.get(name))), Number(row.frame)].map(f => f - start)
+    assert.ok(timing.every((f, i) => f > 0 && (!i || f >= timing[i - 1])), key)
+    return timing
+  }
+  const ending = evacuation('cleared')
+  for (const path of ['medics', 'flank']) {
+    assert.deepEqual(evacuation(path), ending, 'Different BT08 evacuation timing after ' + path)
+  }
+}
+
 const totals = { cases: cases.size, openings: 0, control: 0, wins: 0, losses: 0, routes: 0, journeys: 0, hazards: 0,
   records: 0, changed: 0, allOwners: 0, finished: 0 }
 const lines = ['map\tcases\topening\twon\tlost\tbranches\tjourneys\tholds\trecords\tchanged\tall_owners\tfinished_all\tunseen\tpartial_owners\tjoint_case\tjoint_frame']
