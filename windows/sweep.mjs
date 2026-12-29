@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { maps } from './results.mjs'
 import { checkRun } from './checks.mjs'
-import { groups, openingFrames } from './cases.mjs'
+import { checkProgression, groups, openingFrames } from './cases.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const [names = '', arch = 'x86_64', ...options] = process.argv.slice(2)
@@ -26,7 +26,7 @@ const inputHash = options.find(o => /^--inputs-sha256=[a-f0-9]{64}$/.test(o))
 if ((parallel && options.includes('--verify-only')) ||
     options.some(o => !o.startsWith('--case=') && !['--resume', '--verify-only', '--jobs=2', inputHash].includes(o)) ||
     selected.some(item => !group.includes(item))) throw Error('Unexpected option or case outside this suite')
-const cases = selected.length ? group.filter(item => selected.includes(item)) : group
+const cases = selected.length ? [...new Set(selected)] : group
 const dir = join(root, 'local', 'audit-' + arch)
 mkdirSync(dir, { recursive: true })
 const hash = path => createHash('sha256').update(readFileSync(path)).digest('hex')
@@ -74,6 +74,7 @@ const rows = new Map()
 // completion order. A later failure cannot replace an incomplete table.
 function publish(suite) {
   const group = groups[suite]
+  if (suite === 'progression') checkProgression(rows)
   const columns = ['id', 'test', 'frame', 'samples', 'changes', 'roles', 'records', 'force', 'allied',
     'vision', 'objectives', 'centers', 'dialog', 'result', 'branch', 'decision', 'reason', 'steps',
     'workers', 'bases', 'mobile', 'defenses', 'minerals', 'gas', 'limits', 'intro', 'finalCue',
@@ -101,7 +102,23 @@ function publish(suite) {
 const failures = []
 const running = new Set()
 const freeMiB = () => Math.floor(freemem() / 1048576)
+const reserveMiB = 1280
 let pairMiB = 0, fatal
+
+function roomForLoad(peer) {
+  if (freeMiB() >= 2 * pairMiB + reserveMiB) return true
+  // Available RAM already excludes the first worker's resident pages.
+  // Subtract only the measured portion from its outstanding load budget.
+  try {
+    const resident = Number(execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-File',
+      join(root, 'windows', 'wait-room.ps1'), '-MeasureWorker', String(peer.pid)],
+    { encoding: 'utf8', windowsHide: true, timeout: 5000 }).trim())
+    return Number.isSafeInteger(resident) && resident > 0 &&
+      freeMiB() >= reserveMiB + pairMiB + Math.max(0, pairMiB - resident)
+  } catch {
+    return false
+  }
+}
 
 async function play(slot, args, prefix) {
   const started = Date.now()
@@ -117,7 +134,7 @@ async function play(slot, args, prefix) {
     if (value === 'launched') slot.launched.resolve()
     if (value !== 'loaded' || slot.loaded) return
     const free = freeMiB()
-    if (!sibling) pairMiB = Math.max(pairMiB, 1280, before - free + 128)
+    if (!sibling) pairMiB = Math.max(1152, before - free + 96)
     console.log(prefix, 'loaded in', seconds(), free, 'MiB free')
     slot.loaded = true
     slot.launched.resolve()
@@ -207,20 +224,26 @@ for (const [index, item] of cases.entries()) {
     const [peer] = running
     if (parallel && running.size === 1) {
       // Measure the first pair after both games have loaded. Keep at least
-      // 1.5 GiB in reserve in addition to the measured cost of another pair.
+      // 1.25 GiB in reserve in addition to the measured cost of another pair.
       // On short openings a slot can free up while its neighbor is loading.
       // Only overlap those loads if there is still room for two full pairs.
       if (pairMiB && !peer.loaded) {
         await Promise.race([peer.launched.promise, peer.done])
         if (!running.has(peer) || fatal) continue
-        if (!peer.loaded && freeMiB() >= 2 * pairMiB + 1536) break
+        if (!peer.loaded && roomForLoad(peer)) break
       }
       if (!peer.loaded) {
         await Promise.race([peer.ready.promise, peer.done])
         continue
       }
-      if (freeMiB() >= pairMiB + 1536) break
+      if (freeMiB() >= pairMiB + reserveMiB) break
       console.log('Keeping one pair active due to available memory')
+      // A previous pair can exit before Windows returns all its memory.
+      // Recheck the budget so a brief dip doesn't serialize a long mission.
+      while (running.has(peer) && !fatal && freeMiB() < pairMiB + reserveMiB) {
+        await Promise.race([peer.done, wait(3000, undefined, { ref: false })])
+      }
+      continue
     }
     await Promise.race([...running].map(s => s.done))
   }

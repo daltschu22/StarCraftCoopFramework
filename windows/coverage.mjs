@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { bridge, maps, table } from './results.mjs'
-import { fullSuites, groups, openingFrames } from './cases.mjs'
+import { checkProgression, fullSuites, groups, openingFrames } from './cases.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const evidence = join(root, 'evidence')
@@ -66,9 +66,11 @@ for (const suite of fullSuites) {
     missing.push(suite)
     continue
   }
+  if (suite === 'progression') checkProgression(new Map(rows.map((row, i) => [inputs[i], row])))
   for (const row of rows) {
     const key = row.id + ':' + row.test
     const input = verifyInput(key, row)
+    if (suite === 'progression') assert.equal(input.category, 'journey', key)
     if (cases.has(key)) {
       for (const field of ['result', 'branch', 'decision']) assert.equal(row[field], cases.get(key)[field], key)
       continue

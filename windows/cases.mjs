@@ -61,6 +61,45 @@ export const groups = {
   quick: ['T02:loss', 'BZ03:BZ04h', 'BZ09:bonus', 'BT04:silos'],
 }
 
+// A winning path with real intermediate objectives on every map, including
+// both destinations at the two story forks. The remaining BZ03 ownership
+// choices belong to splits. Keep the full stress and failure matrix separate.
+const catalog = new Set(Object.values(groups).flat())
+groups.progression = [
+  'BP04:story-crystal', 'BZ08:story-templar', 'BZ01:story-hives',
+  'T01:rally-first', 'T02:rescue-first', 'T03:full-clock', 'T04:security-first', 'T05:story-revolt',
+  'T06:story-flotilla', 'T07:story-withdraw', 'T08:story-landing', 'T09:story-swarm', 'T10:story-garrison',
+  'Z01:story-development', 'Z02:story-recover', 'Z03:story-army', 'Z04:story-hatch', 'Z05:story-doors',
+  'Z06:story-duel', 'Z07:story-perimeter', 'Z08:story-intercept', 'Z09:story-mine-first', 'Z10:story-temple',
+  'P01:story-antioch', 'P02:story-relief', 'P03:story-hive', 'P04:story-evacuation', 'P05:story-rescue-first',
+  'P06:story-cell', 'P07:story-retreat', 'P08:story-council', 'P09:story-east', 'P10:shared-start',
+  'BP01:story-shuttle', 'BP02:story-wave-20', 'BP03:relief', 'BP05:story-sectors',
+  'BP06:story-drone-first', 'BP07:story-escape', 'BP08:story-vigil',
+  'BT01:story-alliance', 'BT02:story-fleet', 'BT03:story-pass', 'BT04:story-labs', 'BT04:story-silos',
+  'BT05a:story-escape', 'BT05b:story-escape', 'BT06:story-ferry', 'BT07:story-reactor', 'BT08:story-medics',
+  'BZ02:story-together', 'BZ03:story-demolition', 'BZ05:story-revenge', 'BZ06:story-counter',
+  'BZ07:story-beacons', 'BZ09:story-bonus', 'BZ09:story-finale', 'BZbonus:story-signals',
+  'BZ10:story-terran', ...groups.korhal,
+]
+if (groups.progression.length !== maps.size + 2 || groups.progression.some(key => !catalog.has(key)) ||
+    new Set(groups.progression.map(key => key.split(':')[0])).size !== maps.size ||
+    new Set(groups.progression).size !== groups.progression.length) throw Error('Invalid progression cases')
+
+// Both the runner and the independent TSV reader enforce the same minimum.
+// The two story forks must each lead to two different maps.
+export function checkProgression(rows) {
+  const forks = new Map([['BT04', new Set(['BT05a', 'BT05b'])], ['BZ09', new Set(['BZbonus', 'BZ10'])]])
+  for (const key of groups.progression) {
+    const { dialog, result, decision, steps, id } = rows.get(key) ?? {}
+    if (id !== key.split(':')[0] || String(dialog) !== 'victory,victory' || String(result) !== '3,3' ||
+        !steps?.length || !decision || ['HOLD', 'RETRY'].includes(decision)) {
+      throw Error('Missing shared objective victory for ' + key)
+    }
+    if (forks.has(id) && !forks.get(id).delete(decision)) throw Error('Unexpected destination for ' + key)
+  }
+  for (const [id, remaining] of forks) if (remaining.size) throw Error('Incomplete fork for ' + id)
+}
+
 // 'quick' repeats selected x64 cases on the 32-bit client.
 export const fullSuites = Object.keys(groups).filter(name => name !== 'quick')
 

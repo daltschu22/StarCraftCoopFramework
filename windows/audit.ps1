@@ -39,6 +39,11 @@ try {
         if ($available -cnotcontains $name) { throw "Unknown check $name. Choose from $available" }
     }
     $selected = if ($Only.Count) { $Only } else { $available }
+    if (!$Only.Count -and $Mode -eq 'Resume') {
+        # Exercise all mission paths and branch destinations before the
+        # extra defeat, timing and alternative-order cases.
+        $selected = @('progression', 'splits') + @($available | Where-Object { $_ -notin 'progression', 'splits' })
+    }
     if ($Mode -ne 'Recheck') { Assert-CoopGamesClosed }
     Invoke-CoopCheck python @('windows/inputs.py')
     if (!$packaged) {

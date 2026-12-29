@@ -1,7 +1,19 @@
 # A launcher can have a room open before either game starts. Check only the
 # connection state of its worker. An idle setup window can remain open.
-param([int]$SiblingId = 0, [int]$SupervisorId = 0)
+param([int]$SiblingId = 0, [int]$SupervisorId = 0, [int]$MeasureWorker = 0)
 $ErrorActionPreference = 'Stop'
+
+if ($MeasureWorker) {
+    # Count only private, resident memory for the two games already loading.
+    $clients = @(Get-CimInstance Win32_Process -Filter "Name='StarCraft.exe' AND ParentProcessId=$MeasureWorker" -Property ProcessId)
+    if ($clients.Count -ne 2) { return }
+    $measurements = @(Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Property WorkingSetPrivate,IDProcess `
+        -Filter "IDProcess=$($clients[0].ProcessId) OR IDProcess=$($clients[1].ProcessId)")
+    if ($measurements.Count -eq 2) {
+        [math]::Floor(($measurements | Measure-Object WorkingSetPrivate -Sum).Sum / 1MB)
+    }
+    return
+}
 function Test-CoopOpenRoom {
     foreach ($app in (Get-Process -Name 'Campaign Co-op' -ErrorAction SilentlyContinue)) {
         $children = Get-CimInstance -ClassName Win32_Process -Property ProcessId `
