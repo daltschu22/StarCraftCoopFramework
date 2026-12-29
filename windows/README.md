@@ -13,6 +13,14 @@ Open a 64-bit Visual Studio developer PowerShell at the repository root. Install
 
 The first command checks tools and existing checkout revisions. The second prepares the pinned sibling checkout and a release worktree at `local/sb-play` when absent. It downloads and checks the runtime dependencies, builds the launcher, runs upstream checks and packages both formats in `local/releases`. An existing sibling checkout must already be at the pinned revision with both patches applied. The build does not need a game installation, the campaign archive or a player's saved profile. Gameplay checks require local copies of the game and map archive.
 
+### GitHub Actions
+
+Run [Build Windows release](https://github.com/daltschu22/starcraft-coop/actions/workflows/release.yml) manually to build a candidate from the selected branch or tag. Download **Campaign-Coop-Windows-x64** from the run. It contains the EXE, ZIP and SHA-256 list for 14 days. A manual run leaves Releases unchanged.
+
+Push a new version tag such as `v1.2.0` or `v1.2.0-rc.1` to create a draft GitHub release after a successful build. Use a fresh tag for a different build. The release job attaches the three verified files and leaves publication to the maintainer. Only this job can write a release. The Windows build uses the same `player-build.ps1` command and has read-only repository access.
+
+Before publishing, run the packaged game checks locally on the candidate. The hosted runner checks the build, both extractions and file integrity. It has no StarCraft installation or player maps. To check a clean download folder locally, run `.\windows\verify-downloads.ps1 -Directory <folder>` with only those three files present.
+
 ## Build
 
 The expected checkout is `..\ShieldBattery-coop-dev` at `a8fc361d18ae3c10fad631b82c830fbba11fc7b6`. See [HANDOFF.md](../HANDOFF.md) for the fresh checkout commands. Apply [coop-locators.patch](../coop-locators.patch) and [coop-session.patch](../coop-session.patch) there once. The script checks the pin and that Git can reverse both patches.

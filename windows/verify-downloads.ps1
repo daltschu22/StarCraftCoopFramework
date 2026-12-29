@@ -1,0 +1,24 @@
+# A clean release runner must produce one matched set. Don't upload working
+# directories, source maps, old releases or partial output after a failed build.
+[CmdletBinding()]
+param([Parameter(Mandatory)][string]$Directory)
+$ErrorActionPreference = 'Stop'
+$all = @(Get-ChildItem -LiteralPath $Directory -Force)
+$lists = @($all | Where-Object Name -CMatch '^Campaign-Coop-[0-9]+-[a-f0-9]{10}-SHA256\.txt$')
+if ($lists.Count -ne 1 -or $all.Count -ne 3 -or
+    ($all | Where-Object { $_.PSIsContainer -or ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) })) {
+    throw 'Expected just one EXE, ZIP and checksum list in the release folder.'
+}
+$base = $lists[0].Name -creplace '-SHA256\.txt$', ''
+$exe = @($all | Where-Object Name -CMatch "^$base-[a-f0-9]{8}\.exe$")
+$zip = @($all | Where-Object Name -CEQ "$base.zip")
+if ($exe.Count -ne 1 -or $zip.Count -ne 1) { throw 'Mismatched release filenames.' }
+$expected = foreach ($item in $exe[0], $zip[0]) {
+    $digest = (Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    "$digest  $($item.Name)"
+}
+$actual = @(Get-Content -LiteralPath $lists[0].FullName -Encoding ASCII)
+if ($actual.Count -ne 2 -or $actual[0] -cne $expected[0] -or $actual[1] -cne $expected[1]) {
+    throw 'The launcher and ZIP must match their published checksums.'
+}
+$expected
