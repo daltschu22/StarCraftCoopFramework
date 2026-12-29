@@ -1,0 +1,17 @@
+[package]
+name = "scprobe"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+publish = false
+
+[dependencies.samase_scarf]
+git = "https://github.com/tec27/samase_scarf.git"
+rev = "30120b9db7eba99b7d8d6c4efee6e74aa995db5f"
+
+[profile.dev]
+debug = false
+opt-level = 1
+overflow-checks = false
+debug-assertions = false

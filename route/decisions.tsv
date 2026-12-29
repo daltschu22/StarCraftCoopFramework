@@ -1,0 +1,101 @@
+from	executed_action	selected	expected	decision	slots	path
+T01		T02	T02	NEXT	P1, P2	CoopCampaign/1 Terran Co op!/scenario (2).scm
+T02		T03	T03	NEXT	P2, P3	CoopCampaign/1 Terran Co op!/scenario (3).scm
+T03		T04	T04	NEXT	P1, P6	CoopCampaign/1 Terran Co op!/scenario (4).scm
+T04		T05	T05	NEXT	P1, P3	CoopCampaign/1 Terran Co op!/scenario (5).scm
+T05		T06	T06	NEXT	P1, P8	CoopCampaign/1 Terran Co op!/scenario (6).scm
+T06		T07	T07	NEXT	P1, P8	CoopCampaign/1 Terran Co op!/scenario (7).scm
+T07		T08	T08	NEXT	P1, P8	CoopCampaign/1 Terran Co op!/scenario (8).scm
+T08		T09	T09	NEXT	P1, P8	CoopCampaign/1 Terran Co op!/scenario (9).scm
+T09		T10	T10	NEXT	P2, P8	CoopCampaign/1 Terran Co op!/scenario (10).scm
+T10		end	end	EPISODE		
+Z01		Z02	Z02	NEXT	P4, P5	CoopCampaign/2 Zerg Co op!/scenario (2).scm
+Z02		Z03	Z03	NEXT	P4, P5	CoopCampaign/2 Zerg Co op!/scenario (3).scm
+Z03		Z04	Z04	NEXT	P4, P5	CoopCampaign/2 Zerg Co op!/scenario (4).scm
+Z04		Z05	Z05	NEXT	P4, P5	CoopCampaign/2 Zerg Co op!/scenario (5).scm
+Z05		Z06	Z06	NEXT	P4, P5	CoopCampaign/2 Zerg Co op!/scenario (6).scm
+Z06		Z07	Z07	NEXT	P4, P5	CoopCampaign/2 Zerg Co op!/scenario (7).scm
+Z07		Z08	Z08	NEXT	P4, P5	CoopCampaign/2 Zerg Co op!/scenario (8).scm
+Z08		Z09	Z09	NEXT	P4, P5	CoopCampaign/2 Zerg Co op!/scenario (9).scm
+Z09		Z10	Z10	NEXT	P4, P5	CoopCampaign/2 Zerg Co op!/scenario (10).scm
+Z10		end	end	EPISODE		
+P01		P02	P02	NEXT	P4, P8	CoopCampaign/3 Protoss Co op!/scenario (2).scm
+P02		P03	P03	NEXT	P4, P8	CoopCampaign/3 Protoss Co op!/scenario (3).scm
+P03		P04	P04	NEXT	P5, P8	CoopCampaign/3 Protoss Co op!/scenario (4).scm
+P04		P05	P05	NEXT	P6, P8	CoopCampaign/3 Protoss Co op!/scenario (5).scm
+P05		P06	P06	NEXT	P5, P8	CoopCampaign/3 Protoss Co op!/scenario (6).scm
+P06		P07	P07	NEXT	P7, P8	CoopCampaign/3 Protoss Co op!/scenario (7).scm
+P07		P08	P08	NEXT	P7, P8	CoopCampaign/3 Protoss Co op!/scenario (8).scm
+P08		P09	P09	NEXT	P5, P8	CoopCampaign/3 Protoss Co op!/scenario (9).scm
+P09		P10	P10	NEXT	P2, P7	CoopCampaign/3 Protoss Co op!/scenario (10).scm
+P10		end	end	EPISODE		
+BP01		BP02	BP02	NEXT	P1, P6	CoopCampaignbw/BW Protoss/scenario(02).scx
+BP02		BP03	BP03	NEXT	P1, P2	CoopCampaignbw/BW Protoss/scenario(03).scx
+BP03		BP04	BP04	NEXT	P2, P5	CoopCampaignbw/BW Protoss/scenario(04).scx
+BP04		BP05	BP05	NEXT	P1, P2	CoopCampaignbw/BW Protoss/scenario(05).scx
+BP05		BP06	BP06	NEXT	P2, P4	CoopCampaignbw/BW Protoss/scenario(06).scx
+BP06		BP07	BP07	NEXT	P2, P5	CoopCampaignbw/BW Protoss/scenario(07).scx
+BP07		BP08	BP08	NEXT	P2, P8	CoopCampaignbw/BW Protoss/scenario(08).scx
+BP08		end	end	EPISODE		
+BT01		BT02	BT02	NEXT	P6, P7	CoopCampaignbw/BW Terran/BW Terran 2.scx
+BT02		BT03	BT03	NEXT	P7, P8	CoopCampaignbw/BW Terran/BW Terran 3.scx
+BT03		BT04	BT04	NEXT	P7, P8	CoopCampaignbw/BW Terran/BW Terran 4.scx
+BT04	9:61	BT05a	BT05a	NEXT	P4, P7	CoopCampaignbw/BW Terran/BW Terran 5a.scx
+BT04	9:65	BT05b	BT05b	NEXT	P4, P7	CoopCampaignbw/BW Terran/BW Terran 5b.scx
+BT05a		BT06	BT06	NEXT	P1, P7	CoopCampaignbw/BW Terran/BW Terran 6.scx
+BT05b		BT06	BT06	NEXT	P1, P7	CoopCampaignbw/BW Terran/BW Terran 6.scx
+BT06		BT07	BT07	NEXT	P1, P3	CoopCampaignbw/BW Terran/BW Terran 7.scx
+BT07		BT08	BT08	NEXT	P2, P7	CoopCampaignbw/BW Terran/BW Terran 8.scx
+BT08		end	end	EPISODE		
+BZ01		BZ02	BZ02	NEXT	P1, P4	CoopCampaignbw/BW Zerg/scenario(02).scx
+BZ02		BZ03	BZ03	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(03).scx
+BZ03	9:91	BZ04a	BZ04a	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(04a)/Zerg04A.scx
+BZ03	9:115	BZ04b	BZ04b	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(04a)/Zerg04B.scx
+BZ03	9:120	BZ04c	BZ04c	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(04a)/Zerg04C.scx
+BZ03	9:155	BZ04d	BZ04d	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(04a)/Zerg04D.scx
+BZ03	9:160	BZ04e	BZ04e	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(04a)/Zerg04E.scx
+BZ03	9:165	BZ04f	BZ04f	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(04a)/Zerg04F.scx
+BZ03	9:170	BZ04g	BZ04g	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(04a)/Zerg04G.scx
+BZ03	9:175	BZ04h	BZ04h	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(04a)/Zerg04H.scx
+BZ03	9:180	BZ04i	BZ04i	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(04a)/Zerg04i.scx
+BZ03	9:185	BZ04j	BZ04j	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(04a)/Zerg04J.scx
+BZ03	9:190	BZ04k	BZ04k	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(04a)/Zerg04K.scx
+BZ03	9:195	BZ04l	BZ04l	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(04a)/Zerg04L.scx
+BZ03	9:200	BZ04m	BZ04m	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(04a)/Zerg04M.scx
+BZ03	9:205	BZ04n	BZ04n	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(04a)/Zerg04N.scx
+BZ03	9:210	BZ04o	BZ04o	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(04a)/Zerg04O.scx
+BZ03	9:215	BZ04p	BZ04p	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(04a)/Zerg04P.scx
+BZ03	9:220	BZ04q	BZ04q	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(04a)/Zerg04Q.scx
+BZ03	9:225	BZ04r	BZ04r	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(04a)/Zerg04R.scx
+BZ03	9:230	BZ04s	BZ04s	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(04a)/Zerg04S.scx
+BZ03	9:235	BZ04t	BZ04t	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(04a)/Zerg04T.scx
+BZ03	9:240	BZ04u	BZ04u	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(04a)/Zerg04U.scx
+BZ04a		BZ05	BZ05	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(05).scx
+BZ04b		BZ05	BZ05	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(05).scx
+BZ04c		BZ05	BZ05	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(05).scx
+BZ04d		BZ05	BZ05	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(05).scx
+BZ04e		BZ05	BZ05	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(05).scx
+BZ04f		BZ05	BZ05	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(05).scx
+BZ04g		BZ05	BZ05	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(05).scx
+BZ04h		BZ05	BZ05	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(05).scx
+BZ04i		BZ05	BZ05	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(05).scx
+BZ04j		BZ05	BZ05	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(05).scx
+BZ04k		BZ05	BZ05	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(05).scx
+BZ04l		BZ05	BZ05	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(05).scx
+BZ04m		BZ05	BZ05	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(05).scx
+BZ04n		BZ05	BZ05	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(05).scx
+BZ04o		BZ05	BZ05	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(05).scx
+BZ04p		BZ05	BZ05	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(05).scx
+BZ04q		BZ05	BZ05	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(05).scx
+BZ04r		BZ05	BZ05	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(05).scx
+BZ04s		BZ05	BZ05	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(05).scx
+BZ04t		BZ05	BZ05	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(05).scx
+BZ04u		BZ05	BZ05	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(05).scx
+BZ05		BZ06	BZ06	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(06).scx
+BZ06		BZ07	BZ07	NEXT	P4, P8	CoopCampaignbw/BW Zerg/scenario(07).scx
+BZ07		BZ08	BZ08	NEXT	P4, P6	CoopCampaignbw/BW Zerg/scenario(08).scx
+BZ08		BZ09	BZ09	NEXT	P4, P5	CoopCampaignbw/BW Zerg/scenario(09).scx
+BZ09	41:69	BZbonus	BZbonus	NEXT	P2, P4	CoopCampaignbw/BW Zerg/scenario(bonus).scx
+BZ09	41:71	BZ10	BZ10	NEXT	P4, P5	CoopCampaignbw/BW Zerg/scenario(10).scx
+BZ10		end	end	EPISODE		
+BZbonus		BZ10	BZ10	NEXT	P4, P5	CoopCampaignbw/BW Zerg/scenario(10).scx

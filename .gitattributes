@@ -1,0 +1,5 @@
+* text=auto eol=lf
+# Unified diff context includes space-only lines. Table rows can end in empty fields.
+*.patch -text -whitespace
+*.csv -text whitespace=cr-at-eol
+*.tsv text eol=lf whitespace=-blank-at-eol

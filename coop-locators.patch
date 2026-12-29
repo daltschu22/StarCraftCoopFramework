@@ -1,0 +1,71 @@
+diff --git a/game/scr-analysis/src/lib.rs b/game/scr-analysis/src/lib.rs
+--- a/game/scr-analysis/src/lib.rs
++++ b/game/scr-analysis/src/lib.rs
+@@ -52,6 +52,50 @@
+         Analysis(samase_scarf::Analysis::new(binary, ctx), binary, ctx)
+     }
+ 
++    /// Opt-in co-op diagnostics. Each result is only a locator hit.
++    /// Never dereference candidates, run a game function, or record a pointer.
++    pub fn coop_locator_status(&mut self) -> [(&'static str, bool); 32] {
++        macro_rules! check {
++            ($($name:ident),+ $(,)?) => {
++                [$( (stringify!($name), self.0.$name().is_some()) ),+]
++            };
++        }
++        check!(
++            campaigns,
++            run_menus,
++            pre_mission_glue,
++            show_mission_glue,
++            single_player_start,
++            single_player_map_end,
++            unlock_mission,
++            init_map_from_path,
++            init_game,
++            create_game_multiplayer,
++            init_game_network,
++            game_loop,
++            step_game_logic,
++            process_commands,
++            create_team_game_starting_units,
++            step_triggers,
++            trigger_actions,
++            trigger_conditions,
++            open_victory_mission_dialog,
++            open_defeat_mission_dialog,
++            current_campaign_mission,
++            is_custom_single_player,
++            local_game_result,
++            is_multiplayer,
++            net_player_to_game,
++            net_player_to_unique,
++            local_player_id,
++            team_game_teams,
++            player_trigger_lists,
++            player_trigger_victory_states,
++            trigger_current_player,
++            continue_game_loop,
++        )
++    }
++
+     fn eud(&mut self, address: u32) -> Option<Operand<'e>> {
+         let euds = self.0.eud_table();
+         let index = euds
+diff --git a/game/src/bw_scr/init.rs b/game/src/bw_scr/init.rs
+--- a/game/src/bw_scr/init.rs
++++ b/game/src/bw_scr/init.rs
+@@ -726,6 +726,13 @@
+         let netcode_v2 = NetcodeV2Bw::analyze(&mut analysis, ctx)?;
+ 
+         init_bw_dat(&mut analysis)?;
++
++        if std::env::var_os("SB_COOP_PROBE").as_deref() == Some(std::ffi::OsStr::new("1")) {
++            let bits = usize::BITS;
++            for (name, found) in analysis.coop_locator_status() {
++                info!("SC1_COOP_LOCATOR build={exe_build} bits={bits} name={name} found={found}");
++            }
++        }
+ 
+         debug!("Found all necessary BW data");
+ 
