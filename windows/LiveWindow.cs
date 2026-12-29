@@ -40,7 +40,8 @@ static partial class WindowAudit {
         until("briefing", () => button("Ready to play") != null, 120);
         string firstRound = (string)get("round");
         if ((int)get("role") != (host ? 0 : 1) || !has("T07    /    MISSION BRIEFING") ||
-            String.IsNullOrEmpty(box("Mission objectives").Text)) throw new Exception("Wrong T07 briefing");
+            !box("Mission objectives").Text.StartsWith(host ? "Your SCV carries" : "P1 has the emitter"))
+            throw new Exception("Wrong T07 briefing or role hint");
         button("Skip").PerformClick();
         button("Ready to play").PerformClick();
         until("joint sample", () => (string)get("screen") == "match" && (int)get("lastSync") >= 240 &&

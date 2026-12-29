@@ -59,7 +59,7 @@ internal sealed partial class CampaignWindow {
         ActionButton(pane, "Skip", 410, 235, 111, 40, false, EndBriefing);
         var objectives = Box(body, 566, 84, 350, 298, Surface);
         Caption(objectives, "Objectives", 23, 13, 290, 36, 19, Gold, true);
-        var goal = CopyText(objectives, WithOpeningOrder(liveObjective), 26, 63, 303, 211, Title, 16);
+        var goal = CopyText(objectives, BriefingObjectives(Str(data, "id")), 26, 63, 303, 211, Title, 16);
         goal.AccessibleName = "Mission objectives";
         readyMark = Caption(body, "Ready when you are", 0, 406, 461, 65, 16, Dim);
         ActionButton(body, "Leave room", 484, 414, 164, 50, false, LeaveRoom);
@@ -133,6 +133,18 @@ internal sealed partial class CampaignWindow {
         liveObjective = Str(data, "text");
         partnerObjective = Str(data, "partner");
         if (screen == "match") DisplayObjectives();
+    }
+
+    string BriefingObjectives(string id) {
+        string tip;
+        if (id == "T07") {
+            tip = role == 0 ?
+                "Your SCV carries the emitter. Get the hero to safety early and coordinate the delivery with P8." :
+                "P1 has the emitter. Send your Wraith to help cover the carrier while the hero gets to safety.";
+        } else if (id == "BT04") {
+            tip = "Agree on one target group. Leave the other group standing until victory to keep your chosen route.";
+        } else return WithOpeningOrder(liveObjective);
+        return tip + "\n\n" + liveObjective;
     }
 
     string WithOpeningOrder(string text) {
