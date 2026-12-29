@@ -210,6 +210,8 @@ async function upgrade() {
 async function reconnect() {
   waitForPlayer()
   let campaign
+  const adapter = process.argv[4]
+  if (adapter !== undefined) assert.ok(adapter.trim(), 'Supply a private network adapter name')
   for (const step of ['start', 'different guest', 'resume']) {
     const host = launch(0, 'Host')
     const guest = launch(1, step === 'different guest' ? 'Stranger' : 'Guest')
@@ -221,7 +223,12 @@ async function reconnect() {
       assert.ok(saved.id === campaign && saved.mission === 'T02' && saved.attempt === 1)
       assert.equal(saved.difficulty, 'easy')
     }
-    host.send('host', { ...config, ip: '127.0.0.1', mission: 'T02', campaign })
+    // Use the same list the launcher offers. An explicit adapter must
+    // resolve unambiguously. Never silently fall back to loopback.
+    const options = state.interfaces.filter(n => n.name === adapter)
+    if (adapter) assert.equal(options.length, 1, 'Expected a single private address on the selected adapter')
+    const ip = adapter ? options[0].ip : '127.0.0.1'
+    host.send('host', { ...config, ip, mission: 'T02', campaign })
     const { invite } = await host.wait('hosting')
     guest.send('join', { ...config, invite })
     if (step === 'different guest') {
@@ -243,7 +250,9 @@ async function reconnect() {
         assert.ok(next.every(n => n.difficulty === 'easy' && n.round !== briefs[0].round))
         assert.equal(next[0].round, next[1].round)
         sides.forEach((side, i) => side.send('ready', { round: next[i].round }))
-        await Promise.all(sides.map(side => side.wait('synced', m => m.frame >= 240)))
+        const samples = await Promise.all(sides.map(side => side.wait('synced', m => m.frame >= 240)))
+        assert.ok(samples.every(s => s.frame === 240))
+        console.log('PASS paired T02 at frame 240 over', adapter ? 'selected private adapter' : 'loopback')
         guest.send('leave')
         await host.wait('failure')
       }

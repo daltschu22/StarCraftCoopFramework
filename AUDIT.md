@@ -88,9 +88,15 @@ The [separate T03 shortcut check](evidence/shortcut-13515-x86_64.tsv) destroyed 
 
 ### Windows release results
 
+The [v0.1.1 downloads](https://github.com/daltschu22/StarCraftCoopFramework/releases/tag/v0.1.1) use build `10d21a5aee`. All five public files matched the draft checksums. The ZIP and EXE produced identical 62-file installations. The 19-file map kit ran separately. Both native launcher windows received Easy from host setup, then switched to Regular together before either game started.
+
+The [upgrade test](windows/README.md#check-an-update-without-starting-a-game) used v0.1.0 to create a T02 retry and an interrupted T03 attempt in disposable profiles. On v0.1.1, the original pair reopened the T02 briefing on Easy and selected Regular for T03. Backing out preserved both Easy checkpoints, attempt histories, identities and camera preferences.
+
+In a separate live run, both downloaded clients used a host-only virtual Ethernet adapter on one PC. Both synchronized at frame 240 on T02 Easy. Disconnecting the guest left one saved attempt on hold. The host rejected a different guest and reopened the Easy briefing with the original guest. This exercises the private adapter and relay settings without testing traffic between PCs.
+
 The [v0.1.0 downloads](https://github.com/daltschu22/StarCraftCoopFramework/releases/tag/v0.1.0) use build `167aaae65c`. Two player extractions and the separately downloaded authoring kit ran a [custom campaign](evidence/package-custom-13515-x86_64.tsv) in real local games. The host opened a folder and the guest opened the packaged ZIP. Both lost C01 on Regular, retried on Easy and followed trigger 3 to C03. Both players moved from P1/P2 to P3/P8 and the next mission used Regular because it had no Easy variant. Only the host recorded the three attempts and completion.
 
-The same download passed [78 Regular map pairs](evidence/package-maps-13515-x86_64.tsv), [five extra camera pairs](evidence/package-views-13515-x86_64.tsv) and [83 Easy pairs](evidence/package-easy-13515-x86_64.tsv). A guide-only change allowed the same briefing, while a changed trigger catalog [prevented the room from starting](evidence/package-compatibility.tsv). Both native windows exported matching results when replaying the T03 capture.
+Both releases produced the same [78 Regular map pairs](evidence/package-maps-13515-x86_64.tsv), [five extra camera pairs](evidence/package-views-13515-x86_64.tsv) and [83 Easy pairs](evidence/package-easy-13515-x86_64.tsv). The host read the ZIP and the guest used installed maps. A guide-only change allowed the same briefing, while a changed trigger catalog [prevented the room from starting](evidence/package-compatibility.tsv). Both v0.1.1 windows exported matching reports through the recorded T03 victory at frame 29,033, including 121 sync checks, 40 trigger changes and 240 commander samples.
 
 ### Earlier build
 
