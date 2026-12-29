@@ -90,13 +90,17 @@ async function audit() {
     throw Error('Close StarCraft before the paired check')
   }
   const sides = [await side(0), await side(1)]
-    assert.equal(sides[0].multiplayer, sides[1].multiplayer)
+  assert.equal(sides[0].multiplayer, sides[1].multiplayer)
   const dir = mkdtempSync(join(local, 'room-'))
   const rows = []
   const fresh = () => ({ brief: null, playing: false, synced: -1, sample: null, result: null, decision: null })
   let current = 0, info = [fresh(), fresh()], fixtures
   const peers = [], stores = [], work = [], links = []
   const levels = ['regular', 'easy', 'regular', 'easy']
+  // Change the retry in one room and the next mission in another.
+  // Check the inherited setting before switching either briefing.
+  const changeAt = { recovery: 1, staggered: 2 }[name]
+  const plannedLevel = i => changeAt !== undefined && i >= changeAt ? 'easy' : 'regular'
   const revisions = []
   const job = Promise.withResolvers()
   let stopping = false, timer, deferredReady, deferredExit
@@ -162,8 +166,16 @@ async function audit() {
       if (type === 'failure') throw Error('Client ' + index + ' ' + data.message)
       if (type === 'hosting') peers[1].join(data.invite).catch(fail)
       if (name === 'difficulty') return checkDifficulty(index, type, data)
+      if (type === 'difficulty') {
+        assert.equal(current, changeAt)
+        assert.equal(data.difficulty, 'easy')
+        assert.notEqual(data.round, item.brief.round)
+        item.revision = data.round
+        if (!info.every(i => i.revision === data.round)) return
+      }
       if (type === 'briefing') {
         assert.equal(data.id, id)
+        assert.equal(data.difficulty, current ? plannedLevel(current - 1) : 'regular')
         assert.equal(data.views, ['Z04', 'P01', 'P10', 'BP01', 'BP04'].includes(id) &&
           !['hostPack', 'guestPack'].includes(name))
         assert.equal(data.attempt, current + 1)
@@ -174,12 +186,31 @@ async function audit() {
         assert.deepEqual(info[0].brief.brief, info[1].brief.brief)
         assert.notEqual(info[0].brief.folder, info[1].brief.folder)
         console.log(id, 'two verified briefings, slots', roles(id).join(','))
-        if (expected === 'BRIEF') return job.resolve()
+        if (expected === 'BRIEF') {
+          assert.equal(peers[0].loaded.briefHash, peers[1].loaded.briefHash)
+          for (const [i, p] of peers.entries()) {
+            assert.equal(p.loaded.digest, sides[i].playableDigest(id, data.views, data.difficulty))
+            assert.equal(p.loaded.views, data.views)
+            assert.ok(!p.isReady && !p.otherReady)
+          }
+          return job.resolve()
+        }
+        if (plannedLevel(current) !== data.difficulty) {
+          peers[0].changeDifficulty(data.round, plannedLevel(current))
+          return
+        }
+      }
+      if (type === 'briefing' || type === 'difficulty') {
+        for (const [i, p] of peers.entries()) {
+          assert.equal(p.difficulty, plannedLevel(current))
+          assert.equal(p.loaded.digest, sides[i].playableDigest(id, p.loaded.views, p.difficulty))
+        }
         if (test) {
           const folder = mkdtempSync(join(local, 'pair-'))
           work.push(folder)
           fixtures = [0, 1].map(i => JSON.parse(execFileSync('python',
-            [join(root, 'windows', 'fixture.py'), id, test, join(folder, 'client' + i)],
+            [join(root, 'windows', 'fixture.py'), id, test, join(folder, 'client' + i),
+              ...(plannedLevel(current) === 'easy' ? ['--easy-source', peers[i].loaded.file] : [])],
             { windowsHide: true, encoding: 'utf8' })))
           assert.equal(fixtures[0].sha256, fixtures[1].sha256)
           assert.ok(fixtures.every(f => f.source === maps.get(id).map_sha256 && f.source !== f.sha256))
@@ -225,7 +256,7 @@ async function audit() {
           assert.deepEqual(item.sample.state.objectives, [34, 34])
           assert.deepEqual(item.sample.players.map(p => p.workers), [4, 4])
         }
-        const input = item.brief.views ? 'story-views' :
+        const input = plannedLevel(current) === 'easy' ? 'easy' : item.brief.views ? 'story-views' :
           { P07: 'shared-retreat', P10: 'shared-intro', BP02: 'shared-ambush',
             BT06: 'shared-landing', BT08: 'shared-surrender', BZ02: 'shared-disruptor' }[id] ?? 'original'
         rows.push([id, roles(id), input,
@@ -309,12 +340,14 @@ async function audit() {
       return
     }
     assert.equal(stores[0].db.prepare('SELECT count(*) AS n FROM history WHERE decision IS NULL').get().n, 0)
-    const history = stores[0].db.prepare('SELECT mission,decision FROM history ORDER BY attempt').all()
+    const history = stores[0].db.prepare('SELECT mission,decision,difficulty FROM history ORDER BY attempt').all()
+    assert.deepEqual(history.map(h => h.difficulty), plan.map((_, i) => plannedLevel(i)))
     assert.deepEqual(history.map(h => [h.mission, h.decision]), plan.map(([id,,target]) =>
       [id, ['END', 'RETRY', 'HOLD'].includes(target) ? target : 'NEXT']))
     const saved = stores[0].list()[0]
     assert.equal(saved.mission, plan.at(-1)[0])
     assert.equal(saved.attempt, plan.length)
+    assert.equal(saved.difficulty, plannedLevel(plan.length - 1))
     assert.equal(saved.completed, Number(plan.at(-1)[2] === 'END'))
     assert.equal(stores[1].list().length, 0)
     const distributed = packages.length && packages.every(base =>
@@ -322,6 +355,10 @@ async function audit() {
     const label = distributed ? 'package' : packages.length ? 'lab' : 'room'
     const file = label + '-' + name + '-13515-' + arch + '.tsv'
     let header = 'id\tslots\tinput\tframe\tsamples\topening_centers\tbranch\tdecision'
+    if (changeAt !== undefined) {
+      header += '\tdifficulty'
+      for (const [i, row] of rows.entries()) row.push(history[i].difficulty)
+    }
     if (name === 'latency') {
       assert.equal(links.length, plan.length)
       header += '\tguest_sent\tguest_received_from_relay\tforwarded\tdropped'

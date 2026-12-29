@@ -41,7 +41,7 @@ With both starting zealots from one player at the new base and none from the oth
 
 The temporary playable map keeps all 44 original records. Three computer rules immediately after record 16 handle unclaimed cases. They reuse the pack's existing waves for a team total of two, three or four-plus local defenders. Every original match clears the gate first. The [static comparison](evidence/ambush-layout.tsv) checks the old and new selection for all count classes. Five stands for five or more.
 
-The two original splits and one zealot each all produced nine hydralisks at frame 399 with the correction. Both players received two Dark Templar each and advanced to BP03 at 3,269. The test creates a base, protects its defenders and clears the ambush after counting it. The mission itself chooses the wave, supplies the reinforcements and plays the scenes. These runs test the encounter logic without measuring combat difficulty.
+The two original splits and one zealot each all produced nine hydralisks at frame 399 with the correction. Both players received two Dark Templar each and advanced to BP03 at 3,269. The [packaged run](evidence/package-ambush-13515-x86_64.tsv) also reached BP03 from the two-plus-zero split. The test creates a base, protects its defenders and clears the ambush after counting it. The mission itself chooses the wave, supplies the reinforcements and plays the scenes. These runs test the encounter logic without measuring combat difficulty.
 
 ### Infested Command Centers
 
@@ -92,13 +92,19 @@ $copies = Get-Content -Raw .\local\release-package.json | ConvertFrom-Json
 
 | Plans | What they check |
 | --- | --- |
-| `p10`, `bz02` | Start the launcher's corrected playable copy, then disconnect deliberately |
-| `conflict`, `emitter` | Hold an original split result and replay with the timing change in the same room |
-| `staggered` | Alternate who readies first and who leaves the result screen 15 seconds later |
+| `briefing`, `hostPack`, `guestPack`, `bothViews` | Check both briefings and require two votes for restored cameras |
+| `difficulty` | Change P10 difficulty three times, clear ready votes and reject stale votes |
+| `opening`, `p10`, `p07`, `bp02`, `bz02` | Start the playable copy, then disconnect deliberately |
+| `landing`, `medics`, `ambush` | Retry BT06, finish BT08, and advance from BP02 to BP03 |
+| `conflict`, `emitter`, `retreat` | Hold an original split result and replay with the timing change in the same room |
+| `recovery` | Change difficulty on a T02 retry, then carry Easy into T03 |
+| `staggered` | Alternate who readies first and who leaves the result screen 15 seconds later, then change difficulty on T03 |
 | `latency` | Add 28–44 ms in each direction on the guest's game link and drop every 101st datagram in each direction |
 | `g`, `h`, `five`, `contested` | Verify the actual BZ04 variant and ownership on the next map |
 | `labs`, `silos`, `simultaneous`, `staggeredTargets` | Advance to BT05a or BT05b through separate and overlapping objectives |
 | `bonus`, `finale`, `end` | Play through BZbonus, go directly to BZ10, or finish an episode |
+
+In the [packaged retry](evidence/package-recovery-13515-x86_64.tsv) both commanders lost T02 on Regular. The host changed the retry to Easy. A rescue on the staged Easy scenario reached T03 and the next briefing kept Easy. In the [staggered run](evidence/package-staggered-13515-x86_64.tsv) the host kept Regular through both T02 attempts and switched to Easy at the T03 briefing. Both runs check the saved difficulty for each attempt and the current checkpoint. The T03 openings use the playable Easy map without diagnostic triggers.
 
 The [delayed guest link](windows/guest-link.mjs) works only on loopback. It forwards opaque game traffic with the same initial four-turn buffer used for private LAN connections. The room channel stays local and unmodified. The counters show traffic in both directions. Simulated delay cannot certify a route through a friend's router or firewall. Each room table identifies the exact distribution manifest or development DLL used.
 
@@ -163,6 +169,8 @@ With the original records, destroying the psi disrupter at frame 2,484 during th
 The playable copy disables just that wait in record 49. It keeps the original requirement of zero enemy psi disrupters, the victory action, both owners and every other trigger. The helper checks both source digests and both resulting digests. The independent diagnostic changes the same flag before adding any steps. The instant ending frees the trigger list before a final cursor can be read. The audit requires a confirmed final rescue with the target still present, the destruction input, a prompt joint victory, two victory dialogs and the BZ03 decision. Removing both armies with the target intact must give two defeats and a retry.
 
 The corrected early and late runs ended in joint victories at frames 2,515 and 3,817. All eleven checkpoints matched the corresponding original run. The loss case retried at 2,515. Run `node windows/sweep.mjs emitter x86_64` to reproduce the five cases.
+
+The [packaged opening](evidence/package-bz02-13515-x86_64.tsv) verifies the selected map and initial slots. In the [room transition](evidence/package-emitter-13515-x86_64.tsv) the original split held BZ02. The corrected rescue led to two victories at 2,546 and the original BZ03 with P4 and P8.
 
 ## Sweeps
 
