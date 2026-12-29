@@ -72,7 +72,8 @@ for (const [index, item] of cases.entries()) {
     console.log(prefix, 'starting')
     const result = spawnSync(process.execPath, [join(root, 'windows', 'pair.mjs'), id, arch, '240',
       ...(test ? [test] : [])], { encoding: 'utf8', windowsHide: true, maxBuffer: 32 * 1024 * 1024,
-      timeout: test === 'full-clock' ? 3000000 : 640000,
+      // The pair runner bounds its polling loop and closes both games in
+      // finally. A parent wall-clock timeout can orphan them during standby.
       env: { ...process.env, COOP_VERBOSE: '1', COOP_CAPTURE: '1' } })
     const pass = result.stdout?.match(/^PASS (\{.+\})\r?$/m)?.[1]
     const captured = result.stdout?.match(/^CAPTURE (\{.+\})\r?$/m)?.[1]
