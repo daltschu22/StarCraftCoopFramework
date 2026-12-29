@@ -1,0 +1,3 @@
+id	slots	input	frame	samples	opening_centers	branch	decision	guest_sent	guest_received_from_relay	forwarded	dropped	manifest_sha256
+T02	1,2	rescue-second	2789	12	0,0		T03	9637	9803	19248	192	d6fcbae0a5b08ace493534915b1cd6f144a4b3976112845258be76b2c3988283
+T03	2,3	original	240	2	0,0		HOLD	844	878	1706	16	d6fcbae0a5b08ace493534915b1cd6f144a4b3976112845258be76b2c3988283

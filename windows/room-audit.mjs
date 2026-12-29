@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { dependency, install, launcher, verifyBuild } from './probe.mjs'
 import { bridge, maps } from './results.mjs'
+import { guestLink } from './guest-link.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const local = join(root, 'local')
@@ -15,9 +16,18 @@ const plans = {
   briefing: [['T02', null, 'BRIEF']],
   opening: [['T02', null, 'HOLD']],
   p10: [['P10', null, 'HOLD']],
+  bz02: [['BZ02', null, 'HOLD']],
+  emitter: [['BZ02', 'story-carrier', 'HOLD'], ['BZ02', 'story-together', 'BZ03'], ['BZ03', null, 'HOLD']],
   recovery: [['T02', 'loss', 'RETRY'], ['T02', 'rescue-second', 'T03'], ['T03', null, 'HOLD']],
+  staggered: [['T02', 'loss', 'RETRY'], ['T02', 'rescue-first', 'T03'], ['T03', null, 'HOLD']],
+  latency: [['T02', 'rescue-second', 'T03'], ['T03', null, 'HOLD']],
+  conflict: [['P10', 'overlap', 'HOLD'], ['P10', 'shared-start', 'END']],
   g: [['BZ03', 'BZ04g', 'BZ04g'], ['BZ04g', null, 'HOLD']],
   h: [['BZ03', 'BZ04h', 'BZ04h'], ['BZ04h', null, 'HOLD']],
+  five: [['BZ03', 'BZ04u', 'BZ04u'], ['BZ04u', null, 'HOLD']],
+  contested: [['BZ03', 'contested', 'BZ04d'], ['BZ04d', null, 'HOLD']],
+  simultaneous: [['BT04', 'both', 'BT05a'], ['BT05a', null, 'HOLD']],
+  staggeredTargets: [['BT04', 'silos-first', 'BT05a'], ['BT05a', null, 'HOLD']],
   labs: [['BT04', 'labs', 'BT05a'], ['BT05a', null, 'HOLD']],
   silos: [['BT04', 'silos', 'BT05b'], ['BT05b', null, 'HOLD']],
   bonus: [['BZ09', 'bonus', 'BZbonus'], ['BZbonus', 'win', 'BZ10'], ['BZ10', null, 'HOLD']],
@@ -68,15 +78,17 @@ async function audit() {
   const rows = []
   const fresh = () => ({ brief: null, playing: false, synced: -1, sample: null, result: null, decision: null })
   let current = 0, info = [fresh(), fresh()], fixtures
-  const peers = [], stores = [], work = []
+  const peers = [], stores = [], work = [], links = []
   const job = Promise.withResolvers()
-  let stopping = false, timer
+  let stopping = false, timer, deferredReady, deferredExit
   function fail(error) { if (!stopping) job.reject(error) }
   function deadline() {
     clearTimeout(timer)
     timer = setTimeout(() => fail(Error('Timed out at ' + plan[current]?.[0] + ' step ' + current)), 420000)
   }
   function next() {
+    clearTimeout(deferredReady)
+    clearTimeout(deferredExit)
     ++current
     info = [fresh(), fresh()]
     deadline()
@@ -109,7 +121,21 @@ async function audit() {
           assert.equal(fixtures[0].sha256, fixtures[1].sha256)
           assert.ok(fixtures.every(f => f.source === maps.get(id).map_sha256 && f.source !== f.sha256))
         }
-        peers.forEach(p => p.ready(data.round))
+        if (name === 'staggered') {
+          const early = current % 2
+          peers[early].ready(data.round)
+          deferredReady = setTimeout(() => {
+            if (stopping) return
+            if (stores[0].list()[0].attempt !== current || info.some(i => i.playing)) {
+              return fail(Error('The game started without the other player'))
+            }
+            peers[1 - early].ready(data.round)
+          }, 3500)
+        } else peers.forEach(p => p.ready(data.round))
+      }
+      if (type === 'objectives') {
+        assert.ok(data.text?.length)
+        item.objective = data
       }
       if (type === 'playing') {
         assert.deepEqual(data.slots, roles(id))
@@ -118,6 +144,11 @@ async function audit() {
       }
       if (type === 'state' && data.frame === 240) {
         assert.ok(data.players?.length === 2 && data.state.allies.every(Boolean))
+        const brief = item.brief.brief
+        const goal = brief.updates[data.state.objectives[index]]
+        const partner = brief.updates[data.state.objectives[1 - index]]
+        assert.equal(item.objective?.text, goal || partner || brief.objectives)
+        assert.equal(item.objective.partner, goal && partner !== goal ? partner : undefined)
         item.sample = data
       }
       if (type === 'synced') item.synced = data.frame
@@ -131,7 +162,8 @@ async function audit() {
           assert.deepEqual(item.sample.state.objectives, [34, 34])
           assert.deepEqual(item.sample.players.map(p => p.workers), [4, 4])
         }
-        rows.push([id, roles(id), id === 'P10' ? 'shared-intro' : 'original',
+        const input = { P10: 'shared-intro', BZ02: 'shared-disruptor' }[id] ?? 'original'
+        rows.push([id, roles(id), input,
           240, 2, item.sample.state.centers, '', 'HOLD'])
         stopping = true
         return job.resolve()
@@ -139,7 +171,10 @@ async function audit() {
       if (type === 'result') {
         console.log(index, id, data.trace, data.frame ?? '-', data.reason ?? '')
         item.result = data
-        if (info.every(i => i.result)) peers.forEach(p => p.returnToRoom())
+        if (name === 'staggered') {
+          if (index === current % 2) peers[index].returnToRoom()
+          else deferredExit = setTimeout(() => { if (!stopping) peers[index].returnToRoom() }, 15000)
+        } else if (info.every(i => i.result)) peers.forEach(p => p.returnToRoom())
       }
       if (type === 'complete') {
         item.decision = data
@@ -149,6 +184,10 @@ async function audit() {
         assert.deepEqual(info[0].sample, info[1].sample)
         const actual = data.kind === 'NEXT' ? data.next : data.kind
         assert.equal(actual, expected)
+        if (name === 'conflict' || name === 'emitter') {
+          assert.equal(item.result.trace, current === 0 ? 'unknown' : 'win')
+          if (current === 0) assert.equal(data.next, id)
+        }
         assert.equal(stores[0].list()[0].mission, data.next || id)
         assert.equal(stores[1].list().length, 0)
         rows.push([id, roles(id), test, data.report.frame, data.report.samples, item.sample.state.centers,
@@ -170,13 +209,23 @@ async function audit() {
       const opt = app.sessionOptions(app.runtime, { install, archive: app.archive, preferences,
         version: app.version, store, work: profile, emit: (type, data) => observe(index, type, data) })
       const regular = opt.launch
-      opt.launch = args => {
+      const launch = args => {
         if (!plan[current][1] && arch === 'x86_64') return regular(args)
         const { id, game, seed, loaded, ...rest } = args
         const { client, protocol, reader, dllPath } = app.runtime
         const fixture = plan[current][1] ? fixtures[index] : { path: loaded.file, sha256: loaded.digest }
         const setup = app.gameSetup(id, fixture.path, reader, fixture.sha256, game, seed)
         return app.play({ ...rest, setup, install, client, protocol, arch, dllPath, preferences })
+      }
+      opt.launch = async args => {
+        if (name !== 'latency') return launch(args)
+        // Use the same four-turn initial buffer as a private LAN game.
+        const credentials = { ...args.credentials, initialBufferTurns: 4 }
+        if (!index) return launch({ ...args, credentials })
+        const link = await guestLink(credentials, fail)
+        links.push(link)
+        try { return await launch({ ...args, credentials: link.setup }) }
+        finally { link.close() }
       }
       peers.push(new app.Session(opt))
     }
@@ -196,17 +245,37 @@ async function audit() {
     const history = stores[0].db.prepare('SELECT mission,decision FROM history ORDER BY attempt').all()
     assert.deepEqual(history.map(h => [h.mission, h.decision]), plan.map(([id,,target]) =>
       [id, ['END', 'RETRY', 'HOLD'].includes(target) ? target : 'NEXT']))
-    assert.equal(stores[0].list()[0].mission, plan.at(-1)[0])
+    const saved = stores[0].list()[0]
+    assert.equal(saved.mission, plan.at(-1)[0])
+    assert.equal(saved.attempt, plan.length)
+    assert.equal(saved.completed, Number(plan.at(-1)[2] === 'END'))
     assert.equal(stores[1].list().length, 0)
-    const label = packages.length ? 'package' : 'room'
+    const distributed = packages.length && packages.every(base =>
+      Object.hasOwn(JSON.parse(readFileSync(join(base, 'build.json'))), 'bin/THIRD_PARTY_NOTICES.txt'))
+    const label = distributed ? 'package' : packages.length ? 'lab' : 'room'
     const file = label + '-' + name + '-13515-' + arch + '.tsv'
-    const header = 'id\tslots\tinput\tframe\tsamples\topening_centers\tbranch\tdecision'
+    let header = 'id\tslots\tinput\tframe\tsamples\topening_centers\tbranch\tdecision'
+    if (name === 'latency') {
+      assert.equal(links.length, plan.length)
+      header += '\tguest_sent\tguest_received_from_relay\tforwarded\tdropped'
+      for (const [i, link] of links.entries()) {
+        const { up, down, delivered, dropped } = link.counters
+        assert.ok(up > 100 && down > 100 && dropped > 0 && delivered > 200, 'Incomplete delayed link exercise')
+        assert.equal(dropped, Math.floor(up / 101) + Math.floor(down / 101))
+        rows[i].push(up, down, delivered, dropped)
+      }
+    }
+    header += packages.length ? '\tmanifest_sha256' : '\tdll_sha256'
+    for (const row of rows) row.push(sides[0].version)
     writeFileSync(join(root, 'evidence', file), header + '\n' + rows.map(r => r.join('\t')).join('\n') + '\n')
     console.log('PASS', file)
   } finally {
     clearTimeout(timer)
+    clearTimeout(deferredReady)
+    clearTimeout(deferredExit)
     stopping = true
     await Promise.allSettled(peers.map(p => p.close()))
+    for (const link of links) link.close()
     stores.forEach(s => s.close())
     for (const folder of [...work, dir]) rmSync(folder, { recursive: true, force: true, maxRetries: 5 })
   }

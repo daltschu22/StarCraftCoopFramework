@@ -71,6 +71,27 @@ node windows/room-audit.mjs opening x86_64
 node windows/room-audit.mjs recovery x86_64
 ```
 
+The other room plans exercise handoffs through the same session and checkpoint code. To use a pair of extracted builds, substitute `lab` for `release` when testing development copies.
+
+```powershell
+$copies = Get-Content -Raw .\local\release-package.json | ConvertFrom-Json
+& "$($copies.host)\bin\node.exe" --no-warnings windows/room-audit.mjs latency x86_64 $copies.host $copies.guest
+```
+
+| Plans | What they check |
+| --- | --- |
+| `p10`, `bz02` | Start the launcher's corrected playable copy, then disconnect deliberately |
+| `conflict`, `emitter` | Hold an original split result and replay with the timing change in the same room |
+| `staggered` | Alternate who readies first and who leaves the result screen 15 seconds later |
+| `latency` | Add 28–44 ms in each direction on the guest's game link and drop every 101st datagram in each direction |
+| `g`, `h`, `five`, `contested` | Verify the actual BZ04 variant and ownership on the next map |
+| `labs`, `silos`, `simultaneous`, `staggeredTargets` | Advance to BT05a or BT05b through separate and overlapping objectives |
+| `bonus`, `finale`, `end` | Play through BZbonus, go directly to BZ10, or finish an episode |
+
+The [delayed guest link](windows/guest-link.mjs) works only on loopback. It forwards opaque game traffic with the same initial four-turn buffer used for private LAN connections. The room channel stays local and unmodified. The counters show traffic in both directions. Simulated delay cannot certify a route through a friend's router or firewall. Each room table identifies the exact distribution manifest or development DLL used.
+
+The [two development copies](evidence/lab-latency-13515-x86_64.tsv) stayed in sync through 192 dropped datagrams on T02, agreed on victory at frame 2,789 and loaded the original T03 in the same room. The guest link dropped another 16 datagrams during the first two T03 samples. A deliberate disconnect after frame 240 left T03 available.
+
 The room harness is separate from the launcher. Only the development harness can substitute a diagnostic case after both briefings. The launcher verifies the source map against the catalog, then checks the exact playable file digest immediately before starting the game. The following sections describe the compatibility changes.
 
 ### Following a problem during play
