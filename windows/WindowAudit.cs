@@ -49,6 +49,18 @@ static partial class WindowAudit {
                     Func<string, Button> button = text => All(view).OfType<Button>().FirstOrDefault(b => b.Text == text);
                     Func<string, TextBox> box = name => All(view).OfType<TextBox>().First(b => b.AccessibleName == name);
                     WaitFor(() => button("Check files") != null, "home");
+                    // A first run must find the local game and the intact
+                    // pack before a player has ever saved their paths.
+                    var foundGame = type.GetField("install", flags);
+                    var foundPack = type.GetField("archive", flags);
+                    Func<bool> discovered = () =>
+                        File.Exists(Path.Combine((string)foundGame.GetValue(view), "x86_64", "StarCraft.exe")) &&
+                        File.Exists((string)foundPack.GetValue(view));
+                    if (!discovered()) throw new Exception("First-run discovery failed");
+                    box("Campaign archive").Text = "";
+                    box("StarCraft folder").Text = "";
+                    button("Find files").PerformClick();
+                    if (!discovered()) throw new Exception("Rediscovery failed");
                     var menus = All(view).OfType<ComboBox>().ToArray();
                     var episodes = menus.Single(m => m.AccessibleName == "Episode");
                     var missions = menus.Single(m => m.AccessibleName == "Starting mission");
@@ -72,13 +84,15 @@ static partial class WindowAudit {
                     button("Back to setup").PerformClick();
                     WaitFor(() => button("Check files") != null, "return");
                     box("Campaign archive").Text = args[0];
-                    box("StarCraft folder").Text = args[1];
+                    box("StarCraft folder").Text = Path.Combine(args[1], "x86_64", "StarCraft.exe");
                     Func<string, CheckBox> option = text => All(view).OfType<CheckBox>().Single(x => x.Text == text);
                     if (!option("Restore story camera moves").Checked) throw new Exception("Missing story cameras");
                     option("Restore story camera moves").Checked = false;
                     option("Mute briefing and game audio").Checked = true;
                     button("Check files").PerformClick();
                     WaitFor(() => All(view).OfType<Label>().Any(l => l.Text.Contains("78-map archive verified")), "verified inputs");
+                    if (!String.Equals((string)foundGame.GetValue(view), args[1], StringComparison.OrdinalIgnoreCase))
+                        throw new Exception("Executable path was not converted to the installation folder");
                     if (!option("Mute briefing and game audio").Checked || option("Restore story camera moves").Checked)
                         throw new Exception("Setup preferences were reset");
                     if (args.Length == 3 && (args[2] == "--host" || args[2] == "--guest"))
@@ -104,7 +118,7 @@ static partial class WindowAudit {
                 Directory.Delete(profile, true);
             }
             if (args.Length == 2)
-                Console.WriteLine("PASS native window, six episodes, 78 selections, invalid ZIP, recovery and file check");
+                Console.WriteLine("PASS native window, automatic discovery, 78 selections, invalid ZIP, recovery and file check");
             return 0;
         } catch (Exception e) {
             Console.Error.WriteLine(e.Message);

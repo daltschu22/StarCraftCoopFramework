@@ -4,7 +4,7 @@
 
 1. Both players need 64-bit Windows, StarCraft Remastered build 1.23.10.13515 and their own [CoopCampaign_v1.2.3.35.zip](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update). Keep the campaign ZIP intact.
 2. Share the **same launcher ZIP** with your friend. On each PC, choose **Extract All** on the launcher ZIP, open the extracted folder and run **Campaign Co-op.exe**. Leave the other files with it. Close any existing StarCraft game first.
-3. Choose your StarCraft installation folder and the original campaign ZIP. Use **Check files**. The game folder contains the x86_64 subfolder.
+3. The launcher looks for the game and campaign ZIP on your PC. Use **Find files** to look again after downloading or **Browse** to choose the files yourself. You can also paste the path to `x86_64\StarCraft.exe` in the game field. Choose **Check files** to verify both versions.
 4. Connect both PCs to the same private LAN or a shared private VPN with IPv4 connectivity. No public matchmaking service is involved.
 
 **Restore story camera moves** is on by default. If either player clears it before connecting, the room uses the co-op pack's camera behavior. When both leave it on, the briefing shows **Story cameras** on Z04, P01, P10, BP01 and BP04. It restores selected views of the scene without pausing combat. Either player can move their view again immediately. Other missions keep their existing camera cues.

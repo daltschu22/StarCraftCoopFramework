@@ -66,9 +66,9 @@ internal sealed partial class CampaignWindow {
 
     void Home(string notice = "") {
         Page("home", "PRIVATE GAME");
-        if (install == null) install = Str(context, "install");
         if (archive == null) {
-            archive = Str(context, "archive");
+            install = LocalFiles.Game(Str(context, "install"));
+            archive = LocalFiles.Archive(Str(context, "archive"));
             mute = Yes(context, "muted");
             storyViews = !context.ContainsKey("views") || Yes(context, "views");
         }
@@ -83,7 +83,7 @@ internal sealed partial class CampaignWindow {
         Caption(right, "Each player uses their own installation.", 26, 59, 330, 28, 15, Dim);
         FileChoice(right, false, 101);
         FileChoice(right, true, 179);
-        var link = ActionButton(right, "Find the map pack on ModDB  ↗", 26, 250, 296, 32, false, () => {
+        var link = ActionButton(right, "Map pack on ModDB  ↗", 26, 250, 180, 32, false, () => {
             try { Process.Start(new ProcessStartInfo(PackPage) { UseShellExecute = true }); }
             catch { MessageBox.Show(this, PackPage, "Map pack download"); }
         });
@@ -91,6 +91,13 @@ internal sealed partial class CampaignWindow {
         link.ForeColor = Accent;
         link.BackColor = Surface;
         link.TextAlign = ContentAlignment.MiddleLeft;
+        var find = ActionButton(right, "Find files", 221, 250, 126, 31, false, () => {
+            install = LocalFiles.Game(install);
+            archive = LocalFiles.Archive(archive);
+            Home();
+        });
+        find.Font = Face(14, true);
+        tips.SetToolTip(find, "Look for StarCraft, the original map pack in Downloads or a ZIP next to the launcher.");
         var silent = Place(right, new CheckBox { Text = "Mute briefing and game audio", ForeColor = Title,
             Font = Face(15), Checked = mute, Cursor = Cursors.Hand }, 28, 284, 320, 28);
         silent.CheckedChanged += delegate { mute = silent.Checked; };
@@ -99,8 +106,10 @@ internal sealed partial class CampaignWindow {
         views.CheckedChanged += delegate { storyViews = views.Checked; };
         tips.SetToolTip(views, "Both players must opt in. Clear this to use the map pack's original camera settings.");
         Box(right, 26, 345, 320, 1, Hairline);
-        fileStatus = Caption(right, notice.Length == 0 ?
-            "Use build 13515 and the original v1.2.3.35 ZIP." : notice, 26, 350, 320, 50, 14,
+        string hint = String.IsNullOrWhiteSpace(install) ? "Browse to your StarCraft folder. This launcher needs build 13515." :
+            String.IsNullOrWhiteSpace(archive) ? "Download v1.2.3.35 from ModDB, leave it zipped, then choose Find files." :
+            "Both paths are filled in. Check files to confirm your game and map versions.";
+        fileStatus = Caption(right, notice.Length == 0 ? hint : notice, 26, 350, 320, 50, 14,
             notice.Length == 0 ? Dim : Accent);
         ActionButton(right, "Check files", 26, 412, 321, 44, false, () => Request("check", ""));
     }
@@ -261,6 +270,7 @@ internal sealed partial class CampaignWindow {
 
     void Request(string op, string invite) {
         var area = Screen.FromControl(this).WorkingArea;
+        install = LocalFiles.Normalize(install);
         if (op != "check") typedInvite = "";
         AcceptButton = null;
         body.Enabled = false;

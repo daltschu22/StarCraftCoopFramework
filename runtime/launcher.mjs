@@ -52,11 +52,18 @@ export function localRuntime() {
 }
 
 export async function verifyInputs(install, archive) {
+  if (!install) throw Error('Choose your StarCraft folder or use Find files to look for it.')
   checkInstall(install)
-  const wrong = 'Select the original ' + pack + ' in ZIP format.'
+  const wrong = 'Choose the original ' + pack + ' from ModDB. Keep the ZIP intact.'
+  if (!archive) throw Error(wrong)
+  let info
   try {
-    if (statSync(archive).size !== 516918152 || await digest(archive) !== packHash) throw Error(wrong)
-  } catch { throw Error(wrong) }
+    info = statSync(archive)
+  } catch { throw Error('Cannot find the campaign ZIP. Use Find files after downloading it or choose Browse.') }
+  if (info.isDirectory()) throw Error('Choose the campaign ZIP file itself. Only the launcher ZIP needs extracting.')
+  if (!info.isFile() || info.size !== 516918152) throw Error(wrong)
+  const hash = await digest(archive).catch(() => { throw Error('Cannot read the campaign ZIP. Finish downloading it to a local folder and try again.') })
+  if (hash !== packHash) throw Error('This ZIP differs from the verified campaign. Download ' + pack + ' again from ModDB.')
 }
 
 export function sessionOptions(runtime, { install, archive, preferences, version, store, work, emit }) {
@@ -97,8 +104,7 @@ async function main() {
   const runtime = localRuntime()
   function home() {
     send('home', { version: version.slice(0, 10), interfaces: interfaces(),
-      archive: settings.archive ?? join(homedir(), 'Downloads', pack),
-      install: settings.install ?? String.raw`C:\Program Files (x86)\StarCraft`, muted: Boolean(settings.muted),
+      archive: settings.archive ?? '', install: settings.install ?? '', muted: Boolean(settings.muted),
       views: settings.views !== false, campaigns: store.list().filter(c => !c.completed),
       missions: [...maps.values()].map(m => ({ id: m.id, title: m.title, races: [m.first_race, m.second_race] })) })
   }
