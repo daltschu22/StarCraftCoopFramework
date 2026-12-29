@@ -26,3 +26,24 @@ The runner uses the same native launch package as the [pinned app](https://githu
 Each launch gets its own temporary data directory. The runner looks for one startup and exactly 32 distinct, known records with matching build and bitness. It replaces `evidence/loaded-13515-<arch>.tsv` only after validation and a clean exit. Failure leaves any previous evidence intact. Only the build, bitness, query name and Boolean go into the file. The runner removes its temporary logs. Never commit full client logs or crash dumps.
 
 An unresolved query rules out relying on that lookup. A resolved query still needs a behavior check before using it for transitions. The startup probe cannot tell whether a map executes a particular trigger in multiplayer.
+
+## Two-client check
+
+Close StarCraft first. Use Python 3 on PATH and keep your own `CoopCampaign_v1.2.3.35.zip` in Downloads. After building the debug DLLs above, run these commands in PowerShell.
+
+```powershell
+. .\windows\env.ps1
+cargo build --locked --manifest-path relay\Cargo.toml
+node windows/pair.mjs T02 x86_64 480
+```
+
+Each run starts two real games with distinct temporary data directories and independently verified copies of the selected map. The runner uses the pinned ShieldBattery packages and a private, two-player Rally Point relay bound to loopback. Session keys are passed by pipe and lost when the runner exits. No public account, external relay, solo save or open LAN port is needed.
+
+The final argument is a positive multiple of 240 frames. A pass requires both games to reach the simulation, agree on the two identities and their assigned map slots, and produce identical sync hashes and trigger timers at frame zero and each 240-frame sample. The runner then closes its own processes and removes the temporary directories. These samples cannot establish which triggers ran, the outcome of a mission or behavior across two computers.
+
+| Map | Build 13515 clients | Confirmed slots | Last matching sample |
+| --- | --- | --- | --- |
+| T02 | x64 pair | P1, P2 | 480 |
+| T03 | x64 pair | P2, P3 | 480 |
+| BZ03 | x64 pair | P4, P8 | 480 |
+| T02 | x86 pair | P1, P2 | 240 |

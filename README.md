@@ -2,7 +2,7 @@
 
 Build a co-op campaign inside StarCraft 1 and Brood War. Two people should be able to start an episode together, watch the briefings, play, retry, and continue without setting up a lobby for every mission.
 
-**Current state** — The local coordinator stages verified maps and saves two-player decisions across restarts. Both Windows ShieldBattery debug builds resolved all 32 startup queries on build 13515. The startup check stops before gameplay. The coordinator still takes manual reports.
+**Current state** — Two local StarCraft clients can join a private match on build 13515. The [paired check](windows/README.md#two-client-check) compares the actual human slots, network roster and simulation every 240 frames. The separate checkpoint walkthrough still takes manual reports.
 
 ## Continue on Windows
 
