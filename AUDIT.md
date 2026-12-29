@@ -18,7 +18,9 @@ node windows/pair.mjs BZ03 x86_64 240 BZ04g
 node windows/pair.mjs BZ03 x86_64 240 under-fire
 ```
 
-When the fourth argument is omitted the runner plays an opening on the unmodified map. The `idle` case keeps playing the original without orders. Other cases use an isolated diagnostic map for each client, check that both copies match, then play until the game reports its result. The diagnostic sets up a situation such as losing a hero or reaching a timer boundary. It cannot insert victory, defeat, display-text or set-next-scenario actions. It checks every source trigger byte for byte in its original order against the selected baseline. The BZ02 compatibility baseline changes one wait flag as detailed below. Both copies are removed on exit. Diagnostic runs never update a player's campaign save.
+When the fourth argument is omitted the runner plays an opening on the unmodified map. The `idle` case keeps playing the original without orders. Other cases use an isolated diagnostic map for each client, check that both copies match, then play until the game reports its result. The diagnostic sets up a situation such as losing a hero or reaching a timer boundary. It cannot insert victory, defeat, display-text or set-next-scenario actions. It checks every source trigger byte for byte in its original order against the selected baseline. The corrected baselines move one P07 record, mirror two P10 startup actions or change one BZ02 wait flag as detailed below. Both copies are removed on exit. Diagnostic runs never update a player's campaign save.
+
+If a run stops after synchronization, the runner identifies each client's last observed frame, pending test step, last original trigger change and any dialog. A pending test step can also mean that a test condition was too strict. Check the last original record and its consequences in the retained local failure log before changing a mission.
 
 ## What counts as a pass
 

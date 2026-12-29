@@ -9,7 +9,7 @@ import { createInterface } from 'node:readline'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { dependency, install, launcher, verifyBuild } from './probe.mjs'
 import { checkRun } from './checks.mjs'
-import { maps } from './results.mjs'
+import { maps, observed } from './results.mjs'
 import { gameSetup, stage, users } from '../runtime/mission.mjs'
 
 const root = resolve(import.meta.dirname, '..')
@@ -232,12 +232,21 @@ export async function run(id, arch, goal, test) {
         return finish()
       }
     }
-    if (test && peers[0].proofs.length) {
-      const missing = peers[0].proofs.filter(([, key]) => !peers[0].observations.some(
-        ([kind, value]) => kind === 'TRIG' && value.split(' ')[3] === key))
-      if (missing.length) throw Error('Did not reach ' + missing[0][0])
-    }
-    throw Error('Two-client startup did not pass')
+    if (!live) throw Error('Two-client startup did not pass')
+    // A stalled mission after the two games synchronized needs a different
+    // diagnosis from a lobby that never started. Show both clients and keep
+    // the game log, trigger text and player details out of the summary.
+    const progress = peers.map(p => {
+      const { states, triggers } = observed(id, p.observations)
+      const done = new Set(triggers.filter(t => !t.row && t.action === 64).map(t => t.signature))
+      const pending = p.proofs.find(([, key]) => !done.has(key))
+      const entry = triggers.findLast(t => t.row)
+      return ['client ' + (p.index + 1), 'frame ' + (states.at(-1)?.frame ?? '?'),
+        pending ? 'waiting for ' + pending[0] : test ? 'waiting for result' : 'waiting for opening sample',
+        entry && 'last record ' + entry.row.record + ' at ' + entry.frame,
+        p.dialog && 'dialog ' + p.dialog].filter(Boolean).join(', ')
+    })
+    throw Error('Incomplete run after sync. ' + progress.join(' / '))
   } finally {
     for (const p of peers) send(p, 'quit')
     const stopped = await Promise.allSettled(peers.map(async p => {
