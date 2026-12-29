@@ -20,6 +20,7 @@ const groups = {
   journeys: ['T02:rescue-first', 'T02:rescue-second', 'T03:warnings', 'T01:rally-first',
     'T01:rally-second', 'T04:security-first', 'T04:security-second'],
   defense: ['T03:full-clock'],
+  shortcut: ['T03:no-shortcut'],
   economy: ['P10:supply', 'T07:delivery', 'BP03:relief'],
   victories: [...maps.values()].filter(m => m.next !== 'branch')
     .map(m => m.id + (m.id === 'T03' ? ':survive' : ':win')),

@@ -97,6 +97,16 @@ def journey(mission, case, data, action):
         step("one-minute", 126, [countdown(60)])
         step("evacuation", 150, [countdown(45)], *([timer(4)] if fast else []))
         step("dropships", 150, [countdown(0), own(20, 11, 5)])
+    elif mission == "T03" and case == "no-shortcut":
+        # Record 4's switch-writing action is disabled in this release.
+        # Destroy the hatcheries with ample time left. Only the standard
+        # countdown ending should run, never the early route in record 5.
+        step("hatcheries", 54, [switch(0), switch(1, False), own(19, 131)],
+             action(22, player=19, unit=131))
+        step("cleared", 66, [condition(2, 19, 131, 0, op=1), switch(1, False)])
+        step("still-defending", 100, [condition(2, 19, 131, 0, op=1),
+                                      switch(1, False), condition(1, amount=1600)], timer(4))
+        step("extraction", 100, [countdown(0), own(20, 11, 5)])
     elif mission == "T04" and case in ("security-first", "security-second"):
         for j, zone in enumerate((28, 27, 26, 29)):
             player = (lead, follow)[j % 2]

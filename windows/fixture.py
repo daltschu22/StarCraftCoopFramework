@@ -105,7 +105,7 @@ def drive(mission, case):
 def arrange(data, mission, case, steps=None):
     original = list(triggers(data))
     multi = case.startswith(("rally-", "rescue-", "security-")) or case in (
-        "warnings", "full-clock", "supply", "delivery", "relief")
+        "warnings", "full-clock", "no-shortcut", "supply", "delivery", "relief")
     if multi:
         from journey import journey
         additions, proofs = journey(mission, case, data, action)

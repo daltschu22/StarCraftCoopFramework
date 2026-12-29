@@ -1,0 +1,234 @@
+id	outcome	record	prerequisite_records	switches	blocked_required	inspect_alternatives
+T01	loss	1				
+T01	win	2				
+T01	loss	5				
+T01	loss	8				
+T02	loss	7				
+T02	win	15				
+T03	win	5		1	1	
+T03	win	7	1	0		
+T03	loss	8				
+T03	loss	9				
+T04	loss	2				
+T04	win	5	4	4		
+T04	loss	23				
+T05	loss	1				
+T05	loss	7				
+T05	loss	8				
+T05	win	13				
+T06	loss	2				
+T06	win	3				
+T06	loss	5				
+T06	loss	6				
+T07	loss	1				
+T07	win	3				
+T07	loss	6				
+T08	loss	1	24	4		
+T08	win	2				
+T08	loss	4				
+T09	win	1				
+T09	loss	4				
+T09	loss	5				
+T09	loss	6				
+T10	loss	1				
+T10	win	2				
+T10	loss	5				
+Z01	loss	1				
+Z01	win	3				
+Z02	loss	1				
+Z02	win	2				
+Z02	loss	7	6	0		
+Z03	win	5	1,3	7		
+Z03	loss	6				
+Z04	loss	1				
+Z04	win	5				
+Z04	loss	7	2,8	0		
+Z04	win	10				
+Z05	loss	1				
+Z05	win	6				
+Z06	loss	1				
+Z06	win	6	3,5	0,1		
+Z06	loss	7				
+Z07	loss	1				
+Z07	win	3				
+Z08	loss	1				
+Z08	loss	2				
+Z08	loss	14				
+Z08	loss	15				
+Z08	loss	16				
+Z08	win	23				
+Z09	loss	1				
+Z09	win	2				
+Z10	loss	1				
+Z10	win	4				
+P01	loss	1				
+P01	loss	3				
+P01	win	5				
+P02	loss	1				
+P02	loss	2	10	4		
+P02	win	4				
+P03	loss	1				
+P03	win	3				
+P04	loss	2				
+P04	loss	3	13	13		
+P04	loss	4				
+P04	win	6				
+P05	loss	1				
+P05	loss	2				
+P05	win	5				
+P06	loss	1				
+P06	loss	8				
+P06	win	15				
+P07	loss	1				
+P07	loss	2				
+P07	loss	3				
+P07	win	11	5,7	0,4		
+P08	loss	1				
+P08	loss	2	3	13		
+P08	win	12	4	46		
+P09	loss	1				
+P09	loss	2				
+P09	loss	3				
+P09	win	9	5,6	0,1		
+P10	loss	3				
+P10	loss	4				
+P10	loss	5				
+P10	win	6				
+BP01	loss	20				
+BP01	win	104	101,102	44,45		
+BP02	win	3				
+BP02	loss	5				
+BP02	loss	6	4	0		
+BP02	win	37	18	10		
+BP03	loss	4				
+BP03	win	36	35	8		
+BP04	loss	19	18	6		
+BP04	loss	22	21	99		
+BP04	win	30	23,24	7,255		
+BP05	win	1	4,23,51,68,85,100	1,2,3,4,5,255		
+BP05	loss	5				
+BP06	loss	8				
+BP06	win	18				
+BP07	win	2	13,15,23,27,33	11,18,20,255		
+BP07	loss	32				
+BP08	loss	5				
+BP08	loss	6				
+BP08	loss	7				
+BP08	loss	8				
+BP08	win	31	9,10,11,12,29	0,1,2,254,255		
+BT01	loss	10	7	4		
+BT01	loss	11				
+BT01	win	12				
+BT02	win	1	15,26,27,28,29,30,31,33,34,35,36,37,38,39,40,41,54,59,63,64	0,2,3,4,5,6,7,8,9,10,11,12,15,16,17,18		
+BT02	loss	2	15,26,27,28,29,30,31,33,34,35,36,37,38,39,40,41,54,59,63,64	0,2,3,4,5,6,7,8,9,10,11,12,15,16,17,18		
+BT02	loss	3	15,26,27,28,29,30,31,33,34,35,36,37,38,39,40,54,59,63	3,4,5,6,7,8,9,10,11,12,15,16,17,18		
+BT02	loss	4	15,26,27,28,29,30,31,33,34,35,36,37,38,39,40,54,59	4,5,6,7,8,9,10,11,12,15,16,17,18		
+BT03	loss	5	4	1		
+BT03	loss	6	17	0		
+BT03	win	24	21	5		
+BT04	loss	2				
+BT04	win	31	8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30	0,1,2,3,4,5,6,7,8,9,10,11		
+BT05a	loss	7				
+BT05a	win	52	49,53	50,51		
+BT05a	win	61	49,53	50,51		
+BT05b	loss	7				
+BT05b	win	32	26,30	10,11		
+BT05b	win	34	26,30	10,11		
+BT06	win	8				
+BT06	loss	9	23	3		
+BT06	win	26				
+BT07	win	7				
+BT07	loss	151	5,8	41,44		
+BT07	loss	166	162,163,164,165	47,48,49,50		
+BT07	loss	194	193	253		
+BT08	loss	3				
+BT08	win	76	48,49,52,53,75	12,13,14,254,255		
+BZ01	win	72	1,67,69,70,71	19,50,55,254		
+BZ01	loss	85	77,78	253		
+BZ02	win	49				
+BZ02	loss	69	45	20		
+BZ03	loss	9				
+BZ03	loss	10	11	0		
+BZ03	win	17				
+BZ03	win	18				
+BZ03	win	19				
+BZ03	win	20				
+BZ03	win	21				
+BZ03	win	22				
+BZ03	win	24				
+BZ03	win	25				
+BZ03	win	26				
+BZ03	win	27				
+BZ03	win	28				
+BZ03	win	29				
+BZ03	win	30				
+BZ03	win	31				
+BZ03	win	32				
+BZ03	win	33				
+BZ03	win	34				
+BZ03	win	35				
+BZ03	win	36				
+BZ03	win	37				
+BZ03	win	38				
+BZ04a	win	9	6,8	0,255		
+BZ04a	loss	10				
+BZ04b	win	9	6,8	0,255		
+BZ04b	loss	10				
+BZ04c	win	9	6,8	0,255		
+BZ04c	loss	10				
+BZ04d	win	9	6,8	0,255		
+BZ04d	loss	10				
+BZ04e	win	9	6,8	0,255		
+BZ04e	loss	10				
+BZ04f	win	9	6,8	0,255		
+BZ04f	loss	10				
+BZ04g	win	9	6,8	0,255		
+BZ04g	loss	10				
+BZ04h	win	9	6,8	0,255		
+BZ04h	loss	10				
+BZ04i	win	9	6,8	0,255		
+BZ04i	loss	10				
+BZ04j	win	9	6,8	0,255		
+BZ04j	loss	10				
+BZ04k	win	9	6,8	0,255		
+BZ04k	loss	10				
+BZ04l	win	9	6,8	0,255		
+BZ04l	loss	10				
+BZ04m	win	9	6,8	0,255		
+BZ04m	loss	10				
+BZ04n	win	9	6,8	0,255		
+BZ04n	loss	10				
+BZ04o	win	9	6,8	0,255		
+BZ04o	loss	10				
+BZ04p	win	9	6,8	0,255		
+BZ04p	loss	10				
+BZ04q	win	9	6,8	0,255		
+BZ04q	loss	10				
+BZ04r	win	9	6,8	0,255		
+BZ04r	loss	10				
+BZ04s	win	9	6,8	0,255		
+BZ04s	loss	10				
+BZ04t	win	9	6,8	0,255		
+BZ04t	loss	10				
+BZ04u	win	9	6,8	0,255		
+BZ04u	loss	10				
+BZ05	loss	10	9	99		
+BZ05	win	18	8	255		
+BZ06	win	2				
+BZ06	loss	3				
+BZ07	loss	2				
+BZ07	loss	5				
+BZ07	win	14	7,8,9,10,11,12,13	0,1,2,3,4,5,6		
+BZ08	loss	5				
+BZ08	loss	10				
+BZ08	loss	11				
+BZ08	loss	12				
+BZ08	win	32	25,26,31	3,51,55		
+BZ09	loss	4				
+BZ09	loss	5	3	0		
+BZ09	win	27	3,8,18,21,22,23,26	0,1,2,4,7,8,51,52		
+BZ10	win	1	4,14,15,16	0,1,2,3,4,5,255		
+BZ10	loss	3				
+BZ10	loss	21				
+BZbonus	loss	3	31	3		
+BZbonus	win	10				

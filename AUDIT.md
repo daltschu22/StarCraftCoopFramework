@@ -42,6 +42,7 @@ Run one suite at a time, e.g. `node windows/sweep.mjs core x86_64`. The runner c
 | `core` | 13 progression, retry and disagreement exercises |
 | `journeys` | Seven multi-step runs on T01–T04, including both arrival orders |
 | `defense` | Full T03 mission clock, with the starting buildings protected |
+| `shortcut` | Clear enemy hatcheries with time remaining and check whether T03 ends early |
 | `economy` | Scripted starting army on P10, carrier on T07 and delayed base on BP03 |
 | `quick` | Four representative cases for the other architecture |
 | `splits` | All 21 possible BZ03 ownership variants |
@@ -61,3 +62,9 @@ Pass `--resume` after interruption to reuse locally recorded observations. The g
 - T02 enters the base with one commander, checks the split, reinforcements and outpost, then sends a scout to the infested base. The alternate run changes the leading commander and scout type. The final destruction input waits for contact.
 - T03 checks the 1,800-second countdown, warnings at ten, five and one minute, and five evacuation transports. The short run moves the timer just past the long gaps. The full defense run leaves it alone. Protected buildings let the scripts run unattended, so this exercise cannot measure combat difficulty.
 - T04 alternates commanders at four security zones and checks the data download, then repeats with the roles reversed.
+
+## Switch dependencies
+
+Run `python windows/switch_paths.py` to rebuild [the switch paths](evidence/switch-paths.tsv) for 233 human victory and defeat records. Of these, 75 depend on at least one switch being set. Starting from cleared switches, the script repeatedly finds enabled producers whose own positive switch conditions could be met. It follows the original records, including computer-owned ones. It ignores timing, turns, combat, other condition types and requirements for switches to remain clear. A possible chain still needs a game test.
+
+One outcome has an unmet positive switch requirement. T03 record 5 requires zero enemy hatcheries, time remaining and switch index 1. The action in record 4 that would set that switch is disabled in v1.2.3.35. The timed evacuation uses record 7 and a different switch. This audit leaves the optional early route disabled.

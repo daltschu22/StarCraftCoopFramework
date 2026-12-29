@@ -80,7 +80,8 @@ export function checkRun(id, test, goal, peers) {
       bothAt(15, 12)
     }
     if (id === 'T03') {
-      for (const n of [1, 2, 3, 10]) bothAt(n, 64)
+      for (const n of test === 'no-shortcut' ? [1] : [1, 2, 3, 10]) bothAt(n, 64)
+      requireThat(!numbers.includes(5), 'Disabled T03 early ending ran unexpectedly')
       bothAt(7, 7)
       requireThat(states.some(s => s.timer === 1800), 'Original timer did not start')
       if (test === 'full-clock') requireThat(end >= 28800, 'Defense ended early')
