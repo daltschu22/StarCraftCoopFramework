@@ -155,6 +155,21 @@ jobs:
         run: |
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]] || { echo "Expected a version tag such as v1.2.0 or v1.2.0-rc.1"; exit 1; }
           sha256sum --strict --check Campaign-Coop-*-SHA256.txt Coop-Map-Kit-SHA256.txt
+          exe=(Campaign-Coop-*.exe)
+          [[ ${#exe[@]} == 1 && -f "${exe[0]}" ]] || { echo 'Expected one player EXE'; exit 1; }
+          base="https://github.com/$GITHUB_REPOSITORY"
+          download="$base/releases/download/$TAG"
+          notes=$(cat <<EOF
+          **[Download the launcher EXE]($download/${exe[0]})** on both 64-bit Windows PCs. Install StarCraft through Battle.net and close the game. Connect to the same private network or VPN.
+
+          - **Custom maps** → **Open file…** or **Open folder…** for your own map or campaign.
+          - **StarCraft campaigns** → **Choose map ZIP…** for the six community campaigns. Keep the [ModDB ZIP](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update) intact. One pack covers Regular and Easy.
+
+          Click **Check files** on each PC. The host chooses the mission and difficulty, opens the room and shares the invitation privately. StarCraft starts when both players click **Ready to play**.
+
+          The player ZIP is an alternative to the EXE. The [map kit]($download/Coop-Map-Kit.zip) is optional for authors. [Player guide]($base/blob/$GITHUB_SHA/PLAY.md) · [Build a campaign]($base/blob/$GITHUB_SHA/custom/AGENTS.md#build-a-custom-campaign)
+          EOF
+          )
           # Build on main so future versions can restore the native caches.
           # Creating a new ref with GITHUB_TOKEN cannot move an existing tag
           # or trigger a second push build of these same files.
@@ -164,6 +179,6 @@ jobs:
           fi
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
             --title "StarCraft Coop Framework $TAG" \
-            --notes "Download the Campaign-Coop EXE on both Windows PCs. Each player needs StarCraft and the same maps. Choose Custom map for your own games. Only the six community campaigns need the ModDB pack. The Coop-Map-Kit ZIP is optional for authors. [Setup and play](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/PLAY.md)" \
+            --notes "$notes" \
             Campaign-Coop-*.exe Campaign-Coop-*.zip Campaign-Coop-*-SHA256.txt \
             Coop-Map-Kit.zip Coop-Map-Kit-SHA256.txt

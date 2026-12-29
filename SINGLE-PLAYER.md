@@ -42,11 +42,11 @@ Four maps have in-game text that does not match one or both commander scripts. P
 
 ### Optional story cameras
 
-Both players can enable the original camera cues in Z04, P01, P10, BP01 and BP04. The launcher uses the pack's normal views when either player opts out. In-game dialogue, objectives, army placements and difficulty stay the same.
+The launcher enables original camera cues by default in Z04, P01, P10, BP01 and BP04. If either player turns off **Move the camera to story scenes** in **Game settings**, both players use the pack's normal views. In-game dialogue, objectives, army placements and difficulty stay the same.
 
 The [camera measurements](evidence/camera-targets-13515-x86_64.tsv) compare nine cues per commander with each client's own visible area. Both games had to finish the corresponding record. Within two simulation frames the intended point had to be visible and the viewport had to be centered to within one eight-pixel scroll step, allowing for the edges of the map. All 18 measurements showed a change in position, with the target reached within one frame on each client.
 
-For Z04 and BP04 the test waits for the arrival scene. In P01 it rescues the hero and checks both bases, the seventh worker and the cannon warning. BP01 visits the outpost before the gate and shuttle. P10 checks the introduction under an early attack. These [local tests](windows/README.md#camera-positions) cover the five opt-in changes on the tested display configuration.
+For Z04 and BP04 the test waits for the arrival scene. In P01 it rescues the hero and checks both bases, the seventh worker and the cannon warning. BP01 visits the outpost before the gate and shuttle. P10 checks the introduction under an early attack. These [local tests](windows/README.md#camera-positions) cover all five changes on the tested display configuration.
 
 ## Read the evidence
 
