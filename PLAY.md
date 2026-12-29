@@ -2,7 +2,7 @@
 
 ## Playing a custom map
 
-If your launcher has **Custom map…**, open a trusted two-player `.scm` or `.scx`, a `campaign.json` or a ZIP built with the map kit. Both players need the same map or pack, the same launcher and StarCraft. Compare the pack codes, then select **Check files**. The host can pick Easy only for missions that include an Easy map. Connect over the same private network as described below. Custom maps do not require the reference map download.
+Both players need StarCraft and the same launcher EXE from [GitHub Releases](https://github.com/daltschu22/starcraft-coop/releases). Choose **Custom map…** to open a trusted two-player `.scm` or `.scx`, a `campaign.json` or a ZIP built with the map kit. **Folder…** beside that button opens an unpacked custom campaign. Compare the pack codes, then select **Check files**. The host can pick Easy only for missions that include an Easy map. Connect over the same private network as described below. Custom maps need no ModDB download. Select **ModDB** to switch back to the six campaigns.
 
 ## Before you play the ModDB reference campaign
 
@@ -12,7 +12,7 @@ Follow these steps on **each 64-bit Windows PC**. You can use different folders 
 2. Create a folder named `Campaign Co-op` somewhere you can write to, such as Documents.
 3. Open [GitHub Releases](https://github.com/daltschu22/starcraft-coop/releases). Both players should choose the same release. Expand **Assets** and save the `Campaign-Coop-<build>.exe` file to your new folder.
 4. Download [the co-op campaign from ModDB](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update). Move the entire `CoopCampaign_v1.2.3.35.zip` file into the same folder. Leave the ZIP intact. No difficulty add-ons are required.
-5. Open the launcher EXE. In **Local files**, click **Check files**. The launcher saves your file locations and displays **StarCraft and all 78 maps verified.**
+5. Open the launcher EXE. Under **Campaign source**, click **Check files**. The launcher saves your file locations and displays **StarCraft and all 78 maps verified.**
 6. Connect both PCs to the same private network. If playing remotely, join the same private VPN with IPv4 connectivity. Host a room through the launcher.
 
 Your folder should look like this. The numbers and letters in the EXE name vary by release.
@@ -27,7 +27,7 @@ Campaign Co-op/
 
 - **StarCraft wasn't found.** Click **Browse** and select the StarCraft folder that contains `x86_64`. A common location is `C:\Program Files (x86)\StarCraft`.
 - **The map ZIP is elsewhere.** Click **ZIP** and select it. If you just moved it beside the EXE, click **Find files**.
-- **The maps are already installed.** Click **Folder** and select the parent folder containing both `CoopCampaign` and `CoopCampaignbw`. You can skip the map ZIP if the files match.
+- **The maps are already installed.** Select **ModDB** if a custom campaign is open. Click **Folder** beside **ZIP** and select the parent folder containing both `CoopCampaign` and `CoopCampaignbw`. You can skip the map ZIP if the files match.
 - **You downloaded the launcher ZIP.** Use **Extract All** on the `Campaign-Coop-<build>.zip` file from [GitHub Releases](https://github.com/daltschu22/starcraft-coop/releases). Keep the extracted files together. Place the unopened ModDB map ZIP next to `Campaign Co-op.exe` in the extracted folder. Open that EXE.
 
 After changing a path, choose **Check files** again.

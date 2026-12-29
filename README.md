@@ -1,28 +1,8 @@
-# StarCraft Co-op
+# StarCraft Campaign Co-op
 
-Make a two-player StarCraft or Brood War mission in your usual editor. Open the map directly with a friend or link several maps into a campaign with briefings, difficulty choices, retries, branches and saved progress.
+Play the six StarCraft and Brood War campaigns with a friend. Each of you commands your own army. Stay together through briefings, retries and branching missions, or [play your own maps](#play-your-own-maps).
 
-## Make your own maps
-
-Custom support is a **local Windows preview** on this branch. Use the [preview build instructions](windows/README.md#build-the-map-kit-and-player-preview) or extract the two preview ZIPs. The existing public launcher may lack these controls.
-
-1. **Author** — Export an ordinary `.scm` or `.scx` for **Use Map Settings**. Give two allied humans starting positions and a shared way to win and lose. A working two-player mission can stay as it is. A melee layout will need mission rules.
-2. **Package** — For one mission, share the same map directly. For a campaign, number the files in play order and use `Coop-Map-Kit.zip` to make a single ZIP. A `campaign.json` is optional. See the [authoring guide](custom/AGENTS.md) for variants, briefings and branches.
-3. **Play** — Both players extract `Coop-Player-Preview.zip`, open the EXE and choose **Custom map…**. Select the map or campaign ZIP, compare pack codes and click **Check files**. Follow the [player guide](custom/PLAY.md) to open a private room. Custom maps need no ModDB downloads.
-
-### Ask your agent to convert your maps
-
-Give your agent this repository and the folder with your maps. For example, open the repo in your agent and say
-
-> Convert the maps in `C:\Maps\My Project` to work with this repo.
-
-[AGENTS.md](AGENTS.md) points to the [conversion playbook](custom/MAP-READINESS.md). The agent works on copies, checks the changes and packages compatible missions. It should flag design decisions and anything that needs two players to test. For maps already ready for co-op, just ask it to package them.
-
-## Reference campaign on ModDB
-
-Play the six StarCraft and Brood War campaigns with a friend. The reference campaign uses the community's maps with the launcher's fixes, difficulty options and camera adjustments. In the preview choose **ModDB** to switch back from a custom pack. For the public reference release, follow the steps below.
-
-### Set up both PCs
+## Set up both PCs
 
 Both players follow these steps on their own **64-bit Windows** PC.
 
@@ -33,7 +13,7 @@ Both players follow these steps on their own **64-bit Windows** PC.
 
 Already installed the maps or prefer the launcher ZIP? See [other setup options](PLAY.md#other-setup-options).
 
-### Play together
+## Play together
 
 Connect both PCs to the same home network. If you're playing from different places, join the same private VPN first.
 
@@ -44,6 +24,18 @@ Connect both PCs to the same home network. If you're playing from different plac
 At each briefing, the host can choose **Regular** or **Easy**, including on retries. Both players click **Ready to play**. Stay in the room to continue or retry. The host can resume a saved campaign from the beginning of the current mission.
 
 [Setup and troubleshooting](PLAY.md) · [What changes in co-op](SINGLE-PLAYER.md) · [Report an issue](CONTRIBUTING.md) · [Build from source](windows/README.md#build-player-downloads)
+
+## Play your own maps
+
+Both players follow steps 1 and 2 above. Open the same trusted two-player `.scm`, `.scx`, `campaign.json` or campaign ZIP with **Custom map…**. For an unpacked custom campaign, choose **Folder…** beside it. Compare the pack codes on both PCs, click **Check files** and [play together](#play-together). Custom maps need no ModDB download. Select **ModDB** to return to the six campaigns.
+
+### Make a campaign
+
+You can share one compatible map directly. For several missions, export **Use Map Settings** maps with two allied humans, starting positions and shared victory and defeat conditions. Number the files in play order or write a `campaign.json` with optional Easy maps, briefings and branches.
+
+Map authors can download `Coop-Map-Kit.zip` from [Releases](https://github.com/daltschu22/starcraft-coop/releases). Extract it and follow the [authoring guide](custom/AGENTS.md). Players only need the launcher and the maps.
+
+To use an agent, open this repository in your agent and ask it to follow the [conversion playbook](custom/MAP-READINESS.md). For example, “Convert the maps in `C:\Maps\My Project` to work with this repo.” It should preserve the originals and flag decisions that need a designer or a live playtest.
 
 ## Thanks to the campaign creators
 

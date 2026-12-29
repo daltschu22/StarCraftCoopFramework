@@ -77,6 +77,17 @@ jobs:
       - name: Verify filenames and checksums
         run: .\windows\verify-downloads.ps1 -Directory .\local\releases
 
+      - name: Build the optional map kit from the verified player runtime
+        run: |
+          $player = Get-Content -Raw .\local\release-package.json | ConvertFrom-Json
+          .\windows\build-custom.ps1 -KitOnly -Base $player.host
+          $kit = Get-Content -Raw .\local\custom.json | ConvertFrom-Json
+          $out = New-Item -ItemType Directory -Path .\local\author-download
+          $zip = Copy-Item -LiteralPath $kit.'Coop-Map-Kit' -Destination $out.FullName -PassThru
+          $hash = (Get-FileHash -LiteralPath $zip.FullName).Hash.ToLowerInvariant()
+          if ($zip.Name -cne 'Coop-Map-Kit.zip' -or $hash -cne $kit.'Coop-Map-Kit-SHA256') { throw 'Map kit verification failed' }
+          [IO.File]::WriteAllText((Join-Path $out.FullName 'Coop-Map-Kit-SHA256.txt'), "$hash  Coop-Map-Kit.zip`n", [Text.Encoding]::ASCII)
+
       - name: Upload only the EXE, ZIP and checksums
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -85,6 +96,17 @@ jobs:
             local/releases/Campaign-Coop-*.exe
             local/releases/Campaign-Coop-*.zip
             local/releases/Campaign-Coop-*-SHA256.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+      - name: Upload the optional map kit separately
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Coop-Map-Kit
+          path: |
+            local/author-download/Coop-Map-Kit.zip
+            local/author-download/Coop-Map-Kit-SHA256.txt
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
@@ -103,6 +125,11 @@ jobs:
           name: Campaign-Coop-Windows-x64
           path: downloads
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Coop-Map-Kit
+          path: downloads
+
       - name: Verify the transferred files and create the draft
         env:
           GH_TOKEN: ${{ github.token }}
@@ -111,8 +138,9 @@ jobs:
         shell: bash
         run: |
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]] || { echo "Expected a version tag such as v1.2.0 or v1.2.0-rc.1"; exit 1; }
-          sha256sum --strict --check Campaign-Coop-*-SHA256.txt
+          sha256sum --strict --check Campaign-Coop-*-SHA256.txt Coop-Map-Kit-SHA256.txt
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
             --title "Campaign Co-op $TAG" \
-            --notes "Choose the single-file EXE or extract the launcher ZIP. Both players need StarCraft and their own co-op maps. [Setup and play](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/PLAY.md)" \
-            Campaign-Coop-*.exe Campaign-Coop-*.zip Campaign-Coop-*-SHA256.txt
+            --notes "Both players should download the Campaign-Coop EXE or extract the launcher ZIP. Each PC needs StarCraft and the same maps. Only map authors need the optional Coop-Map-Kit ZIP. [Setup and play](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/PLAY.md)" \
+            Campaign-Coop-*.exe Campaign-Coop-*.zip Campaign-Coop-*-SHA256.txt \
+            Coop-Map-Kit.zip Coop-Map-Kit-SHA256.txt
