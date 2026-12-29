@@ -91,8 +91,17 @@ def drive(mission, case):
         return at(action(14, op=7, time=4))
     if mission == "BT04" and case in ("labs", "silos"):
         return at(action(22, player=17, unit=118 if case == "labs" else 108))
+    if mission == "BT04" and case in ("both", "labs-first", "silos-first"):
+        a, b = (action(22, player=17, unit=u) for u in (118, 108))
+        if case == "both":
+            return at(a, b)
+        if case == "silos-first":
+            a, b = b, a
+        # Damage the second target group while both players are listening
+        # to the first group's transmission. No route switches are seeded.
+        return at(a) + at(b, seconds=22)
     if mission == "BZ03":
-        counts = center_counts("BZ04g" if case == "under-fire" else case)
+        counts = center_counts("BZ04g" if case in ("under-fire", "contested") else case)
         # Set total minerals to 19,999, then cross the threshold eight seconds later.
         if sum(counts) == 5:
             # Replace P1's last Command Center at its original location. Only
@@ -161,17 +170,23 @@ def arrange(data, mission, case, steps=None):
     early = multi or (case in ("win", "loss") and mission != "T02")
     out = bytearray()
     for name, body in sections(data):
-        if name == b"MRGN" and mission == "T01" and (multi or case == "win"):
-            # Empty, buildable tiles between the starting command centers.
-            # The map moves its own region 2 to the first completed barracks.
+        if name == b"MRGN" and mission in ("T01", "P05") and (multi or case == "win"):
+            # Empty diagnostic destinations only. T01 uses buildable tiles
+            # between the bases. P05 uses the floor south of the cliff.
+            if mission == "T01":
+                areas = [(8, 1152, 1552), (11, 1088, 1872)]
+                width, height = 64, 48
+            else:
+                areas = [(20, 3472, 3504), (21, 3424, 3504), (22, 3512, 3504)]
+                width, height = 16, 16
             body = bytearray(body)
-            for index, x, y in ((8, 1152, 1552), (11, 1088, 1872)):
+            for index, x, y in areas:
                 offset = (index - 1) * 20
                 if body[offset:offset + 20] != bytes(20):
                     raise ValueError("Diagnostic region already occupied")
-                struct.pack_into("<4I", body, offset, x - 64, y - 48, x + 64, y + 48)
+                struct.pack_into("<4I", body, offset, x - width, y - height, x + width, y + height)
         if name == b"UNIT" and mission == "BZ03" and case != "loss":
-            stable = case != "under-fire"
+            stable = case not in ("under-fire", "contested")
             body = assign_centers(body, center_counts(case if stable else "BZ04g"), stable)
         if name == b"TRIG":
             body = additions + body if early else body + additions

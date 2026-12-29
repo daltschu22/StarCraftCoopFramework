@@ -47,6 +47,8 @@ const columns = ['id', 'test', 'frame', 'samples', 'changes', 'roles', 'records'
 if (group.some(test => test.startsWith('BZ03:') && test !== 'BZ03:loss')) {
   columns.push('bank_before', 'bank_at_goal', 'centers_before', 'centers_at_goal')
 }
+if (group.some(test => test.startsWith('BZ09:story-'))) columns.push('paused_at')
+columns.push('scenario_sha256', 'dll_sha256')
 const lines = [columns.join('\t')]
 const failures = []
 
@@ -76,6 +78,7 @@ for (const [index, item] of cases.entries()) {
   const stored = existsSync(file) && JSON.parse(readFileSync(file))
   let evidence = previous(stored, id, test, goal)
   if (evidence) {
+    evidence.scenario_sha256 = stored.scenario
     console.log(prefix, 'previous pass')
   } else {
     if (options.includes('--verify-only')) throw Error('Missing current passing observations for ' + item)
@@ -98,15 +101,16 @@ for (const [index, item] of cases.entries()) {
       failures.push(item)
       continue
     }
-    evidence = JSON.parse(pass)
+    const capture = JSON.parse(captured)
+    evidence = { ...JSON.parse(pass), scenario_sha256: capture.scenario }
     console.log(prefix, 'PASS', evidence.decision || '', 'frame', evidence.frame)
     writeFileSync(file + '.tmp', JSON.stringify({ build, source: maps.get(id).map_sha256,
-      observed: new Date().toISOString(), evidence, ...JSON.parse(captured) }) + '\n')
+      observed: new Date().toISOString(), evidence, ...capture }) + '\n')
     renameSync(file + '.tmp', file)
     rmSync(file + '.failed.log', { force: true })
   }
   if (evidence.id !== id || evidence.test !== (test ?? 'opening')) throw Error('Unexpected run in ' + file)
-  lines.push(columns.map(k => evidence[k] ?? '').join('\t'))
+  lines.push(columns.map(k => k === 'dll_sha256' ? build : evidence[k] ?? '').join('\t'))
 }
 if (failures.length) {
   console.error('Failed', failures.join(', '))

@@ -19,6 +19,12 @@ export const groups = {
   pickup: ['BP06:story-drone-first', 'BP06:story-probe-first'],
   emitter: ['BZ02:story-together', 'BZ02:story-carrier', 'BZ02:story-after',
     'BZ02:story-delayed', 'BZ02:story-overrun'],
+  objectives: ['P09:story-east', 'P09:story-west', 'BZ07:story-beacons', 'BZ07:story-backtrack',
+    'Z06:story-duel', 'P07:story-retreat', 'BZ10:story-terran', 'BZ10:story-protoss',
+    'BP08:story-ritual', 'BP08:story-collapse'],
+  vigil: ['BP08:story-vigil'],
+  boundaries: ['BZ03:contested', 'BT04:both', 'BT04:labs-first', 'BT04:silos-first',
+    'BZ09:story-300', 'BZ09:story-299'],
   defense: ['T03:full-clock'],
   idle: ['T07:idle', 'T03:idle'],
   intro: ['P10:supply', 'P10:overlap', 'P10:shared-start', 'P10:shared-late'],
@@ -32,3 +38,5 @@ export const groups = {
 
 // 'quick' repeats selected x64 cases on the 32-bit client.
 export const fullSuites = Object.keys(groups).filter(name => name !== 'quick')
+
+if (import.meta.main) console.log(JSON.stringify([...new Set(fullSuites.flatMap(name => groups[name]))]))

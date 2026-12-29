@@ -1,0 +1,143 @@
+"""Independently inventory what the diagnostic runner puts into each scenario.
+
+Only counts, action types, switch numbers and hashes are exported. No trigger
+text, audio, maps or per-player game data is needed in the resulting table.
+"""
+from collections import Counter
+import csv
+import hashlib
+import io
+import json
+import struct
+import subprocess
+
+from fixture import align_disruptor, arrange, common_intro
+from inventory import record_id
+from scenario import MAPS, ROOT, actions, conditions, scenario, sections, triggers
+
+
+def check_placements(mission, name, source, result):
+    if len(source) != len(result):
+        raise ValueError("Changed section size")
+    if name == b"MRGN" and mission in ("T01", "P05"):
+        allowed = {8, 11} if mission == "T01" else {20, 21, 22}
+        seen = set()
+        for pos in range(0, len(source), 20):
+            before, after = source[pos:pos + 20], result[pos:pos + 20]
+            if before == after:
+                continue
+            if before != bytes(20) or any(after[16:]):
+                raise ValueError("Diagnostic overwrote an existing location")
+            seen.add(pos // 20 + 1)
+        if seen == allowed:
+            return
+    if name == b"UNIT" and mission == "BZ03":
+        replacements = []
+        for pos in range(0, len(source), 36):
+            before, after = source[pos:pos + 36], result[pos:pos + 36]
+            if before == after:
+                continue
+            expected = bytearray(before)
+            if struct.unpack_from("<H", before, 8)[0] != 106 or after[16] not in (3, 7):
+                raise ValueError("Unexpected Command Center replacement")
+            expected[8], expected[16] = 130, after[16]
+            if after != expected:
+                expected[12] |= 16
+                expected[26] |= 16
+            if after != expected:
+                raise ValueError("Unexpected changes to unit properties")
+            replacements.append(before[16])
+        if replacements and replacements == [1, 6, 4, 5][:len(replacements)]:
+            return
+    raise ValueError("Unexpected section change")
+
+
+def inspect(mission, case, source):
+    original = list(triggers(source))
+    proofs, correction = [], ""
+    if case in ("opening", "idle"):
+        updated = source
+    else:
+        updated = arrange(source, mission, case, proofs)
+    records = list(triggers(updated))
+    # Check the original records independently from the generator, including
+    # their order. Only the one BZ02 Wait flag may differ within a record.
+    baseline = original
+    if mission == "BZ02" and case in ("story-together", "story-delayed", "story-overrun", "win", "loss"):
+        correction = "shared-disruptor"
+        baseline = list(triggers(align_disruptor(source)))
+        expected = bytearray(original[48])
+        expected[348] |= 2
+        if baseline != original[:48] + [bytes(expected)] + original[49:]:
+            raise ValueError("Unexpected target correction")
+    if records[:len(baseline)] == baseline:
+        extra = records[len(baseline):]
+    elif records[-len(baseline):] == baseline:
+        extra = records[:-len(baseline)]
+    else:
+        raise ValueError(f"{mission} {case} lost an original record")
+
+    if mission == "P10" and case in ("shared-start", "shared-late", "win", "loss"):
+        correction = "shared-intro"
+        if extra.pop() != common_intro(original[0]):
+            raise ValueError("Missing shared introduction")
+    pairs = list(zip(sections(source), sections(updated), strict=True))
+    changed = []
+    for (name, a), (other, b) in pairs:
+        if name != other:
+            raise ValueError("Changed section order")
+        if name != b"TRIG" and a != b:
+            check_placements(mission, name, a, b)
+            changed.append(name.decode("ascii"))
+
+    used = {a[5] for t in original for a in actions(t) if a[7] == 13}
+    used.update(c[6] for t in original for c in conditions(t) if c[5] == 11)
+    commands = [a for t in extra for a in actions(t)]
+    kinds = Counter(a[7] for a in commands)
+    writes = [a[5] for a in commands if a[7] == 13]
+    if set(kinds) - {13, 14, 22, 23, 24, 26, 39, 43, 44, 46, 48}:
+        raise ValueError("Unexpected diagnostic action")
+    seeded = set(writes) & used
+    if proofs:
+        keys = [record_id(t) for t in extra]
+        if (keys != [k for _, k in proofs] or set(keys) & {record_id(t) for t in original}
+                or len(set(keys)) != len(keys) or len(set(writes)) != len(proofs)
+                or len(writes) != len(proofs) or seeded):
+            raise ValueError(f"{mission} {case} ambiguous checkpoint or changed mission flag")
+        for index, t in enumerate(extra):
+            if index and not any(c[5] == 11 and c[4] == 2 and c[6] == writes[index - 1] for c in conditions(t)):
+                raise ValueError("Missing dependency on previous checkpoint")
+    category = "original" if source == updated else "journey" if proofs else "condition"
+    return dict(map=mission, case=case, category=category, compatibility=correction,
+                checkpoints=len(proofs), original_records=len(original), added_drivers=len(extra),
+                mission_switches=",".join(map(str, sorted(seeded))), timer_writes=kinds[14],
+                protection=kinds[43], input_actions=",".join(map(str, sorted(kinds))),
+                other_sections=",".join(changed), scenario_sha256=hashlib.sha256(updated).hexdigest())
+
+
+def inventory():
+    cases = json.loads(subprocess.check_output(["node", str(ROOT / "windows" / "cases.mjs")]))
+    if not cases or len(cases) != len(set(cases)):
+        raise ValueError("Missing or repeated exercise")
+    remaining = set(cases)
+    for mission in MAPS:
+        source = scenario(mission)
+        for item in cases:
+            name, _, case = item.partition(":")
+            if name == mission:
+                yield inspect(mission, case or "opening", source)
+                remaining.remove(item)
+    if remaining:
+        raise ValueError("Unrecognized missions")
+
+
+if __name__ == "__main__":
+    rows = list(inventory())
+    data = io.StringIO()
+    writer = csv.DictWriter(data, fieldnames=list(rows[0]), delimiter="\t", lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(rows)
+    (ROOT / "evidence" / "inputs.tsv").write_bytes(data.getvalue().encode("utf8"))
+    print(len(rows), "cases", dict(Counter(r["category"] for r in rows)))
+    print(sum(r["checkpoints"] for r in rows), "planned checkpoints")
+    print(sum(bool(r["mission_switches"]) for r in rows), "short cases set original switches")

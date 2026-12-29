@@ -45,10 +45,15 @@ def story(mission, case, first, second, lead, follow, step, action, move, add, t
         step("enemy-arrival", 45, [switch(4), own(18, 79)],
              action(43, player=18, unit=79, location=64, op=4),
              action(43, player=18, unit=65, location=64, op=4))
-        step("hero-alone", 80, [condition(3, 18, 65, 0, op=1, location=2)], move(18, 79, 2))
-        step("one-escort", 95, [bring(18, 79, 2)], move(lead, 65, 2))
+        # Clear the units guarding the extraction pad first. Otherwise the
+        # lone hero can pursue the defenders outside the pad before escort.
+        step("landing-zone", 68, [own(second, 79), own(3, 230)],
+             action(24, player=3, unit=229))
+        step("hero-alone", 80, [condition(3, 18, 65, 0, op=1, location=2)], move(second, 79, 20))
+        step("on-pad", 80, [bring(second, 79, 2)])
+        step("one-escort", 95, [bring(18, 79, 2)], move(lead, 65, 21))
         step("waiting", 100, [bring(lead, 65, 2), condition(3, 18, 65, 1, op=10, location=2)])
-        step("second-escort", 120, [bring(18, 79, 2), bring(lead, 65, 2)], move(follow, 65, 2))
+        step("second-escort", 120, [bring(18, 79, 2), bring(lead, 65, 2)], move(follow, 65, 22))
     elif mission == "BP06" and case in ("story-drone-first", "story-probe-first"):
         # The drone condition names P2, who has probes. Test whether the
         # actual P4 drone picks up the crystal and fires the fallback.
@@ -139,18 +144,21 @@ def story(mission, case, first, second, lead, follow, step, action, move, add, t
         late = case in ("story-after", "story-delayed")
         step("last-pen", 235 if late else 0, [own(second, 48), own(19, 190), switch(20)],
              action(24, player=18, unit=229) if case == "story-overrun" else action(22, player=19, unit=190))
-    elif mission == "BZ09" and case in ("story-bonus", "story-finale", "story-timeout"):
+    elif mission == "BZ09" and case in ("story-bonus", "story-finale", "story-timeout", "story-300", "story-299"):
         # Destroy the defending base to start the cutscene and release the
         # prisoner. Only the mission can set its choice and final switches.
-        late = case == "story-finale"
+        late = case in ("story-finale", "story-299")
         expire = case == "story-timeout"
+        # The original extraction pauses the mission clock 31 game seconds
+        # after this sample. The mission itself owns both sides of the cutoff.
+        clock = {"story-300": 331, "story-299": 330, "story-timeout": 10, "story-finale": 315}.get(case)
         step("clock", 18, [switch(0), switch(1), switch(2, False), switch(8, False),
                            condition(1, amount=1750), own(1, 231), own(7, 168)],
-             *([timer(10 if expire else 315)] if late or expire else []))
+             *([timer(clock)] if clock else []))
         if expire:
             step("too-late", 20, [switch(8), switch(2, False), countdown(6), own(1, 231)])
         else:
-            step("last-base", 48, [switch(8, late), switch(2, False), own(7, 168), own(1, 231)],
+            step("last-base", 48, [switch(8, case == "story-finale"), switch(2, False), own(7, 168), own(1, 231)],
                  action(24, player=1, unit=231))
             step("extraction", 48, [switch(2), switch(6), own(2, 69), own(7, 168)])
             step("shuttle", 48, [switch(53), own(7, 168)])

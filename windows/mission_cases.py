@@ -50,7 +50,7 @@ def conditions_for(mission, case, action):
         "P02": [remove(151, 19)],
         "P03": [remove(231, 14)],
         "P04": [create(79, 1), create(19, 1)],
-        "P05": [create(79, 2), create(65, 2, 2)],
+        "P05": [create(79, 20), create(65, 21), create(65, 22)],
         "P06": [create(75)],
         "P07": [switch(4)],
         "P08": [remove(168, 0)],

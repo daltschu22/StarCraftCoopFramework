@@ -16,6 +16,37 @@ const sets = new Map()
 const cases = new Map()
 const missing = []
 const decode = value => value ? value.split(',') : []
+function readTable(file) {
+  const [head, ...rows] = readFileSync(file, 'utf8').trimEnd().split(/\r?\n/).map(line => line.split('\t'))
+  return rows.map(fields => Object.fromEntries(head.map((name, i) => [name, fields[i] ?? ''])))
+}
+const inventory = readTable(join(evidence, 'inputs.tsv'))
+const inputsByCase = new Map(inventory.map(r => [r.map + ':' + r.case, r]))
+assert.equal(inventory.length, inputsByCase.size, 'Duplicate case in input inventory')
+const builds = new Set()
+const categories = { original: 0, journey: 0, condition: 0, seeded: 0, checkpoints: 0 }
+function verifyInput(key, row) {
+  const input = inputsByCase.get(key)
+  assert.ok(input && /^[a-f0-9]{64}$/.test(input.scenario_sha256), key + ' missing scenario digest')
+  assert.equal(row.scenario_sha256, input.scenario_sha256, 'Stale test scenario for ' + key)
+  assert.match(row.dll_sha256, /^[a-f0-9]{64}$/, key)
+  builds.add(row.dll_sha256)
+  const steps = decode(row.steps)
+  const count = Number(input.checkpoints)
+  if (input.category === 'original') {
+    assert.equal(row.scenario_sha256, maps.get(row.id).scenario_sha256, key)
+    assert.ok(!Number(input.added_drivers) && !input.compatibility && !input.other_sections, key)
+  } else if (input.category === 'journey') {
+    assert.ok(count > 0 && !input.mission_switches, key)
+    // T01 can discard the last trigger on the same frame as the verdict.
+    assert.ok(steps.length === count || (row.id === 'T01' && steps.length === count - 1), key)
+  } else {
+    assert.equal(input.category, 'condition', key)
+    assert.ok(Number(input.added_drivers) > 0, key)
+  }
+  if (input.category !== 'journey') assert.ok(!count && !steps.length, key)
+  return input
+}
 function byMap(id) {
   if (!sets.has(id)) {
     const records = new Map(recordRows.filter(r => r.map === id).map(r => [r.record, r]))
@@ -27,13 +58,8 @@ function byMap(id) {
 for (const suite of fullSuites) {
   const file = join(evidence, suite + '-13515-x86_64.tsv')
   if (!existsSync(file)) { missing.push(suite); continue }
-  const [header, ...lines] = readFileSync(file, 'utf8').trimEnd().split(/\r?\n/)
-  const keys = header.split('\t')
-  if (!keys.includes('second_finished')) { missing.push(suite); continue }
-  const rows = lines.map(line => {
-    const fields = line.split('\t')
-    return Object.fromEntries(keys.map((name, n) => [name, fields[n] ?? '']))
-  })
+  const rows = readTable(file)
+  if (!rows[0]?.dll_sha256) { missing.push(suite); continue }
   const inputs = rows.map(row => row.test === 'opening' ? row.id : row.id + ':' + row.test)
   assert.equal(new Set(inputs).size, inputs.length, 'Duplicate case in ' + suite)
   if (groups[suite].length !== inputs.length || !groups[suite].every(item => inputs.includes(item))) {
@@ -42,6 +68,7 @@ for (const suite of fullSuites) {
   }
   for (const row of rows) {
     const key = row.id + ':' + row.test
+    const input = verifyInput(key, row)
     if (cases.has(key)) {
       for (const field of ['result', 'branch', 'decision']) assert.equal(row[field], cases.get(key)[field], key)
       continue
@@ -49,6 +76,9 @@ for (const suite of fullSuites) {
     assert.ok(maps.has(row.id) && row.test && row.allied === 'true', key)
     assert.ok(Number(row.frame) >= 240 && Number(row.samples) === 1 + Math.floor(Number(row.frame) / 240), key)
     cases.set(key, row)
+    ++categories[input.category]
+    if (input.mission_switches) ++categories.seeded
+    categories.checkpoints += decode(row.steps).length
     const m = byMap(row.id)
     ++m.count
     if (row.decision === 'HOLD') { ++m.hazards; continue }
@@ -137,10 +167,14 @@ for (const [id, map] of maps) {
 }
 console.log('Paired cases in complete suites:', cases.size, 'of', requested.size)
 console.log(totals)
+console.log(categories)
 if (missing.length) console.log('Unpublished or older format', missing.join(', '))
 if (publish) {
   assert.equal(missing.length, 0, 'Complete every required suite before publishing')
   assert.equal(cases.size, requested.size, 'Missing paired cases')
+  assert.equal(cases.size, inputsByCase.size, 'Stale input inventory')
+  assert.equal(builds.size, 1, 'Different client builds in paired suites')
+  for (const clock of ['300', '299']) assert.equal(cases.get('BZ09:story-' + clock)?.paused_at, clock)
   for (const key of ['openings', 'control', 'wins', 'losses']) assert.equal(totals[key], maps.size, key)
   assert.equal(totals.routes, routes.length, 'Missing a branch')
   assert.equal(totals.records, recordRows.length, 'Missing records')
