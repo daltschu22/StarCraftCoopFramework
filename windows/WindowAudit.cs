@@ -32,6 +32,11 @@ static partial class WindowAudit {
             string root = AppDomain.CurrentDomain.BaseDirectory;
             string profile = Path.Combine(root, "QA profile " + Guid.NewGuid().ToString("N"));
             Environment.SetEnvironmentVariable("LOCALAPPDATA", profile);
+            // The outer EXE passes its own directory to the unpacked app.
+            var campaign = Path.GetFullPath(args[0]);
+            var folder = Directory.Exists(campaign);
+            var adjacent = folder || Path.GetFileName(campaign).Equals("CoopCampaign_v1.2.3.35.zip", StringComparison.OrdinalIgnoreCase);
+            Environment.SetEnvironmentVariable("CAMPAIGN_COOP_FOLDER", folder ? campaign : Path.GetDirectoryName(campaign));
             Directory.CreateDirectory(profile);
             try {
                 var exe = Assembly.LoadFrom(Path.Combine(root, "Campaign Co-op.exe"));
@@ -49,13 +54,12 @@ static partial class WindowAudit {
                     Func<string, Button> button = text => All(view).OfType<Button>().FirstOrDefault(b => b.Text == text);
                     Func<string, TextBox> box = name => All(view).OfType<TextBox>().First(b => b.AccessibleName == name);
                     WaitFor(() => button("Check files") != null, "home");
-                    // A first run must find the local game and the intact
-                    // pack before a player has ever saved their paths.
+                    // Match the exact location even when another ZIP exists elsewhere.
                     var foundGame = type.GetField("install", flags);
                     var foundPack = type.GetField("archive", flags);
                     Func<bool> discovered = () =>
                         File.Exists(Path.Combine((string)foundGame.GetValue(view), "x86_64", "StarCraft.exe")) &&
-                        File.Exists((string)foundPack.GetValue(view));
+                        (!adjacent || String.Equals((string)foundPack.GetValue(view), campaign, StringComparison.OrdinalIgnoreCase));
                     if (!discovered()) throw new Exception("First-run discovery failed");
                     box("Campaign ZIP or folder").Text = "";
                     box("StarCraft folder").Text = "";

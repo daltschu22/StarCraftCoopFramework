@@ -3,7 +3,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { dependency, install, launcher, verifyBuild } from './probe.mjs'
@@ -58,7 +57,7 @@ async function side(index) {
   const { Session } = await load('session')
   const { gameSetup, roles, sha256 } = await load('mission')
   const { play } = await load('game')
-  const archive = join(homedir(), 'Downloads', 'CoopCampaign_v1.2.3.35.zip')
+  const archive = join(local, 'CoopCampaign_v1.2.3.35.zip')
   await verifyInputs(install, archive)
   let runtime, version, multiplayer
   if (packages.length) {

@@ -1,6 +1,6 @@
 # Co-op behavior audit
 
-The audit uses two actual StarCraft processes and the pack in your Downloads directory. It checks both network identities, the human map slots, the two-way alliance, the simulation hash and timer every 240 frames, and all observed changes in human-owned trigger records and shared state. On a mission ending it also checks the game's results, both local dialogs and the decision from the Rust planner.
+The audit uses two actual StarCraft processes and the campaign ZIP in the ignored `local/` directory. It checks both network identities, the human map slots, the two-way alliance, the simulation hash and timer every 240 frames, and all observed changes in human-owned trigger records and shared state. On a mission ending it also checks the game's results, both local dialogs and the decision from the Rust planner.
 
 The first [13-case run on build 13515, x64](evidence/core-13515-x86_64.tsv) passed. Eight cases advanced, three retried and two held the current mission as intended. Each `roles` entry counts changes in the first and second commander's original records. Results 3 and 2 are victory and defeat. The two holds reproduce mixed results under controlled timing conditions.
 

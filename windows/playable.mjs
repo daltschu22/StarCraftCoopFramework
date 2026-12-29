@@ -4,7 +4,6 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { install } from './probe.mjs'
@@ -12,7 +11,7 @@ import { maps, storyViews } from './results.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const local = realpathSync(join(root, 'local'))
-const pack = join(homedir(), 'Downloads', 'CoopCampaign_v1.2.3.35.zip')
+const pack = join(local, 'CoopCampaign_v1.2.3.35.zip')
 const pkg = JSON.parse(readFileSync(join(local, 'release-package.json')))
 const sha = file => createHash('sha256').update(readFileSync(file)).digest('hex')
 assert.equal(pkg.mode, 'release')

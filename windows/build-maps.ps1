@@ -1,4 +1,4 @@
-param([switch]$Audit, [string]$Pack = "$HOME\Downloads\CoopCampaign_v1.2.3.35.zip")
+param([switch]$Audit, [string]$Pack = "$PSScriptRoot\..\local\CoopCampaign_v1.2.3.35.zip")
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $bin = (New-Item -ItemType Directory -Path "$root\local\runtime\bin" -Force).FullName

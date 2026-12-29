@@ -4,7 +4,6 @@ import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { homedir } from 'node:os'
 import { createInterface } from 'node:readline'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { dependency, install, launcher, verifyBuild } from './probe.mjs'
@@ -27,7 +26,7 @@ async function scenario(id, peer, reader, test) {
     peer.proofs.push(...fixture.steps)
     return gameSetup(id, fixture.path, reader, fixture.sha256)
   }
-  const archive = join(homedir(), 'Downloads', 'CoopCampaign_v1.2.3.35.zip')
+  const archive = join(local, 'CoopCampaign_v1.2.3.35.zip')
   // Baseline openings deliberately measure the untouched source, including
   // missions that receive timing corrections in the playable copy.
   const mission = await stage(id, join(peer.dir, 'map'), archive, join(local, 'runtime', 'bin', 'coop-map.exe'), true)

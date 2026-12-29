@@ -11,7 +11,7 @@ import zipfile
 
 ROUTE = Path(__file__).resolve().parent
 PLANNER = ROUTE / "target" / "debug" / ("sc1-coop-route.exe" if os.name == "nt" else "sc1-coop-route")
-PACK = Path.home() / "Downloads" / "CoopCampaign_v1.2.3.35.zip"
+PACK = ROUTE.parent / "local" / "CoopCampaign_v1.2.3.35.zip"
 with (ROUTE / "maps.tsv").open(encoding="utf8") as f:
     MAPS = {m["id"]: m for m in csv.DictReader(f, delimiter="\t")}
 

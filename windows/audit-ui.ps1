@@ -1,8 +1,9 @@
 param([ValidateSet("lab","release")][string]$Mode = 'lab', [switch]$Report, [switch]$Live, [switch]$Installed,
-      [string]$Pack = "$HOME\Downloads\CoopCampaign_v1.2.3.35.zip",
+      [string]$Pack = "$PSScriptRoot\..\local\CoopCampaign_v1.2.3.35.zip",
       [string]$Install = "C:\Program Files (x86)\StarCraft")
 $ErrorActionPreference='Stop'
 $local = (Resolve-Path -LiteralPath "$PSScriptRoot\..\local").Path
+$Pack = (Resolve-Path -LiteralPath $Pack).Path
 $pkg = Get-Content -Raw -Encoding UTF8 -LiteralPath "$local\$Mode-package.json" | ConvertFrom-Json
 $copies = @($pkg.host, $pkg.guest)
 if ($Installed) {

@@ -2,7 +2,7 @@
 
 ## Rehearse a campaign with checkpoints
 
-Build the Rust planner once. Use Python 3.9 or later and the v1.2.3.35 archive. The default pack location is `Downloads\CoopCampaign_v1.2.3.35.zip` under your home directory. To override it, pass `--pack PATH` before the command. Run from the repository root in PowerShell.
+Build the Rust planner once. Use Python 3.9 or later and the v1.2.3.35 archive. The default pack location is `local\CoopCampaign_v1.2.3.35.zip` under the repository root. To override it, pass `--pack PATH` before the command. Run from the repository root in PowerShell.
 
 ```powershell
 . .\windows\env.ps1

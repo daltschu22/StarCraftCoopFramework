@@ -75,12 +75,12 @@ export function localRuntime() {
 export async function verifyInputs(install, archive) {
   if (!install) throw Error('Choose your StarCraft folder or use Find files to look for it.')
   checkInstall(install)
-  const wrong = 'Choose the original ' + pack + ' from ModDB. Keep the ZIP intact.'
+  const wrong = 'Put ' + pack + ' beside the launcher and select Find files, or choose your installed maps with Folder.'
   if (!archive) throw Error(wrong)
   let info
   try {
     info = statSync(archive)
-  } catch { throw Error('Cannot find the campaign ZIP. Use Find files after downloading it or choose Browse.') }
+  } catch { throw Error('Cannot find the maps. Select ZIP or Folder to locate them again.') }
   if (info.isDirectory()) {
     // An existing installation can supply the same maps without another
     // download. Check the complete set before admitting a player. The

@@ -80,7 +80,7 @@ internal sealed partial class CampaignWindow {
         SwitchTab(guest);
 
         Caption(right, "Local files", 24, 18, 276, 43, 23, Title, true);
-        Caption(right, "Each player uses their own installation.", 26, 59, 330, 28, 15, Dim);
+        Caption(right, "Keep the map ZIP beside the launcher.", 26, 59, 330, 28, 15, Dim);
         FileChoice(right, false, 101);
         FileChoice(right, true, 179);
         var link = ActionButton(right, "Map pack on ModDB  ↗", 26, 250, 180, 32, false, () => {
@@ -97,7 +97,7 @@ internal sealed partial class CampaignWindow {
             Home();
         });
         find.Font = Face(14, true);
-        tips.SetToolTip(find, "Look for StarCraft, the original map pack in Downloads or a ZIP next to the launcher.");
+        tips.SetToolTip(find, "Find StarCraft, installed maps or the campaign ZIP beside the launcher.");
         var silent = Place(right, new CheckBox { Text = "Mute briefing and game audio", ForeColor = Title,
             Font = Face(15), Checked = mute, Cursor = Cursors.Hand }, 28, 284, 320, 28);
         silent.CheckedChanged += delegate { mute = silent.Checked; };

@@ -10,7 +10,6 @@ internal static class LocalFiles {
     const string Pack = "CoopCampaign_v1.2.3.35.zip";
     const long PackSize = 516918152;
     const string Uninstall = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\StarCraft";
-    const string ShellFolders = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders";
 
     static string Setting(RegistryHive hive, RegistryView view, string key, string name) {
         try {
@@ -98,21 +97,15 @@ internal static class LocalFiles {
         if (PackFound(suggested)) return suggested;
         var prior = MapFolder(suggested);
         if (prior.Length > 0) return prior;
-        var downloads = Setting(RegistryHive.CurrentUser, RegistryView.Default, ShellFolders,
-            "{374DE290-123F-4565-9164-39C4925E467B}");
+        // The single-file launcher runs a verified copy in its cache.
+        // Look beside the EXE the player actually opened.
         var locations = new[] {
-            downloads, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"),
-            Environment.GetEnvironmentVariable("CAMPAIGN_COOP_FOLDER"), AppDomain.CurrentDomain.BaseDirectory,
-            Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)
+            Environment.GetEnvironmentVariable("CAMPAIGN_COOP_FOLDER"), AppDomain.CurrentDomain.BaseDirectory
         };
         foreach (var folder in locations.Where(Local).Distinct(StringComparer.OrdinalIgnoreCase)) {
             try {
                 var candidate = Path.Combine(folder, Pack);
                 if (PackFound(candidate)) return candidate;
-                // Browsers often append a copy number to a repeat download.
-                var other = Directory.EnumerateFiles(folder, "CoopCampaign_v1.2.3.35*.zip",
-                    SearchOption.TopDirectoryOnly).FirstOrDefault(PackFound);
-                if (other != null) return other;
             } catch (Exception) { continue; }
         }
         var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);

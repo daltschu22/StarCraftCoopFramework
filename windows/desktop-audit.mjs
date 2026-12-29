@@ -5,7 +5,6 @@ import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { DatabaseSync } from 'node:sqlite'
@@ -17,7 +16,7 @@ const local = resolve(import.meta.dirname, '..', 'local')
 const pkg = JSON.parse(readFileSync(join(local, mode + '-package.json')))
 assert.notEqual(pkg.host, pkg.guest)
 const work = mkdtempSync(join(local, 'desktop-'))
-const archive = join(homedir(), 'Downloads', 'CoopCampaign_v1.2.3.35.zip')
+const archive = join(local, 'CoopCampaign_v1.2.3.35.zip')
 const config = { install, archive, muted: true, width: 736, height: 608 }
 const active = new Set()
 function launch(index, profileName, dir = index === 0 ? pkg.host : pkg.guest, version = pkg.version) {

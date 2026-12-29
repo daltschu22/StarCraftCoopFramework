@@ -86,7 +86,7 @@ The **APP** code identifies the full package manifest. The **CO-OP** code identi
 
 Find the matching EXE, ZIP and checksum list in `local/releases`. The first ten characters of the manifest digest identify the same launcher in both formats. The EXE also names the unpacker revision. The private `local/release-package.json` records all output paths and hashes. Keep all notices with the binaries. Exclude debugging tools, game files, map archives, profiles, credentials and workspace folders.
 
-Run `.\windows\audit-ui.ps1 -Mode release -Installed` to pair a ZIP copy with the unpacked executable in a disposable profile. Add `-Live` to start two game processes. Normal launchers look for local installations, a registered game folder, the Downloads known folder or an archive next to the download. File suggestions still go through the full digest checks.
+Run `.\windows\audit-ui.ps1 -Mode release -Installed` to pair a ZIP copy with the unpacked executable in a disposable profile. Add `-Live` to start two game processes. The launcher checks the saved location, the directory beside the launcher EXE and installed StarCraft map folders. Both players verify their own files. The live check pairs an intact map ZIP with an extracted map folder.
 
 To compare all 78 missions on the two extractions, first prepare StormLib and the test inputs as described below. Run the following from the repository root.
 
@@ -99,7 +99,7 @@ This check uses each extraction's own reader, game setup and dependencies. It co
 
 ## Mission and briefing reader
 
-`build-maps.ps1` uses the Windows .NET Framework x64 compiler and a digest-checked StormLib 9.40 DLL. It builds the local reader under `local/runtime/bin`. No Rust, Node or Python installation is required to run the compiled reader. Pass `-Pack PATH` with `-Audit` to use a location other than Downloads.
+`build-maps.ps1` uses the Windows .NET Framework x64 compiler and a digest-checked StormLib 9.40 DLL. It builds the local reader under `local/runtime/bin`. No Rust, Node or Python installation is required to run the compiled reader. The map and window checks accept `-Pack PATH` to override the default archive in `local/`.
 
 The reader checks the ZIP digest, selected member digest and embedded scenario digest before reading the briefing. It stages a selected mission and its local voice clips in a new private folder. In audit mode only a verified, temporary map is written. The [78-map briefing audit](../evidence/briefings.tsv) found 559 text cues, 481 voice clips and 126 objective text entries across the maps. Each mission has objectives, voiced text and one unvoiced text cue. The reader checks the PCM format, data length and duration of each voice against its transmission window. The table records counts and total voice milliseconds, rounded up per clip. Audio hardware and subjective playback quality need separate checks. Audit mode also verifies the final scenario and map hashes of the [P07](../AUDIT.md#p07-retreat-timing), [P10](../AUDIT.md#p10-intro-timing) and [BZ02](../AUDIT.md#bz02-rescue-timing) timing corrections.
 
@@ -115,7 +115,7 @@ An unresolved query rules out relying on that lookup. A resolved query still nee
 
 ## Two-client check
 
-Close StarCraft first. Use Python 3 on PATH and keep your own `CoopCampaign_v1.2.3.35.zip` in Downloads. After building the debug DLLs above, run these commands in PowerShell.
+Close StarCraft first. Use Python 3 on PATH and keep your own `CoopCampaign_v1.2.3.35.zip` in the ignored `local/` directory at the repository root. After building the debug DLLs above, run these commands in PowerShell.
 
 ```powershell
 . .\windows\env.ps1
