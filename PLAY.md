@@ -1,38 +1,34 @@
-# Campaign Co-op for Windows
+# StarCraft Coop Framework for Windows
 
-## Playing a custom map
+## Start on both PCs
 
-Both players need StarCraft and the same launcher EXE from [GitHub Releases](https://github.com/daltschu22/starcraft-coop/releases). Choose **Custom map…** to open a trusted two-player `.scm` or `.scx`, a `campaign.json` or a ZIP built with the map kit. **Folder…** beside that button opens an unpacked custom campaign. Compare the pack codes, then select **Check files**. The host can pick Easy only for missions that include an Easy map. Connect over the same private network as described below. Custom maps need no ModDB download. Select **ModDB** to switch back to the six campaigns.
+1. Install **StarCraft** through the [Battle.net desktop app](https://us.forums.blizzard.com/en/starcraft/t/sc-and-sc-r-installation-guide/27) on 64-bit Windows. The [free edition](https://shieldbattery.net/faq) works. Close the game.
+2. [Download the latest launcher](https://github.com/daltschu22/StarCraftCoopFramework/releases/latest). Save the `.exe` anywhere and open it. You can use an existing folder.
+3. Connect both PCs to the same private network or VPN with IPv4 support.
 
-## Before you play the ModDB reference campaign
+## Choose your maps
 
-Follow these steps on **each 64-bit Windows PC**. You can use different folders on the two computers.
+### Custom map or campaign
 
-1. In the [Battle.net desktop app](https://us.forums.blizzard.com/en/starcraft/t/sc-and-sc-r-installation-guide/27), install or update **StarCraft**. The [free client](https://shieldbattery.net/faq) includes the game. [Blizzard sells the HD graphics separately](https://us.forums.blizzard.com/en/starcraft/t/how-to-unlock-starcraft-remastered-for-free/122/2). Close StarCraft before opening the launcher.
-2. Create a folder named `Campaign Co-op` somewhere you can write to, such as Documents.
-3. Open [GitHub Releases](https://github.com/daltschu22/starcraft-coop/releases). Both players should choose the same release. Expand **Assets** and save the `Campaign-Coop-<build>.exe` file to your new folder.
-4. Download [the co-op campaign from ModDB](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update). Move the entire `CoopCampaign_v1.2.3.35.zip` file into the same folder. Leave the ZIP intact. No difficulty add-ons are required.
-5. Open the launcher EXE. Under **Campaign source**, click **Check files**. The launcher saves your file locations and displays **StarCraft and all 78 maps verified.**
-6. Connect both PCs to the same private network. If playing remotely, join the same private VPN with IPv4 connectivity. Host a room through the launcher.
+Choose **Custom map…** and open the same trusted two-player map or campaign as your friend. You can open a `.scm`, `.scx`, `campaign.json` or campaign ZIP. Use **Folder…** for an unpacked campaign. If the pack codes match, click **Check files** on both PCs. You can now [host](#host) or [join](#guest) a game.
 
-Your folder should look like this. The numbers and letters in the EXE name vary by release.
+### StarCraft and Brood War co-op campaigns
 
-```text
-Campaign Co-op/
-    Campaign-Coop-<build>.exe
-    CoopCampaign_v1.2.3.35.zip
-```
+Only these six campaigns need the community map pack. Both players should download [CoopCampaign_v1.2.3.35.zip from ModDB](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update) and **keep the ZIP intact**. The same pack works for Regular and Easy.
+
+1. If you have a custom map open, select **ModDB**.
+2. Click **ZIP** and select the downloaded file. You can also put the ZIP beside the EXE and click **Find files**.
+3. Click **Check files**. Once both PCs show **StarCraft and all 78 maps verified**, one player can [host](#host) and the other can [join](#guest).
 
 ## Other setup options
 
 - **StarCraft wasn't found.** Click **Browse** and select the StarCraft folder that contains `x86_64`. A common location is `C:\Program Files (x86)\StarCraft`.
-- **The map ZIP is elsewhere.** Click **ZIP** and select it. If you just moved it beside the EXE, click **Find files**.
 - **The maps are already installed.** Select **ModDB** if a custom campaign is open. Click **Folder** beside **ZIP** and select the parent folder containing both `CoopCampaign` and `CoopCampaignbw`. You can skip the map ZIP if the files match.
-- **You downloaded the launcher ZIP.** Use **Extract All** on the `Campaign-Coop-<build>.zip` file from [GitHub Releases](https://github.com/daltschu22/starcraft-coop/releases). Keep the extracted files together. Place the unopened ModDB map ZIP next to `Campaign Co-op.exe` in the extracted folder. Open that EXE.
+- **You downloaded the launcher ZIP.** Use **Extract All** on the `Campaign-Coop-<build>.zip` file from [GitHub Releases](https://github.com/daltschu22/StarCraftCoopFramework/releases/latest). Keep the extracted files together. Open `Campaign Co-op.exe` in the extracted folder.
 
 After changing a path, choose **Check files** again.
 
-**Restore story camera moves** is on by default. If either player clears it before connecting, the room uses the co-op pack's camera behavior. When both leave it on, the briefing shows **Story cameras** on Z04, P01, P10, BP01 and BP04. It restores selected views of the scene without pausing combat. Either player can move their view again immediately. Other missions keep their existing camera cues.
+For the six community campaigns, **Restore story camera moves** is on by default. If either player clears it before connecting, the room uses the co-op pack's camera behavior. When both leave it on, the briefing shows **Story cameras** on Z04, P01, P10, BP01 and BP04. It restores selected views of the scene without pausing combat. Either player can move their view again immediately. Other missions keep their existing camera cues.
 
 ## Host
 
@@ -44,9 +40,11 @@ Choose **Join a friend**, paste the entire invitation and select **Join private 
 
 ## Mission difficulty
 
-The host can change **Mission difficulty** at every briefing, including retries. **Regular** keeps the co-op pack's balance. **Easy** reduces enemy pressure, weakens selected defenses and increases some mineral and gas deposits near starting bases. The exact changes depend on the mission.
+The host can change **Mission difficulty** at each briefing, including retries. Custom campaigns offer Easy on missions where the author supplies an Easy map. A mission without that option uses Regular.
 
-Both players see the same setting. Changing it clears both ready checks, so each player clicks **Ready to play** again. The host's last played setting carries over to the next mission and saved campaign. You can change it again before starting.
+In the six community campaigns, **Regular** keeps the co-op pack's balance. **Easy** reduces enemy pressure, weakens selected defenses and increases some mineral and gas deposits near starting bases. The exact changes depend on the mission.
+
+Both players see the same setting. Changing it clears both ready checks, so each player clicks **Ready to play** again. The host's last played setting carries over to the saved campaign and the next mission when available. You can change it again before starting.
 
 ## Playing and saving
 
@@ -54,7 +52,7 @@ Both players see the same setting. Changing it clears both ready checks, so each
 - When the mission ends, finish StarCraft's result screen or use **Return to room** in the launcher. Wait for both games to close. The host can continue or retry without sending another invitation.
 - The host saves the next mission after both results agree. A disconnect or conflicting result leaves the current mission available. Resuming restarts that mission from the beginning. Use the same host and guest Windows profiles.
 - Start the next episode from setup when an episode ends. Your solo saves are separate.
-- The launcher plays the pack's voiced briefings. StarCraft runs in-map dialogue and camera changes. Some scenes differ from solo play, and the separate movies between missions are skipped.
+- For the community campaigns, the launcher plays the pack's voiced briefings. StarCraft runs in-map dialogue and camera changes. Some scenes differ from solo play, and the separate movies between missions are skipped.
 
 ## Co-op tips
 
@@ -79,7 +77,7 @@ Confirm the host chose a reachable private adapter. A guest Wi-Fi network with d
 
 ## Updating and removing the launcher
 
-Close both games and launchers. Each player downloads the new EXE or launcher ZIP from [GitHub Releases](https://github.com/daltschu22/starcraft-coop/releases). Open the new EXE or extract the launcher ZIP into a fresh folder. Use the same Windows profiles as before. To remove the app, delete your launcher download and any extracted launcher folder. The single-file edition stores verified copies under `%LOCALAPPDATA%\StarCraft Co-op\Builds`. You can remove that Builds folder after closing the launcher.
+Close both games and launchers. Each player downloads the new EXE or launcher ZIP from [GitHub Releases](https://github.com/daltschu22/StarCraftCoopFramework/releases/latest). Open the new EXE or extract the launcher ZIP into a fresh folder. Use the same Windows profiles as before. To remove the app, delete your launcher download and any extracted launcher folder. The single-file edition stores verified copies under `%LOCALAPPDATA%\StarCraft Co-op\Builds`. You can remove that Builds folder after closing the launcher.
 
 Keep the rest of `%LOCALAPPDATA%\StarCraft Co-op` to preserve your settings, player identity and host checkpoints. Share the GitHub Releases link with your friend. Keep your profile and used invitations private.
 
@@ -87,6 +85,6 @@ Keep the rest of `%LOCALAPPDATA%\StarCraft Co-op` to preserve your settings, pla
 
 This is a free unofficial fork of [ShieldBattery](https://github.com/ShieldBattery/ShieldBattery) for private co-op. It uses a modified ShieldBattery game DLL with the original startup helper. Keep the distribution and all notices together. Never use it with Battle.net.
 
-The launcher contains no StarCraft installation, campaign maps or dialogue recordings. Both PCs read their own local files. To prevent split results, the launcher checks the last enemy Nexus before the P07 retreat, synchronizes the P10 opening objectives and skips a one-second wait after the BZ02 target falls. BP02 also handles defender counts that could stall the rescue. These changes apply only to verified temporary copies. The original archive stays intact.
+The launcher contains no StarCraft installation, campaign maps or dialogue recordings. Both PCs read their own local files. The framework applies [six mission fixes](SINGLE-PLAYER.md#what-the-launcher-fixes) to verified temporary copies of the community maps. The originals stay intact.
 
-Campaign conversion by R4Z0R84, TyrZ and Radio_Free_Zerg. See the [project](https://github.com/daltschu22/starcraft-coop) for the patches and gameplay audit. Third-party credits and terms are included under bin, lib and licenses.
+Campaign conversion by R4Z0R84, TyrZ and Radio_Free_Zerg. See the [project](https://github.com/daltschu22/StarCraftCoopFramework) for the patches and gameplay audit. Third-party credits and terms are included under bin, lib and licenses.

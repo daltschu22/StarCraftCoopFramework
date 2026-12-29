@@ -1,6 +1,6 @@
-# Working on StarCraft Co-op
+# Working on StarCraft Coop Framework
 
-This repository builds a Windows launcher for two-player StarCraft and Brood War missions over a private LAN or VPN. Each PC runs its own game. The room persists across missions, each mission starts a fresh game process, and the host owns the campaign save.
+This repository builds a Windows launcher and an optional authoring kit for two-player StarCraft and Brood War missions. Custom maps and the six community campaigns use the same private room over a LAN or VPN. The room persists across missions, each PC starts a fresh game process per mission, and the host owns the campaign save.
 
 Start with [HANDOFF.md](HANDOFF.md) for architecture, [PLAY.md](PLAY.md) for the player experience and [CONTRIBUTING.md](CONTRIBUTING.md) for reproducing problems and handling reports. Check current code and [AUDIT.md](AUDIT.md) before relying on historical experiments in `docs/`.
 

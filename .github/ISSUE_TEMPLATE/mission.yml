@@ -7,18 +7,27 @@ body:
       value: |
         Save both match reports before starting another mission.
         Keep room invitations, profile folders, IP addresses and raw logs private.
+  - type: dropdown
+    id: source
+    attributes:
+      label: What were you playing?
+      options:
+        - Custom map or campaign
+        - StarCraft or Brood War community campaign
+    validations:
+      required: true
   - type: input
     id: mission
     attributes:
       label: Mission ID and commander slots
-      placeholder: "T02, host P1 and guest P2"
+      placeholder: "C01 or T02, host P1 and guest P2"
     validations:
       required: true
   - type: input
     id: version
     attributes:
       label: Launcher codes and game build
-      description: Include the lower-right build code from both launchers and the StarCraft version.
+      description: Include the build codes from both launchers and the StarCraft version. For a custom campaign, include the pack codes too.
     validations:
       required: true
   - type: dropdown

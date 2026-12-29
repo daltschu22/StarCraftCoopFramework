@@ -1,13 +1,14 @@
-# Campaign Co-op developer handoff
+# StarCraft Coop Framework developer handoff
 
 Start with the [player guide](PLAY.md) to run a packaged build. For changes to the launcher or mission logic, use the [Windows guide](windows/README.md) and [gameplay audit](AUDIT.md).
 
 ## How the game runs
 
 - The [Windows application](runtime/) hosts a private two-player room. Each computer verifies its own game installation, map archive and player build. A fresh StarCraft process loads each mission. The host and guest can stay in the room across changes of slot, retries and mission transitions.
-- The [Rust relay](relay/) carries the game connection. The [Rust planner](route/) uses both reports to decide whether to advance, hold, retry or end the episode. The host stores the mission checkpoint in SQLite. The older Python coordinator is a separate [offline rehearsal](route/README.md).
-- The pack supplies the mission scripts. The launcher stages temporary compatibility copies for P07, P10, BP02, BT06, BT08 and BZ02. Story camera changes on five maps require both players to opt in. See the [solo comparison](SINGLE-PLAYER.md) and [balance review](BALANCE.md) before changing an objective.
-- The host can change Regular or Easy at every briefing. Both players stage the selected variant from their regular map pack and confirm readiness again. The checkpoint and attempt history remember the last difficulty actually played.
+- The [Rust relay](relay/) carries the game connection. Each side reports the observed result and simulation history. The host stores the mission checkpoint in SQLite. The older Python coordinator is a separate [offline rehearsal](route/README.md).
+- **Custom maps** work independently of the community pack. [The pack reader](custom/pack.mjs) checks the campaign and builds its identity. [The custom planner](custom/player.mjs) verifies both reports, including any branch trigger, before advancing. Each campaign identity has its own save database. The [optional kit](custom/AGENTS.md) lets authors inspect, adapt and package maps.
+- **Reference campaigns** use the [Rust planner](route/) and the community pack's scripts. The launcher stages temporary compatibility copies for P07, P10, BP02, BT06, BT08 and BZ02. Story camera changes on five maps require both players to opt in. See the [solo comparison](SINGLE-PLAYER.md) and [balance review](BALANCE.md) before changing an objective.
+- The host can choose Regular or Easy at each briefing if the mission has an Easy variant. Both players stage the selected variant and confirm readiness again. The checkpoint and attempt history remember the last difficulty actually played.
 - Use a private game only. Keep all working copies, personal profiles, game assets, archives, full logs and invitations outside Git. The [earlier offline research](docs/BUILD-13515.md) is preserved for reference.
 
 ## Verification priorities
