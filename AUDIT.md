@@ -110,6 +110,10 @@ Run one suite at a time, e.g. `node windows/sweep.mjs core x86_64`. The runner c
 | `pickup` | BP06 crystal beacon, with a lone Zerg drone and a lone Protoss probe in separate games |
 | `emitter` | BZ02 SCV delivery, paired rescues, early and late target destruction and army loss |
 | `objectives` | Leader requirements, regeneration, beacon capture, production targets, temple defense and collapse |
+| `rescues` | Z04 chrysalis, BP01 shuttle, BP04 artifact and loss, BP07 escape |
+| `boarding` | BT02 four sectors, 18 pilot and ship transfers, the final fleet and both combat results |
+| `expedition` | BT03 landing and hive gate, both BT05 escape variants, BT06 airlift, BT08 medics |
+| `strongholds` | BZ01 seven hives, BZ05 handoff, BZ08 regeneration and BZbonus beacons |
 | `boundaries` | BZ03 exposed buildings, BT04 simultaneous and staggered endings, BZ09 countdown at 300 and 299 |
 | `vigil` | Full BP08 temple clock, with the leaders and buildings protected |
 | `defense` | Full T03 mission clock, with the starting buildings protected |
@@ -136,6 +140,8 @@ To pause between games, create an empty file named `local/pause-sweeps`, or put 
 Run `python windows/inputs.py` to rebuild the [input inventory](evidence/inputs.tsv). Each row describes one **planned** exercise. A row in this file alone says nothing about whether the game passed. The inventory checks original trigger order and contents, added actions and writes to switches. It checks the specific timing corrections, allows extra destination rectangles only in unused slots and limits initial unit replacements to BZ03 Command Centers. T01 uses empty ground for the barracks. P05 uses the floor by the beacon and tests arrival against the unchanged original rescue area.
 
 An `original` case leaves the entire scenario alone. A `journey` waits for successive in-game conditions and can only write flag numbers unused by the mission. A `condition` case sets up a specific state. The `mission_switches` column identifies shortcuts that write original mission flags. Timer changes and protection are listed separately. No diagnostic action can directly give a victory, defeat or next map. These distinctions matter when assessing the risk of a missed objective halfway through play.
+
+For every short win, loss or branch test that sets a mission switch, publication also requires the same decision in a separate multi-step run that leaves every mission switch to its original producers. The only excluded switch intervention, `BZ09:late-switch`, intentionally forces a split between the commanders. It must hold the checkpoint. The alternate paths still use controlled inputs such as moving a unit to a beacon, protecting a base or shortening a timer. A matching outcome alone cannot prove every optional interaction.
 
 Run `node windows/coverage.mjs` to read published x64 results. The report checks each suite against [the runner's case list](windows/cases.mjs) and counts distinct cases across overlapping suites. A partial suite does not count. Each case lists changes and completed cursors (64) separately for each commander, using the original record numbers. The controlled disagreement cases are counted as holds and excluded from successful trigger coverage. A changed record might still be waiting. The engine may release the whole list before an immediate victory or defeat action can be observed.
 

@@ -192,9 +192,14 @@ export async function run(id, arch, goal, test) {
       return evidence
     }
     const story = test === 'relief' || test?.startsWith('story-')
-    const extended = story && id === 'BT07'
+    // Keep long cutscenes and the boarding sequence intact. Short journeys
+    // can report a missed objective shortly after the last scheduled step.
+    const stopAt = story ? ({
+      P05: 180, Z01: 265, Z02: 250, P09: 200, P07: 290, Z06: 245,
+      BZ07: 245, BT07: 850, BT02: 900, BT08: 720, BZbonus: 700,
+    }[id] ?? 450) : 210
     const full = test === 'full-clock' || test === 'story-vigil' || test === 'idle'
-    const limit = full ? 2700 : extended ? 1000 : story ? 500 : test ? 300 : 180 + goal / 12
+    const limit = full ? 2700 : test ? stopAt + 120 : 180 + goal / 12
     for (let i = 0; i < limit; ++i) {
       await sleep(1000)
       if (cancelled) throw Error('Cancelled')
@@ -216,7 +221,7 @@ export async function run(id, arch, goal, test) {
       }
       if (ready && complete && peers.every(p => p.observations.length)) live = true
       if (test && !full && peers[0].proofs.length &&
-          states.every(s => s.frame >= 16 * (extended ? 850 : story ? 450 : 210) && !s.dialog)) break
+          states.every(s => s.frame >= 16 * stopAt && !s.dialog)) break
       if (test && peers.every(p => p.dialog && p.result && p.channel.some(([k]) => k === 'DIALOG'))) {
         if (!live) throw Error('Game ended before the required samples')
         console.log('Observed', id, test, peers.map(p => [p.dialog, p.result]))

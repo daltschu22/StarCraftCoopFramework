@@ -19,8 +19,8 @@ from scenario import MAPS, ROOT, actions, conditions, scenario, sections, trigge
 def check_placements(mission, name, source, result):
     if len(source) != len(result):
         raise ValueError("Changed section size")
-    if name == b"MRGN" and mission in ("T01", "P05"):
-        allowed = {8, 11} if mission == "T01" else {20, 21, 22}
+    if name == b"MRGN" and mission in ("T01", "Z01", "P05"):
+        allowed = {"T01": {8, 11}, "Z01": {3, 4, 5, 6}, "P05": {20, 21, 22}}[mission]
         seen = set()
         for pos in range(0, len(source), 20):
             before, after = source[pos:pos + 20], result[pos:pos + 20]

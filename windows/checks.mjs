@@ -1,5 +1,6 @@
 // These are live acceptance criteria. No mocks and no saved campaign writes.
 import { bridge, compareThrough, decide, maps, outcome } from './results.mjs'
+import { campaignChecks } from './campaign-checks.mjs'
 
 function requireThat(condition, message) {
   if (!condition) throw Error(message)
@@ -126,6 +127,7 @@ export function checkRun(id, test, goal, peers) {
       previous = match.frame
       evidence.steps.push(name + '@' + previous)
     }
+    campaignChecks(id, routeTest, entries, states, bothAt)
     if (id === 'T01') {
       bothAt(3, 64)
       requireThat(numbers.includes(6) && numbers.includes(9), 'Both construction sequences required')

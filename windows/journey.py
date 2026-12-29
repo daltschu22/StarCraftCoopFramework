@@ -169,6 +169,18 @@ def journey(mission, case, data, action):
     elif mission in ("Z06", "P07", "P09", "BZ07", "BP08", "BZ10") and case.startswith("story-"):
         from objectives import objectives
         objectives(mission, case, first, second, step, action, move, timer)
+    elif mission in ("Z04", "BP01", "BP04", "BP07") and case.startswith("story-"):
+        from rescues import rescue
+        rescue(mission, case, first, second, step, action, move, add, timer)
+    elif mission == "BT02" and case.startswith("story-"):
+        from boarding import boarding
+        boarding(case, first, second, step, action, move)
+    elif mission in ("BT03", "BT05a", "BT05b", "BT06", "BT08") and case.startswith("story-"):
+        from expedition import expedition
+        expedition(mission, case, first, second, step, action, move)
+    elif mission in ("BZ01", "BZ05", "BZ08", "BZbonus") and case.startswith("story-"):
+        from strongholds import stronghold
+        stronghold(mission, case, first, second, step, action, move, timer)
     elif case.startswith("story-"):
         from story import story
         story(mission, case, first, second, lead, follow, step, action, move, add, timer)

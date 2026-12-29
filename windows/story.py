@@ -11,13 +11,15 @@ def story(mission, case, first, second, lead, follow, step, action, move, add, t
         # Both players start with two drones and one overlord. Exercise the
         # tutorial before splitting the building requirements between them.
         step("workers", 25, [own(first, 41, 2), own(second, 41, 2)],
-             add(first, 41), add(second, 41))
+             add(first, 41, 3), add(second, 41, 4))
         step("supply", 55, [switch(0), own(first, 41, 3), own(second, 41, 3)],
-             add(first, 42), add(second, 42))
+             add(first, 42, 3), add(second, 42, 4))
         step("pool-guidance", 55, [switch(2), switch(3), switch(4), switch(5)])
-        step("pool", 95, [own(first, 42, 2), own(second, 42, 2)], add(first, 142))
+        step("room", 95, [own(first, 42, 2), own(second, 42, 2)],
+             action(39, player=first, unit=37, location=64, amount=3))
+        step("pool", 95, [own(first, 41, 3)], add(first, 142, 5))
         step("new-orders", 95, [own(first, 142), switch(9), own(5, 231)])
-        step("den", 140, [own(first, 142), own(5, 231)], add(second, 135))
+        step("den", 140, [own(first, 142), own(5, 231)], add(second, 135, 6))
         step("both-buildings", 140, [own(first, 142), own(second, 135), own(5, 231)])
         step("outpost", 165, [own(5, 231)], action(22, player=5, unit=231))
     elif mission == "Z02" and case in ("story-recover", "story-expired"):

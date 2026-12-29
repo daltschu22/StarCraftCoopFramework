@@ -177,11 +177,30 @@ console.log('Paired cases in complete suites:', cases.size, 'of', requested.size
 console.log(totals)
 console.log(categories)
 if (missing.length) console.log('Unpublished or older format', missing.join(', '))
+// Directly setting an endpoint's switch verifies the last condition in
+// isolation. Require another game to reach the same outcome through the
+// original switch producers. A deliberate split has no winning equivalent.
+const alternate = ['map\tcondition\tseeded_switches\tdecision\tjourneys\tcheckpoint_counts']
+const unverified = []
+for (const [key, input] of inputsByCase) {
+  if (!input.mission_switches || key === 'BZ09:late-switch') continue
+  const short = cases.get(key)
+  const others = [...cases.entries()].filter(([name, row]) => row.id === input.map &&
+    row.decision !== 'HOLD' && row.decision === short?.decision &&
+    inputsByCase.get(name).category === 'journey' && !inputsByCase.get(name).mission_switches &&
+    decode(row.steps).length >= 2)
+  if (!others.length) unverified.push(key)
+  alternate.push([input.map, input.case, input.mission_switches, short?.decision,
+    others.map(([, r]) => r.test), others.map(([, r]) => decode(r.steps).length)].join('\t'))
+}
+console.log('Outcomes checked without setting mission switches:', alternate.length - 1 - unverified.length,
+  'of', alternate.length - 1, 'short exercises')
 if (publish) {
   assert.equal(missing.length, 0, 'Complete every required suite before publishing')
   assert.equal(cases.size, requested.size, 'Missing paired cases')
   assert.equal(cases.size, inputsByCase.size, 'Stale input inventory')
   assert.equal(builds.size, 1, 'Different client builds in paired suites')
+  assert.equal(unverified.length, 0, 'Missing independent objective paths for ' + unverified.join(', '))
   for (const clock of ['300', '299']) assert.equal(cases.get('BZ09:story-' + clock)?.paused_at, clock)
   for (const [key, expected] of [['BZ03:contested', 'BZ04d'], ['BT04:both', 'BT05a'],
     ['BT04:labs-first', 'BT05a'], ['BT04:silos-first', 'BT05a']]) {
@@ -216,5 +235,6 @@ if (publish) {
       assert.ok(decode(row[field]).includes('16'), route.to + ' missing the map grant')
     }
   }
+  writeFileSync(join(evidence, 'alternate-paths-13515-x86_64.tsv'), alternate.join('\n') + '\n')
   writeFileSync(join(evidence, 'coverage-13515-x86_64.tsv'), lines.join('\n') + '\n')
 }

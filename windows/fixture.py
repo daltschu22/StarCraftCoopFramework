@@ -170,12 +170,17 @@ def arrange(data, mission, case, steps=None):
     early = multi or (case in ("win", "loss") and mission != "T02")
     out = bytearray()
     for name, body in sections(data):
-        if name == b"MRGN" and mission in ("T01", "P05") and (multi or case == "win"):
+        if name == b"MRGN" and mission in ("T01", "Z01", "P05") and (multi or case == "win"):
             # Empty diagnostic destinations only. T01 uses buildable tiles
             # between the bases. P05 uses the floor south of the cliff.
             if mission == "T01":
                 areas = [(8, 1152, 1552), (11, 1088, 1872)]
                 width, height = 64, 48
+            elif mission == "Z01":
+                # The center of the map is inaccessible. Use empty floor
+                # by both hatcheries for the tutorial's new units.
+                areas = [(3, 272, 1696), (4, 592, 1680), (5, 320, 1600), (6, 528, 1632)]
+                width, height = 16, 16
             else:
                 areas = [(20, 3472, 3504), (21, 3424, 3504), (22, 3512, 3504)]
                 width, height = 16, 16
