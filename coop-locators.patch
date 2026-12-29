@@ -55,7 +55,7 @@ diff --git a/game/scr-analysis/src/lib.rs b/game/scr-analysis/src/lib.rs
 diff --git a/game/src/bw_scr/init.rs b/game/src/bw_scr/init.rs
 --- a/game/src/bw_scr/init.rs
 +++ b/game/src/bw_scr/init.rs
-@@ -726,6 +726,13 @@
+@@ -726,6 +726,20 @@
          let netcode_v2 = NetcodeV2Bw::analyze(&mut analysis, ctx)?;
  
          init_bw_dat(&mut analysis)?;
@@ -64,6 +64,13 @@ diff --git a/game/src/bw_scr/init.rs b/game/src/bw_scr/init.rs
 +            let bits = usize::BITS;
 +            for (name, found) in analysis.coop_locator_status() {
 +                info!("SC1_COOP_LOCATOR build={exe_build} bits={bits} name={name} found={found}");
++            }
++            // A standalone startup check has no app connection or match to initialize.
++            #[cfg(debug_assertions)]
++            if std::env::var_os("SB_COOP_PROBE_ONLY").as_deref() == Some(std::ffi::OsStr::new("1"))
++            {
++                let written = crate::log_writer::flush(std::time::Duration::from_secs(5));
++                std::process::exit(if written { 0 } else { 1 });
 +            }
 +        }
  

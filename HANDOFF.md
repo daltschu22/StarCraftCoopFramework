@@ -6,7 +6,13 @@ The goal is native-feeling two-player co-op for the six StarCraft 1 and Brood Wa
 
 The proposed first implementation keeps the pack's two human commanders and mission scripts while a private ShieldBattery development build handles progression. Preserve both players across victories, retries, briefings and changes of slot. Longer term, investigate shared command of one army on original single-player missions. That is a separate experiment. Team Melee and Use Map Settings have different player setup and command routing.
 
-## Where work stopped
+## Windows progress
+
+The local installation at `C:\Program Files (x86)\StarCraft` matches both recorded build 13515 executable hashes. The latest pack in Downloads matches the archive SHA-256 and all 78 map digests. The pinned sibling checkout already has the current patch. Use [windows/README.md](windows/README.md) to rebuild or repeat the probe. Rust 1.101.0, MSVC 14.44 and SDK 10.0.26100.0 live under ignored `local/` on this PC. No global PATH change is required.
+
+The x86 and x64 debug game DLLs passed the upstream format and build steps. Both startup-only runs returned 32 of 32 hits. This covers the loaded-image analysis only. The Electron launcher, online services and live campaign progression are separate. The [local session coordinator](route/README.md) stages only verified maps and saves both manual reports and the next mission in SQLite. The prior Linux notes below are historical.
+
+## Earlier Linux handoff
 
 - Previous work ran offline on Linux. The Windows PC has the Battle.net install that supplied both executable folders. Check it locally in case Battle.net has updated. The project targets modern StarCraft Remastered, including Brood War. No original CD images or 1.16.1 installation are needed.
 - Both supplied Windows executables reported 1.23.10.13515. The on-disk probe located six campaign lists with 79 matching nonterminal rows in each executable. The proposed split into 64 mission rows and 15 interludes is an inference. The other 31 lookup queries were unresolved on disk. The loaded client is the next source of evidence.
@@ -14,7 +20,7 @@ The proposed first implementation keeps the pack's two human commanders and miss
 - All 78 map digests in v1.2.3.35 matched. The 100 simulated planner runs produced 94 advances and six endings. The planner consumes simulated action IDs. It has no live trigger feed, networking, checkpoint storage, or user interface in StarCraft.
 - The user wants a practical continuation on Windows. Avoid redoing the earlier audit and do not add unit tests unless requested. Keep unrelated home infrastructure work separate.
 
-## First Windows milestone
+## Reproduce from a fresh checkout
 
 Use a normal local Windows checkout. Verify the installed game version and compare SHA-256 values against [identity.json](evidence/identity.json). If the build changed, record the difference and recheck compatibility before relying on the earlier table. Inspect Git, Rust/Cargo, Visual Studio C++ tools and the prerequisites in the pinned ShieldBattery documentation. The following PowerShell is for a fresh sibling directory, from this repo's root.
 

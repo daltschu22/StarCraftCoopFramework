@@ -2,18 +2,17 @@
 
 Build a co-op campaign inside StarCraft 1 and Brood War. Two people should be able to start an episode together, watch the briefings, play, retry, and continue without setting up a lobby for every mission.
 
-**Current state** — The offline mission planner runs. A diagnostic patch is ready for a private ShieldBattery development checkout. Live game integration and two-player play are still ahead.
+**Current state** — The local coordinator stages verified maps and saves two-player decisions across restarts. Both Windows ShieldBattery debug builds resolved all 32 startup queries on build 13515. The startup check stops before gameplay. The coordinator still takes manual reports.
 
 ## Continue on Windows
 
-Open this folder as a **local Windows project** in Codex. The [handoff](HANDOFF.md) covers the goal, decisions, evidence and next experiment. Paste this into the new chat.
-
-> Read HANDOFF.md and BUILD-13515.md. Continue the StarCraft 1 co-op project on this Windows PC. Check the installed game build and development tools first, then work through the private ShieldBattery diagnostic milestone. Keep the stock game files untouched.
+See the [Windows build and probe guide](windows/README.md), [checkpoint walkthrough](route/README.md) and [handoff](HANDOFF.md). The [32-bit](evidence/loaded-13515-x86.tsv) and [64-bit](evidence/loaded-13515-x86_64.tsv) results are from the installed game. The earlier [on-disk results](evidence/locators.tsv) are kept for comparison.
 
 Open [report.html](report.html) locally for an interactive walkthrough of 100 simulated transitions. No game installation is needed to view it. With Rust and Cargo installed, try the following from PowerShell at the repository root.
 
 ~~~powershell
 Start-Process .\report.html
+. .\windows\env.ps1
 cargo run --offline --locked --manifest-path .\route\Cargo.toml -- T02 win win
 cargo run --offline --locked --manifest-path .\route\Cargo.toml -- BZ03 'win,9:175' 'win,9:175'
 ~~~
