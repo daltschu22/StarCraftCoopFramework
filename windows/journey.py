@@ -101,8 +101,10 @@ def journey(mission, case, data, action):
         # Record 4's switch-writing action is disabled in this release.
         # Destroy the hatcheries with ample time left. Only the standard
         # countdown ending should run, never the early route in record 5.
+        # Eliminate enemy drones as well to keep the zero-hatchery state
+        # stable between observations, even when an enemy AI tries to rebuild.
         step("hatcheries", 54, [switch(0), switch(1, False), own(19, 131)],
-             action(22, player=19, unit=131))
+             action(22, player=19, unit=41), action(22, player=19, unit=131))
         step("cleared", 66, [condition(2, 19, 131, 0, op=1), switch(1, False)])
         step("still-defending", 100, [condition(2, 19, 131, 0, op=1),
                                       switch(1, False), condition(1, amount=1600)], timer(4))
@@ -114,34 +116,37 @@ def journey(mission, case, data, action):
             step("zone-" + str(zone), 18, [bring(player, 0, zone)])
         step("data-room", 118, [switch(4, False)], add(lead, 20, 20))
         step("downloaded", 118, [switch(4)])
-    elif mission == "P10" and case == "supply":
+    elif mission == "P10" and case in ("supply", "overlap", "shared-start", "shared-late"):
         step("shared-command", 1, [switch(0), own(lead, 154), own(follow, 106), own(18, 28)])
         step("workers", 15, [own(lead, 64, 4), own(follow, 7, 4), own(follow, 109, 3)])
         step("army", 20, [own(follow, 111), own(follow, 125, 2), own(follow, 124),
                           own(follow, 0, 12), own(follow, 32, 2), own(lead, 74, 4)])
-        step("heroes", 45, [own(18, 75), own(18, 82), own(18, 28)], action(22, player=3, unit=147))
+        finish = 45 if case in ("overlap", "shared-start") else 90
+        step("heroes", finish, [own(18, 75), own(18, 82), own(18, 28)], action(22, player=3, unit=147))
     elif mission == "T07" and case == "delivery":
         step("carrier", 1, [bring(first, 7, 4), own(first, 7, 5), own(second, 7, 4)])
         step("economies", 20, [own(first, 106), own(second, 106), own(first, 114), own(second, 114),
                                condition(4, first, amount=170, op=10), condition(4, second, amount=170, op=10)])
-        step("escort", 40, [own(18, 16)], move(second, 8, 3))
-        step("delivered", 65, [bring(second, 8, 3), bring(first, 7, 4)],
+        step("escort", 40, [own(18, 16)], action(43, player=second, unit=8, location=64, op=4),
+             move(second, 8, 1))
+        step("delivered", 65, [bring(second, 8, 1), bring(first, 7, 4)],
              action(39, player=first, unit=7, location=4, amount=1, op=1))
     elif mission == "BP03" and case == "relief":
         # The drops, ownership transfer, worker delivery, and final cutscene
-        # come from the map. The only combat inputs are protection, moving
-        # two of the second human's starting units and killing the targets.
+        # come from the map. Order the delivered units to attack through the
+        # base. Triggered removals aren't equivalent to real combat deaths.
         step("unbased", 0, [condition(2, first, 154, 0, op=1), own(second, 154),
                             own(second, 64, 6), own(6, 154), switch(255, False)])
         for n in (1, 4, 6, 8):
             step("dragoons-" + str(n), 0, [own(first, 66, n), switch(255, False)],
                  action(43, player=first, unit=66, location=64, op=4))
-        step("clear-three", 55, [own(6, 154), switch(255, False), bring(3, 231, 45, 4)],
-             action(23, player=3, unit=231, location=45, op=3))
-        step("fourth-building", 72, [condition(15, 3, 231, 3, op=10), own(6, 154), switch(255, False)],
-             action(23, player=3, unit=231, location=45, op=1))
-        step("base", 72, [switch(255), own(first, 154), own(first, 156, 3), own(first, 165)])
-        step("probes", 72, [own(first, 64, 4), own(second, 64, 6)])
+        step("assault", 46, [own(6, 154), switch(255, False), bring(3, 231, 45, 4)],
+             action(46, player=first, unit=66, location=64, amount=45, op=2))
+        step("under-attack", 46, [condition(3, 3, 231, 3, op=1, location=45)],
+             action(46, player=first, unit=66, location=64, amount=45, op=2))
+        step("base", 46, [switch(255), own(first, 154), own(first, 156, 3), own(first, 165),
+                          condition(15, 3, 231, 4)])
+        step("probes", 46, [own(first, 64, 4), own(second, 64, 6)])
         for owner, zone, flag in ((3, 3, 0), (4, 7, 1)):
             step("approach-" + str(zone), 100 + flag * 20, [own(owner, 151), switch(flag, False)],
                  action(43, player=second, unit=61, location=64, op=4), move(second, 61, zone))

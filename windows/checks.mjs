@@ -44,8 +44,9 @@ export function checkRun(id, test, goal, peers) {
   }
   const decision = decide(id, 1, reports)
   const outcomeCode = decision.kind === 'NEXT' ? decision.next : decision.kind
-  const expected = peers[0].proofs.length ? maps.get(id).next : {
-    win: maps.get(id).next === 'end' ? 'END' : maps.get(id).next,
+  const standard = maps.get(id).next === 'end' ? 'END' : maps.get(id).next
+  const expected = test === 'overlap' ? 'HOLD' : peers[0].proofs.length ? standard : {
+    win: standard,
     loss: 'RETRY', survive: 'T04', 'lose-first': 'RETRY', 'lose-second': 'RETRY',
     labs: 'BT05a', silos: 'BT05b', bonus: 'BZbonus', finale: 'BZ10',
     'under-fire': 'HOLD', 'late-switch': 'HOLD',
@@ -95,6 +96,23 @@ export function checkRun(id, test, goal, peers) {
       requireThat(entries.some(t => t.role === 1 && t.row.record === '1' && t.action === 64),
         'Missing second commander spawn')
       bothAt(2, 64)
+      bothAt(6, 10)
+      const at = (record, action) => [0, 1].map(r =>
+        entries.find(t => t.role === r && Number(t.row.record) === record && t.action === action)?.frame)
+      const frames = evidence.intro = at(2, 2)
+      const finale = evidence.finalCue = at(6, 10)
+      requireThat([...frames, ...finale].every(Number.isInteger), 'Missing P10 transmission timing')
+      requireThat(String(evidence.workers) === '4,4' && String(evidence.bases) === '1,1',
+        'Missing P10 production base')
+      if (test === 'overlap') {
+        requireThat(frames[0] !== frames[1] && finale[0] !== finale[1] && String(latest.result) === '2,3',
+          'Expected the original split verdict during overlapping transmissions')
+      }
+      if (test.startsWith('shared-')) {
+        requireThat(frames[0] === frames[1], 'Introduction started on different frames')
+        requireThat(states.some(s => String(s.state.objectives) === '34,34'), 'Missing shared objective')
+      }
+      if (test !== 'overlap') requireThat(finale[0] === finale[1], 'Out-of-sync final speech')
     }
     if (id === 'BP03') {
       for (const n of [15, 16, 17, 18, 45]) {

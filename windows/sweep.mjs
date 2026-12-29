@@ -20,6 +20,7 @@ const groups = {
   journeys: ['T02:rescue-first', 'T02:rescue-second', 'T03:warnings', 'T01:rally-first',
     'T01:rally-second', 'T04:security-first', 'T04:security-second'],
   defense: ['T03:full-clock'],
+  intro: ['P10:supply', 'P10:overlap', 'P10:shared-start', 'P10:shared-late'],
   shortcut: ['T03:no-shortcut'],
   economy: ['P10:supply', 'T07:delivery', 'BP03:relief'],
   victories: [...maps.values()].filter(m => m.next !== 'branch')
@@ -38,7 +39,7 @@ const build = hash(resolve(root, '..', 'ShieldBattery-coop-dev', 'game', 'dist',
   arch === 'x86' ? 'shieldbattery.dll' : 'shieldbattery_64.dll'))
 const columns = ['id', 'test', 'frame', 'samples', 'changes', 'roles', 'records', 'force', 'allied',
   'vision', 'objectives', 'centers', 'dialog', 'result', 'branch', 'decision', 'reason', 'steps',
-  'workers', 'bases', 'mobile', 'defenses', 'minerals', 'gas', 'limits']
+  'workers', 'bases', 'mobile', 'defenses', 'minerals', 'gas', 'limits', 'intro', 'finalCue']
 const lines = [columns.join('\t')]
 const failures = []
 
@@ -46,7 +47,7 @@ const failures = []
 // today's exact scenario input. A changed exercise must run again.
 function previous(stored, id, test) {
   const map = maps.get(id)
-  if (!options.includes('--resume') || stored?.build !== build ||
+  if (!(options.includes('--resume') || options.includes('--verify-only')) || stored?.build !== build ||
       stored.source !== map.map_sha256 || stored.traces?.length !== 2) return
   const scenario = test ? execFileSync('python', [join(root, 'windows', 'fixture.py'),
     '--digest', id, test], { encoding: 'utf8', windowsHide: true }).trim() : map.scenario_sha256
@@ -66,6 +67,7 @@ for (const [index, item] of cases.entries()) {
   if (evidence) {
     console.log(prefix, 'previous pass')
   } else {
+    if (options.includes('--verify-only')) throw Error('Missing current passing observations for ' + item)
     if (existsSync(file)) renameSync(file, file + '.previous')
     console.log(prefix, 'starting')
     const result = spawnSync(process.execPath, [join(root, 'windows', 'pair.mjs'), id, arch, '240',

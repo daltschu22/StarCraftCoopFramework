@@ -29,6 +29,16 @@ internal static class MapTool {
     static extern bool SFileReadFile(IntPtr file, [Out] byte[] data, uint size, out uint read, IntPtr overlapped);
     [DllImport("StormLib.dll")] static extern void SFileCloseFile(IntPtr file);
     [DllImport("StormLib.dll")] static extern void SFileCloseArchive(IntPtr archive);
+    [DllImport("StormLib.dll", CharSet=CharSet.Ansi, ExactSpelling=true)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    static extern bool SFileCreateFile(IntPtr archive, string name, ulong time, uint length,
+        uint locale, uint flags, out IntPtr file);
+    [DllImport("StormLib.dll")]
+    [return: MarshalAs(UnmanagedType.I1)]
+    static extern bool SFileWriteFile(IntPtr file, byte[] data, uint length, uint compression);
+    [DllImport("StormLib.dll")]
+    [return: MarshalAs(UnmanagedType.I1)]
+    static extern bool SFileFinishFile(IntPtr file);
 
     static string Sha(Stream stream) {
         using (var hash = SHA256.Create())
@@ -74,6 +84,7 @@ internal static class MapTool {
     class Cue {
         public string text;
         public int ms;
+        public int pause;
         public int channel;
         public string sound;
     }
@@ -81,10 +92,12 @@ internal static class MapTool {
     class Brief {
         public string objectives = "";
         public List<Cue> cues = new List<Cue>();
+        public Dictionary<string,string> updates = new Dictionary<string,string>();
     }
 
     static Brief Briefing(byte[] data, IntPtr archive, string dir, bool audit) {
         var parts = new Dictionary<string, byte[]>();
+        var objectives = new HashSet<int>();
         for (int pos = 0; pos < data.Length; ) {
             int size = Number(data, pos + 4, 4);
             string key = Encoding.ASCII.GetString(data, pos, 4);
@@ -95,16 +108,31 @@ internal static class MapTool {
                 Buffer.BlockCopy(data, pos, section, 0, size);
                 parts[key] = section;
             }
+            if (key == "TRIG") {
+                if (size % 2400 != 0) throw new InvalidDataException("Incomplete trigger section.");
+                for (int n = pos; n < pos + size; n += 2400) {
+                    if ((data[n + 2368] & 8) != 0) continue;
+                    for (int i = n + 320; i < n + 2368 && data[i + 26] != 0; i += 32)
+                        if (data[i + 26] == 12 && (data[i + 28] & 2) == 0)
+                            objectives.Add(Number(data, i + 4, 4));
+                }
+            }
             pos += size;
         }
         int width = parts.ContainsKey("STRx") ? 4 : 2;
         byte[] strings = parts[width == 4 ? "STRx" : "STR "], briefing = parts["MBRF"];
         if (briefing.Length != 2400) throw new InvalidDataException("Unexpected briefing structure.");
         var result = new Brief();
+        foreach (int id in objectives.OrderBy(k => k)) {
+            string value = Text(strings, width, id);
+            if (value.Length > 0) result.updates[id.ToString()] = value;
+        }
         for (int i = 320; i < 2368; i += 32) {
             int kind = briefing[i + 26];
             if (kind == 0) break;
             if ((briefing[i + 28] & 2) != 0) continue;
+            if (kind == 1 && result.cues.Count != 0)
+                result.cues[result.cues.Count - 1].pause += Math.Max(0, Number(briefing, i + 12, 4));
             if (kind != 3 && kind != 4 && kind != 8) continue;
             var text = Text(strings, width, Number(briefing, i + 4, 4));
             if (kind == 4) {
@@ -135,7 +163,77 @@ internal static class MapTool {
         return result;
     }
 
-    static void Stage(ZipArchive zip, string[] map, string dir, bool audit) {
+    // P10 starts its introduction on the second human's turn. Give the first
+    // human the same objective and intro switch before the first evaluation.
+    // Only these two existing actions are mirrored. All spawns and endings
+    // stay in the original records. Both output hashes are pinned independently.
+    static byte[] SharedIntro(byte[] source) {
+        for (int pos = 0; pos < source.Length; ) {
+            int size = Number(source, pos + 4, 4);
+            if (size < 0 || size > source.Length - pos - 8) throw new InvalidDataException("Section size.");
+            if (Encoding.ASCII.GetString(source, pos, 4) == "TRIG") {
+                int first = pos + 8;
+                if (size != 24000 || source[first + 2378] != 1 || source[first + 15] != 12 ||
+                    source[first + 14] != 1 || Number(source, first + 8, 4) != 0)
+                    throw new InvalidDataException("Unexpected P10 starting condition.");
+                var mirror = new byte[2400];
+                Buffer.BlockCopy(source, first, mirror, 0, 20);
+                int count = 0;
+                for (int i = first + 320; i < first + 2368; i += 32) {
+                    int action = source[i + 26];
+                    if (action != 12 && action != 13) continue;
+                    if ((source[i + 28] & 2) != 0 ||
+                        !(count == 0 && action == 12 && Number(source, i + 4, 4) == 34 ||
+                          count == 1 && action == 13 && Number(source, i + 20, 4) == 0 && source[i + 27] == 4))
+                        throw new InvalidDataException("Unexpected P10 startup actions.");
+                    Buffer.BlockCopy(source, i, mirror, 320 + count++ * 32, 32);
+                }
+                if (count != 2) throw new InvalidDataException("Missing P10 startup actions.");
+                mirror[2373] = 1;
+                var output = new byte[source.Length + mirror.Length];
+                Buffer.BlockCopy(source, 0, output, 0, first);
+                Buffer.BlockCopy(BitConverter.GetBytes(size + mirror.Length), 0, output, pos + 4, 4);
+                Buffer.BlockCopy(mirror, 0, output, first, mirror.Length);
+                Buffer.BlockCopy(source, first, output, first + mirror.Length, source.Length - first);
+                return output;
+            }
+            pos += size + 8;
+        }
+        throw new InvalidDataException("Missing trigger section.");
+    }
+
+    static string CorrectIntro(string file, string[] map, byte[] source) {
+        if (map[0] != "P10" || map[7] != "22fd39ca202ebcab1b16143359f7dbeeb176f5652d5f0819d55ad5832f1752da")
+            throw new InvalidDataException("Unsupported introduction.");
+        var data = SharedIntro(source);
+        using (var stream = new MemoryStream(data))
+            if (Sha(stream) != "47aa96c401d36d6a0122d3c51eccfcfc8d6a8ef5c5683d4494375f92db19dd62")
+                throw new InvalidDataException("Unexpected corrected scenario.");
+        IntPtr archive, member;
+        if (!SFileOpenArchive(file, 0, 0, out archive)) throw new InvalidDataException("Cannot open staged map.");
+        try {
+            if (!SFileCreateFile(archive, Scenario, 0, (uint)data.Length, 0, 0x80000200, out member))
+                throw new InvalidDataException("Cannot prepare introduction.");
+            try {
+                if (!SFileWriteFile(member, data, (uint)data.Length, 2))
+                    throw new InvalidDataException("Cannot write introduction.");
+            } finally {
+                if (!SFileFinishFile(member)) throw new InvalidDataException("Cannot finish introduction.");
+            }
+        } finally { SFileCloseArchive(archive); }
+        if (!SFileOpenArchive(file, 0, 0x100, out archive)) throw new InvalidDataException("Cannot verify staged map.");
+        try {
+            if (!data.SequenceEqual(Read(archive, Scenario, false))) throw new InvalidDataException("Wrong scenario.");
+        } finally { SFileCloseArchive(archive); }
+        using (var stream = File.OpenRead(file)) {
+            var digest = Sha(stream);
+            if (digest != "7bcd734567ae702b649aef8657adda48dedfdefc56b915a4d83c51e8bb898748")
+                throw new InvalidDataException("Staged P10 digest differs.");
+            return digest;
+        }
+    }
+
+    static void Stage(ZipArchive zip, string[] map, string dir, bool audit, bool intro = false) {
         string id = map[0];
         var entry = zip.Entries.Single(e => e.FullName == "CoopCampaign_v1.2.3/" + map[8]);
         if (entry.Length < 1 || entry.Length > 64 * 1024 * 1024)
@@ -149,25 +247,30 @@ internal static class MapTool {
         }
         IntPtr mpq;
         if (!SFileOpenArchive(path, 0, 0x100, out mpq)) throw new InvalidDataException("Cannot open map.");
+        byte[] data;
+        Brief brief;
         try {
-            byte[] data = Read(mpq, Scenario, false);
+            data = Read(mpq, Scenario, false);
             using (var stream = new MemoryStream(data))
                 if (Sha(stream) != map[7]) throw new InvalidDataException("Scenario digest differs for " + id);
-            var brief = Briefing(data, mpq, dir, audit);
-            if (audit) {
-                Console.WriteLine("{0}\t{1}\t{2}\t{3}\t{4}", id, brief.objectives.Length > 0 ? 1 : 0,
-                    brief.cues.Count, brief.cues.Count(c => c.text.Length > 0), brief.cues.Count(c => c.sound != null));
-            } else {
-                Console.WriteLine(Json.Serialize(new { id, filename, sha256 = map[6], brief }));
-            }
+            brief = Briefing(data, mpq, dir, audit);
         } finally { SFileCloseArchive(mpq); }
-        if (audit) File.Delete(path);
+        if (audit) {
+            Console.WriteLine("{0}\t{1}\t{2}\t{3}\t{4}\t{5}", id, brief.objectives.Length > 0 ? 1 : 0,
+                brief.cues.Count, brief.cues.Count(c => c.text.Length > 0), brief.cues.Count(c => c.sound != null),
+                brief.updates.Count);
+            File.Delete(path);
+        } else {
+            string digest = intro ? CorrectIntro(path, map, data) : map[6];
+            Console.WriteLine(Json.Serialize(new { id, filename, source = map[6], sha256 = digest, brief }));
+        }
     }
 
     static int Main(string[] args) {
         Console.OutputEncoding = new UTF8Encoding(false);
         try {
-            if (args.Length != 4) throw new ArgumentException("Expected catalog, archive, mission or --audit and fresh folder.");
+            bool intro = args.Length == 5 && args[4] == "--shared-intro" && args[2] == "P10";
+            if (args.Length != 4 && !intro) throw new ArgumentException("Expected catalog, archive, mission or --audit and fresh folder.");
             using (var storm = File.OpenRead(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "StormLib.dll")))
                 if (Sha(storm) != StormDigest) throw new InvalidDataException("StormLib version differs.");
             string dir = Path.GetFullPath(args[3]);
@@ -182,11 +285,11 @@ internal static class MapTool {
                 Directory.CreateDirectory(dir);
                 using (var zip = new ZipArchive(pack, ZipArchiveMode.Read)) {
                     if (audit) {
-                        Console.WriteLine("map\tobjectives\tcues\ttext_cues\tlocal_voices");
+                        Console.WriteLine("map\tobjectives\tcues\ttext_cues\tlocal_voices\tobjective_updates");
                         foreach (var map in maps) Stage(zip, map, dir, true);
                         Directory.Delete(dir);
                     } else {
-                        Stage(zip, maps.Single(m => m[0] == args[2]), dir, false);
+                        Stage(zip, maps.Single(m => m[0] == args[2]), dir, false, intro);
                     }
                 }
             }

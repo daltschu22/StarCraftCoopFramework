@@ -47,7 +47,15 @@ node windows/room-audit.mjs opening x86_64
 node windows/room-audit.mjs recovery x86_64
 ```
 
-The room harness is separate from the launcher. Only the development harness can substitute a diagnostic case after both briefings. The normal launcher always verifies the exact catalog digest immediately before starting the game.
+The room harness is separate from the launcher. Only the development harness can substitute a diagnostic case after both briefings. The launcher verifies the source map against the catalog, then checks the exact playable file digest immediately before starting the game. P10 has one compatibility change described below.
+
+## P10 intro timing
+
+In the [four paired runs](evidence/intro-13515-x86_64.tsv), P7 started the original introduction at frame 2 and P2 at frame 33. Only P7 received the opening objective. Destroying the target during the introduction at 45 game seconds put the final speech on different frames. P2 saw defeat and P7 saw victory. The planner held the checkpoint. The same input at 90 seconds let both players win. This timing exercise shows a reproducible failure mode. It does not measure its frequency in normal play.
+
+The [map reader](runtime/MapTool.cs) now mirrors the initial objective and start switch for P2 on a temporary P10 copy. It leaves the original records, unit grants, enemy settings and ending conditions intact. It verifies the original map, original scenario, corrected scenario and corrected map. Both launchers compare the resulting file before play. The pack and the installed game stay unchanged. The early and late checks both gave two victories with the same final cue on both clients. The original timing hazard remains a regression check.
+
+The `openings` suite still uses all original maps. Run `node windows/room-audit.mjs p10 x86_64` to check the actual launcher copy, role order and shared objectives before a deliberate disconnect.
 
 ## Sweeps
 
@@ -59,6 +67,7 @@ Run one suite at a time, e.g. `node windows/sweep.mjs core x86_64`. The runner c
 | `journeys` | Seven multi-step runs on T01–T04, including both arrival orders |
 | `defense` | Full T03 mission clock, with the starting buildings protected |
 | `shortcut` | Clear enemy hatcheries with time remaining and check whether T03 ends early |
+| `intro` | Overlap and delayed finish on P10, each with and without the introduction fix |
 | `economy` | Scripted starting army on P10, carrier on T07 and delayed base on BP03 |
 | `quick` | Four representative cases for the other architecture |
 | `splits` | All 21 possible BZ03 ownership variants |
@@ -68,7 +77,7 @@ Run one suite at a time, e.g. `node windows/sweep.mjs core x86_64`. The runner c
 
 A suite publishes a sanitized TSV under `evidence/` only when every case passes. Results include the original record numbers with observed activity. A waiting record may be counted before it finishes. Conversely, the engine can free a list immediately on a terminal action. An outcome without a surviving record change is covered by the dialog and result checks only. The inventory, live opening, controlled outcome and ordinary human playthrough each measure different things.
 
-Pass `--resume` after interruption to reuse locally recorded observations. The game DLL, source map and generated scenario must match. The runner applies the current acceptance criteria to both sets of saved observations. Running without this flag always starts fresh games. The sweep command never starts a public match, sends a report to a remote service or commits results itself.
+Pass `--resume` after interruption to reuse locally recorded observations. The game DLL, source map and generated scenario must match. The runner applies the current acceptance criteria to both sets of saved observations. Use `--verify-only` to require those observations for every case without launching a game. Omitting both flags starts fresh games. The sweep command never starts a public match, sends a report to a remote service or commits results itself.
 
 ## Mid-mission checks
 

@@ -18,10 +18,10 @@ from scenario import (
 
 def action(kind, player=0, amount=0, unit=0, op=0, time=0, location=0):
     # Explicitly limit the vocabulary. No win, loss, message or next-scenario actions.
-    if kind not in (13, 14, 22, 23, 24, 26, 39, 43, 44, 48):
+    if kind not in (13, 14, 22, 24, 26, 39, 43, 44, 46, 48):
         raise ValueError("Unsupported fixture action")
     return struct.pack("<IIIIIIHBBBBH", location, 0, 0, time, player, amount, unit, kind, op,
-                       20 if kind in (22, 23, 24, 39, 43, 44, 48) else 4, 0, 0)
+                       20 if kind in (22, 24, 39, 43, 44, 46, 48) else 4, 0, 0)
 
 
 def elapsed(owner, seconds, *commands):
@@ -102,10 +102,25 @@ def drive(mission, case):
     raise ValueError("Unknown diagnostic scenario")
 
 
+def common_intro(source):
+    # Mirror only the opening objective and shared introduction flag for
+    # P2. P7's existing setup still creates all of the units. No original
+    # record is removed, reordered or changed.
+    commands = [source[i:i + 32] for i in range(320, 2368, 32) if source[i + 26] in (12, 13)]
+    if len(commands) != 2 or commands[0][26] != 12 or commands[1] != action(13, op=4)[:28] + bytes(4):
+        raise ValueError("Unexpected P10 introduction")
+    record = bytearray(2400)
+    record[:20] = source[:20]
+    record[320:384] = b"".join(commands)
+    record[2373] = 1
+    return record
+
+
 def arrange(data, mission, case, steps=None):
     original = list(triggers(data))
     multi = case.startswith(("rally-", "rescue-", "security-")) or case in (
-        "warnings", "full-clock", "no-shortcut", "supply", "delivery", "relief")
+        "warnings", "full-clock", "no-shortcut", "supply", "delivery", "relief",
+        "overlap", "shared-start", "shared-late")
     if multi:
         from journey import journey
         additions, proofs = journey(mission, case, data, action)
@@ -113,6 +128,8 @@ def arrange(data, mission, case, steps=None):
             steps.extend(proofs)
     else:
         additions = drive(mission, case)
+    if mission == "P10" and case in ("shared-start", "shared-late", "win", "loss"):
+        additions += common_intro(original[0])
     early = multi or (case in ("win", "loss") and mission != "T02")
     out = bytearray()
     for name, body in sections(data):

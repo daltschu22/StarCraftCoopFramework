@@ -66,7 +66,13 @@ export class Session {
       ensure(!binary, 'Unsupported room message')
       await this.receive(JSON.parse(data))
     }))
-    ws.on('close', () => this.fail(Error('Room closed. Resume the latest host checkpoint to continue.')))
+    ws.on('close', () => {
+      if (this.closed) return
+      if (this.phase === 'complete') {
+        this.emit('departed', {})
+        this.close()
+      } else this.fail(Error('Room closed. Resume the latest host checkpoint to continue.'))
+    })
   }
 
   queue(fn) {
@@ -193,6 +199,12 @@ export class Session {
       if (type === 'sample') {
         this.compare(this.role, data)
         this.send('sample', { game, ...data })
+      } else if (type === 'objectives') {
+        const brief = this.loaded.brief
+        const own = brief.updates[data[this.role]]
+        const partner = brief.updates[data[1 - this.role]]
+        this.emit('objectives', { text: own || partner || brief.objectives,
+          partner: own && partner !== own ? partner : undefined })
       } else this.emit(type, data)
     }
     const job = this.launch({ role: this.role, folder: this.folder, id: this.id, loaded: this.loaded,

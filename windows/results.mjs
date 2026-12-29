@@ -52,19 +52,21 @@ function equal(a, b) { return JSON.stringify(a) === JSON.stringify(b) }
 
 export function outcome(id, observations, result) {
   const { states, triggers, dialogs } = observed(id, observations)
-  const end = states.at(-1)
-  const hold = reason => ({ trace: 'unknown', reason, frame: end?.frame })
+  // Timer samples can continue between the verdict and the local dialog.
+  // Fix the comparison window at the first fully resolved game state.
+  const end = states.find(s => s.state.result.every(v => v === 2 || v === 3))
+  const hold = reason => ({ trace: 'unknown', reason, frame: end?.frame ?? states.at(-1)?.frame })
   if (!end || !result || dialogs.length !== 1) return hold('missing terminal evidence')
   if (states.some(s => s.state.drop.some(Boolean))) return hold('player dropped')
   const win = dialogs[0] === 'victory'
   if (!win && dialogs[0] !== 'defeat') return hold('unexpected dialog')
   const expected = win ? [3, 3] : [2, 2]
-  if (!equal(result, expected) || !equal(end.state.result, expected)) {
+  if (!equal(result, expected) || states.some(s => s.frame >= end.frame && !equal(s.state.result, expected))) {
     return hold('different outcomes or incomplete results')
   }
   const base = { frame: end.frame, trace: win ? 'win' : 'loss' }
   if (!win || maps.get(id).next !== 'branch') return base
-  const choices = triggers.filter(t => t.row?.destination)
+  const choices = triggers.filter(t => t.frame <= end.frame && t.row?.destination)
   const selected = new Set(choices.map(t => t.row.record))
   if (selected.size !== 1) return hold(selected.size ? 'conflicting decision triggers' : 'missing decision trigger')
   const crossed = choices.filter(t => t.crossed)

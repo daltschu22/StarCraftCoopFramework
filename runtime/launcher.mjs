@@ -2,7 +2,7 @@
 // Credentials never go to a command line or a campaign database.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { createReadStream, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { createReadStream, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -10,7 +10,7 @@ import { createInterface } from 'node:readline'
 import { maps } from '../windows/results.mjs'
 import { CampaignStore } from './checkpoint.mjs'
 import { checkInstall, play } from './game.mjs'
-import { gameSetup, sha256, stage } from './mission.mjs'
+import { gameSetup, playableDigest, sha256, stage } from './mission.mjs'
 import { interfaces } from './room.mjs'
 import { Session } from './session.mjs'
 
@@ -69,7 +69,7 @@ export function sessionOptions(runtime, { install, archive, preferences, version
       return { ...loaded, voices }
     },
     launch({ id, loaded, game, seed, ...args }) {
-      if (loaded.digest !== maps.get(id).map_sha256) throw Error('Mission changed before launch')
+      if (loaded.digest !== playableDigest(id)) throw Error('Mission changed before launch')
       const setup = gameSetup(id, loaded.file, reader, loaded.digest, game, seed)
       return play({ ...args, client, protocol, dllPath, install, preferences, setup })
     },
@@ -82,13 +82,20 @@ async function main() {
   const work = join(profile, 'Sessions')
   mkdirSync(work, { recursive: true })
   const store = new CampaignStore(profile)
+  const config = join(profile, 'settings.json')
+  let settings = {}
+  try {
+    const previous = JSON.parse(readFileSync(config))
+    if (typeof previous.install === 'string' && typeof previous.archive === 'string') settings = previous
+  } catch {}
   let room
   let sequence = Promise.resolve()
   const version = await verifyPackage()
   const runtime = localRuntime()
   function home() {
     send('home', { version: version.slice(0, 10), interfaces: interfaces(),
-      archive: join(homedir(), 'Downloads', pack), install: String.raw`C:\Program Files (x86)\StarCraft`,
+      archive: settings.archive ?? join(homedir(), 'Downloads', pack),
+      install: settings.install ?? String.raw`C:\Program Files (x86)\StarCraft`, muted: Boolean(settings.muted),
       campaigns: store.list().filter(c => !c.completed),
       missions: [...maps.values()].map(m => ({ id: m.id, title: m.title, races: [m.first_race, m.second_race] })) })
   }
@@ -111,6 +118,8 @@ async function main() {
     const { install, archive } = input
     send('checking', {})
     await verifyInputs(install, archive)
+    settings = { install, archive, muted: Boolean(input.muted) }
+    writeFileSync(config, JSON.stringify(settings))
     if (action === 'check') return send('checked', { maps: maps.size })
     const running = execFileSync(join(process.env.SystemRoot, 'System32', 'tasklist.exe'),
       ['/FI', 'IMAGENAME eq StarCraft.exe', '/NH'], { encoding: 'utf8', windowsHide: true })

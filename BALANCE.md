@@ -22,6 +22,8 @@ The [layout table](evidence/balance-layout.tsv) covers all 78 files before their
 
 ## Live checks
 
+The [P10 startup and timing runs](evidence/intro-13515-x86_64.tsv) confirmed that P7 receives its Terran base. At frame 240 both players have one production base, four workers, 100 minerals and 100 gas. P2 has six mobile units and P7 has fifteen. The tests check the new structures, infantry and hero availability before destroying the target. The introduction change aligns the objectives and speech while preserving those starting counts.
+
 In [the T02 to T03 handoff](evidence/room-recovery-13515-x86_64.tsv), both games reported the same T03 start at frame 240. Each commander had 250 minerals, zero gas, five workers, one base and 14 mobile units. Static defenses were 9 and 12. The single availability difference was unit 30, the deployed Siege Tank. Both roles disable the trainable tank (unit 5) and Siege Mode research. The different flag therefore gives no ordinary tank production advantage in this mission.
 
 ## Method

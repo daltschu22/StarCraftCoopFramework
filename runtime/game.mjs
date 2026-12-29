@@ -38,8 +38,10 @@ function summarize(id, rows, result, samples) {
       through.some(([frame], index) => index * 240 !== frame)) {
     return { trace: 'unknown', reason: 'missing simulation samples' }
   }
-  const shared = rows.filter(([type]) => type === 'STATE' || type === 'TRIG')
-  return { ...report, samples: through.length, events: triggers.filter(t => t.row).length,
+  const shared = rows.filter(([type, value]) =>
+    type === 'STATE' ? JSON.parse(value).frame <= report.frame :
+    type === 'TRIG' && Number(value.split(' ')[0]) <= report.frame)
+  return { ...report, samples: through.length, events: triggers.filter(t => t.row && t.frame <= report.frame).length,
     digest: sha256(JSON.stringify([through, shared])) }
 }
 
@@ -76,7 +78,7 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
   const token = randomUUID()
   const samples = [], rows = []
   const done = Promise.withResolvers()
-  let ws, game, exit, result, report, timer, error
+  let ws, game, exit, result, report, timer, error, objectives
   let connected = false, mapped = false, started = false, playing = false, finished = false
   function send(command, payload) {
     if (ws?.readyState === 1) ws.send(JSON.stringify({ command, payload }))
@@ -130,6 +132,10 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
         if (kind === 'STATE') {
           const state = JSON.parse(value)
           if (state.state.drop.some(Boolean)) throw Error('A player dropped from the game')
+          if (String(state.state.objectives) !== objectives) {
+            objectives = String(state.state.objectives)
+            notify('objectives', state.state.objectives)
+          }
           if (state.frame % 240 === 0) notify('state', state)
         }
       }

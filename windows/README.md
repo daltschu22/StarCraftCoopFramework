@@ -22,7 +22,7 @@ The build uses the upstream `game/gates.mjs` formatting and debug build steps. B
 
 `build-maps.ps1` uses the Windows .NET Framework x64 compiler and a digest-checked StormLib 9.40 DLL. It builds the local reader under `local/runtime/bin`. No Rust, Node or Python installation is required to run the compiled reader. Pass `-Pack PATH` with `-Audit` to use a location other than Downloads.
 
-The reader checks the ZIP digest, selected member digest and embedded scenario digest before reading the briefing. It stages a selected mission and its local voice clips in a new private folder. In audit mode only a verified, temporary map is written. The [78-map briefing audit](../evidence/briefings.tsv) contains counts only. It found 559 text cues and 481 voice clips. Each mission has objectives, voiced text and one unvoiced text cue. These checks establish that the content is readable. Playback and synchronization are separate checks.
+The reader checks the ZIP digest, selected member digest and embedded scenario digest before reading the briefing. It stages a selected mission and its local voice clips in a new private folder. In audit mode only a verified, temporary map is written. The [78-map briefing audit](../evidence/briefings.tsv) contains counts only. It found 559 text cues, 481 voice clips and 126 objective text entries across the maps. Each mission has objectives, voiced text and one unvoiced text cue. These checks establish that the content is readable. Playback and synchronization are separate checks. The launcher's P10 copy uses the [verified introduction correction](../AUDIT.md#p10-intro-timing).
 
 ## Probe
 

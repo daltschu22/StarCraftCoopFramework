@@ -1,0 +1,5 @@
+id	test	frame	samples	changes	roles	records	force	allied	vision	objectives	centers	dialog	result	branch	decision	reason	steps	workers	bases	mobile	defenses	minerals	gas	limits	intro	finalCue
+P10	supply	2236	10	13	6,7	1,2,6,10	1	true	true	false	0,0	victory,victory	3,3		END		shared-command@33,workers@250,army@343,heroes@1445	4,4	1,1	6,15	2,3	100,100	100,100	0,0,0	33,2	1501,1501
+P10	overlap	1616	7	13	6,7	1,2,6,10	1	true	true	false	0,0	defeat,victory	2,3		HOLD	different outcomes or incomplete results	shared-command@33,workers@250,army@343,heroes@746	4,4	1,1	6,15	2,3	100,100	100,100	0,0,0	33,2	912,881
+P10	shared-start	1616	7	13	6,7	1,2,6,10	1	true	true	true	0,0	victory,victory	3,3		END		shared-command@33,workers@250,army@343,heroes@746	4,4	1,1	6,15	2,3	100,100	100,100	0,0,0	2,2	881,881
+P10	shared-late	2236	10	13	6,7	1,2,6,10	1	true	true	true	0,0	victory,victory	3,3		END		shared-command@33,workers@250,army@343,heroes@1445	4,4	1,1	6,15	2,3	100,100	100,100	0,0,0	2,2	1501,1501

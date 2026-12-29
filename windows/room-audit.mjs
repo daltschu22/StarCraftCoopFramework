@@ -14,6 +14,7 @@ const local = join(root, 'local')
 const plans = {
   briefing: [['T02', null, 'BRIEF']],
   opening: [['T02', null, 'HOLD']],
+  p10: [['P10', null, 'HOLD']],
   recovery: [['T02', 'loss', 'RETRY'], ['T02', 'rescue-second', 'T03'], ['T03', null, 'HOLD']],
   g: [['BZ03', 'BZ04g', 'BZ04g'], ['BZ04g', null, 'HOLD']],
   h: [['BZ03', 'BZ04h', 'BZ04h'], ['BZ04h', null, 'HOLD']],
@@ -126,7 +127,12 @@ async function audit() {
         if (variant.p4_centers !== '') {
           assert.deepEqual(item.sample.state.centers, [Number(variant.p4_centers), Number(variant.p8_centers)])
         }
-        rows.push([id, roles(id), 'original', 240, 2, item.sample.state.centers, '', 'HOLD'])
+        if (id === 'P10') {
+          assert.deepEqual(item.sample.state.objectives, [34, 34])
+          assert.deepEqual(item.sample.players.map(p => p.workers), [4, 4])
+        }
+        rows.push([id, roles(id), id === 'P10' ? 'shared-intro' : 'original',
+          240, 2, item.sample.state.centers, '', 'HOLD'])
         stopping = true
         return job.resolve()
       }

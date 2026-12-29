@@ -9,22 +9,28 @@ const root = resolve(import.meta.dirname, '..')
 export const users = [{ id: 1001, name: 'PilotOne' }, { id: 1002, name: 'PilotTwo' }]
 export const sha256 = data => createHash('sha256').update(data).digest('hex')
 export const roles = id => [Number(maps.get(id).first_slot), Number(maps.get(id).second_slot)]
+// The original pack hash remains the campaign identity. The two players
+// additionally compare the exact bytes of any verified compatibility copy.
+export const playableDigest = id => id === 'P10' ?
+  '7bcd734567ae702b649aef8657adda48dedfdefc56b915a4d83c51e8bb898748' : maps.get(id).map_sha256
 
-export async function stage(id, dir, archive, helper) {
+export async function stage(id, dir, archive, helper, original = false) {
   const map = maps.get(id)
   if (!map || existsSync(dir)) throw Error('Expected a known mission and a fresh directory')
   const args = [join(root, 'route', 'maps.tsv'), archive, id, dir]
+  const expected = original ? map.map_sha256 : playableDigest(id)
+  if (id === 'P10' && !original) args.push('--shared-intro')
   const { stdout } = await promisify(execFile)(helper, args, { windowsHide: true, encoding: 'utf8' })
     .catch(error => { throw Error(error.stderr?.trim().slice(0, 240) || 'Could not open the campaign archive') })
   const result = JSON.parse(stdout)
-  if (result.id !== id || result.sha256 !== map.map_sha256 ||
+  if (result.id !== id || result.source !== map.map_sha256 || result.sha256 !== expected ||
       result.filename !== 'mission.' + map.relative_path.slice(-3).toLowerCase()) {
     throw Error('Staged map differs from the selected mission')
   }
   const file = join(dir, result.filename)
-  if (sha256(readFileSync(file)) !== map.map_sha256) throw Error('Staged map digest mismatch')
+  if (sha256(readFileSync(file)) !== expected) throw Error('Staged map digest mismatch')
   const brief = result.brief
-  if (!brief.objectives || !brief.cues.length || !brief.cues.every((c, i) =>
+  if (!brief.objectives || !brief.updates || !brief.cues.length || !brief.cues.every((c, i) =>
     c.text && (c.sound == null || (c.sound === 'voice-' + i + '.wav' && existsSync(join(dir, c.sound)))))) {
     throw Error('Incomplete mission briefing')
   }
