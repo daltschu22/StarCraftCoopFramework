@@ -15,9 +15,12 @@ if ($Audit) {
     $rows = & "$bin\coop-map.exe" "$root\route\maps.tsv" $Pack --audit $target
     if ($LASTEXITCODE) { throw 'Map helper audit failed.' }
     $table = $rows | ConvertFrom-Csv -Delimiter ([char]9)
-    if ($table.Count -ne 78 -or ($table | Where-Object { [int]$_.objectives -ne 1 -or [int]$_.text_cues -lt 1 -or [int]$_.local_voices -lt 1 })) {
+    if ($table.Count -ne 78 -or ($table | Where-Object { [int]$_.objectives -ne 1 -or
+        [int]$_.cues -ne [int]$_.text_cues -or [int]$_.cues -ne 1 + [int]$_.local_voices -or [int]$_.voice_ms -lt 1 }) -or
+        ($table | Measure-Object -Property local_voices -Sum).Sum -ne 481 -or
+        ($table | Measure-Object -Property voice_ms -Sum).Sum -ne 6139658) {
         throw 'Missing mission objectives, text or voice.'
     }
     [IO.File]::WriteAllText("$root\evidence\briefings.tsv", ($rows -join [char]10) + [char]10, [Text.Encoding]::ASCII)
-    $table | Measure-Object -Property text_cues,local_voices -Sum | Select-Object Property,Count,Sum
+    $table | Measure-Object -Property text_cues,local_voices,voice_ms -Sum | Select-Object Property,Count,Sum
 }

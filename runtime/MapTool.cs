@@ -93,6 +93,31 @@ internal static class MapTool {
         public string objectives = "";
         public List<Cue> cues = new List<Cue>();
         public Dictionary<string,string> updates = new Dictionary<string,string>();
+        public int voiceMs;
+    }
+
+    // Check the actual sample data, including chunk padding. SoundPlayer
+    // needs PCM that fits in the transmission window before the next cue.
+    static int VoiceDuration(byte[] data) {
+        int rate = 0;
+        for (int pos = 12; pos <= data.Length - 8; ) {
+            string tag = Encoding.ASCII.GetString(data, pos, 4);
+            int length = Number(data, pos + 4, 4);
+            pos += 8;
+            if (length < 0 || length > data.Length - pos) break;
+            if (tag == "fmt ") {
+                if (length < 16 || Number(data, pos, 2) != 1 || Number(data, pos + 2, 2) != 1 ||
+                    Number(data, pos + 12, 2) != 2 || Number(data, pos + 14, 2) != 16)
+                    throw new InvalidDataException("Unsupported briefing audio format.");
+                rate = Number(data, pos + 4, 4);
+                if (rate <= 0 || Number(data, pos + 8, 4) != rate * 2L)
+                    throw new InvalidDataException("Invalid briefing sample rate.");
+            }
+            if (tag == "data" && length > 0 && (length & 1) == 0 && rate > 0)
+                return checked((int)((length * 500L + rate - 1) / rate));
+            pos += length + (length & 1);
+        }
+        throw new InvalidDataException("Incomplete briefing audio.");
     }
 
     static Brief Briefing(byte[] data, IntPtr archive, string dir, bool audit) {
@@ -149,6 +174,9 @@ internal static class MapTool {
                     byte[] bytes = Read(archive, wav, true);
                     if (bytes != null && bytes.Length >= 12 && Encoding.ASCII.GetString(bytes, 0, 4) == "RIFF"
                         && Encoding.ASCII.GetString(bytes, 8, 4) == "WAVE") {
+                        int duration = VoiceDuration(bytes);
+                        if (duration > cue.ms) throw new InvalidDataException("Short briefing cue.");
+                        result.voiceMs += duration;
                         cue.sound = "voice-" + result.cues.Count + ".wav";
                         // Never use the archive's member name as a filesystem path.
                         if (!audit) {
@@ -256,9 +284,9 @@ internal static class MapTool {
             brief = Briefing(data, mpq, dir, audit);
         } finally { SFileCloseArchive(mpq); }
         if (audit) {
-            Console.WriteLine("{0}\t{1}\t{2}\t{3}\t{4}\t{5}", id, brief.objectives.Length > 0 ? 1 : 0,
+            Console.WriteLine("{0}\t{1}\t{2}\t{3}\t{4}\t{5}\t{6}", id, brief.objectives.Length > 0 ? 1 : 0,
                 brief.cues.Count, brief.cues.Count(c => c.text.Length > 0), brief.cues.Count(c => c.sound != null),
-                brief.updates.Count);
+                brief.updates.Count, brief.voiceMs);
             File.Delete(path);
         } else {
             string digest = intro ? CorrectIntro(path, map, data) : map[6];
@@ -285,7 +313,7 @@ internal static class MapTool {
                 Directory.CreateDirectory(dir);
                 using (var zip = new ZipArchive(pack, ZipArchiveMode.Read)) {
                     if (audit) {
-                        Console.WriteLine("map\tobjectives\tcues\ttext_cues\tlocal_voices\tobjective_updates");
+                        Console.WriteLine("map\tobjectives\tcues\ttext_cues\tlocal_voices\tobjective_updates\tvoice_ms");
                         foreach (var map in maps) Stage(zip, map, dir, true);
                         Directory.Delete(dir);
                     } else {
