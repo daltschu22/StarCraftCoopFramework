@@ -57,7 +57,7 @@ for (const row of table('views')) {
   records.set(key, source)
 }
 
-export function observed(id, observations) {
+export function observed(id, observations, custom) {
   const triggers = [], states = [], dialogs = []
   for (const [kind, value] of observations) {
     if (kind === 'DIALOG') dialogs.push(value)
@@ -66,7 +66,7 @@ export function observed(id, observations) {
     const fields = value.split(' ')
     if (fields.length !== 8 || !/^[0-9a-f]{8}$/.test(fields[3])) throw Error('Invalid live trigger')
     const [frame, role, index, , prior, from, flags, action] = fields.map(Number)
-    const row = records.get(id + '/' + fields[3])
+    const row = custom ? custom.records.get(fields[3]) : records.get(id + '/' + fields[3])
     if (row && !row.roles.includes(String(1 + role))) throw Error('Trigger ran for the wrong role')
     // At a Wait or Transmission the cursor is the zero-based action being
     // waited on. A cursor at or beyond the one-based marker position has
@@ -79,8 +79,8 @@ export function observed(id, observations) {
 
 function equal(a, b) { return JSON.stringify(a) === JSON.stringify(b) }
 
-export function outcome(id, observations, result) {
-  const { states, triggers, dialogs } = observed(id, observations)
+export function outcome(id, observations, result, custom) {
+  const { states, triggers, dialogs } = observed(id, observations, custom)
   // Timer samples can continue between the verdict and the local dialog.
   // Fix the comparison window at the first fully resolved game state.
   const end = states.find(s => s.state.result.every(v => v === 2 || v === 3))
@@ -94,7 +94,7 @@ export function outcome(id, observations, result) {
     return hold('different outcomes or incomplete results')
   }
   const base = { frame: end.frame, trace: win ? 'win' : 'loss' }
-  if (!win || maps.get(id).next !== 'branch') return base
+  if (!win || (custom?.catalog ?? maps).get(id).next !== 'branch') return base
   const choices = triggers.filter(t => t.frame <= end.frame && t.row?.destination)
   const crossed = choices.filter(t => t.crossed)
   const confirmed = new Set(crossed.map(t => t.row.record))

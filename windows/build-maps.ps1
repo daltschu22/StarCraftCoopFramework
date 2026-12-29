@@ -10,6 +10,8 @@ if ((Get-FileHash -LiteralPath $storm).Hash -ne '93321f6f030be5d7d79eb4cbf433d6e
 Copy-Item -LiteralPath $storm -Destination $bin
 & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /optimize+ /platform:x64 /reference:System.IO.Compression.dll,System.Web.Extensions.dll "/out:$bin\coop-map.exe" "$root\runtime\MapTool.cs" "$root\runtime\Difficulty.cs"
 if ($LASTEXITCODE) { throw 'Map helper failed to build.' }
+& "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /optimize+ /platform:x64 /main:ReadScenario /reference:System.IO.Compression.dll,System.Web.Extensions.dll "/out:$bin\coop-inspect.exe" "$root\runtime\MapTool.cs" "$root\runtime\Difficulty.cs" "$root\custom\ReadScenario.cs"
+if ($LASTEXITCODE) { throw 'Custom map inspector failed to build.' }
 if ($Audit) {
     $target = Join-Path "$root\local" ('brief-audit-' + [guid]::NewGuid().ToString('N'))
     $rows = & "$bin\coop-map.exe" "$root\route\maps.tsv" $Pack --audit $target

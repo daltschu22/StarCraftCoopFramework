@@ -19,6 +19,23 @@ internal sealed partial class CampaignWindow {
         "IV    Brood War   /   Protoss", "V     Brood War   /   Terran", "VI    Brood War   /   Zerg"
     };
     readonly string[] prefixes = { "T", "Z", "P", "BP", "BT", "BZ" };
+    bool Custom { get { return context != null && Yes(context, "custom"); } }
+
+    void SelectSource(string file) {
+        AcceptButton = null;
+        body.Enabled = false;
+        Send(new { action = "select", file });
+    }
+
+    void OpenCustom() {
+        using (var dialog = new OpenFileDialog {
+            Title = "Open a two-player map, campaign.json or custom campaign ZIP",
+            Filter = "Custom maps and packs|*.scm;*.scx;*.zip;*.json|StarCraft maps|*.scm;*.scx|Campaigns|*.zip;*.json",
+            CheckFileExists = true, RestoreDirectory = true
+        }) {
+            if (dialog.ShowDialog(this) == DialogResult.OK) SelectSource(dialog.FileName);
+        }
+    }
 
     string MissionName(string id) {
         var map = Items(context, "missions").FirstOrDefault(m => Str(m, "id") == id);
@@ -79,38 +96,72 @@ internal sealed partial class CampaignWindow {
         roomForm = Box(left, 24, 82, 475, 379, Surface);
         SwitchTab(guest);
 
-        Caption(right, "Local files", 24, 18, 276, 43, 23, Title, true);
-        Caption(right, "Keep the map ZIP beside the launcher.", 26, 59, 330, 28, 15, Dim);
+        Caption(right, Custom ? "Custom campaign" : "Campaign source", 24, 9, 320, 40, 23, Title, true);
+        var customButton = ActionButton(right, Custom ? "Open map…" : "Custom map…", 26, 53, 131, 38,
+            false, OpenCustom);
+        customButton.Font = Face(15, true);
+        tips.SetToolTip(customButton, "Open a .scm or .scx, a custom ZIP or campaign.json.");
+        var folderButton = ActionButton(right, "Folder…", 162, 53, 87, 38, false, () => {
+            using (var picker = new FolderBrowserDialog { Description = "Choose a folder with campaign.json or two-player maps",
+                ShowNewFolderButton = false }) {
+                if (picker.ShowDialog(this) == DialogResult.OK) SelectSource(picker.SelectedPath);
+            }
+        });
+        folderButton.Font = Face(14, true);
+        tips.SetToolTip(folderButton, "Open a custom campaign folder.");
+        var refButton = ActionButton(right, "ModDB", 254, 53, 93, 38, false, () => SelectSource(""));
+        refButton.Enabled = Custom;
+        refButton.Font = Face(15, true);
         FileChoice(right, false, 101);
-        FileChoice(right, true, 179);
-        var link = ActionButton(right, "Map pack on ModDB  ↗", 26, 250, 180, 32, false, () => {
-            try { Process.Start(new ProcessStartInfo(PackPage) { UseShellExecute = true }); }
-            catch { MessageBox.Show(this, PackPage, "Map pack download"); }
-        });
-        link.Font = Face(14, true);
-        link.ForeColor = Accent;
-        link.BackColor = Surface;
-        link.TextAlign = ContentAlignment.MiddleLeft;
-        var find = ActionButton(right, "Find files", 221, 250, 126, 31, false, () => {
-            install = LocalFiles.Game(install);
-            archive = LocalFiles.Archive(archive, install);
-            Home();
-        });
-        find.Font = Face(14, true);
-        tips.SetToolTip(find, "Find StarCraft, installed maps or the campaign ZIP beside the launcher.");
+        if (Custom) {
+            Caption(right, "Selected pack    /    " + Str(context, "packCode"), 26, 179, 320, 28, 15, Accent, true);
+            var chosen = Caption(right, Str(context, "packName"), 26, 208, 320, 36, 18, Title, true);
+            chosen.AutoEllipsis = true;
+            tips.SetToolTip(chosen, Str(context, "packFile"));
+            var reload = ActionButton(right, "Reload maps", 26, 248, 164, 33, false,
+                () => SelectSource(Str(context, "packFile")));
+            reload.Font = Face(14, true);
+            int count = Items(context, "missions").Count();
+            Caption(right, count + (count == 1 ? " mission" : " missions"), 208, 249, 140, 31, 15, Dim);
+        } else {
+            FileChoice(right, true, 179);
+            var link = ActionButton(right, "Map pack on ModDB  ↗", 26, 250, 180, 32, false, () => {
+                try { Process.Start(new ProcessStartInfo(PackPage) { UseShellExecute = true }); }
+                catch { MessageBox.Show(this, PackPage, "Map pack download"); }
+            });
+            link.Font = Face(14, true);
+            link.ForeColor = Accent;
+            link.BackColor = Surface;
+            link.TextAlign = ContentAlignment.MiddleLeft;
+            var find = ActionButton(right, "Find files", 221, 250, 126, 31, false, () => {
+                install = LocalFiles.Game(install);
+                archive = LocalFiles.Archive(archive, install);
+                Home();
+            });
+            find.Font = Face(14, true);
+            tips.SetToolTip(find, "Find StarCraft, installed maps or the campaign ZIP beside the launcher.");
+        }
         var silent = Place(right, new CheckBox { Text = "Mute briefing and game audio", ForeColor = Title,
             Font = Face(15), Checked = mute, Cursor = Cursors.Hand }, 28, 284, 320, 28);
         silent.CheckedChanged += delegate { mute = silent.Checked; };
-        var views = Place(right, new CheckBox { Text = "Restore story camera moves", ForeColor = Title,
-            Font = Face(15), Checked = storyViews, Cursor = Cursors.Hand }, 28, 312, 320, 28);
-        views.CheckedChanged += delegate { storyViews = views.Checked; };
-        tips.SetToolTip(views, "Both players must opt in. Clear this to use the map pack's original camera settings.");
+        if (Custom) {
+            Caption(right, "Uses the map author's camera settings.", 28, 312, 320, 28, 14, Dim);
+        } else {
+            var views = Place(right, new CheckBox { Text = "Restore story camera moves", ForeColor = Title,
+                Font = Face(15), Checked = storyViews, Cursor = Cursors.Hand }, 28, 312, 320, 28);
+            views.CheckedChanged += delegate { storyViews = views.Checked; };
+            tips.SetToolTip(views, "Both players must opt in. Clear this to use the map pack's original camera settings.");
+        }
         Box(right, 26, 345, 320, 1, Hairline);
         string hint = String.IsNullOrWhiteSpace(install) ? "Browse to your StarCraft folder. This launcher needs build 13515." :
-            String.IsNullOrWhiteSpace(archive) ? "Download v1.2.3.35 from ModDB, leave it zipped, then choose Find files." :
+            Custom ? "Both players should see the same pack code. Only open maps you trust." :
+            String.IsNullOrWhiteSpace(archive) ? "Choose Custom map for your own maps, or select the ModDB campaign ZIP." :
             "Both paths are filled in. Check files to confirm your game and map versions.";
+        if (Custom && Str(context, "warning").Length > 0) hint = Str(context, "warning");
         fileStatus = Caption(right, notice.Length == 0 ? hint : notice, 26, 350, 320, 50, 14,
             notice.Length == 0 ? Dim : Accent);
+        fileStatus.AutoEllipsis = true;
+        tips.SetToolTip(fileStatus, hint);
         ActionButton(right, "Check files", 26, 412, 321, 44, false, () => Request("check", ""));
     }
 
@@ -220,7 +271,7 @@ internal sealed partial class CampaignWindow {
         }
         var chapter = Caption(roomForm, "Episode", 0, 71, 455, 24, 15, Dim, true);
         var campaign = Options(roomForm, "Episode", 0, 98, 475);
-        campaign.Items.AddRange(episodes);
+        campaign.Items.AddRange(Custom ? new[] { Str(context, "packName") } : episodes);
         var missionLabel = Caption(roomForm, "Starting mission", 0, 143, 455, 24, 15, Dim, true);
         var mission = Options(roomForm, "Starting mission", 0, 170, 475);
         Message[] choices = null;
@@ -228,7 +279,7 @@ internal sealed partial class CampaignWindow {
             if (mission.SelectedIndex >= 0) selectedMission = Str(choices[mission.SelectedIndex], "id");
         };
         Action fill = () => {
-            string prefix = prefixes[campaign.SelectedIndex];
+            string prefix = Custom ? "C" : prefixes[campaign.SelectedIndex];
             choices = Items(context, "missions").Where(m => Str(m, "id").StartsWith(prefix, StringComparison.Ordinal)).ToArray();
             mission.Items.Clear();
             foreach (var entry in choices) mission.Items.Add(MissionName(Str(entry, "id")));
@@ -243,8 +294,9 @@ internal sealed partial class CampaignWindow {
             if (resume) selectedMission = Str(item, "mission");
             chapter.Text = resume ? "Saved episode" : "Episode";
             missionLabel.Text = resume ? "Current mission" : "Starting mission";
-            campaign.Enabled = mission.Enabled = !resume;
-            int slot = Array.FindIndex(prefixes, p => selectedMission.StartsWith(p, StringComparison.Ordinal));
+            campaign.Enabled = !resume && !Custom;
+            mission.Enabled = !resume;
+            int slot = Custom ? 0 : Array.FindIndex(prefixes, p => selectedMission.StartsWith(p, StringComparison.Ordinal));
             if (campaign.SelectedIndex == slot) fill(); else campaign.SelectedIndex = slot;
         };
         saved.SelectedIndex = selected;

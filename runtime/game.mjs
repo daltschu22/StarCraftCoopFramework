@@ -26,10 +26,10 @@ export function checkInstall(install, arch = 'x86_64') {
 
 // Compare the entire sequence at the end. Omit the local dialog and roster
 // from the shared fingerprint. Their semantics are checked independently.
-function summarize(id, rows, result, samples) {
-  const report = outcome(id, rows, result)
+export function summarize(id, rows, result, samples, custom) {
+  const report = outcome(id, rows, result, custom)
   if (report.trace === 'unknown') return report
-  const { states, triggers } = observed(id, rows)
+  const { states, triggers } = observed(id, rows, custom)
   if (states.some(s => s.state.force[0] !== s.state.force[1])) {
     return { trace: 'unknown', reason: 'players assigned to different teams' }
   }
@@ -69,18 +69,18 @@ async function slowExit(exit, ms) {
   return Promise.race([exit.then(() => false), wait(ms, true, { ref: false })])
 }
 
-export function triggerChange(id, value) {
-  const [change] = observed(id, [['TRIG', value]]).triggers
+export function triggerChange(id, value, custom) {
+  const [change] = observed(id, [['TRIG', value]], custom).triggers
   if (change.row) return { frame: change.frame, role: change.role,
     record: Number(change.row.record), cursor: change.action }
 }
 
 export async function play({ client, protocol, dllPath, install, arch, folder, role, setup,
-  credentials, signal, returnSignal, preferences = {}, notify = () => {} }) {
+  credentials, signal, returnSignal, custom, preferences = {}, notify = () => {} }) {
   signal.throwIfAborted()
   const id = setup.map.id
   const appPath = checkInstall(install, arch)
-  const expected = roles(id)
+  const expected = roles(id, custom?.catalog)
   const token = randomUUID()
   const samples = [], rows = []
   const done = Promise.withResolvers()
@@ -107,7 +107,7 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
       notify('playing', { slots: expected })
     }
     if (playing && result && !report && rows.some(r => r[0] === 'DIALOG')) {
-      report = summarize(id, rows, result, samples)
+      report = summarize(id, rows, result, samples, custom)
       notify('result', report)
     }
   }
@@ -136,7 +136,7 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
       } else if (['TRIG', 'DIALOG', 'STATE'].includes(kind)) {
         rows.push([kind, value])
         if (kind === 'TRIG') {
-          const change = triggerChange(id, value)
+          const change = triggerChange(id, value, custom)
           if (change) notify('trigger', change)
         }
         if (kind === 'STATE') {

@@ -1,6 +1,10 @@
 # Campaign Co-op for Windows
 
-## Before you play
+## Playing a custom map
+
+If your launcher has **Custom map…**, open a trusted two-player `.scm` or `.scx`, a `campaign.json` or a ZIP built with the map kit. Both players need the same map or pack, the same launcher and StarCraft. Compare the pack codes, then select **Check files**. The host can pick Easy only for missions that include an Easy map. Connect over the same private network as described below. Custom maps do not require the reference map download.
+
+## Before you play the ModDB reference campaign
 
 Follow these steps on **each 64-bit Windows PC**. You can use different folders on the two computers.
 

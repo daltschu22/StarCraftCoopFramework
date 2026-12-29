@@ -65,10 +65,13 @@ internal sealed partial class CampaignWindow {
         goal.AccessibleName = "Mission objectives";
         Caption(body, "Difficulty", 0, 414, 85, 50, 15, Dim, true);
         difficulty = Options(body, "Mission difficulty", 87, 421, 125);
-        difficulty.Items.AddRange(new[] { "Regular", "Easy" });
+        bool easy = !data.ContainsKey("easyAvailable") || Yes(data, "easyAvailable");
+        difficulty.Items.AddRange(easy ? new[] { "Regular", "Easy" } : new[] { "Regular" });
         difficulty.SelectedIndex = Str(data, "difficulty") == "easy" ? 1 : 0;
-        difficulty.Enabled = role == 0;
-        tips.SetToolTip(difficulty, "Easy reduces enemy pressure and adds resources near starting bases. " +
+        difficulty.Enabled = role == 0 && easy;
+        tips.SetToolTip(difficulty, !easy ? "This map has one difficulty." :
+            Custom ? "The host can select the map author's Easy variant." :
+            "Easy reduces enemy pressure and adds resources near starting bases. " +
             "The host can change difficulty before each mission or retry. Both players must confirm again.");
         readyMark = Caption(body, "Ready when you are", 232, 406, 235, 65, 15, Dim);
         ActionButton(body, "Leave room", 484, 414, 164, 50, false, LeaveRoom);
