@@ -7,17 +7,21 @@ import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { dependency, install, launcher, verifyBuild } from './probe.mjs'
+import { checkRun } from './checks.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const local = join(root, 'local')
 const users = [{ id: 1001, name: 'PilotOne' }, { id: 1002, name: 'PilotTwo' }]
 const host = '127.0.0.1'
 
-function scenario(id, dir, reader) {
+function scenario(id, dir, reader, test) {
   const catalog = readFileSync(join(root, 'route', 'maps.tsv'), 'utf8').trim().split(/\r?\n/)
   const row = catalog.slice(1).map(line => line.split('\t')).find(row => row[0] === id)
   if (!row) throw Error('Unknown co-op map')
-  const file = execFileSync('python', ['-c', [
+  const fixture = test && JSON.parse(execFileSync('python',
+    [join(root, 'windows', 'fixture.py'), id, test, dir], { windowsHide: true, encoding: 'utf8' }))
+  if (test && (fixture.source !== row[6] || fixture.sha256 === row[6])) throw Error('Unverified fixture')
+  const file = fixture?.path ?? execFileSync('python', ['-c', [
     'from session import prepare,PACK,MAPS',
     'from pathlib import Path',
     'import sys',
@@ -26,7 +30,7 @@ function scenario(id, dir, reader) {
   ].join('\n'), id, dir], { cwd: join(root, 'route'), windowsHide: true, encoding: 'utf8',
     env: { ...process.env, PYTHONUTF8: '1' } }).trim()
   const bytes = readFileSync(file)
-  if (createHash('sha256').update(bytes).digest('hex') !== row[6]) throw Error('Different map bytes')
+  if (createHash('sha256').update(bytes).digest('hex') !== (fixture?.sha256 ?? row[6])) throw Error('Different map bytes')
   const summary = JSON.parse(reader.summarizeMapJson(bytes, '{}'))
   const slots = []
   const forces = Array.from({ length: 4 }, () => ({ players: [] }))
@@ -83,6 +87,13 @@ function inspect(peer) {
   const path = join(peer.dir, 'logs', 'pair.0.log')
   if (!existsSync(path)) return {}
   const log = readFileSync(path, 'utf8')
+  const observations = [...log.matchAll(/\[src[\\/]rollback[\\/]snapshot[\\/]campaign\.rs:\d+\]\[INFO\] SC1_COOP_(TRIG|DIALOG|STATE) ([^\r\n]+)\r?\n/g)]
+  for (const [, kind, value] of observations.slice(peer.read ?? 0)) {
+    if (kind === 'DIALOG') peer.dialog = value
+    if (process.env.COOP_VERBOSE === '1') console.log(peer.index, kind, value)
+    peer.observations.push([kind, value])
+  }
+  peer.read = observations.length
   const slots = log.match(/Slots after randomization: (.+)/)?.[1]
   const actual = [...(slots ?? '').matchAll(/(\d+): id \d+ type (\d+) storm (\d+)/g)]
   const humans = [0, 1].map(i => actual.find(m => m[3] === String(i) && m[2] === '2')?.[1])
@@ -93,6 +104,7 @@ function inspect(peer) {
     initialized: log.includes('Found all necessary BW data'),
     connected: peer.transport === 'netcodeV2',
     started: peer.started, loop: log.includes('Game loop running'),
+    dialog: peer.dialog, result: peer.result,
     mapped: humans.map(s => s === undefined ? null : Number(s) + 1),
     local: peer.turn?.localSlot,
     link: peer.turn?.netStats?.linkUp ?? false,
@@ -103,18 +115,25 @@ function inspect(peer) {
   }
 }
 
-async function run(id, arch, goal) {
+export async function run(id, arch, goal, test) {
+  if (!Number.isSafeInteger(goal) || goal < 240 || goal > 14400 || goal % 240) throw Error('Expected a frame goal divisible by 240')
+  if (/\bStarCraft\.exe\b/i.test(execFileSync('tasklist.exe', ['/FI', 'IMAGENAME eq StarCraft.exe', '/NH'],
+    { encoding: 'utf8', windowsHide: true }))) throw Error('Close StarCraft before the paired check')
   const client = await launcher()
   const binaries = verifyBuild(arch)
   const reader = await dependency('@shieldbattery/broodmap', '0.3.0')
   const { WebSocketServer } = await dependency('ws', '8.22.0')
   const work = mkdtempSync(join(local, 'pair-'))
   const peers = users.map((user, index) => ({ index, dir: join(work, 'client' + index),
-    key: randomUUID(), started: false, checkpoints: new Map() }))
+    key: randomUUID(), started: false, checkpoints: new Map(), observations: [] }))
   let relay
+  let cancelled = false
+  const stop = () => { cancelled = true }
+  process.on('SIGINT', stop)
+  process.on('SIGTERM', stop)
   try {
-    const setup = scenario(id, peers[0].dir, reader)
-    const guest = scenario(id, peers[1].dir, reader)
+    const setup = scenario(id, peers[0].dir, reader, test)
+    const guest = scenario(id, peers[1].dir, reader, test)
     if (guest.map.hash !== setup.map.hash || JSON.stringify(guest.slots) !== JSON.stringify(setup.slots)) {
       throw Error('Local clients disagree on map or roster')
     }
@@ -127,9 +146,11 @@ async function run(id, arch, goal) {
     if (!line) throw Error('Private relay stopped during startup')
     const credentials = JSON.parse(line[0])
     process.env.SB_GAME_BACKGROUND = '1'
+    process.env.SB_COOP_SLOTS = expected.join(',')
     delete process.env.SB_COOP_PROBE_ONLY
     delete process.env.SB_COOP_PROBE
     for (const p of peers) {
+      if (cancelled) throw Error('Cancelled')
       mkdirSync(join(p.dir, 'logs'), { recursive: true })
       p.server = new WebSocketServer({ host, port: 0, verifyClient: ({ req }) =>
         !p.ws && req.headers.origin === 'BROODWARS' && req.headers['x-game-id'] === p.key })
@@ -140,6 +161,7 @@ async function run(id, arch, goal) {
         ws.on('message', data => {
           const { command, payload } = JSON.parse(data)
           if (command === '/game/start') p.started = true
+          if (command === '/game/result') p.result = users.map(u => payload.results[u.id]?.result)
           if (command === '/game/networkStatus') p.transport = payload.transport
           if (command === '/game/debug/state') p.turn = payload.turnState
           if (command === '/game/setupProgress' && payload.status?.extra) {
@@ -157,16 +179,17 @@ async function run(id, arch, goal) {
         logCallback: () => {} })
       p.exit = client.waitForExit(p.process).then(code => { p.code = code })
     }
-    let last
-    for (let i = 0; i < 90 + goal / 12; ++i) {
+    let last, live = false
+    for (let i = 0; i < (test ? 240 : 90 + goal / 12); ++i) {
       await sleep(1000)
+      if (cancelled) throw Error('Cancelled')
       for (const p of peers) send(p, 'debugControl', { type: 'queryState' })
       const states = peers.map(inspect)
       const status = JSON.stringify(states)
-      if (last !== status) console.log(status)
+      if (last !== status && process.env.COOP_VERBOSE === '1') console.log(status)
       last = status
       if (peers.some(p => p.code !== undefined || p.failed) || states.some(s => s.error)) break
-      const ready = states.every((s, index) => s.connected && s.local === index && s.started && s.loop && s.link &&
+      const ready = states.every((s, index) => s.initialized && s.connected && s.local === index && s.started && s.loop && s.link &&
         String(s.mapped) === String(expected) && s.roster?.length === 2 &&
         new Set(s.roster.map(r => r[0])).size === 2 &&
         s.roster.every(([slot, user, storm, required]) => users[slot]?.id === user && storm === slot && required))
@@ -176,9 +199,18 @@ async function run(id, arch, goal) {
         if (a && b && a !== b) throw Error('Simulation mismatch at frame ' + frame)
         if (!a || !b) complete = false
       }
-      if (ready && complete) {
-        console.log('PASS', id, 'both clients agreed through frame', goal, 'at 240-frame intervals')
-        return
+      if (ready && complete && peers.every(p => p.observations.length)) live = true
+      if (test && peers.every(p => p.dialog && p.result)) {
+        if (!live) throw Error('Game ended before the required samples')
+        console.log('Observed', id, test, peers.map(p => [p.dialog, p.result]))
+        const evidence = checkRun(id, test, goal, peers)
+        console.log('PASS', JSON.stringify(evidence))
+        return evidence
+      }
+      if (!test && live && peers.every(p => p.observations.some(([k,v]) => k === 'STATE' && JSON.parse(v).frame === goal))) {
+        const evidence = checkRun(id, null, goal, peers)
+        console.log('PASS', JSON.stringify(evidence))
+        return evidence
       }
     }
     throw Error('Two-client startup did not pass')
@@ -194,12 +226,13 @@ async function run(id, arch, goal) {
     }))
     relay?.stdin.end()
     rmSync(work, { recursive: true, force: true, maxRetries: 4 })
+    process.off('SIGINT', stop)
+    process.off('SIGTERM', stop)
   }
 }
 
-const goal = Number(process.argv[4] ?? 480)
-if (!Number.isSafeInteger(goal) || goal < 240 || goal > 14400 || goal % 240) throw Error('Expected a frame goal divisible by 240')
-run(process.argv[2] ?? 'T02', process.argv[3] ?? 'x86_64', goal).catch(error => {
+if (import.meta.main) run(process.argv[2] ?? 'T02', process.argv[3] ?? 'x86_64',
+  Number(process.argv[4] ?? 480), process.argv[5]).catch(error => {
   console.error(error.message)
   process.exitCode = 1
 })

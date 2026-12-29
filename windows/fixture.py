@@ -1,0 +1,150 @@
+"""Exercise real UMS rules on private, disposable copies of known scenarios.
+
+The extra trigger creates a game state. It cannot supply an outcome or a route.
+Nothing in this module runs for a regular campaign.
+"""
+import csv
+import json
+from pathlib import Path
+import re
+import struct
+import sys
+
+from scenario import (
+    CHK, H, LOCAL, MAPS, PACK, ROOT, archive, c, check, hashlib, lib, prepare,
+    read, sections, triggers,
+)
+
+
+def action(kind, player=0, amount=0, unit=0, op=0, time=0, location=0):
+    # Explicitly limit the vocabulary. No win, loss, message or next-scenario actions.
+    if kind not in (13, 14, 22, 24, 26, 44, 48):
+        raise ValueError("Unsupported fixture action")
+    return struct.pack("<IIIIIIHBBBBH", location, 0, 0, time, player, amount, unit, kind, op,
+                       20 if kind in (22, 24, 44, 48) else 4, 0, 0)
+
+
+def elapsed(owner, seconds, *commands):
+    if not 0 <= owner < 8 or not 1 <= len(commands) <= 64:
+        raise ValueError("Bad test driver")
+    record = bytearray(2400)
+    struct.pack_into("<IIIHBBBBH", record, 0, 0, 0, seconds, 0, 0, 12, 0, 0, 0)
+    for index, cmd in enumerate(commands):
+        record[320 + index * 32:352 + index * 32] = cmd
+    record[2372 + owner] = 1
+    return bytes(record)
+
+
+def center_counts(variant):
+    with (ROOT / "route" / "bridge.tsv").open(encoding="utf-8") as stream:
+        for row in csv.DictReader(stream, delimiter="\t"):
+            if row["map"] == variant and re.fullmatch("BZ04[a-u]", variant):
+                return int(row["p4_centers"]), int(row["p8_centers"])
+    raise ValueError("Expected one of the 21 BZ04 variants")
+
+
+def assign_centers(units, counts, stable):
+    # Infest a subset of the five pre-placed enemy Command Centers in situ.
+    units = bytearray(units)
+    centers = [i for i in range(0, len(units), 36) if struct.unpack_from("<H", units, i + 8)[0] == 106]
+    if len(centers) != 5 or sum(counts) > len(centers):
+        raise ValueError("Unexpected Command Center layout")
+    for offset, player in zip(centers, [3] * counts[0] + [7] * counts[1]):
+        struct.pack_into("<H", units, offset + 8, 130)
+        units[offset + 16] = player
+        if stable:
+            # Keep the fixture's ownership fixed during the original speech.
+            # Enemy weapons otherwise destroy buildings placed in their bases.
+            units[offset + 12] |= 16
+            units[offset + 26] |= 16
+    return bytes(units)
+
+
+def drive(mission, case):
+    commander = int(MAPS[mission]["first_slot"]) - 1
+    # UMS scans players in order. Change a shared condition before either
+    # commander evaluates it, except in explicit disagreement exercises.
+    if mission == "BZ03" and case != "under-fire":
+        commander = 0
+    if mission == "BZ09" and case != "late-switch":
+        commander = 2
+    if mission == "T03":
+        # P5 is the computer that runs the opening attack. Both humans
+        # evaluate the new state together at the start of the next pass.
+        commander = 4
+    # Let the real opening run, with at least one network sample before the intervention.
+    def at(*cmds, seconds=18):
+        return elapsed(commander, seconds, *cmds)
+
+    if mission == "T02" and case in ("win", "loss"):
+        return at(action(22, player=17, unit=130 if case == "win" else 19))
+    if case in ("win", "loss"):
+        from mission_cases import conditions_for
+        owner = int(MAPS[mission]["first_slot"]) - 1
+        return elapsed(owner, 18, *conditions_for(mission, case, action))
+    if mission == "T03" and case in ("lose-first", "lose-second"):
+        return at(action(24, player=1 if case == "lose-first" else 2, unit=231))
+    if mission == "T03" and case == "survive":
+        return at(action(14, op=7, time=4))
+    if mission == "BT04" and case in ("labs", "silos"):
+        return at(action(22, player=17, unit=118 if case == "labs" else 108))
+    if mission == "BZ03":
+        center_counts("BZ04g" if case == "under-fire" else case)
+        # Set total minerals to 19,999, then cross the threshold eight seconds later.
+        return at(action(26, player=3, amount=10000, op=7),
+                  action(26, player=7, amount=9999, op=7)) + at(
+                  action(26, player=7, amount=10000, op=7), seconds=26)
+    if mission == "BZ09" and case in ("bonus", "finale", "late-switch"):
+        # The original timer rule sets Switch 9 at <=299. Leave it untouched.
+        return (at(action(14, op=7, time=299 if case == "finale" else 700))
+                + at(action(13, amount=4, op=4), seconds=26)
+                + at(action(13, amount=52, op=4), seconds=34))
+    raise ValueError("Unknown diagnostic scenario")
+
+
+def arrange(data, mission, case):
+    original = list(triggers(data))
+    additions = drive(mission, case)
+    early = case in ("win", "loss") and mission != "T02"
+    out = bytearray()
+    for name, body in sections(data):
+        if name == b"UNIT" and mission == "BZ03" and case != "loss":
+            stable = case != "under-fire"
+            body = assign_centers(body, center_counts(case if stable else "BZ04g"), stable)
+        if name == b"TRIG":
+            body = additions + body if early else body + additions
+        out += struct.pack("<4sI", name, len(body)) + body
+    actual = list(triggers(out))
+    source = b"".join(original)
+    if b"".join(actual) != (additions + source if early else source + additions):
+        raise ValueError("Diagnostic changed an original trigger")
+    return bytes(out)
+
+
+def stage(target, mission, case):
+    # Only open a newly staged copy from this runner in write mode.
+    target = target.resolve()
+    if (target.parent.parent != LOCAL or not target.parent.name.startswith("pair-")
+            or target.name not in ("client0", "client1") or target.exists()):
+        raise ValueError("A fresh private pair directory is required")
+    target.mkdir()
+    source = MAPS[mission]
+    path, digest = prepare(target, PACK, mission, source["map_sha256"])
+    data = read(path)
+    if hashlib.sha256(data).hexdigest() != source["scenario_sha256"]:
+        raise ValueError("Scenario digest differs")
+    updated = arrange(data, mission, case)
+    with archive(path, write=True) as handle:
+        f = H()
+        check(lib.SFileCreateFile(handle, CHK, 0, len(updated), 0, 0x80000200, c.byref(f)))
+        try:
+            check(lib.SFileWriteFile(f, updated, len(updated), 2))
+        finally:
+            check(lib.SFileFinishFile(f))
+    if read(path) != updated:
+        raise ValueError("Could not verify test map after saving")
+    return dict(path=str(path), source=digest, sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+
+
+if __name__ == "__main__":
+    print(json.dumps(stage(Path(sys.argv[3]), sys.argv[1], sys.argv[2])))

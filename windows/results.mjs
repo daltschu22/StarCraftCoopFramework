@@ -1,0 +1,124 @@
+// Records are identified by the already verified source map, commander and
+// normalized CHK fingerprint. The observer never reads a route from map text.
+import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+
+const root = resolve(import.meta.dirname, '..')
+export function table(file) {
+  const [head, ...lines] = readFileSync(join(root, 'route', file + '.tsv'), 'utf8')
+    .trimEnd().split(/\r?\n/).map(line => line.split('\t'))
+  return lines.map(fields => Object.fromEntries(head.map((k, i) => [k, fields[i] ?? ''])))
+}
+
+export const maps = new Map(table('maps').map(row => [row.id, row]))
+export const bridge = new Map(table('bridge').map(row => [row.map, row]))
+const events = new Map(table('events').map(row => [row.to, row]))
+const records = new Map()
+for (const row of table('records')) {
+  const key = row.map + '/' + row.signature
+  if (records.has(key)) throw Error('Ambiguous trigger signature ' + key)
+  if (row.destination) {
+    const marker = events.get(row.destination)
+    if (marker?.from !== row.map || marker.trigger_record !== row.record || row.roles !== '12') {
+      throw Error('Branch and record tables disagree')
+    }
+    row.position = Number(marker.action_position)
+  }
+  records.set(key, row)
+}
+
+export function observed(id, observations) {
+  const triggers = [], states = [], dialogs = []
+  for (const [kind, value] of observations) {
+    if (kind === 'DIALOG') dialogs.push(value)
+    if (kind === 'STATE') states.push(JSON.parse(value))
+    if (kind !== 'TRIG') continue
+    const fields = value.split(' ')
+    if (fields.length !== 8 || !/^[0-9a-f]{8}$/.test(fields[3])) throw Error('Invalid live trigger')
+    const [frame, role, index, , prior, from, flags, action] = fields.map(Number)
+    const row = records.get(id + '/' + fields[3])
+    if (row && !row.roles.includes(String(1 + role))) throw Error('Trigger ran for the wrong role')
+    // At a Wait or Transmission the cursor is the zero-based action being
+    // waited on. A cursor at or beyond the one-based marker position has
+    // already passed that marker. Finished non-preserved records end at 64.
+    const crossed = Boolean(row?.destination && !(prior & 8) && (flags & 1) && action >= row.position)
+    triggers.push({ frame, role, index, signature: fields[3], prior, from, flags, action, row, crossed })
+  }
+  return { states, triggers, dialogs }
+}
+
+function equal(a, b) { return JSON.stringify(a) === JSON.stringify(b) }
+
+export function outcome(id, observations, result) {
+  const { states, triggers, dialogs } = observed(id, observations)
+  const end = states.at(-1)
+  const hold = reason => ({ trace: 'unknown', reason, frame: end?.frame })
+  if (!end || !result || dialogs.length !== 1) return hold('missing terminal evidence')
+  if (states.some(s => s.state.drop.some(Boolean))) return hold('player dropped')
+  const win = dialogs[0] === 'victory'
+  if (!win && dialogs[0] !== 'defeat') return hold('unexpected dialog')
+  const expected = win ? [3, 3] : [2, 2]
+  if (!equal(result, expected) || !equal(end.state.result, expected)) {
+    return hold('different outcomes or incomplete results')
+  }
+  const base = { frame: end.frame, trace: win ? 'win' : 'loss' }
+  if (!win || maps.get(id).next !== 'branch') return base
+  const choices = triggers.filter(t => t.row?.destination)
+  const selected = new Set(choices.map(t => t.row.record))
+  if (selected.size !== 1) return hold(selected.size ? 'conflicting decision triggers' : 'missing decision trigger')
+  const crossed = choices.filter(t => t.crossed)
+  if (new Set(crossed.map(t => t.role)).size !== 2) return hold('incomplete decision trigger')
+  const { record, destination } = choices[0].row
+  if (id === 'BZ09' && end.state.next !== (destination === 'BZbonus' ? 1 : 2)) {
+    return hold('next scenario differs from the observed decision')
+  }
+  if (id === 'BZ03') {
+    const variant = bridge.get(destination)
+    const expected = [Number(variant.p4_centers), Number(variant.p8_centers)]
+    for (const role of [0, 1]) {
+      const entry = choices.find(t => t.role === role)
+      const evidence = states.find(s => s.frame === entry.frame)
+      if (!evidence || !equal(evidence.state.centers, expected)) return hold('center ownership changed')
+    }
+  }
+  return { ...base, trace: 'win,record:' + record, destination, record: Number(record) }
+}
+
+export function decide(id, attempt, reports, planner = join(root, 'route', 'target', 'debug', 'sc1-coop-route.exe')) {
+  const map = maps.get(id)
+  if (!map || !Number.isSafeInteger(attempt) || attempt < 1 || reports.length !== 2) {
+    throw Error('Invalid campaign attempt')
+  }
+  const args = ['--reports', id, String(attempt), '1001', '1002']
+  for (const [role, report] of reports.entries()) {
+    if (!/^(win(,record:[1-9]\d{0,4})?|loss|drop|unknown)$/.test(report.trace)) throw Error('Invalid report')
+    args.push(String(1001 + role), map.map_sha256, report.trace)
+  }
+  const answer = execFileSync(planner, args, { windowsHide: true, encoding: 'utf8' }).trimEnd().split('\t')
+  const [kind, next, digest] = answer
+  if (answer.length !== { HOLD: 2, NEXT: 3, RETRY: 1, END: 1 }[kind] ||
+    (kind === 'NEXT' && (!maps.has(next) || maps.get(next).map_sha256 !== digest))) {
+    throw Error('Unrecognized planner decision')
+  }
+  if (kind === 'HOLD') return { kind, reason: reports.find(r => r.reason)?.reason || next }
+  if (!equal(reports[0].frame, reports[1].frame)) return { kind: 'HOLD', reason: 'different end frames' }
+  return { kind, next: kind === 'NEXT' ? next : kind === 'RETRY' ? id : undefined }
+}
+
+// Compare only complete observation windows. Local UI messages can arrive
+// at different wall times. Simulation steps must match at the same frame.
+export function compareThrough(id, left, right, frame) {
+  const select = rows => {
+    const { states, triggers } = observed(id, rows)
+    return { states: states.filter(r => r.frame <= frame),
+      triggers: triggers.filter(r => r.frame <= frame) }
+  }
+  const a = select(left), b = select(right)
+  if (![a, b].every(run => run.states.at(-1)?.frame === frame)) throw Error('Missing simulation sample')
+  if (!equal(a, b)) throw Error('Different trigger traces or co-op state through frame ' + frame)
+  const { state } = a.states.at(-1)
+  if (state.drop.some(Boolean)) throw Error('Player drop observed')
+  if (state.force[0] !== state.force[1]) throw Error('Commanders assigned to different forces')
+  return a
+}

@@ -37,7 +37,7 @@ cargo build --locked --manifest-path relay\Cargo.toml
 node windows/pair.mjs T02 x86_64 480
 ```
 
-Each run starts two real games with distinct temporary data directories and independently verified copies of the selected map. The runner uses the pinned ShieldBattery packages and a private, two-player Rally Point relay bound to loopback. Session keys are passed by pipe and lost when the runner exits. No public account, external relay, solo save or open LAN port is needed.
+Each run starts two real games with distinct temporary data directories and independently verified copies of the selected map. The runner uses the pinned ShieldBattery packages and a private, two-player Rally Point relay bound to loopback. Session keys are passed by pipe and lost when the runner exits. No public account, external relay, solo save or open LAN port is needed. See the [live audit](../AUDIT.md) for conditional tests, branch choices and result checks.
 
 The final argument is a positive multiple of 240 frames. A pass requires both games to reach the simulation, agree on the two identities and their assigned map slots, and produce identical sync hashes and trigger timers at frame zero and each 240-frame sample. The runner then closes its own processes and removes the temporary directories. These samples cannot establish which triggers ran, the outcome of a mission or behavior across two computers.
 
