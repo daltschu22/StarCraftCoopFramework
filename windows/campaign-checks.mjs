@@ -216,4 +216,69 @@ export function campaignChecks(id, path, entries, states, bothAt) {
       bothAt(10, 1)
     }
   }
+  if (id === 'Z03') {
+    const army = path === 'army'
+    bothAt(army ? 1 : 3, 64)
+    assert.ok(!entries.some(t => Number(t.row.record) === (army ? 3 : 1)), 'Wrong Z03 victory gate')
+    bothAt(5, 2)
+  }
+  if (id === 'Z07') {
+    for (const n of [7, 8, 5]) bothAt(n, 64)
+    ordered([7, 8, 5], true)
+    assert.ok(changed(5, 64) < 300 * 16, 'Perimeter alarm relied on the time limit')
+  }
+  if (id === 'Z09') {
+    const first = path === 'mine-first'
+    const entry = first ? 4 : 23
+    bothAt(entry, 64)
+    assert.ok(!entries.some(t => Number(t.row.record) === (first ? 23 : 4)), 'Other player also mined')
+    const clock = saved.find(s => s.timer === 600)
+    assert.ok(clock && clock.frame < changed(entry, 64), 'Crystal timer did not start')
+    const [a, b] = completed(...(first ? [5, 22] : [25, 24]))
+    assert.ok(Math.min(a, b) > changed(entry, 64) && changed(2) > Math.max(a, b),
+      'Delivery must follow both extraction messages')
+    bothAt(2, 1)
+  }
+  if (id === 'Z10') {
+    completed(3, 10)
+    bothAt(4, 2)
+    for (const n of [3, 10]) assert.ok(changed(n, 64) < changed(4), 'Temple scene cut short')
+  }
+  if (id === 'P02') {
+    bothAt(3, 64)
+    assert.ok(saved.some(s => s.timer === 900), 'Missing reinforcement countdown')
+    const arrivals = completed(6, 10, 11)
+    assert.ok(Math.min(...arrivals) >= 65 * 16, 'Early relief force')
+    const end = path === 'fallen' ? 2 : 4
+    bothAt(end, 1)
+    assert.ok(changed(end) > Math.max(...arrivals), 'The mission ended before the hero arrived')
+  }
+  if (id === 'P03') {
+    bothAt(3, 2)
+    assert.ok(changed(3) > 110 * 16, 'A single base triggered victory')
+  }
+  if (id === 'P04') {
+    for (const n of [1, 5, 7]) bothAt(n, 64)
+    ordered([1, 5, 7], true)
+    bothAt(6, 1)
+    assert.ok(changed(6) >= 190 * 16 && changed(6) > changed(7, 64), 'Early evacuation')
+  }
+  if (id === 'P06') {
+    for (const n of [14, 11, 12]) bothAt(n, 64)
+    changed(18, 64, 0)
+    changed(19, 64, 1)
+    ordered([14, 18, 19, 11, 12, 15])
+    bothAt(15, 3)
+  }
+  if (id === 'BT01') {
+    completed(2, 13)
+    for (const n of [5, 6, 8, 9]) bothAt(n, 64)
+    changed(7, 64)
+    bothAt(path === 'fallen' ? 10 : 12, 1)
+  }
+  if (id === 'BZ04a') {
+    bothAt(6, 64)
+    bothAt(8, 3)
+    assert.ok(changed(6, 64) >= 90 * 16, 'An enemy faction was still standing')
+  }
 }

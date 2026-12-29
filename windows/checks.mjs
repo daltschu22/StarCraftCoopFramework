@@ -90,7 +90,7 @@ export function checkRun(id, test, goal, peers) {
     loss: 'RETRY', idle: 'RETRY', expired: 'RETRY', timeout: 'RETRY', exposed: 'RETRY', meltdown: 'RETRY',
     overrun: 'RETRY', collapse: 'RETRY', fallen: 'RETRY', stranded: 'RETRY', carrier: 'HOLD', stagger: 'HOLD',
     survive: 'T04', 'lose-first': 'RETRY', 'lose-second': 'RETRY',
-    labs: 'BT05a', silos: 'BT05b', bonus: 'BZbonus', finale: 'BZ10',
+    labs: 'BT05a', silos: 'BT05b', bonus: 'BZbonus', finale: 'BZ10', demolition: 'BZ04a',
     300: 'BZbonus', 299: 'BZ10', contested: 'BZ04d', both: 'BT05a', 'labs-first': 'BT05a', 'silos-first': 'BT05a',
     'under-fire': 'HOLD', 'late-switch': 'HOLD', overlap: 'HOLD',
   }[routeTest] ?? (peers[0].proofs.length ? standard : /^BZ04[a-u]$/.test(test) ? test : null)
@@ -407,7 +407,13 @@ export function checkRun(id, test, goal, peers) {
     requireThat(entries.filter(t => t.row.destination).every(t => t.frame >= threshold.frame),
       'Early branch before 20,000 minerals')
     const variant = bridge.get(test)
-    if (variant && Number(variant.p4_centers) + Number(variant.p8_centers) === 5) {
+    if (test === 'story-demolition') {
+      bothAt(16, 64)
+      requireThat(String(below.state.centers) === '0,0' && String(threshold.state.centers) === '0,0' &&
+        String(threshold.minerals) === '10500,10500' &&
+        entries.filter(t => t.row.record === '16').every(t => t.frame === threshold.frame),
+        'Missing original mineral grant after destroying all five centers')
+    } else if (variant && Number(variant.p4_centers) + Number(variant.p8_centers) === 5) {
       bothAt(16, 64)
       requireThat(below.state.centers[0] + below.state.centers[1] === 4 &&
         threshold.state.centers[0] + threshold.state.centers[1] === 5 &&

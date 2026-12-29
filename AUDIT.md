@@ -183,14 +183,23 @@ Run one suite at a time, e.g. `node windows/sweep.mjs core x86_64`. The runner c
 | `stories` | Staged objectives in Z01, Z02, P05, BT04 and BZ09 including recovery and expired clocks |
 | `operations` | BP05 generators in both orders and BT07 squad handoff, security zones, new orders and reactor countdown |
 | `pickup` | BP06 crystal beacon, with a lone Zerg drone and a lone Protoss probe in separate games |
+| `remission` | BP06 crystal pickup during remission and after the Overmind returns |
+| `colonies` | T05 uprising, T06 joint evacuation, T08 staggered landing and T09 target selection |
+| `garrison` | T10 timed reinforcements and final objective |
 | `emitter` | BZ02 SCV delivery, paired rescues, early and late target destruction and army loss |
 | `objectives` | Leader requirements, regeneration, beacon capture, production targets, temple defense and collapse |
 | `retreat` | Original and corrected P07, early and late Nexus loss, two leader deaths and the P08 council scene |
 | `rescues` | Z04 chrysalis, BP01 shuttle, BP04 artifact and loss, BP07 escape |
+| `outposts` | P01 shared rescue, base transfer, probe and cannon scenes, BP01 outpost and gate |
+| `ambush` and `defenders` | The original BP02 ambush gap and eleven starting splits on the corrected mission |
+| `events` | BZ06 counter, Z05 doors and bypass, Z08 three escape directions and interception |
 | `boarding` | BT02 four sectors, 18 pilot and ship transfers, the final fleet and both combat results |
 | `expedition` | BT03 landing and hive gate, both BT05 escape variants, [BT06 airlift and defeat](#bt06-landing-and-defeat), [BT08 medic evacuation](#bt08-medic-evacuation) |
 | `strongholds` | BZ01 seven hives, BZ05 handoff, BZ08 regeneration and BZbonus beacons |
 | `boundaries` | BZ03 exposed buildings, BT04 simultaneous and staggered endings, BZ09 countdown at 300 and 299 |
+| `crystals` | Z09 mining by each commander, counterattacks and return, Z10 temple kill and crystal delivery |
+| `fronts` | Both Z03 victory conditions, Z07 early alarm, P03 hive and lair counterattacks, BZ03 five destroyed centers, BZ04a last enemy faction |
+| `escorts` | P02 relief and hero loss, P04 two-hero evacuation, P06 prison rescue, BT01 alliance and agent loss |
 | `vigil` | Full BP08 temple clock, with the leaders and buildings protected |
 | `defense` | Full T03 mission clock, with the starting buildings protected |
 | `idle` | Leave both original commanders idle on T07 and T03 to check natural loss and attack pressure |

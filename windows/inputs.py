@@ -20,8 +20,8 @@ from scenario import MAPS, ROOT, actions, conditions, scenario, sections, trigge
 def check_placements(mission, name, source, result):
     if len(source) != len(result):
         raise ValueError("Changed section size")
-    if name == b"MRGN" and mission in ("T01", "Z01", "P05"):
-        allowed = {"T01": {8, 11}, "Z01": {3, 4, 5, 6}, "P05": {20, 21, 22}}[mission]
+    if name == b"MRGN" and mission in ("T01", "Z01", "P04", "P05", "P06"):
+        allowed = {"T01": {8, 11}, "Z01": {3, 4, 5, 6}, "P04": {60}, "P05": {20, 21, 22}, "P06": {41}}[mission]
         seen = set()
         for pos in range(0, len(source), 20):
             before, after = source[pos:pos + 20], result[pos:pos + 20]
@@ -114,6 +114,19 @@ def inspect(mission, case, source):
         if extra.pop() != common_intro(original[0]):
             raise ValueError("Missing shared introduction")
     pairs = list(zip(sections(source), sections(updated), strict=True))
+    # The rescue destinations are centered on existing neutral heroes.
+    # Read their coordinates independently of the driver's location table.
+    if (mission, case) in (("P04", "story-evacuation"), ("P06", "story-cell")):
+        index, actor = (60, 79) if mission == "P04" else (41, 75)
+        units = dict(sections(source))[b"UNIT"]
+        (x, y), = (struct.unpack_from("<HH", units, pos + 4) for pos in range(0, len(units), 36)
+                   if units[pos + 16] == 2 and struct.unpack_from("<H", units, pos + 8)[0] == actor)
+        region = struct.unpack_from("<4I", dict(sections(updated))[b"MRGN"], (index - 1) * 20)
+        if region != (x - 48, y - 48, x + 48, y + 48):
+            raise ValueError("Rescue destination does not match the original hero")
+    if (mission, case) == ("BZ03", "story-demolition") and any(
+            a != b for (name, a), (_, b) in pairs if name != b"TRIG"):
+        raise ValueError("The destruction route must retain the original five centers")
     changed = []
     for (name, a), (other, b) in pairs:
         if name != other:

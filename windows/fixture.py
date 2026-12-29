@@ -253,12 +253,18 @@ def arrange(data, mission, case, steps=None):
     if mission == "P10" and case in ("shared-start", "shared-late", "win", "loss"):
         additions += common_intro(original[0])
     early = multi or (case in ("win", "loss") and mission != "T02")
+    rescue = (mission, case) in (("P04", "story-evacuation"), ("P06", "story-cell"))
+    place = mission in ("T01", "Z01", "P05") and (multi or case == "win")
     out = bytearray()
     for name, body in sections(data):
-        if name == b"MRGN" and mission in ("T01", "Z01", "P05") and (multi or case == "win"):
+        if name == b"MRGN" and (rescue or place):
             # Empty diagnostic destinations only. T01 uses buildable tiles
             # between the bases. P05 uses the floor south of the cliff.
-            if mission == "T01":
+            if rescue:
+                # Empty locations at the placed hero, not a spawned copy.
+                areas = [(60, 473, 960)] if mission == "P04" else [(41, 3073, 3820)]
+                width, height = 48, 48
+            elif mission == "T01":
                 areas = [(8, 1152, 1552), (11, 1088, 1872)]
                 width, height = 64, 48
             elif mission == "Z01":
@@ -275,7 +281,7 @@ def arrange(data, mission, case, steps=None):
                 if body[offset:offset + 20] != bytes(20):
                     raise ValueError("Diagnostic region already occupied")
                 struct.pack_into("<4I", body, offset, x - width, y - height, x + width, y + height)
-        if name == b"UNIT" and mission == "BZ03" and case != "loss":
+        if name == b"UNIT" and mission == "BZ03" and case not in ("loss", "story-demolition"):
             stable = case not in ("under-fire", "contested")
             body = assign_centers(body, center_counts(case if stable else "BZ04g"), stable)
         if name == b"TRIG":
