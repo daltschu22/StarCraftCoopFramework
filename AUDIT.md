@@ -230,6 +230,8 @@ After the [Windows build](windows/README.md), use the following from PowerShell 
 
 - **Resume** runs the x64 gameplay suites and four x86 cases. It reuses matching observations and starts a game pair for each missing, changed or failed case. A full run can take hours.
 - **Recheck** verifies the same evidence locally without starting any games. This is the default. A complete pass also publishes the coverage, opening balance, defense pressure and local mission reports.
+
+Both Resume and Recheck rebuild the scenario inventory once from the verified maps. Each suite checks the inventory hash before reusing it. This saves a Python startup and a map extraction per cached exercise. The runner still checks the map, game DLL, scenario and both players' observations. Running a suite directly regenerates the scenario hash for each cached exercise.
 - **Release** needs the [two packaged copies](windows/README.md#portable-release) and the T03 full defense capture. It checks the map files, native windows, reports, reconnect behavior and room plans using the release build.
 
 Use `-Only 'objectives','retreat'` to limit a gameplay run or `-Only 'recovery','latency'` to limit a release run to specific room plans. Partial runs skip the combined reports. The suite names come from `node windows/cases.mjs --suites` and the room plans from `node windows/room-audit.mjs --list`. Keep the local logs private.

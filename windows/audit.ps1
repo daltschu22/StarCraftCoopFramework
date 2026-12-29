@@ -39,6 +39,10 @@ try {
     $selected = if ($Only.Count) { $Only } else { $available }
     if ($Mode -ne 'Recheck') { Assert-CoopGamesClosed }
     Invoke-CoopCheck python @('windows/inputs.py')
+    if (!$packaged) {
+        # inputs.py has just rebuilt every case from the verified archive.
+        $inputs = (Get-FileHash -Algorithm SHA256 -LiteralPath .\evidence\inputs.tsv).Hash.ToLowerInvariant()
+    }
     if (!$Only.Count -and $Mode -ne 'ReleaseEasy') {
         foreach ($script in 'balance', 'switch_paths', 'turn_order') {
             Invoke-CoopCheck python @("windows/$script.py")
@@ -66,7 +70,7 @@ try {
         } else {
             $arch = if ($name -eq 'quick') { 'x86' } else { 'x86_64' }
             $flag = if ($Mode -eq 'Recheck') { '--verify-only' } else { '--resume' }
-            $arguments = @('windows/sweep.mjs', $name, $arch, $flag)
+            $arguments = @('windows/sweep.mjs', $name, $arch, $flag, "--inputs-sha256=$inputs")
             $prefix = if ($Mode -eq 'Recheck') { 'recheck' } else { 'sweep' }
             $log = "local/$prefix-$name-$arch.log"
         }

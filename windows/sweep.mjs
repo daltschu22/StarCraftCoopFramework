@@ -15,12 +15,33 @@ if (!group || !['x86', 'x86_64'].includes(arch)) {
   throw Error('Use one of ' + Object.keys(groups).join(', ') + ' and x86_64 or x86')
 }
 const selected = options.filter(o => o.startsWith('--case=')).map(o => o.slice(7))
-if (options.some(o => !o.startsWith('--case=') && !['--resume', '--verify-only'].includes(o)) ||
+const inputHash = options.find(o => /^--inputs-sha256=[a-f0-9]{64}$/.test(o))
+if (options.some(o => !o.startsWith('--case=') && !['--resume', '--verify-only', inputHash].includes(o)) ||
     selected.some(item => !group.includes(item))) throw Error('Unexpected option or case outside this suite')
 const cases = selected.length ? group.filter(item => selected.includes(item)) : group
 const dir = join(root, 'local', 'audit-' + arch)
 mkdirSync(dir, { recursive: true })
 const hash = path => createHash('sha256').update(readFileSync(path)).digest('hex')
+// audit.ps1 has already recomputed all scenarios from the original maps. Bind
+// this sweep to those bytes, even if someone edits the inventory between suites.
+// Direct invocations still recompute each candidate from the original archive.
+const inputs = new Map()
+if (inputHash) {
+  const bytes = readFileSync(join(root, 'evidence', 'inputs.tsv'))
+  if (createHash('sha256').update(bytes).digest('hex') !== inputHash.split('=')[1]) {
+    throw Error('The scenario inventory changed during the audit. Restart the audit.')
+  }
+  const [head, ...rows] = bytes.toString().trimEnd().split(/\r?\n/).map(line => line.split('\t'))
+  if (head[0] !== 'map' || head[1] !== 'case' || head.at(-1) !== 'scenario_sha256') throw Error('Invalid inventory')
+  for (const row of rows) {
+    const key = row[1] === 'opening' ? row[0] : row[0] + ':' + row[1]
+    if (row.length !== head.length || !/^[a-f0-9]{64}$/.test(row.at(-1)) || inputs.has(key)) {
+      throw Error('Invalid or repeated input for ' + key)
+    }
+    inputs.set(key, row.at(-1))
+  }
+  if (cases.some(key => !inputs.has(key))) throw Error('Missing scenario in the audit inventory')
+}
 const dll = resolve(root, '..', 'ShieldBattery-coop-dev', 'game', 'dist',
   arch === 'x86' ? 'shieldbattery.dll' : 'shieldbattery_64.dll')
 const pause = join(root, 'local', 'pause-sweeps')
@@ -61,8 +82,9 @@ function previous(stored, id, test, goal) {
   const map = maps.get(id)
   if (!(options.includes('--resume') || options.includes('--verify-only')) || stored?.build !== build ||
       stored.source !== map.map_sha256 || stored.traces?.length !== 2) return
-  const scenario = test && test !== 'idle' ? execFileSync('python', [join(root, 'windows', 'fixture.py'),
-    '--digest', id, test], { encoding: 'utf8', windowsHide: true }).trim() : map.scenario_sha256
+  const scenario = test && test !== 'idle' ? inputs.get(id + ':' + test) ??
+    execFileSync('python', [join(root, 'windows', 'fixture.py'), '--digest', id, test],
+      { encoding: 'utf8', windowsHide: true }).trim() : map.scenario_sha256
   if (scenario !== stored.scenario) return
   try {
     return checkRun(id, test, goal, stored.traces.map(t => ({ ...t, checkpoints: new Map(t.checkpoints) })))
@@ -102,6 +124,7 @@ for (const [index, item] of cases.entries()) {
       continue
     }
     const capture = JSON.parse(captured)
+    if (inputHash && capture.scenario !== inputs.get(item)) throw Error('Changed scenario for ' + item)
     evidence = { ...JSON.parse(pass), scenario_sha256: capture.scenario }
     console.log(prefix, 'PASS', evidence.decision || '', 'frame', evidence.frame)
     writeFileSync(file + '.tmp', JSON.stringify({ build, source: maps.get(id).map_sha256,
