@@ -146,11 +146,15 @@ pub(super) fn bind<'s, 'e: 's>(
                         "Use one line up to 128 UTF-8 bytes for a button",
                     ));
                 }
+                let only = effects.borrow().owner;
                 let owner = if owner.is_nil() {
-                    None
+                    only
                 } else {
                     Some(slot(owner)?)
                 };
+                if only.is_some() && only != owner {
+                    return Err(Error::runtime("Button owner conflicts with ui.only"));
+                }
                 let x = coord(x)?;
                 let y = coord(y)?;
                 let w = number(w, 1, 1280, "button width")? as i32;

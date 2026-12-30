@@ -16,10 +16,12 @@ function requireTest(ok, message) {
   if (!ok) throw Error(message)
 }
 
-// Expose only fixed counters and booleans. Render observations are local
+// Keep only fixed observations and one bounded author diagnostic. Render observations are local
 // to each PC and must never participate in co-op state comparisons.
 export function scriptReport(log) {
   const report = { ready: false, painted: false, textures: 0, animated: 0, stopped: false, actionCount: 0, recentActions: [] }
+  const detail = /\[ERROR\] SCMOD_SCRIPT detail ([^\p{Cc}\p{Cf}\u2028\u2029\[\]]{1,512})(?=\r?\n|$)/u.exec(log)
+  if (detail) report.error = detail[1]
   for (const match of log.matchAll(/\[(INFO|ERROR)\] SCMOD_SCRIPT ([^\r\n]{1,160})(?=\r?\n|$)/g)) {
     const [, level, line] = match
     if (level === 'ERROR') {
@@ -366,7 +368,7 @@ export async function testProject(cmd, pack, options, reader, helper, assetRepor
     if (failure) {
       const at = failure.script.stoppedAt
       return { ok: false, ...report, error: 'Mod script stopped on ' + failure.role +
-        ' at frame ' + at + '. Rehearse through this frame with the same inputs.' }
+        ' at frame ' + at + '. ' + (failure.script.error ?? 'Rehearse through this frame with the same inputs.') }
     }
     return { ok: false, ...report, error: error.message }
   } finally {

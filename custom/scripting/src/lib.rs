@@ -18,7 +18,17 @@ use std::sync::{
 };
 
 mod actions;
+mod context;
+mod drawing;
+pub mod render;
+pub use context::{Context, Variant};
+pub use drawing::{Align, Anchor, Mark, Point};
+mod helpers;
+mod program;
 pub use actions::{ACTION_PREFIX, Action};
+pub use program::{
+    CAPABILITIES, DATA_PREFIX, MAX_FILE, MAX_PROGRAM, asset_name, clean_line, diagnostic,
+};
 mod events;
 mod images;
 pub use images::{IMAGE_PREFIX, Images, MAX_IMAGE_BYTES, MAX_IMAGES, Pixels, image_name};
@@ -28,19 +38,27 @@ pub use units::{Handles, UnitEdit, UnitState, Units};
 
 pub const ENTRY: &str = "scmod/script.json";
 pub const MAX_SOURCE: usize = 64 * 1024;
-const MAX_DOCUMENT: usize = 128 * 1024;
+const MAX_DOCUMENT: usize = 2 * 1024 * 1024;
 const MEMORY: usize = 2 * 1024 * 1024;
 const BUDGET: u32 = 100; // Interrupt every 500 Lua instructions.
 const MAX_WRITES: usize = 64;
 const MAX_DRAWS: usize = 128;
 
-#[derive(Deserialize, Serialize)]
+#[derive(Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Document {
     pub api: u32,
     pub source: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub requires: Vec<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub sources: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub data: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub variants: Vec<Variant>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
@@ -52,6 +70,22 @@ pub enum Counter {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub enum Draw {
+    Only(Option<u8>),
+    Anchor(Anchor),
+    TextBox {
+        x: i32,
+        y: i32,
+        w: i32,
+        size: i32,
+        rgba: u32,
+        text: String,
+        align: Align,
+    },
+    World {
+        p: Point,
+        mark: Mark,
+        fog: bool,
+    },
     Button {
         id: u16,
         label: String,
@@ -70,6 +104,7 @@ pub enum Draw {
         columns: u32,
         rows: u32,
         frame: u32,
+        rgba: u32,
     },
     Rect {
         x: i32,
@@ -97,6 +132,10 @@ pub enum Draw {
 
 #[derive(Default, Debug, PartialEq)]
 pub struct Effects {
+    expanded: bool,
+    text_bytes: usize,
+    owner: Option<u8>,
+    pub notes: Vec<String>,
     pub accepted: Vec<Action>,
     pub writes: BTreeMap<Counter, u32>,
     pub unit_writes: BTreeMap<u32, UnitEdit>,
@@ -135,8 +174,21 @@ impl Effects {
     }
 
     fn draw(&mut self, cmd: Draw) -> Result<()> {
-        if self.overlay.len() >= MAX_DRAWS {
+        if self.overlay.len() >= if self.expanded { 512 } else { MAX_DRAWS } {
             return Err(Error::runtime("Too many draw commands in one frame"));
+        }
+        self.text_bytes += match &cmd {
+            Draw::Text { text, .. }
+            | Draw::TextBox { text, .. }
+            | Draw::World {
+                mark: Mark::Text { text, .. },
+                ..
+            } => text.len(),
+            Draw::Button { label, .. } => label.len(),
+            _ => 0,
+        };
+        if self.text_bytes > 65536 {
+            return Err(Error::runtime("Too much overlay text in one frame"));
         }
         self.overlay.push(cmd);
         Ok(())
@@ -144,6 +196,12 @@ impl Effects {
 }
 
 pub struct Script {
+    info: Context,
+    variants: Vec<Variant>,
+    requires: Vec<String>,
+    data: mlua::Table,
+    work: helpers::Work,
+    logs: std::cell::Cell<usize>,
     lua: Lua,
     tick: Function,
     budget: Arc<AtomicU32>,
@@ -160,21 +218,29 @@ impl Script {
 
     pub fn load_with_assets<B: AsRef<[u8]>>(
         bytes: &[u8],
-        lookup: impl FnMut(&str) -> Option<B>,
+        mut lookup: impl FnMut(&str) -> Option<B>,
     ) -> Result<(Self, Images)> {
         if bytes.len() > MAX_DOCUMENT {
-            return Err(Error::runtime("Script document exceeds 128 KiB"));
+            return Err(Error::runtime("Script document exceeds 2 MiB"));
         }
         let doc: Document = serde_json::from_slice(bytes).map_err(Error::external)?;
-        if doc.api != 1 || doc.source.is_empty() || doc.source.len() > MAX_SOURCE {
-            return Err(Error::runtime(
-                "Expected API 1 and 1..65536 bytes of Lua source",
-            ));
-        }
+        doc.validate(bytes.len())?;
+        let modules = doc.needs("modules");
+        let basic = doc.needs("helpers");
+        let data = program::data(doc.data, &mut lookup)?;
         let images = images::load(doc.images, lookup)?;
         let sizes = images.iter().map(|(k, v)| (k.clone(), v.size)).collect();
         let lua = Lua::new_with(StdLib::NONE, LuaOptions::default())?;
-        lua.set_memory_limit(MEMORY)?;
+        lua.set_memory_limit(if modules { 8 * 1024 * 1024 } else { MEMORY })?;
+        let data = program::tables(&lua, data)?;
+        let env = lua.create_table()?;
+        let work = helpers::Work::new();
+        if basic {
+            helpers::install(&lua, &env, &work)?
+        }
+        if modules {
+            program::modules(&lua, &env, doc.sources)?
+        }
         let budget = Arc::new(AtomicU32::new(BUDGET));
         let remaining = budget.clone();
         lua.set_hook(
@@ -192,10 +258,16 @@ impl Script {
             .load(doc.source)
             .set_name("scenario.lua")
             .set_mode(ChunkMode::Text)
-            .set_environment(lua.create_table()?)
+            .set_environment(env)
             .eval()?;
         Ok((
             Self {
+                info: Context::default(),
+                variants: doc.variants,
+                requires: doc.requires,
+                logs: std::cell::Cell::new(0),
+                data,
+                work,
                 sizes,
                 controls: actions::Controls::default(),
                 lua,
@@ -235,9 +307,13 @@ impl Script {
             ));
         }
         self.failed = true;
+        self.work.reset();
         self.budget.store(BUDGET, Ordering::Relaxed);
         let accepted = self.controls.accept(frame, inputs.actions);
-        let effects = RefCell::new(Effects::default());
+        let effects = RefCell::new(Effects {
+            expanded: self.needs("hud") || self.needs("world"),
+            ..Default::default()
+        });
         let read = RefCell::new(read);
         let get = |k| {
             effects
@@ -249,7 +325,15 @@ impl Script {
         };
         self.lua.scope(|scope| {
             let game = self.lua.create_table()?;
-            units::bind(scope, &game, inputs.units, &effects)?;
+            let needs = |key: &str| self.needs(key);
+            if needs("info") {
+                game.set(
+                    "info",
+                    scope.create_function(|lua, ()| self.info.info(lua))?,
+                )?;
+            }
+            program::bind(scope, &game, &self.data, &self.logs, &effects)?;
+            units::bind(scope, &game, inputs.units, &effects, needs("soft-edits"))?;
             events::bind(scope, &game, inputs.hits)?;
             for (name, field) in [
                 ("minerals", Counter::Minerals as fn(u8) -> Counter),
@@ -282,7 +366,13 @@ impl Script {
             )?;
 
             let ui = self.lua.create_table()?;
-            images::bind(scope, &ui, &self.sizes, &effects)?;
+            if needs("hud") {
+                drawing::hud(scope, &ui, &effects)?
+            }
+            if needs("world") {
+                drawing::world(&self.lua, scope, &ui, &self.sizes, &effects)?
+            }
+            images::bind(scope, &ui, &self.sizes, &effects, needs("hud"))?;
             actions::bind(scope, &game, &ui, &accepted, &effects)?;
             ui.set(
                 "rect",

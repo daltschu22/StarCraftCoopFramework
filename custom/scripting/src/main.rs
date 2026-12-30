@@ -1,7 +1,9 @@
 //! Offline script rehearsal. No game, remote service or native client needed.
+mod config;
+mod preview;
 use scmod_script::{
-    Action, Counter, Document, Hit, IMAGE_PREFIX, Inputs, MAX_IMAGE_BYTES, MAX_IMAGES, MAX_SOURCE,
-    Script, UnitState, Units, image_name,
+    Action, Context, Counter, DATA_PREFIX, Hit, IMAGE_PREFIX, Inputs, MAX_FILE, MAX_IMAGE_BYTES,
+    MAX_IMAGES, Script, UnitState, Units, diagnostic, image_name,
 };
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -193,11 +195,37 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let mut args = args.as_slice();
     let (mut fixture, mut folder) = (None, None);
+    let (mut config, mut data) = (None, None);
+    let mut info = Context::default();
+    let mut preview = preview::Preview::default();
+    let mut seen = std::collections::BTreeSet::new();
     while let [rest @ .., flag, value] = args {
+        if !flag.starts_with("--") {
+            break;
+        }
+        if !seen.insert(flag) {
+            return Err(format!("Duplicate {flag}").into());
+        }
         match flag.as_str() {
             "--units" if fixture.is_none() => fixture = Some(read_units(value)?),
             "--images" if folder.is_none() => folder = Some(Path::new(value)),
-            _ => break,
+            "--config" => config = Some(Path::new(value)),
+            "--data" => data = Some(Path::new(value)),
+            "--mission" => info.mission = value.clone(),
+            "--difficulty" => info.difficulty = value.clone(),
+            "--humans" => {
+                info.humans = value
+                    .split(',')
+                    .map(str::parse)
+                    .collect::<Result<Vec<u8>, _>>()?
+            }
+            "--width" => info.width = value.parse()?,
+            "--height" => info.height = value.parse()?,
+            "--draw" => preview.path = Some(value),
+            "--slot" => preview.slot = Some(value.parse()?),
+            "--view" => preview.size = Some(preview::parse(value, 'x')?),
+            "--camera" => preview.camera = Some(preview::parse(value, ',')?),
+            _ => return Err(format!("Unknown option {flag}").into()),
         }
         args = rest;
     }
@@ -219,27 +247,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if stop > 14400 {
         return Err("Choose a final frame from 0 through 14400".into());
     }
-    let mut text = String::new();
-    File::open(source)?
-        .take(MAX_SOURCE as u64 + 1)
-        .read_to_string(&mut text)?;
-    let bytes = serde_json::to_vec(&Document {
-        api: 1,
-        source: text,
-        images: folder.map(image_files).transpose()?.unwrap_or_default(),
-    })?;
+    let mut doc = config::document(Path::new(source), config)?;
+    doc.images = folder.map(image_files).transpose()?.unwrap_or_default();
+    let bytes = serde_json::to_vec(&doc)?;
     let (mut script, images) = Script::load_with_assets(&bytes, |key| {
-        let path = folder?.join(key.strip_prefix(IMAGE_PREFIX)?);
-        let mut bytes = vec![];
-        File::open(path)
-            .ok()?
-            .take(MAX_IMAGE_BYTES as u64 + 1)
-            .read_to_end(&mut bytes)
-            .ok()?;
-        Some(bytes)
+        let (base, name, limit) = if let Some(name) = key.strip_prefix(IMAGE_PREFIX) {
+            (folder?, name, MAX_IMAGE_BYTES)
+        } else {
+            (data?, key.strip_prefix(DATA_PREFIX)?, MAX_FILE)
+        };
+        if !base.symlink_metadata().ok()?.is_dir() {
+            return None;
+        }
+        config::read(&base.join(name), limit).ok()
     })?;
+    script.context(info.clone(), None)?;
     let sizes = images
-        .into_iter()
+        .iter()
         .map(|(name, p)| (name, p.size))
         .collect::<BTreeMap<_, _>>();
     let initial = if counters.is_empty() {
@@ -257,6 +281,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut first_unit_write = None;
     let mut first_overlay = None;
     let mut hit_count = 0;
+    let mut notes = Vec::new();
     let mut changes = changes.into_iter().peekable();
     for frame in 0..=stop {
         // Fixtures hold positions fixed. Approximate status ticks from
@@ -295,8 +320,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     actions: &incoming,
                 },
             )
-            .map_err(|e| format!("Frame {frame} failed: {e}"))?;
+            .map_err(|e| format!("Frame {frame} failed: {}", diagnostic(&e)))?;
         accepted += effects.accepted.len();
+        if frame == stop {
+            preview.render(&info, &images, &effects.overlay)?
+        }
+        for line in effects.notes {
+            notes.push(json!({"frame":frame,"text":line}))
+        }
         for (id, change) in effects.unit_writes {
             first_unit_write.get_or_insert(frame);
             change.apply(units.get_mut(&id).ok_or("Invalid unit handle")?);
@@ -328,6 +359,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "{}",
         json!({
             "api": 1, "lastFrame": stop, "initialCounters": initial, "images": sizes,
+            "requires":doc.requires,"notes":notes,"info":info,"draw":preview.path,
             "firstWrite": first_write, "counters": values, "firstUnitWrite": first_unit_write,
             "units": units, "overlayFrames": drawn, "firstOverlay": first_overlay,
             "weaponHits": hit_count, "actionsAccepted": accepted,

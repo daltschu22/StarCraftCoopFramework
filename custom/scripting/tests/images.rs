@@ -16,6 +16,7 @@ fn document(images: &[&str], source: &str) -> Vec<u8> {
         api: 1,
         images: images.iter().map(|s| s.to_string()).collect(),
         source: source.to_owned(),
+        ..Default::default()
     })
     .unwrap()
 }

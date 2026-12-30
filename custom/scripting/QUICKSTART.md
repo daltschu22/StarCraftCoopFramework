@@ -56,6 +56,16 @@ $zip = 'C:\Share\Radio.zip'
 
 The tool finds image files in the project automatically. Use lowercase filenames containing letters, digits, underscores or hyphens followed by `.png`. A sprite sheet must divide into equal cells. The example changes its four-frame portrait every six simulation frames. See the [full API and limits](https://github.com/daltschu22/StarCraftModFramework/blob/feature/mod-scripting/custom/scripting/README.md).
 
+## Preview a player-specific briefing
+
+```powershell
+.\scmod-script.exe check .\examples\briefing.lua 48 --config .\examples\briefing.json --images .\examples\ui --data .\examples --draw .\briefing.png --view 1680x720 --slot 1
+```
+
+Try a new filename and `--slot 2`. Only the first human sees the portrait. Both can see the marker. Use `--camera 0,0,960` to choose the map's left edge, top edge and visible width in pixels. The preview assumes clear terrain.
+
+For this example, put `operator.png` in `assets\scmod\ui` and `dispatch.json` in `assets\scmod\data`. Keep `palette.lua` next to `briefing.json` outside the project. Use `--lua .\examples\briefing.lua --config .\examples\briefing.json` on the script command. The kit resolves named modules and packages the data. Use `--mission C01 --difficulty easy` to rehearse an Easy map if the project has one. A missing capability requires a compatible reviewed client.
+
 ## Test and share
 
 Use the same pack ZIP and exact reviewed game client on both PCs. Keep the DLL outside the pack with its notices. If both players already have that client, share only the new ZIP. In **Custom maps**, choose **Open file…**, then **Choose game client…**. Compare the full client hash and both pack and CO-OP codes. A changed pack gets its own save. Keep previous versions for existing campaigns.

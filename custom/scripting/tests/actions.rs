@@ -5,6 +5,7 @@ fn script(source: &str) -> Script {
         api: 1,
         source: source.into(),
         images: vec![],
+        ..Default::default()
     };
     Script::load(&serde_json::to_vec(&doc).unwrap()).unwrap()
 }

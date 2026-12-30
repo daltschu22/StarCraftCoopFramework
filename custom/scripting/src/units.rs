@@ -104,6 +104,7 @@ pub(super) fn bind<'s, 'e: 's>(
     game: &Table,
     units: &'s Units,
     effects: &'s RefCell<Effects>,
+    soft: bool,
 ) -> Result<()> {
     // Lua instruction accounting does not include work performed inside
     // host functions. Bound full scans and copied records independently.
@@ -169,6 +170,21 @@ pub(super) fn bind<'s, 'e: 's>(
             name,
             scope.create_function(move |_, (key, v): (Value, Value)| {
                 let handle = id(key)?;
+                if soft {
+                    let (lo, hi) = match name {
+                        "set_hp" => (1, 8388607),
+                        "set_shields" => (0, 65535),
+                        _ => (1, 255),
+                    };
+                    number(v.clone(), lo, hi, "unit edit")?;
+                    if units.get(&handle).is_none_or(|unit| {
+                        unit.invincible
+                            || (name == "set_shields" && unit.max_shields == 0)
+                            || (name == "stun" && unit.building)
+                    }) {
+                        return Ok(mlua::MultiValue::from_vec(vec![Value::Boolean(false)]));
+                    }
+                }
                 let unit = units
                     .get(&handle)
                     .ok_or_else(|| Error::runtime("Inactive unit handle"))?;
@@ -197,7 +213,11 @@ pub(super) fn bind<'s, 'e: 's>(
                     }
                     _ => return Err(Error::runtime("Unit does not support this change")),
                 }
-                Ok(())
+                Ok(if soft {
+                    mlua::MultiValue::from_vec(vec![Value::Boolean(true)])
+                } else {
+                    mlua::MultiValue::new()
+                })
             })?,
         )?;
     }

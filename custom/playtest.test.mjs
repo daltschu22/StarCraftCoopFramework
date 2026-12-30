@@ -29,6 +29,16 @@ test('playtest reports script and texture observations without exposing raw line
   assert.equal(scriptReport('[ERROR] SCMOD_SCRIPT stopped at frame 4294967296.').stoppedAt, undefined)
 })
 
+test('script diagnostics accept one bounded record without chat, tags or continuations', () => {
+  const prefix = '[ERROR] SCMOD_SCRIPT detail '
+  const error = 'scenario.lua:12 | Invalid unit'
+  assert.equal(scriptReport(prefix + error + '\r\nprivate note').error, error)
+  for (const bad of ['a'.repeat(513), 'bad\tline', '[INFO] fake', 'hidden\u202efile']) {
+    assert.equal(scriptReport(prefix + bad).error, undefined)
+  }
+  assert.equal(scriptReport('[INFO] SCMOD_SCRIPT detail hello').error, undefined)
+})
+
 test('solo tests require an explicit choice and keep time limits separate from co-op frames', () => {
   const solo = { '--solo': true }
   assert.deepEqual(playtestLimit([3], solo), { requestedSeconds: 30 })

@@ -73,7 +73,8 @@ end
         $side.assets.requested -notcontains 'scmod/script.json')) { throw 'No script receipt.' }
     if ($mode -eq 'failure') {
         if ($r.ok -or $code -ne 1 -or !$side.script.stopped -or $side.script.stoppedAt -ne 96 -or
-            $r.error -notmatch 'script stopped on solo at frame 96\.' -or $r.outcome) {
+            $r.error -notmatch 'script stopped on solo at frame 96\.' -or $r.outcome -or
+            $side.script.error -notmatch 'scenario\.lua.*:2:.*integer counter') {
             throw "Expected a script failure at frame 96. $($r.error)"
         }
     } elseif (!$r.ok -or $code) { throw "Solo test failed. $($r.error)" }

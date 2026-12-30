@@ -106,6 +106,7 @@ export function customOptions(runtime, { install, preferences, multiplayer, stor
       const variant = map[loaded.difficulty]
       if (variant.playHash !== loaded.digest || (pack.assets && !assets)) throw Error('Mission changed before launch.')
       const config = setup(desktop, id, loaded, game, seed, map, solo)
+      config.scenarioDifficulty = loaded.difficulty
       const custom = { catalog, records: variant.records }
       if (directory && scanAssets(assets.directory).sha256 !== assets.sha256) throw Error('Staged client assets changed.')
       const dllPath = stageClient(runtime, pack, approval, mission)

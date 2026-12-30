@@ -7,6 +7,7 @@ fn load(source: &str) -> mlua::Result<Script> {
             api: 1,
             images: vec![],
             source: source.into(),
+            ..Default::default()
         })
         .unwrap(),
     )

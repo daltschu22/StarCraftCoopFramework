@@ -1,6 +1,7 @@
 // Included only in the optional author kit. Read the selected client as
 // data. Only the kit's own, checked rehearsal executable may run here.
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync,
   readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -9,7 +10,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { inspectArt } from './art.mjs'
 import { inspectClient } from './client.mjs'
 import { checkProjectFiles } from './repair.mjs'
-import { exportPack, fileDigest, initMod, loadPack, openPack } from './pack.mjs'
+import { exportPack, fileDigest, initMod, loadPack, openPack, stageCustom } from './pack.mjs'
 
 const clientMarker = 'SCMOD_SCRIPT ready api=1 units=1 hits=1 images=1 actions=1 unwind=1'
 
@@ -37,7 +38,35 @@ function checkSource(pack, output) {
   checkProjectFiles(pack, root, folder || ext === '.json' ? output : undefined)
 }
 
-function rehearse(tool, source, project, options) {
+function capabilities(bytes) {
+  const start = bytes.indexOf('SCMOD_CAPS/1 ')
+  const record = start < 0 ? '' : bytes.toString('latin1', start, start + 512)
+  return new Set(/^SCMOD_CAPS\/1 ([a-z0-9-]+(?: [a-z0-9-]+)*);/.exec(record)?.[1].split(' ') ?? [])
+}
+
+// Older launchers supply the hash of the staged map, including its normalized
+// extension. Use the same staging step so rule edits and Easy are accounted for.
+function variants(pack, work) {
+  const result = []
+  for (const map of pack.maps.values()) {
+    for (const difficulty of ['regular', 'easy']) {
+      if (!map[difficulty]) continue
+      const scratch = mkdtempSync(join(work, 'variant-'))
+      try {
+        const { file } = stageCustom(map, scratch, difficulty)
+        const hash = createHash('sha256').update(extname(file).slice(1).toLowerCase())
+          .update(readFileSync(file)).digest('hex')
+        if (result.some(row => row.mission === map.id && row.hash === hash)) {
+          throw Error('Easy and regular stage the same mission. Use distinct variants.')
+        }
+        result.push({ mission: map.id, difficulty, hash })
+      } finally { rmSync(scratch, { recursive: true, force: true, maxRetries: 4 }) }
+    }
+  }
+  return result
+}
+
+function rehearse(tool, source, project, options, pack, supported) {
   const frames = options['--frames'] ?? '480'
   if (!/^(0|[1-9][0-9]{0,4})$/.test(frames) || Number(frames) > 14400) {
     throw Error('Use 0 to 14400 for --frames.')
@@ -48,17 +77,35 @@ function rehearse(tool, source, project, options) {
   mkdirSync(assets, { recursive: true })
   const args = ['build', source, entry, frames]
   if (options['--units']) args.push('--units', local(options['--units']))
+  if (options['--config']) args.push('--config', local(options['--config']))
+  const mission = options['--mission'] ?? 'C01'
+  const difficulty = options['--difficulty'] ?? 'regular'
+  const variant = ['regular', 'easy'].includes(difficulty) && pack.maps.get(mission)?.[difficulty]
+  if (!variant) throw Error('Select a mission and difficulty available in this pack.')
+  args.push('--mission', mission, '--difficulty', difficulty, '--humans', variant.slots.join(','),
+    '--width', String(variant.width), '--height', String(variant.height))
+  const data = join(assets, 'data')
+  if (existsSync(data)) args.push('--data', data)
   const ui = join(assets, 'ui')
   if (existsSync(ui)) args.push('--images', ui)
   const child = spawnSync(tool, args, { cwd: dirname(tool), windowsHide: true, encoding: 'utf8',
-    timeout: 120000, maxBuffer: 4 * 1024 * 1024 })
+    timeout: 120000, maxBuffer: 16 * 1024 * 1024 })
   if (child.error || child.status !== 0) {
     const reason = (child.stderr ?? '').trim().slice(0, 2048)
     throw Error('Script rehearsal failed. ' + (reason || 'Check the script kit and frame limit.'))
   }
   const r = JSON.parse(child.stdout)
   if (r.api !== 1 || r.lastFrame !== Number(frames)) throw Error('Unexpected script rehearsal result.')
-  return { api: r.api, lastFrame: r.lastFrame, images: r.images, firstWrite: r.firstWrite,
+  for (const name of r.requires) {
+    if (!supported.has(name)) throw Error('The selected Lua client lacks the required capability ' + name + '.')
+  }
+  if (r.requires.includes('info')) {
+    const doc = JSON.parse(readFileSync(entry, 'utf8'))
+    doc.variants = variants(pack, dirname(project))
+    writeFileSync(entry, JSON.stringify(doc))
+  }
+  return { api: r.api, requires: r.requires, info: r.info, notes: r.notes.slice(-8),
+    lastFrame: r.lastFrame, images: r.images, firstWrite: r.firstWrite,
     firstUnitWrite: r.firstUnitWrite, overlayFrames: r.overlayFrames, weaponHits: r.weaponHits,
     actionsAccepted: r.actionsAccepted, actionsIgnored: r.actionsIgnored }
 }
@@ -87,7 +134,7 @@ export async function scriptPack(pack, output, options, reader, helper, describe
     initMod(pack, project, reader, helper)
     const file = join(project, 'mod.json')
     const mod = JSON.parse(readFileSync(file, 'utf8'))
-    const script = rehearse(tool, local(options['--lua']), project, options)
+    const script = rehearse(tool, local(options['--lua']), project, options, pack, capabilities(bytes))
     writeFileSync(file, JSON.stringify({ ...mod, assets: true, client }) + '\n')
     const revised = loadPack(project, reader, helper)
     const details = describe(revised)

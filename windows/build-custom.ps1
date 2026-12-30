@@ -96,7 +96,8 @@ if ($Scripts) {
     $digest = (Get-FileHash -LiteralPath "$kit\scmod-script.exe").Hash.ToLowerInvariant()
     [IO.File]::WriteAllText("$kit\custom\script.sha256", $digest, $encoding)
     $examples = New-Item -ItemType Directory -Path "$kit\examples"
-    foreach ($example in 'dispatch.lua','stagger.lua','units.json','impact.lua','impacts.json','radio.lua','transfer.lua','actions.json') {
+    foreach ($example in 'dispatch.lua','stagger.lua','units.json','impact.lua','impacts.json','radio.lua','transfer.lua','actions.json',
+        'briefing.lua','briefing.json','palette.lua','dispatch.json') {
         Copy-Item -LiteralPath "$scriptRoot\examples\$example" -Destination $examples.FullName
     }
     $null = New-Item -ItemType Directory -Path "$examples\ui"

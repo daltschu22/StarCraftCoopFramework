@@ -1,6 +1,6 @@
 //! Only the drawing thread uploads textures. Lua and simulation state
 //! never see a graphics handle, a viewport or the local display settings.
-use egui::{ColorImage, Context, Rect, TextureHandle, TextureId, TextureOptions, pos2};
+use egui::{ColorImage, Context, Rect, TextureHandle, TextureId, TextureOptions};
 use parking_lot::Mutex;
 use scmod_script::{Images, Pixels};
 use std::collections::BTreeMap;
@@ -48,17 +48,8 @@ pub(super) fn texture(
         info!("SCMOD_SCRIPT animated cell={frame}");
         *first = None;
     }
-    // Keep the bilinear sample inside this cell at the edges of an atlas.
-    let [width, height] = texture.size();
-    let cell = |index: u32, count: u32, extent: usize| {
-        let span = (extent as u32 / count) as f32;
-        let start = span * index as f32;
-        (
-            (start + 0.5) / extent as f32,
-            (start + span - 0.5) / extent as f32,
-        )
-    };
-    let (x, x2) = cell(frame % columns, columns, width);
-    let (y, y2) = cell(frame / columns, rows, height);
-    Some((texture.id(), Rect::from_min_max(pos2(x, y), pos2(x2, y2))))
+    Some((
+        texture.id(),
+        scmod_script::render::cell_uv(texture.size(), columns, rows, frame),
+    ))
 }

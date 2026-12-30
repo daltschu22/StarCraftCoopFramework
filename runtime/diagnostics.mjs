@@ -4,6 +4,7 @@ import { appendFileSync, closeSync, fstatSync, openSync, readSync, renameSync, s
 import { join } from 'node:path'
 
 const causes = {
+  SCRIPT_ERROR: 'The mod script stopped. Use the Script Kit to check the game log for the source line and frame.',
   MOD_ASSETS: 'StarCraft could not verify the mod assets. Reopen the pack with a compatible launcher.',
   UDP_TIMEOUT: 'The game relay did not answer in time. Check that both PCs can use UDP on the host’s private network.',
   UDP_BIND: 'This PC could not open a UDP socket for the game. Check the network connection and try again.',
@@ -47,6 +48,7 @@ export function problem(code) {
 export function setupFailure(extra) {
   const reason = typeof extra === 'string' ? extra : ''
   for (const [pattern, code] of [
+    [/^The mod script failed\./i, 'SCRIPT_ERROR'],
     [/scenario asset snapshot/i, 'MOD_ASSETS'],
     [/graphics device/i, 'GRAPHICS'], [/binding the client UDP|os error 10048/i, 'UDP_BIND'],
     [/certificate|unknownissuer|certnotvalid/i, 'RELAY_CERT'],

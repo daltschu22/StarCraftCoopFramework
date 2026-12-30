@@ -73,7 +73,41 @@ The canvas is 1280 × 720, centered and scaled uniformly in the game window. Use
 
 Lua 5.4 language features include locals, closures, tables, numeric loops and integer arithmetic. Use `//` for integer division. API 1 exposes no standard library, filesystem, networking, code loader, clock, random source or local input. Both PCs must compute the same changes from synchronized game state. Unit spawning, movement orders, cross-mission script storage and replay support are outside this prototype.
 
-The versioned document contains `api` (1), `source` (the UTF-8 Lua text) and an optional `images` list of filenames. Use the helper to generate it. Source is limited to 64 KiB and the encoded document to 128 KiB. The VM has a 2 MiB Lua allocation limit and an instruction hook at roughly 50,000 instructions per load or frame. Each frame permits up to 64 distinct counter writes and 128 drawing commands. A failed frame discards its writes, clears the overlay and reports failure to the launcher. Rehearse locally for code diagnostics. Look for `SCMOD_SCRIPT` in the game log.
+The versioned document contains `api` (1), `source` (the UTF-8 Lua text) and an optional `images` list of filenames. Generate it with the kit. Legacy scripts have a 64 KiB source limit, 128 KiB document limit, 2 MiB Lua allocation limit and 128 drawing commands per frame. The instruction hook allows roughly 50,000 instructions per load or frame. Up to 64 distinct counter writes are allowed per frame. A failed frame discards its writes, clears the overlay and reports failure to the launcher. The game log includes a bounded `SCMOD_SCRIPT detail` record with the source and line where available. Check `script.error` and `script.stoppedAt` in a playtest report.
+
+## Choose capabilities
+
+Pass `--config` to `coop-pack script` and `scmod-script check`, or `-Config` to the PowerShell helper. Keep the config and Lua files outside the pack. Start with [briefing.json](examples/briefing.json) and [briefing.lua](examples/briefing.lua). The kit checks every required name against the selected client's capability record, and the runtime rejects unknown names. This checks compatibility. Review and approve the exact DLL independently.
+
+| Requirement | Calls and behavior |
+| --- | --- |
+| `diagnostics` | `game.log(text)` stages a single-line author note, up to 512 characters. Excess calls return false after 8 notes per frame or 2,000 per mission. Local logs may contain authored text. |
+| `soft-edits` | The four health, shield, stun and cooldown edits return true when staged, false for inactive or invincible units and unsupported unit kinds. Wrong types and ranges still stop the script. |
+| `helpers` | Integer `min`, `max`, `abs`, `clamp`, `isqrt` and `distance`. Dense list `insert`, `remove`, `concat`, stable `sort` and `ipairs`. Ordered `pairs` visits integer keys in ascending order then strings in byte order. Text `format`, `sub` and `len` work in bytes. The `math`, `table` and `string` names are also available. Use `%s`, `%d`, `%i`, `%x`, `%X` or `%%`. Only scalars can be formatted or passed to `tostring`. Limit lists to 1,024 elements and strings returned by helpers to 4,096 bytes. |
+| `modules` | Declare `sources` as a dictionary of names and neighboring Lua filenames. Use `import("palette")` to get the module's return value once per mission. Declare `data` as a list of filenames under `assets/scmod/data/` and call `game.data("dispatch.json")`. The returned table persists locally within the script. |
+| `info` | `game.info()` returns a fresh table with `mission` (`C01` etc.), `difficulty` (`regular` or `easy`), `humans` (physical slots, starting at 1) and `solo`. An older launcher can use the kit's embedded table of staged map hashes. |
+| `hud` and `world` | Either enables 512 drawing commands per frame, including scope changes. Combined text stays under 64 KiB per frame. See below for the calls each enables. |
+
+With `modules`, the total source limit is 256 KiB, encoded document limit 2 MiB and Lua allocation limit 8 MiB. Use up to 64 modules and 64 JSON files. Each JSON file is limited to 128 KiB, with 512 KiB, 16,384 values and 16 levels across the data. Use objects or arrays containing integers, booleans and strings. Keep names flat with up to 64 lowercase ASCII letters, digits, underscores and hyphens before the file extension. No import can read an undeclared file.
+
+The kit rehearses C01 Regular by default. Supply `--mission C03` or `--difficulty easy` to exercise another available variant of the same pack. The kit reads the human slots and map size from the chosen map. Standalone checks also accept `--humans 3,8`, `--width 4096` and `--height 4096` in map pixels. Use `--data FOLDER` to point at the declared data files.
+
+## Draw cards and map markers
+
+With `hud`, use `ui.only(3)` to show subsequent commands only to P3. `ui.only(nil)` restores all players. A scoped button can only be used by that player. `ui.anchor("left")` aligns the canvas to the left edge. Options are `left`, `right`, `top`, `bottom` and `center`. Both settings reset each frame. `ui.text_box(x,y,w,size,rgba,text[,align])` wraps up to 2,048 UTF-8 bytes locally. Align left, center or right. Append RGBA after the image cell for tint and opacity, for example `ui.image("operator.png",20,80,96,96,4,1,0,0xffffff80)`.
+
+With `world`, marks move with the camera and zoom. Supply positions and sizes in map pixels. Positive `up` lifts the mark above the ground. The viewer clips to the upper playfield, conservatively reserving the bottom of the screen for the console. Images and labels are centered. The HUD draws last. Fog hides a mark whose ground point is unseen and checks both endpoints of a line. Use `ui.world.fog(false)` for public objectives. The default returns each frame. Lua never sees the local camera or the visibility test.
+
+```lua
+local w = ui.world
+w.line(x,y,up,x2,y2,up2,width,rgba)
+w.image(name,x,y,up,width,height,columns,rows,cell,rgba)  -- optional grid and tint
+w.text(x,y,up,size,rgba,text)
+w.circle(x,y,up,radius,width,rgba)  -- width 0 fills the circle
+w.arc(x,y,up,radius,percent,width,rgba)  -- clockwise from the top
+```
+
+Use `--draw frame.png` on the standalone checker for a transparent PNG of the final frame. Choose `--slot 3`, `--view 1680x720` or `--camera 320,128,960` for a different player, window size or map view (left, top, width). The preview assumes visible terrain. Check actual fog, font differences, console clearance and scrolling in a game.
 
 ## Portraits and animation
 
@@ -136,7 +170,7 @@ This selects P6 Zerglings in the leftmost 640 pixels. The [damage reaction examp
 
 State fields include `id`, `slot`, `type`, map-pixel `x` and `y`, `hp`, `max_hp`, `shields`, `max_shields`, `energy`, the current `order` number, `air`, `building`, `invincible`, `disabled`, `stun_ticks`, `ground_cooldown` and `air_cooldown`. Use absolute player slots 1–8 and type IDs 0–227. Resource and unit edits commit together after the entire callback succeeds.
 
-IDs refer to completed, living units and buildings on the active list. The list omits subunits and units hidden in transports. It covers both teams even outside the camera. A unit that leaves this list loses its ID. Look it up again if it returns. Never carry IDs across missions. Check for `nil` before editing a saved ID. Stale IDs, out-of-range changes and edits to invincible units stop the script. A frame permits at most 32 list queries, 2,048 unit reads and changes to 64 distinct units, subject to the script budget.
+IDs refer to completed, living units and buildings on the active list. The list omits subunits and units hidden in transports. It covers both teams even outside the camera. A unit that leaves this list loses its ID. Look it up again if it returns. Never carry IDs across missions. Check for `nil` before editing a saved ID. By default, stale IDs, out-of-range changes and edits to invincible units stop the script. See `soft-edits` above. A frame permits at most 32 list queries, 2,048 unit reads and changes to 64 distinct units, subject to the script budget.
 
 ### Rehearse damage and recovery
 

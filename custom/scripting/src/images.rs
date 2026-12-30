@@ -130,11 +130,36 @@ fn lookup(value: Value, sizes: &Sizes) -> Result<(String, [u32; 2])> {
     ))
 }
 
+pub(super) fn cell(
+    name: Value,
+    sizes: &Sizes,
+    cols: Value,
+    rows: Value,
+    frame: Value,
+) -> Result<(String, u32, u32, u32)> {
+    let (name, [width, height]) = lookup(name, sizes)?;
+    let (columns, rows, frame) = if cols.is_nil() && rows.is_nil() && frame.is_nil() {
+        (1, 1, 0)
+    } else {
+        let c = number(cols, 1, width.into(), "sheet columns")? as u32;
+        let r = number(rows, 1, height.into(), "sheet rows")? as u32;
+        if width % c != 0 || height % r != 0 {
+            return Err(Error::runtime("The sheet must divide into whole pixels"));
+        }
+        (
+            c,
+            r,
+            number(frame, 0, (c * r - 1).into(), "sheet frame")? as u32,
+        )
+    };
+    Ok((name, columns, rows, frame))
+}
 pub(super) fn bind<'s, 'e: 's>(
     scope: &'s Scope<'s, 'e>,
     ui: &Table,
     sizes: &'s Sizes,
     effects: &'s RefCell<Effects>,
+    hud: bool,
 ) -> Result<()> {
     ui.set(
         "image_size",
@@ -146,8 +171,9 @@ pub(super) fn bind<'s, 'e: 's>(
     ui.set(
         "image",
         scope.create_function(
-            |_,
-             (name, x, y, w, h, cols, rows, frame): (
+            move |_,
+                  (name, x, y, w, h, cols, rows, frame, tint): (
+                Value,
                 Value,
                 Value,
                 Value,
@@ -157,20 +183,13 @@ pub(super) fn bind<'s, 'e: 's>(
                 Value,
                 Value,
             )| {
-                let (name, [width, height]) = lookup(name, sizes)?;
-                let (columns, rows, frame) = if cols.is_nil() && rows.is_nil() && frame.is_nil() {
-                    (1, 1, 0)
+                let (name, columns, rows, frame) = cell(name, sizes, cols, rows, frame)?;
+                let rgba = if tint.is_nil() {
+                    u32::MAX
+                } else if hud {
+                    super::color(tint)?
                 } else {
-                    let c = number(cols, 1, width.into(), "sheet columns")? as u32;
-                    let r = number(rows, 1, height.into(), "sheet rows")? as u32;
-                    if width % c != 0 || height % r != 0 {
-                        return Err(Error::runtime("The sheet must divide into whole pixels"));
-                    }
-                    (
-                        c,
-                        r,
-                        number(frame, 0, (c * r - 1).into(), "sheet frame")? as u32,
-                    )
+                    return Err(Error::runtime("Image tint needs the hud capability"));
                 };
                 effects.borrow_mut().draw(Draw::Image {
                     name,
@@ -181,6 +200,7 @@ pub(super) fn bind<'s, 'e: 's>(
                     columns,
                     rows,
                     frame,
+                    rgba,
                 })
             },
         )?,

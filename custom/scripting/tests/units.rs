@@ -8,6 +8,7 @@ fn script(source: &str) -> Script {
             api: 1,
             images: vec![],
             source: source.into(),
+            ..Default::default()
         })
         .unwrap(),
     )

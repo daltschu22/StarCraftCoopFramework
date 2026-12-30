@@ -139,7 +139,8 @@ export function loadPack(path, reader, helper, titleOverride) {
       // two humans and a declared mod must match its advertised mode.
       const solo = standalone ? scenario.summary.players.filter(p => p.controller === 6).length === 1 : mod?.mode === 'solo'
       const info = inspect(playable, reader, helper, {}, scenario, solo)
-      const variant = { ...info, hash, playHash, path: file, name, rules, helper }
+      const variant = { ...info, hash, playHash, path: file, name, rules, helper,
+        width: scenario.summary.width * 32, height: scenario.summary.height * 32 }
       all.set(name, variant)
       return variant
     }

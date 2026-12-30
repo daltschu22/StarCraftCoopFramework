@@ -1,5 +1,5 @@
 diff --git a/game/Cargo.lock b/game/Cargo.lock
-index 4372d9b..7e6c3a7 100644
+index 4372d9b..c3b1f99 100644
 --- a/game/Cargo.lock
 +++ b/game/Cargo.lock
 @@ -714,6 +714,16 @@ dependencies = [
@@ -88,7 +88,7 @@ index 4372d9b..7e6c3a7 100644
  [[package]]
  name = "moxcms"
  version = "0.8.1"
-@@ -4558,6 +4623,16 @@ dependencies = [
+@@ -4558,6 +4623,17 @@ dependencies = [
   "typed-arena",
  ]
  
@@ -96,6 +96,7 @@ index 4372d9b..7e6c3a7 100644
 +name = "scmod-script"
 +version = "0.1.0"
 +dependencies = [
++ "egui",
 + "mlua",
 + "png 0.18.1",
 + "serde",
@@ -105,7 +106,7 @@ index 4372d9b..7e6c3a7 100644
  [[package]]
  name = "scoped-tls"
  version = "1.0.1"
-@@ -4716,6 +4791,7 @@ dependencies = [
+@@ -4716,6 +4792,7 @@ dependencies = [
   "rally-point-client",
   "rcgen",
   "ring",
@@ -113,7 +114,7 @@ index 4372d9b..7e6c3a7 100644
   "scopeguard",
   "scr-analysis",
   "serde",
-@@ -6017,6 +6093,15 @@ dependencies = [
+@@ -6017,6 +6094,15 @@ dependencies = [
   "windows-sys 0.61.2",
  ]
  
@@ -172,6 +173,19 @@ index 2dbe931..c5db622 100644
      pub fn process_commands(&mut self) -> Option<VirtualAddress> {
          self.0.process_commands()
      }
+diff --git a/game/src/app_messages.rs b/game/src/app_messages.rs
+index d2c5098..206f978 100644
+--- a/game/src/app_messages.rs
++++ b/game/src/app_messages.rs
+@@ -522,6 +522,8 @@ pub enum GameType {
+ #[derive(Clone, Debug, Deserialize)]
+ #[serde(rename_all = "camelCase")]
+ pub struct GameSetupInfo {
++    #[serde(default)]
++    pub scenario_difficulty: Option<String>,
+     pub name: String,
+     pub map: MapInfo,
+     pub map_path: String,
 diff --git a/game/src/bw_scr.rs b/game/src/bw_scr.rs
 index 66bb065..e1bb86e 100644
 --- a/game/src/bw_scr.rs
@@ -214,7 +228,7 @@ index 66bb065..e1bb86e 100644
              static LAST_PROBE_FRAME: AtomicU32 = AtomicU32::new(u32::MAX);
              if crate::rollback::desync_evidence::is_sync_probe_point(frame)
 diff --git a/game/src/bw_scr/draw_overlay.rs b/game/src/bw_scr/draw_overlay.rs
-index c73a9db..86f277b 100644
+index c73a9db..dfed38c 100644
 --- a/game/src/bw_scr/draw_overlay.rs
 +++ b/game/src/bw_scr/draw_overlay.rs
 @@ -1021,6 +1021,7 @@ impl OverlayState {
@@ -225,7 +239,7 @@ index c73a9db..86f277b 100644
          // Floating windows and areas attach to the context (`&ctx`); only the loading screen's
          // `CentralPanel` needs the root `Ui` that `run_ui` hands over.
          let mut output = ctx.run_ui(input, |ui| {
-@@ -1038,7 +1039,21 @@ impl OverlayState {
+@@ -1038,7 +1039,37 @@ impl OverlayState {
                  // steal a click from a modal of ours.
                  self.shell.update_held_keys(letter_key_is_down);
                  frame_output = self.shell.frame(&ctx, &host_frame, &mut views);
@@ -233,7 +247,23 @@ index c73a9db..86f277b 100644
 +                if !bw.is_replay_or_obs && bw.local_player_id < 8
 +                    && !frame_output.capture.blocks_game_pointer()
 +                {
-+                    let (rects, click) = crate::extension::draw(&ctx, bw.local_player_id + 1, |area| {
++                    let camera = bw.map_view;
++                    let view = scmod_script::render::View::camera(
++                        ctx.viewport_rect(), [camera.left, camera.top, camera.width, camera.height],
++                        bw.map_size, host_frame.minimap_rect.map(|r| r.top()),
++                    );
++                    let visible = |x: i32, y: i32| {
++                        if x < 0 || y < 0 || x as u32 >= bw.map_size.0 || y as u32 >= bw.map_size.1 {
++                            return false;
++                        }
++                        let area = crate::remembered_buildings::TileArea {
++                            left: x / 32, top: y / 32, width: 1, height: 1,
++                        };
++                        // The active game owns these tiles throughout this render callback.
++                        let mask = unsafe { crate::bw::get_bw().players_seeing_tiles(area) };
++                        mask & (1 << bw.local_player_id) != 0
++                    };
++                    let (rects, click) = crate::extension::draw(&ctx, bw.local_player_id + 1, view, visible, |area| {
 +                        !frame_output.hit_rects.iter().any(|hit| hit.rect.intersects(area))
 +                    });
 +                    for area in rects {
@@ -248,7 +278,7 @@ index c73a9db..86f277b 100644
                  for hit in &frame_output.hit_rects {
                      self.ui_rects.push(UiRect {
                          area: hit.rect,
-@@ -1078,6 +1093,9 @@ impl OverlayState {
+@@ -1078,6 +1109,9 @@ impl OverlayState {
          let mut replay_commands = Vec::new();
          let mut setting_changes = Vec::new();
          let mut game_commands = Vec::new();
@@ -364,14 +394,14 @@ index 230cdf1..5b19e07 100644
 -}
 +pub(crate) use author::draw;
 diff --git a/game/src/game_state.rs b/game/src/game_state.rs
-index 5e5ff09..fa4de75 100644
+index 5e5ff09..0e8b7fa 100644
 --- a/game/src/game_state.rs
 +++ b/game/src/game_state.rs
 @@ -262,6 +262,9 @@ impl GameState {
              Ok(assets) => assets,
              Err(()) => return future::err(GameInitError::InvalidScenarioAssets).boxed(),
          };
-+        if !crate::extension::author::prepare() {
++        if !crate::extension::author::prepare(&info) {
 +            return future::err(GameInitError::InvalidScenarioAssets).boxed();
 +        }
          let game_type = match info.bw_game_type() {
