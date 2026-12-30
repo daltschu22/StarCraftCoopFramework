@@ -74,7 +74,7 @@ export function readScenario(file, reader, helper) {
   return { summary, data }
 }
 
-export function inspect(file, reader, helper, review = {}, scenario = readScenario(file, reader, helper)) {
+export function inspect(file, reader, helper, review = {}, scenario = readScenario(file, reader, helper), solo = false) {
   const { summary, data } = scenario
   const slots = summary.players.flatMap((p, i) => p.controller === 6 ? [i + 1] : [])
   const players = slots.map(slot => summary.players[slot - 1])
@@ -89,19 +89,21 @@ export function inspect(file, reader, helper, review = {}, scenario = readScenar
   const { parts, triggers, briefing } = sections(data)
   const text = readText(parts)
   const { edits, reviewInGame } = review
-  if (slots.length !== 2) edits.push('Set exactly two Human players. Found ' + slots.length + '.')
+  if (slots.length !== (solo ? 1 : 2)) {
+    edits.push('Set exactly ' + (solo ? 'one Human player' : 'two Human players') + '. Found ' + slots.length + '.')
+  }
   const team = players[0]?.force
   const forces = parts.get('FORC')
   if (team === undefined || team > 3 || !forces || forces.length < 20 ||
       players.some((p, i) => p.force !== team || forces[slots[i] - 1] !== team)) {
-    edits.push('Put both Human players in the same force.')
+    edits.push(solo ? 'Check the Human player’s force.' : 'Put both Human players in the same force.')
   } else {
     const flags = forces[16 + team]
-    if (!(flags & 2)) edits.push('Enable Allies for Force ' + (team + 1) + '.')
+    if (!solo && !(flags & 2)) edits.push('Enable Allies for Force ' + (team + 1) + '.')
     if (flags & 1) edits.push('Turn off Random Start Location for Force ' + (team + 1) + '.')
     review.alliedVictory = !!(flags & 4)
     review.sharedVision = !!(flags & 8)
-    if (!review.sharedVision) reviewInGame.push('Shared Vision is off. Check that each player can see the objectives they need.')
+    if (!solo && !review.sharedVision) reviewInGame.push('Shared Vision is off. Check that each player can see the objectives they need.')
   }
   const units = parts.get('UNIT')
   if (units && units.length % 36) edits.push('Re-export the map with complete unit placements.')
@@ -157,14 +159,14 @@ export function inspect(file, reader, helper, review = {}, scenario = readScenar
     if (!losses.has(role)) warnings.push('P' + slot + ' has no active Defeat action.')
   }
   if (duplicates.size) warnings.push('Duplicate triggers will be omitted from numbered reports.')
-  if (wins.size === 2 && !review.computers.length) {
+  if (wins.size === slots.length && !review.computers.length) {
     warnings.push('No computer opponent. If every slot wins, StarCraft may record a draw.')
   }
 
   let objectives = ''
   const cues = []
   for (const t of briefing) {
-    if (t[2368] & 8 || owners(t) !== '12') continue
+    if (t[2368] & 8 || owners(t) !== (solo ? '1' : '12')) continue
     for (const a of actions(t)) {
       if (![3, 4, 8].includes(a.kind)) continue
       const value = text(a.index)

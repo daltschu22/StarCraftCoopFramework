@@ -88,6 +88,21 @@ static class CustomWindowCheck {
                 if (button("Join private room").Enabled) throw new Exception("Accepted blank invitation");
                 button("Host campaign").PerformClick();
                 if (menu("Starting mission").SelectedIndex != 1) throw new Exception("Mission changed on tab switch");
+                var exercise = Path.GetDirectoryName(args[0]);
+                select.Invoke(window, new object[] { Path.Combine(exercise, "pilot.zip") });
+                until("solo mod", () => button("Play solo") != null);
+                if (button("Join a friend") != null || button("Host campaign") != null ||
+                    button("Mod details") == null || !Children(window).OfType<Label>().Any(c => c.Text.StartsWith("P3 ")))
+                    throw new Exception("Wrong solo controls or player slot");
+                button("Mod details").PerformClick();
+                if (!Children(window).OfType<Label>().Any(c => c.Text.Contains("80 minerals, 20 gas")))
+                    throw new Exception("Missing mod rules");
+                button("Back to setup").PerformClick();
+                if (button("Play solo") == null) throw new Exception("Lost solo setup");
+                select.Invoke(window, new object[] { Path.Combine(exercise, "scenario.zip") });
+                until("co-op mod", () => button("Join a friend") != null && button("Mod details") != null);
+                if (button("Play solo") != null || menu("Starting mission").Items.Count != 2)
+                    throw new Exception("Wrong co-op mod controls");
                 button("StarCraft campaigns").PerformClick();
                 until("back to reference", () => button("Choose map ZIP…") != null);
                 int count = 0;
@@ -101,7 +116,7 @@ static class CustomWindowCheck {
                     window.Close();
                     if (!child.WaitForExit(20000)) throw new Exception("The launcher did not close.");
                 }
-                Console.WriteLine("PASS desktop source controls, starting difficulty, guest tab, settings and 78 reference maps");
+                Console.WriteLine("PASS desktop mod details, solo, co-op, difficulty, guest tab, settings and 78 reference maps");
             }
             return 0;
         } catch (Exception e) {

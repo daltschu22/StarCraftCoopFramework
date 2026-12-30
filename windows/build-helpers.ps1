@@ -8,7 +8,7 @@ if (!$env:CARGO_BUILD_JOBS) { $env:CARGO_BUILD_JOBS = '2' }
 $original = $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS
 try {
     $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS = '-C target-feature=+crt-static'
-    foreach ($crate in 'route','relay') {
+    foreach ($crate in 'route','relay','native') {
         cargo build --locked --release --target x86_64-pc-windows-msvc --manifest-path "$coopRoot\$crate\Cargo.toml"
         if ($LASTEXITCODE) { throw "Could not build $crate" }
     }

@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path'
 const root = resolve(import.meta.dirname, '..')
 const sb = resolve(root, '..', 'ShieldBattery-coop-dev')
 const local = join(root, 'local')
-export const install = String.raw`C:\Program Files (x86)\StarCraft`
+export const install = process.env.COOP_TEST_INSTALL || String.raw`C:\Program Files (x86)\StarCraft`
 const pin = 'a8fc361d18ae3c10fad631b82c830fbba11fc7b6'
 const identity = JSON.parse(readFileSync(join(root, 'evidence', 'identity.json')))
 const names = readFileSync(join(root, 'evidence', 'locators.tsv'), 'utf8')

@@ -1,18 +1,18 @@
 // Local stdin/stdout interface for the Windows desktop launcher.
 // Credentials never go to a command line or a campaign database.
 import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
-import { appendFileSync, createReadStream, mkdirSync, mkdtempSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { createHash, randomInt, randomUUID } from 'node:crypto'
+import { appendFileSync, createReadStream, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { maps } from '../windows/results.mjs'
 import { campaignCode, customOptions, openCampaign } from '../custom/player.mjs'
-import { CampaignStore } from './checkpoint.mjs'
+import { openPack } from '../custom/pack.mjs'
+import { NativeStore, request, setup } from './native.mjs'
 import { checkInstall, play } from './game.mjs'
-import { gameSetup, playableDigest, sha256, stage } from './mission.mjs'
-import { interfaces } from './room.mjs'
+import { playableDigest, sha256 } from './mission.mjs'
 import { Session } from './session.mjs'
 import { connectionLog } from './diagnostics.mjs'
 
@@ -33,9 +33,9 @@ async function digest(file) {
 // Each staged map and briefing is additionally checked in the ready exchange.
 const common = [
   'bin/shieldbattery_64.dll', 'bin/sb_init_64.dll', 'bin/coop-loopback.exe',
-  'bin/sc1-coop-route.exe', 'runtime/game.mjs', 'runtime/mission.mjs',
+  'bin/sc1-coop-route.exe', 'bin/coop-desktop.exe', 'runtime/native.mjs', 'runtime/game.mjs', 'runtime/mission.mjs',
   'runtime/room.mjs', 'runtime/network.mjs', 'runtime/session.mjs', 'runtime/diagnostics.mjs', 'windows/results.mjs',
-  'bin/coop-inspect.exe', 'custom/player.mjs', 'custom/pack.mjs', 'custom/scenario.mjs',
+  'bin/coop-inspect.exe', 'custom/player.mjs', 'custom/pack.mjs', 'custom/scenario.mjs', 'custom/mod.mjs', 'custom/rules.mjs',
   'route/maps.tsv', 'route/bridge.tsv', 'route/records.tsv', 'route/events.tsv', 'route/views.tsv', 'route/difficulty.tsv',
   'lib/broodmap/pkg/broodmap_wasm_bg.wasm',
 ]
@@ -72,6 +72,8 @@ export function localRuntime() {
     planner: join(bin, 'sc1-coop-route.exe'),
     helper: join(bin, 'coop-map.exe'),
     inspector: join(bin, 'coop-inspect.exe'),
+    desktop: join(bin, 'coop-desktop.exe'),
+    assetsSupported: readFileSync(join(bin, 'shieldbattery_64.dll')).includes('SC1_MOD_ASSETS'),
     dllPath: join(bin, 'shieldbattery_64.dll'),
   }
 }
@@ -110,18 +112,16 @@ export async function verifyInputs(install, archive) {
 }
 
 export function sessionOptions(runtime, { install, archive, preferences, multiplayer, store, work, emit }) {
-  const { relay, protocol, reader, planner, helper, client, dllPath } = runtime
+  const { relay, protocol, desktop, planner, client, dllPath } = runtime
   return {
     store, protocol, relay, planner, multiplayer, work, emit, views: preferences.views !== false,
-    async load(id, folder, views, difficulty = 'regular') {
-      const voices = join(folder, difficulty === 'easy' ? 'easy' : 'map')
-      const loaded = await stage(id, voices, archive, helper, false, views, difficulty)
-      return { ...loaded, voices }
+    load(id, folder, views, difficulty = 'regular') {
+      return request(desktop, 'stage', { id, folder, source: archive, views, level: difficulty })
     },
     launch({ id, loaded, game, seed, ...args }) {
       if (loaded.digest !== playableDigest(id, loaded.views, loaded.difficulty)) throw Error('Mission changed before launch')
-      const setup = gameSetup(id, loaded.file, reader, loaded.digest, game, seed)
-      return play({ ...args, client, protocol, dllPath, install, preferences, setup })
+      const config = setup(desktop, id, loaded, game, seed)
+      return play({ ...args, client, protocol, dllPath, install, preferences, setup: config, desktop })
     },
   }
 }
@@ -139,7 +139,7 @@ export function withGameLogs(options, profile, version, log) {
   return {
     ...options,
     async launch(args) {
-      const role = args.role === 0 ? 'host' : 'guest'
+      const role = args.solo ? 'solo' : args.role === 0 ? 'host' : 'guest'
       const mission = /^[A-Z]{1,2}\d{2,4}[a-z]?$/.test(args.id) ? args.id : 'game'
       const stamp = new Date().toISOString().replaceAll(':', '-')
       try {
@@ -175,6 +175,23 @@ export function withGameLogs(options, profile, version, log) {
   }
 }
 
+// One local attempt has no invitation, relay, votes or checkpoint. Keep the
+// launcher command loop free to cancel it while the native client runs.
+export async function runSolo(options, signal, returnSignal) {
+  const folder = mkdtempSync(join(options.work, 'solo-'))
+  try {
+    const id = 'C01'
+    const loaded = await options.load(id, folder, false, 'regular')
+    signal.throwIfAborted()
+    options.emit('starting', { id, solo: true })
+    return await options.launch({ id, loaded, folder, signal, returnSignal, role: 0, solo: true,
+      game: randomUUID(), seed: randomInt(2147483647), notify: options.emit })
+  } finally {
+    options.capture?.(folder)
+    rmSync(folder, { recursive: true, force: true, maxRetries: 4 })
+  }
+}
+
 async function main() {
   let closing = false
   const send = (type, fields) => {
@@ -188,7 +205,8 @@ async function main() {
   mkdirSync(work, { recursive: true })
   const log = connectionLog(profile, version)
   log('opened')
-  const reference = new CampaignStore(profile)
+  const runtime = localRuntime()
+  const reference = new NativeStore(runtime.desktop, profile)
   const config = join(profile, 'settings.json')
   let settings = {}
   try {
@@ -197,7 +215,6 @@ async function main() {
   } catch {}
   let room, custom
   let sequence = Promise.resolve()
-  const runtime = localRuntime()
   if (settings.custom) {
     try { custom = openCampaign(settings.custom, runtime, profile) }
     catch { delete settings.custom }
@@ -205,21 +222,34 @@ async function main() {
   function home(changed = false) {
     const store = custom?.store ?? reference
     const source = custom?.pack
+    const mod = source?.mod
+    const solo = mod?.mode === 'solo'
+    const catalog = source?.maps ?? store.catalog
     const code = source ? campaignCode(multiplayer, source) : multiplayer
     const warnings = source ? [...source.all.values()].flatMap(v => v.warnings.map(w => v.name + '  ' + w)) : []
-    send('home', { version: version.slice(0, 10), multiplayer: code.slice(0, 10), interfaces: interfaces(), preview,
+    send('home', { version: version.slice(0, 10), multiplayer: code.slice(0, 10),
+      interfaces: solo ? [] : request(runtime.desktop, 'interfaces'), preview, solo,
+      modVersion: mod?.version, modId: mod?.id, assetCount: source?.assets?.files.length ?? 0,
+      units: mod?.rules?.units.length ?? 0, weapons: mod?.rules?.weapons.length ?? 0,
+      minerals: mod?.rules?.resourceBonus?.minerals ?? 0, gas: mod?.rules?.resourceBonus?.gas ?? 0, hd: !!mod?.hd,
       custom: !!source, packName: source?.title, packCode: source?.digest.slice(0, 10),
       packFile: source?.input, warning: warnings.slice(0, 2).join(' '), changed,
-      archive: settings.archive ?? '', install: settings.install ?? '', muted: Boolean(settings.muted),
-      views: settings.views !== false, campaigns: store.list().filter(c => !c.completed).map(c =>
+      archive: settings.archive ?? '', install: settings.install ?? '',
+      muted: Boolean((mod && settings.modAudio?.[source.digest]) ?? settings.muted),
+      views: settings.views !== false, campaigns: solo ? [] : store.list().filter(c => !c.completed).map(c =>
         store.catalog.get(c.mission)?.easy === null ? { ...c, difficulty: 'regular' } : c),
-      missions: [...store.catalog.values()].map(m => ({ id: m.id, title: m.title, easyAvailable: m.easy !== null,
-        races: [m.first_race, m.second_race] })) })
+      missions: [...catalog.values()].map(m => ({ id: m.id, title: m.title, easyAvailable: m.easy !== null,
+        races: m.regular?.races ?? [m.first_race, m.second_race], slots: m.regular?.slots })) })
   }
   const release = async () => {
     const previous = room
     room = null
     await previous?.close()
+  }
+  function preferences(input) {
+    const source = custom?.pack
+    if (!source?.mod) return { muted: Boolean(input.muted), views: input.views !== false }
+    return { modAudio: { ...settings.modAudio, [source.digest]: Boolean(input.muted) } }
   }
   async function act(input) {
     const { action, round } = input
@@ -229,13 +259,13 @@ async function main() {
       home()
       return
     }
-    if (action === 'difficulty') return room?.changeDifficulty(round, input.difficulty)
-    if (action === 'ready') return room?.ready(round)
-    if (action === 'advance') return room?.advance(round)
+    if (action === 'difficulty') return room?.changeDifficulty?.(round, input.difficulty)
+    if (action === 'ready') return room?.ready?.(round)
+    if (action === 'advance') return room?.advance?.(round)
     if (action === 'return') return room?.returnToRoom()
     if (!room && action === 'preferences') {
       if (typeof input.muted !== 'boolean' || typeof input.views !== 'boolean') throw Error('Invalid game settings.')
-      settings = { install: '', archive: '', ...settings, muted: input.muted, views: input.views }
+      settings = { install: '', archive: '', ...settings, ...preferences(input) }
       writeFileSync(config, JSON.stringify(settings))
       return
     }
@@ -246,42 +276,65 @@ async function main() {
       custom = next
       return home(true)
     }
-    if (room || !['host', 'join', 'check'].includes(action)) return
+    if (room || !['host', 'join', 'check', 'solo'].includes(action)) return
+    const solo = custom?.pack.mod?.mode === 'solo'
+    if (action !== 'check' && solo !== (action === 'solo')) throw Error('Select the matching game mode.')
     log(action)
     const { install, archive } = input
     const store = custom?.store ?? reference
-    const requested = { install, archive: archive ?? '', custom: custom?.pack.input,
-      muted: Boolean(input.muted), views: input.views !== false }
+    const requested = { ...settings, install, archive: archive ?? '', custom: custom?.pack.input, ...preferences(input) }
     async function verify() {
       send('checking', {})
       if (custom) {
-        checkInstall(install)
-        const fresh = openCampaign(custom.pack.input, runtime, profile)
+        request(runtime.desktop, 'install', { path: install })
+        const fresh = openPack(custom.pack.input, runtime.reader, runtime.inspector)
         try {
-          if (fresh.pack.digest !== custom.pack.digest) {
-            throw Error('Campaign changed. Reopen the custom map or pack on both PCs.')
+          if (fresh.digest !== custom.pack.digest) {
+            throw Error('Pack changed. Reopen the custom map or mod.')
           }
-        } finally { fresh.close() }
+        } finally { fresh.dispose?.() }
       } else await verifyInputs(install, archive)
       settings = requested
       writeFileSync(config, JSON.stringify(settings))
     }
     if (action === 'check') {
       await verify()
-      return send('checked', { maps: store.catalog.size })
+      return send('checked', { maps: custom?.pack.maps.size ?? store.catalog.size })
     }
-    send('connecting', { guest: action === 'join' })
+    if (!solo) send('connecting', { guest: action === 'join' })
     const running = execFileSync(join(process.env.SystemRoot, 'System32', 'tasklist.exe'),
       ['/FI', 'IMAGENAME eq StarCraft.exe', '/NH'], { encoding: 'utf8', windowsHide: true })
-    if (/\bStarCraft\.exe\b/i.test(running)) throw Error('Close StarCraft before opening the co-op room.')
+    if (/\bStarCraft\.exe\b/i.test(running)) throw Error('Close StarCraft before starting another game.')
     // Respect ShieldBattery's local background-launch setting when running
     // paired desktop checks. A remote guest cannot change focus preferences.
-    const preferences = { muted: requested.muted, views: requested.views, background: process.env.SB_GAME_BACKGROUND === '1' }
-    if (Number.isInteger(input.width)) preferences.width = Math.max(640, Math.min(input.width - 96, 1600))
-    if (Number.isInteger(input.height)) preferences.height = Math.max(480, Math.min(input.height - 128, 1000))
-    const selection = { install, archive, preferences, multiplayer, store, work, emit: send }
+    const prefs = { muted: Boolean(input.muted), views: requested.views, background: process.env.SB_GAME_BACKGROUND === '1' }
+    if (Number.isInteger(input.width)) prefs.width = Math.max(640, Math.min(input.width - 96, 1600))
+    if (Number.isInteger(input.height)) prefs.height = Math.max(480, Math.min(input.height - 128, 1000))
+    const selection = { install, archive, preferences: prefs, multiplayer, store, work, emit: send }
     const options = custom ? customOptions(runtime, selection, custom.pack) : sessionOptions(runtime, selection)
-    room = new Session({ ...withGameLogs(options, profile, version, log), verify })
+    const logged = withGameLogs(options, profile, version, log)
+    if (solo) {
+      await verify()
+      const cancel = new AbortController()
+      const exit = new AbortController()
+      const job = runSolo(logged, cancel.signal, exit.signal)
+      const attempt = room = {
+        returnToRoom() { exit.abort() },
+        async close() { cancel.abort(); await job.catch(() => {}) },
+      }
+      job.then(() => {
+        if (room !== attempt) return
+        room = null
+        log('leave')
+        home()
+      }).catch(error => {
+        if (room !== attempt) return
+        room = null
+        send('failure', { message: error.message, code: error.code })
+      })
+      return
+    }
+    room = new Session({ ...logged, verify })
     if (action === 'host') await room.host(input.ip, input)
     else await room.join(input.invite)
   }

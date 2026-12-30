@@ -1,0 +1,140 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+import { readMod, scanAssets, snapshotAssets } from './mod.mjs'
+import { applyRules, readRules } from './rules.mjs'
+import { sections } from './scenario.mjs'
+
+const mod = { format: 1, id: 'signal', version: '1.0.0', title: 'Signal', entry: 'maps/Signal.scx',
+  gameBuild: 13515, mode: 'coop', players: 2 }
+const unit = { id: 0, hitPoints: 65, shields: 0, armor: 3, buildTime: 390, minerals: 60, gas: 25 }
+const weapon = { id: 0, damage: 15, bonus: 2 }
+
+test('manifest is explicit about build, player count and supported content', () => {
+  for (const patch of [{ format: 2 }, { id: 1 }, { id: 'Bad ID' }, { title: '\n ' }, { version: '1.0' },
+    { gameBuild: 13514 }, { mode: 'other' }, { mode: 'solo' }, { players: 1 }, { assets: 'D:/mods' },
+    { hd: 1 }, { dll: 'local' }, { mode: 'solo', players: 1, entry: 'campaign.json' }]) {
+    assert.throws(() => readMod({ ...mod, ...patch }))
+  }
+  for (const entry of [null, '', '../map.scx', './map.scx', 'assets/file.scx', 'a//b.scx', 'AUX.scx',
+    'C:/map.scx', 'remote\\map.scx', '/map.scm', 'a /b.scx', 'map.exe', 'map.scx:other.scx']) {
+    assert.throws(() => readMod({ ...mod, entry }))
+  }
+  assert.equal(readMod({ ...mod, entry: 'campaign.json' }).players, 2)
+  assert.equal(readMod({ ...mod, mode: 'solo', players: 1 }).players, 1)
+  assert.equal(readMod(mod).assets, false)
+})
+
+test('rules normalize order and reject missing fields, unsupported operations and invalid ranges', () => {
+  for (const rules of [null, {}, { offset: 1 }, { units: [{}] }, { units: [unit, unit] },
+    { units: [{ ...unit, hitPoints: 0 }] }, { units: [{ ...unit, id: 228 }] }, { units: [{ ...unit, gas: 65536 }] },
+    { weapons: [{ ...weapon, id: 130 }] }, { weapons: [{ ...weapon, bonus: 2.4 }] }, { weapons: [weapon, weapon] },
+    { resourceBonus: {} }, { resourceBonus: { minerals: -3 } }, { resourceBonus: { gas: 1000001 } }]) {
+    assert.throws(() => readRules(rules))
+  }
+  const last = { ...unit, id: 227 }
+  assert.deepEqual(readRules({ units: [last, unit] }), readRules({ units: [unit, last] }))
+  assert.deepEqual(readRules({ resourceBonus: { minerals: 30 } }).resourceBonus, { minerals: 30, gas: 0 })
+})
+
+function chunk(tag, data) {
+  const header = Buffer.alloc(8)
+  header.write(tag)
+  header.writeUInt32LE(data.length, 4)
+  return Buffer.concat([header, data])
+}
+
+test('only specified UNIS and UNIx fields change, including final rows and fractional HP encoding', () => {
+  for (const [tag, count] of [['UNIS', 100], ['UNIx', 130]]) {
+    const before = chunk(tag, Buffer.alloc(3648 + count * 4, 0xfe))
+    const expected = Buffer.from(before)
+    const table = expected.subarray(8)
+    table[227] = 0
+    table.writeUInt32LE(65 * 256, 1136)
+    table.writeUInt16LE(0, 1594)
+    table[1823] = 3
+    table.writeUInt16LE(390, 2278)
+    table.writeUInt16LE(60, 2734)
+    table.writeUInt16LE(25, 3190)
+    table.writeUInt16LE(15, 3648 + 2 * (count - 1))
+    table.writeUInt16LE(2, table.length - 2)
+    const rules = readRules({ units: [{ ...unit, id: 227 }], weapons: [{ ...weapon, id: count - 1 }] })
+    assert.deepEqual(applyRules(before, rules), expected)
+    assert.ok(before.subarray(8).every(n => n === 0xfe))
+    assert.throws(() => applyRules(Buffer.concat([before, before]), rules), /Duplicate/)
+    assert.throws(() => applyRules(chunk(tag, Buffer.alloc(5)), rules), /size/)
+    assert.throws(() => applyRules(Buffer.alloc(0), rules), /editor/)
+  }
+  assert.throws(() => applyRules(chunk('UNIS', Buffer.alloc(4048)),
+    readRules({ weapons: [{ ...weapon, id: 100 }] })), /Brood War/)
+})
+
+test('bonus trigger follows existing branch records and targets each human once', () => {
+  const owners = Buffer.from([0, 0, 6, 0, 0, 5, 0, 6, 0, 0, 0, 0])
+  const original = Buffer.concat([chunk('OWNR', owners), chunk('TRIG', Buffer.alloc(4800, 0x42))])
+  const data = applyRules(original, readRules({ resourceBonus: { minerals: 250, gas: 75 } }))
+  assert.deepEqual(data.subarray(0, original.length), original)
+  const { triggers } = sections(data)
+  assert.equal(triggers.length, 3)
+  const t = triggers[2]
+  assert.equal(t[15], 22)
+  assert.deepEqual([...t.subarray(2372, 2380)], [0, 0, 1, 0, 0, 0, 0, 1])
+  for (const [i, amount] of [250, 75].entries()) {
+    const off = 320 + 32 * i
+    assert.equal(t.readUInt32LE(off + 16), 13)
+    assert.equal(t.readUInt32LE(off + 20), amount)
+    assert.equal(t.readUInt16LE(off + 24), i)
+    assert.equal(t[off + 26], 26)
+    assert.equal(t[off + 27], 8)
+  }
+  assert.equal(t[410], 0)
+})
+
+function sandbox(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'test-mod-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  return dir
+}
+
+test('snapshot is canonical across Windows path case, detects edits and cleans up on failure', t => {
+  const dir = sandbox(t)
+  for (const name of ['a', 'b']) {
+    const folder = join(dir, name)
+    mkdirSync(join(folder, 'unit'), { recursive: true })
+    writeFileSync(join(folder, 'unit', name === 'a' ? 'Marine.GRP' : 'marine.grp'), 'test')
+    writeFileSync(join(folder, 'data.bin'), 'original')
+  }
+  const a = scanAssets(join(dir, 'a'))
+  assert.equal(a.sha256, scanAssets(join(dir, 'b')).sha256)
+  const snapshot = snapshotAssets(a, dir)
+  const bytes = readFileSync(snapshot.path)
+  assert.equal(createHash('sha256').update(bytes).digest('hex'), a.sha256)
+  assert.deepEqual(a.files.map(f => f.key), ['data.bin', 'unit/marine.grp'])
+  assert.equal(bytes.toString('ascii', 0, 7), 'SCMOD1\n')
+  writeFileSync(join(dir, 'a', 'data.bin'), 'modified')
+  assert.notEqual(scanAssets(a.root).sha256, a.sha256)
+  assert.throws(() => snapshotAssets(a, dir), /changed/)
+  assert.deepEqual(bytes, readFileSync(snapshot.path))
+  snapshot.dispose()
+  assert.ok(!existsSync(snapshot.path))
+  assert.deepEqual(readdirSync(dir).sort(), ['a', 'b'])
+})
+
+test('unsupported, empty and executable payloads cannot be loaded as assets', t => {
+  const folder = sandbox(t)
+  assert.throws(() => scanAssets(folder), /at least one/)
+  const program = Buffer.alloc(100)
+  program.write('MZ')
+  program.writeUInt32LE(80, 60)
+  program.write('PE', 80)
+  for (const [name, bytes] of [['script.js', 'file'], ['code.dll', 'file'], ['empty.wav', ''],
+    ['payload.bin', program], ['image.png', program]]) {
+    const path = join(folder, name)
+    writeFileSync(path, bytes)
+    assert.throws(() => scanAssets(folder))
+    rmSync(path)
+  }
+})

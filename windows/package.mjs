@@ -43,6 +43,7 @@ const gameDll = join(dist, 'shieldbattery_64.dll')
 const target = join(sb, 'game', 'target', 'x86_64-pc-windows-msvc', release ? 'release' : 'debug', 'shieldbattery.dll')
 assert.equal(await hash(gameDll), await hash(target), 'Unexpected game DLL for ' + mode)
 assert.ok(readFileSync(gameDll).includes('SC1_COOP_TRIG'), 'Compile the co-op game patch first')
+assert.ok(readFileSync(gameDll).includes('SC1_MOD_ASSETS'), 'Compile the scenario asset reader first')
 assert.ok(!readFileSync(gameDll).includes('SC1_COOP_VIEW'), 'Local viewport diagnostics cannot ship')
 assert.ok(readFileSync(join(dist, 'sb_init_64.dll')).equals(git('show', 'HEAD:tools/sb_init_64.dll')))
 for (const [name, original] of [['SB_INIT_BINARY_LICENSE.txt', 'tools/SB_INIT_BINARY_LICENSE.txt'],
@@ -62,24 +63,24 @@ if (release) {
   assert.ok(readFileSync(notices, 'utf8').includes('NotoSansKR'), 'Incomplete upstream notices')
   include('bin/THIRD_PARTY_NOTICES.txt', notices)
 }
-for (const [crate, program] of [['route', 'sc1-coop-route.exe'], ['relay', 'coop-loopback.exe']]) {
+for (const [crate, program] of [['route', 'sc1-coop-route.exe'], ['relay', 'coop-loopback.exe'], ['native', 'coop-desktop.exe']]) {
   include('bin/' + program, join(root, crate, 'target', 'x86_64-pc-windows-msvc', 'release', program))
 }
 include('Campaign Co-op.exe', join(local, 'runtime', 'Campaign Co-op.exe'))
 include('bin/coop-map.exe', join(local, 'runtime', 'bin', 'coop-map.exe'))
 include('bin/coop-inspect.exe', join(local, 'runtime', 'bin', 'coop-inspect.exe'))
-for (const name of ['pack', 'player', 'scenario']) include('custom/' + name + '.mjs')
+for (const name of ['pack', 'player', 'scenario', 'mod', 'rules']) include('custom/' + name + '.mjs')
 include('bin/StormLib.dll', join(local, 'runtime', 'bin', 'StormLib.dll'),
   '93321f6f030be5d7d79eb4cbf433d6ef7e83ce20d47d8963717f207d54afbe16')
 const node = join(local, 'node-v24.24.0-win-x64')
 include('bin/node.exe', join(node, 'node.exe'), '48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e')
 include('licenses/Node.txt', join(node, 'LICENSE'), '64baf6633cdbe45fcb8c0cabcb9c278b325b1ff1f828b51481d4e4e2b4c8c7c6')
-for (const notice of ['STORMLIB-NOTICES.txt', 'RELAY-NOTICES.txt']) {
+for (const notice of ['STORMLIB-NOTICES.txt', 'RELAY-NOTICES.txt', 'DESKTOP-NOTICES.txt']) {
   const file = join(local, notice)
   assert.ok(lstatSync(file).size > 1024)
   include('licenses/' + notice, file)
 }
-for (const name of ['checkpoint', 'diagnostics', 'game', 'launcher', 'mission', 'network', 'room', 'session']) include('runtime/' + name + '.mjs')
+for (const name of ['checkpoint', 'diagnostics', 'game', 'launcher', 'mission', 'native', 'network', 'room', 'session']) include('runtime/' + name + '.mjs')
 for (const name of ['maps', 'events', 'records', 'bridge', 'views', 'difficulty']) include('route/' + name + '.tsv')
 include('windows/results.mjs')
 include('evidence/identity.json')

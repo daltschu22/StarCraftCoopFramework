@@ -1,8 +1,8 @@
 // The same data loader backs the agent CLI and both desktop clients.
 import { createRequire } from 'node:module'
 import { basename, join, resolve } from 'node:path'
-import { existsSync, lstatSync, readdirSync } from 'node:fs'
-import { exportPack, openPack, fileDigest } from './pack.mjs'
+import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs'
+import { exportPack, initMod, openPack, fileDigest } from './pack.mjs'
 import { inspect, readScenario } from './scenario.mjs'
 import { adapt, compareWith, details } from './author.mjs'
 
@@ -10,11 +10,13 @@ const root = resolve(import.meta.dirname, '..')
 const reader = createRequire(import.meta.url)(join(root, 'lib/broodmap'))
 const helper = join(root, 'bin/coop-inspect.exe')
 const usage = [
-  'coop-pack inspect <map-or-folder> [--details] [--before original-map]',
+  'coop-pack inspect <map-or-folder> [--solo] [--details] [--before original-map]',
   'coop-pack adapt <map> <edits.json> [new-map]',
-  'coop-pack check <map-or-folder-or-campaign.json-or-zip> [--title NAME]',
-  'coop-pack pack <map-or-folder-or-campaign.json> <new.zip> [--title NAME] [--playtest]',
-  'coop-pack verify <campaign.zip> [--sha256 HEX]',
+  'coop-pack init <map-or-campaign-or-zip> <new-folder>',
+  'coop-pack assets <mod-folder-or-zip> <coop.0.log>',
+  'coop-pack check <map-or-folder-or-campaign.json-or-mod.json-or-zip> [--title NAME]',
+  'coop-pack pack <map-or-folder-or-campaign.json-or-mod.json> <new.zip> [--title NAME] [--playtest]',
+  'coop-pack verify <pack.zip> [--sha256 HEX]',
 ]
 
 function describe(pack) {
@@ -22,11 +24,47 @@ function describe(pack) {
     id: m.id, title: m.title, next: m.next, branches: Object.fromEntries(m.targets),
     variants: [m.regular, m.easy].filter(Boolean).map(v => ({
       difficulty: v === m.regular ? 'regular' : 'easy', file: v.name, sha256: v.hash, players: v.slots,
+      stagedSha256: v.rules ? v.playHash : undefined,
       races: v.races, force: v.team + 1, triggers: v.triggerCount, cameras: v.cameras, warnings: v.warnings,
     })),
   }))
   const needsEndings = [...pack.all.values()].some(v => v.warnings.some(w => w.includes('no active')))
-  return { title: pack.title, campaignSha256: pack.digest, missions, needsEndings }
+  const assets = pack.assets && { count: pack.assets.files.length, bytes: pack.assets.bytes, sha256: pack.assets.sha256 }
+  return { title: pack.title, campaignSha256: pack.digest, missions, needsEndings, mod: pack.mod, assets }
+}
+
+// Only report paths already present in this pack. Never echo the game log
+// or include unrelated paths, chat, addresses or machine information.
+function assetReport(pack, path) {
+  if (!pack.assets) throw Error('Select a mod with asset overrides.')
+  const { files, sha256 } = pack.assets
+  let log
+  try {
+    if (!/^[a-z]:\\/i.test(path) || path.slice(2).includes(':') || !/\.log$/i.test(path)) throw Error()
+    const file = lstatSync(path)
+    if (!file.isFile() || file.size > 64 * 1024 * 1024) throw Error()
+    log = readFileSync(path, 'utf8')
+  } catch { throw Error('Choose a local game log up to 64 MiB.') }
+  const entries = new Map(files.map(f => [f.key, f]))
+  const used = new Set()
+  let verified = false
+  for (const line of log.split(/\r?\n/)) {
+    const event = /\[(?:src[\\/])?mod_assets\.rs:\d+\]\[INFO\] SC1_MOD_(.*)$/.exec(line)?.[1]
+    if (!event) continue
+    if (event === 'ASSETS ' + files.length + ' files ' + sha256 && !verified) {
+      verified = true
+      continue
+    }
+    const read = /^READ ([a-z0-9_. /-]{1,213}) (\d{1,9})$/.exec(event)
+    if (!read || entries.get(read[1])?.size !== Number(read[2])) {
+      throw Error('The recorded assets do not match this mod. Check the pack version and game log.')
+    }
+    used.add(read[1])
+  }
+  if (!verified) throw Error('Missing the matching asset snapshot. Choose a game log from this mod.')
+  return { ok: true, assetSha256: sha256, total: files.length, opened: used.size,
+    requested: files.filter(f => used.has(f.key)).map(f => f.name),
+    unobserved: files.filter(f => !used.has(f.key)).map(f => f.name) }
 }
 
 function auditOne(path, options) {
@@ -37,11 +75,11 @@ function auditOne(path, options) {
     const scenario = readScenario(path, reader, helper)
     if (options['--details'] && scenario.data) report.details = details(path, scenario.data)
     if (options['--before']) report.changes = compareWith(resolve(options['--before']), scenario.data, reader, helper)
-    const map = inspect(path, reader, helper, report, scenario)
+    const map = inspect(path, reader, helper, report, scenario, options['--solo'])
     report.warnings = map.warnings
     if (map.triggerCount) report.edits.push(...map.warnings.filter(w => w.includes('no active')))
     report.status = report.edits.length ? 'needs-endings' : 'ready-for-playtest'
-    report.reviewInGame.push('Try both victory and defeat. Check that both players get the same result.')
+    report.reviewInGame.push(options['--solo'] ? 'Try victory and defeat.' : 'Try both victory and defeat. Check that both players get the same result.')
   } catch (e) {
     report.status = 'needs-edits'
     report.problem = String(e.message || 'Cannot parse map. Save an ordinary SCM or SCX export.').slice(0, 400)
@@ -57,7 +95,7 @@ async function main(args) {
     const a = args[i]
     if (!a.startsWith('--')) pos.push(a)
     else if (!Object.hasOwn(options, a) && a === '--playtest' && cmd === 'pack') options[a] = true
-    else if (!Object.hasOwn(options, a) && a === '--details' && cmd === 'inspect') options[a] = true
+    else if (!Object.hasOwn(options, a) && ['--details', '--solo'].includes(a) && cmd === 'inspect') options[a] = true
     else if (!Object.hasOwn(options, a) && i + 1 < args.length &&
         ((a === '--title' && ['check', 'pack'].includes(cmd)) || (a === '--sha256' && cmd === 'verify') ||
          (a === '--before' && cmd === 'inspect' && args[i + 1]))) {
@@ -67,7 +105,8 @@ async function main(args) {
   if (cmd === 'adapt' && [2, 3].includes(pos.length)) {
     return { ok: true, ...adapt(resolve(pos[0]), resolve(pos[1]), pos[2] && resolve(pos[2]), reader, helper) }
   }
-  if (!['inspect', 'check', 'verify', 'pack'].includes(cmd) || pos.length !== (cmd === 'pack' ? 2 : 1)) {
+  if (!['inspect', 'check', 'verify', 'pack', 'init', 'assets'].includes(cmd) ||
+      pos.length !== (['pack', 'init', 'assets'].includes(cmd) ? 2 : 1)) {
     throw Error('Unexpected command or number of paths.')
   }
   const [input, output] = pos.map(p => resolve(p))
@@ -86,9 +125,14 @@ async function main(args) {
   if (options['--sha256'] !== undefined && options['--sha256'].toLowerCase() !== sha) throw Error('ZIP checksum mismatch.')
   const pack = openPack(input, reader, helper, options['--title'])
   try {
+    if (cmd === 'assets') return assetReport(pack, output)
+    if (cmd === 'init') {
+      initMod(pack, output, reader, helper)
+      return { ok: true, ...describe(openPack(output, reader, helper)), output }
+    }
     const info = describe(pack)
     if (info.needsEndings && cmd !== 'verify' && !options['--playtest']) {
-      return { ok: false, ...info, error: 'Both players need Victory and Defeat actions. For an unfinished test only, pack with --playtest.' }
+      return { ok: false, ...info, error: 'Each human needs Victory and Defeat actions. For an unfinished test only, pack with --playtest.' }
     }
     if (cmd === 'pack') exportPack(pack, output, reader, helper)
     return { ok: true, ...info, output, archiveSha256: output ? await fileDigest(output) : sha }

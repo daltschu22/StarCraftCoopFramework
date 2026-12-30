@@ -5,7 +5,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { decide, maps } from '../windows/results.mjs'
 import { roles } from './mission.mjs'
-import { credential, hostRoom, joinRoom, relayAddress, startRelay } from './room.mjs'
+import { credential, hostRoom, invitation, joinRoom, relayAddress, startRelay } from './room.mjs'
+import { NativeRoom } from './native.mjs'
 import { probeRelay, roomRoute } from './network.mjs'
 import { problem } from './diagnostics.mjs'
 
@@ -35,6 +36,7 @@ export class Session {
     Object.assign(this, { store, protocol, relay, planner, multiplayer, work, load, launch, emit, capture, verify, probe })
     this.cancelProbe = new AbortController()
     this.catalog = store.catalog ?? maps
+    this.desktop = store.program
     this.wantViews = views === true
     this.phase = 'new'
     this.pending = Promise.resolve()
@@ -51,6 +53,7 @@ export class Session {
     this.ip = ip
     this.phase = 'connecting'
     this.selection = selection
+    if (this.desktop) return this.openNative({ op: 'host', ip })
     const room = await hostRoom({ protocol: this.protocol, relay: this.relay, ip })
     if (this.closed) return room.close()
     this.room = room
@@ -65,6 +68,10 @@ export class Session {
     ensure(this.phase === 'new')
     this.role = 1
     this.phase = 'connecting'
+    if (this.desktop) {
+      invitation(invite)
+      return this.openNative({ op: 'join', invite })
+    }
     const { ip, ws } = await joinRoom(this.protocol, invite)
     if (this.closed) return ws.terminate()
     this.ip = ip
@@ -72,11 +79,48 @@ export class Session {
     this.send('hello', { installation: this.store.identity, version: this.multiplayer, views: this.wantViews })
   }
 
-  bind(ws) {
-    this.ws = ws
+  openNative({ op, ...fields }) {
+    this.channel = new NativeRoom(this.desktop, data => {
+      if (this.closed) return
+      if (data.event === 'hosting') this.emit('hosting', { invite: data.invite })
+      else if (data.event === 'connected') {
+        this.connected()
+        if (this.role) this.send('hello', { installation: this.store.identity, version: this.multiplayer, views: this.wantViews })
+      } else if (data.event === 'failure') {
+        if (this.phase === 'complete') {
+          this.emit('departed', {})
+          this.close()
+        } else this.fail(problem(data.code), data.peer)
+      } else this.queue(() => this.receiveNative(data))
+    })
+    this.channel.post(op, fields)
+    return this.channel.ready
+  }
+
+  async receiveNative(data) {
+    const { event, start, check, room, slot } = data
+    if (event === 'message') return this.receive(data.message)
+    if (event === 'network' && this.role) {
+      ensure(start ? this.phase === 'briefing' && this.isReady && this.otherReady :
+        this.phase === 'handshake' || this.phase === 'complete')
+      return this.checking(null, start, this.useRoom ?? false)
+    }
+    ensure(event === 'verified' && this.phase === 'network' && start === this.test.start && uuid(check))
+    this.test = { check, start, room, ok: true, slot }
+    this.useRoom = room
+    this.emit('verified', { start, room })
+    if (!this.role) return this.verifiedHost(check, start)
+  }
+
+  connected() {
     this.phase = 'handshake'
     this.emit('connected', {})
     this.handshake = setTimeout(() => this.fail(problem('ROOM_TIMEOUT')), 30000)
+  }
+
+  bind(ws) {
+    this.ws = ws
+    this.connected()
     ws.on('message', (data, binary) => {
       // Relay checks depend on these packets. They must not queue behind
       // the control message waiting for the test to finish.
@@ -101,6 +145,7 @@ export class Session {
   }
 
   send(type, fields = {}) {
+    if (this.channel) return this.channel.post('send', { message: { type, round: this.round, ...fields } })
     ensure(this.ws?.readyState === 1, 'Room disconnected')
     this.ws.send(JSON.stringify({ type, round: this.round, ...fields }))
   }
@@ -125,13 +170,8 @@ export class Session {
         return this.checkNetwork(start, true)
       }
       this.useRoom = room
-      clearTimeout(this.handshake)
       this.emit('verified', { start, room })
-      if (start) return this.start(check)
-      this.phase = 'files'
-      this.send('verifyFiles', { check })
-      await this.checkFiles()
-      return
+      return this.verifiedHost(check, start)
     }
     if (m.type === 'verifyFiles' && this.role === 1 && this.phase === 'network') {
       ensure(this.test.ok && !this.test.start && m.check === this.test.check && m.round === this.round)
@@ -181,6 +221,7 @@ export class Session {
         this.isReady && this.otherReady && uuid(m.game) && Number.isInteger(m.seed) && m.seed >= 0 &&
         m.seed < 2147483647, 'Invalid start request')
       clearTimeout(this.handshake)
+      if (this.channel) return this.run(m.game, m.seed, m.slot)
       const slot = credential(m.slot, 1, this.ip)
       const target = relayAddress(slot.homeRelay, this.ip)
       ensure(target.port === this.test.port && target.cert === this.test.cert, 'The game relay changed after verification')
@@ -201,7 +242,7 @@ export class Session {
       ensure(this.decision && this.decision.kind === m.kind && this.decision.next === m.next,
         'The two route planners disagree')
       if (this.role === 0) {
-        this.saved = this.store.settle(this.saved, this.decision, this.reports[0])
+        this.saved = this.store.settle(this.saved, this.decision, this.reports[0], this.reports)
         this.active = false
         this.send('saved', { game: this.game, kind: m.kind, next: m.next })
         this.complete()
@@ -300,6 +341,14 @@ export class Session {
     this.verify = null
   }
 
+  async verifiedHost(check, start) {
+    clearTimeout(this.handshake)
+    if (start) return this.start(check)
+    this.phase = 'files'
+    this.send('verifyFiles', { check })
+    await this.checkFiles()
+  }
+
   checking(check, start, room) {
     this.phase = 'network'
     this.route?.close()
@@ -311,6 +360,11 @@ export class Session {
   }
 
   async checkNetwork(start, room = this.useRoom ?? false) {
+    if (this.channel) {
+      this.checking(null, start, room)
+      if (!start) this.emit('relay', {})
+      return this.channel.post('check', { start })
+    }
     const check = randomUUID()
     this.checking(check, start, room)
     // Credentials expire after ten minutes. Renew and recheck the new
@@ -359,8 +413,8 @@ export class Session {
     this.active = true
     const game = this.saved.active
     const seed = randomInt(2147483647)
-    this.send('start', { game, seed, slot: link.credentials[1], check })
-    this.run(game, seed, link.credentials[0])
+    this.send('start', { game, seed, slot: link?.credentials[1], check })
+    this.run(game, seed, this.channel ? this.test.slot : link.credentials[0])
   }
 
   run(game, seed, credentials) {
@@ -412,7 +466,8 @@ export class Session {
 
   reconcile() {
     if (!this.reports.every(Boolean)) return
-    this.decision = consensus(this.id, this.attempt, this.reports, this.planner)
+    this.decision = consensus(this.id, this.attempt, this.reports,
+      this.desktop ? this.store.agree.bind(this.store) : this.planner)
     const { kind, next } = this.decision
     this.send('confirm', { game: this.game, kind, next })
   }
@@ -432,6 +487,7 @@ export class Session {
   }
 
   release() {
+    if (this.channel && !this.closed) this.channel.post('release', { check: this.test.check })
     this.route?.close()
     this.route = null
     const link = this.link
@@ -458,6 +514,7 @@ export class Session {
     this.cancelProbe.abort()
     clearTimeout(this.handshake)
     this.cancelGame?.abort()
+    const shutdown = this.channel?.close(reason)
     if (reason && this.ws?.readyState === 1) {
       // Give the peer a short chance to receive a fixed diagnostic code.
       const timer = setTimeout(() => this.ws.terminate(), 1000)
@@ -471,6 +528,7 @@ export class Session {
       try {
         await this.job?.catch(() => {})
         await this.pending.catch(() => {})
+        await shutdown
         if (this.active) this.store.settle(this.saved, { kind: 'HOLD' })
       } finally {
         this.release()
