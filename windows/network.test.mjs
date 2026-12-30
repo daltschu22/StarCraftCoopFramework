@@ -11,6 +11,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { CampaignStore } from '../runtime/checkpoint.mjs'
 import { Session } from '../runtime/session.mjs'
 import { probeRelay } from '../runtime/network.mjs'
+import { hostRoom, invitation, joinRoom } from '../runtime/room.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const local = join(root, 'local')
@@ -19,6 +20,25 @@ const protocol = createRequire(import.meta.url)(join(pkg.host, 'lib', 'ws'))
 const relay = join(root, 'relay', 'target', 'x86_64-pc-windows-msvc', 'release', 'coop-loopback.exe')
 const ip = '127.0.0.1'
 const version = 'a'.repeat(64)
+
+test('compact invitation pins the certificate before sending the room ticket', async t => {
+  const room = await hostRoom({ ip, relay, protocol })
+  t.after(() => room.close())
+  assert.equal(room.invite.length, 98)
+  assert.equal(invitation(room.invite).ip, ip)
+  assert.throws(() => invitation(room.invite.slice(0, -1)), { code: 'INVITE' })
+  assert.throws(() => invitation('SC1C1~127.0.0.1~1234~' + 'a'.repeat(43) + '~' + 'a'.repeat(200)), { code: 'OLD_INVITE' })
+  function modified(index) {
+    const raw = Buffer.from(room.invite.slice(4), 'base64url')
+    raw[index] ^= 1
+    return 'SC2-' + raw.toString('base64url')
+  }
+  await assert.rejects(joinRoom({}, modified(38)), { code: 'ROOM_CERT' })
+  await assert.rejects(joinRoom(protocol, modified(6)), { code: 'ROOM_REJECTED' })
+  const { ws } = await joinRoom(protocol, room.invite)
+  t.after(() => ws.terminate())
+  await assert.rejects(joinRoom(protocol, room.invite), { code: 'ROOM_REJECTED' })
+})
 
 async function pair(t, guestProbe, hostProbe, mismatch = false) {
   const work = mkdtempSync(join(local, 'net-test-'))

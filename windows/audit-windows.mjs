@@ -7,6 +7,7 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { verifyInputs } from '../runtime/launcher.mjs'
+import { invitation } from '../runtime/room.mjs'
 import { compareReports } from './compare-reports.mjs'
 
 const [host, guest, archive, install, mode] = process.argv.slice(2)
@@ -52,7 +53,7 @@ try {
   seats.push(seat(host, 'host', archive))
   seats.push(seat(guest, 'guest', folder))
   const invite = await seats[0].read('room')
-  if (!invite.startsWith('SC1C1~127.0.0.1~')) throw Error('Expected a loopback room')
+  if (invitation(invite).ip !== '127.0.0.1') throw Error('Expected a loopback room')
   seats[1].send(invite)
   const levels = await both('difficulty')
   assert.ok(['Easy', 'Regular'].includes(levels[0]) && levels[0] === levels[1])

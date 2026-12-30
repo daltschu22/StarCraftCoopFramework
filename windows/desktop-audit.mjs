@@ -10,6 +10,7 @@ import { createInterface } from 'node:readline'
 import { DatabaseSync } from 'node:sqlite'
 import { pathToFileURL } from 'node:url'
 import { install, waitForPlayer } from './probe.mjs'
+import { invitation } from '../runtime/room.mjs'
 
 const [mode, test = 'files'] = process.argv.slice(2)
 const preview = mode === 'preview'
@@ -241,7 +242,7 @@ async function connection() {
       side === host ? 'failure ROOM_CLOSED' : 'failure INVITE']) {
       assert.ok(log.includes(marker), 'Missing connection event ' + marker)
     }
-    assert.ok(!log.includes(ip) && !log.includes(invite.split('~')[3]) && !/SC1C1|secret/.test(log))
+    assert.ok(!log.includes(ip) && !log.includes(invitation(invite).ticket) && !/SC1C1|SC2-|secret/.test(log))
   }
   console.log('PASS BP01 P3/P7, retained connection logs on both sides after cleanup, invitation excluded')
 }

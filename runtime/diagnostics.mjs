@@ -28,6 +28,8 @@ const causes = {
   ROOM_REJECTED: 'The host rejected this invitation or the room is full. Ask for a new invitation.',
   ROOM_UNREACHABLE: 'Could not reach the host. Check that you share the host’s private LAN or VPN.',
   INVITE: 'Paste the entire invitation from your friend.',
+  OLD_INVITE: 'This invitation came from an older launcher. Update both PCs to the same release, then ask the host for a new invitation.',
+  ROOM_CERT: 'This invitation does not match the open room. Ask the host to copy a new invitation.',
   VERSION: 'Different co-op versions or campaign packs. Check that both players selected the same campaign and have matching CO-OP codes.',
   PLAYER_PAIR: 'This save belongs to another pair of players.',
   MAP_MISMATCH: 'Different maps, difficulty, briefings or player slots.',

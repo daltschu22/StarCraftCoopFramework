@@ -1,16 +1,18 @@
 // Private campaign control over TLS. In-game turns use the pinned two-slot
 // Rally Point relay over QUIC. There is no discovery or central room service.
 import { spawn, execFileSync } from 'node:child_process'
-import { randomBytes, timingSafeEqual, X509Certificate } from 'node:crypto'
+import { createHash, randomBytes, timingSafeEqual, X509Certificate } from 'node:crypto'
 import { once } from 'node:events'
 import { createServer } from 'node:https'
 import { isIPv4 } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import { createInterface } from 'node:readline'
+import { connect as connectTls } from 'node:tls'
 import { problem } from './diagnostics.mjs'
 
 const servername = 'room.coop.invalid'
 const maxPayload = 16384
+const fingerprint = cert => createHash('sha256').update(cert.raw).digest()
 
 export function privateAddress(ip) {
   if (!isIPv4(ip)) return false
@@ -75,9 +77,11 @@ export async function hostRoom({ protocol, relay, ip }) {
   })
   server.listen({ host: ip, port: 0, exclusive: true })
   await once(server, 'listening')
-  const der = new X509Certificate(identity.cert).raw.toString('base64url')
-  const port = server.address().port
-  const invite = ['SC1C1', ip, port, secret.toString('base64url'), der].join('~')
+  const address = Buffer.alloc(6)
+  address.set(ip.split('.').map(Number))
+  address.writeUInt16BE(server.address().port, 4)
+  const pin = fingerprint(new X509Certificate(identity.cert))
+  const invite = 'SC2-' + Buffer.concat([address, secret, pin]).toString('base64url')
   return { invite, wss, close() {
     wss.close()
     server.close()
@@ -87,36 +91,55 @@ export async function hostRoom({ protocol, relay, ip }) {
 }
 
 export function invitation(text) {
-  if (typeof text !== 'string' || text.length > 4096) throw Error('Invalid invitation')
-  const [version, ip, p, ticket, der, extra] = text.trim().split('~')
-  const port = Number(p)
-  if (version !== 'SC1C1' || extra !== undefined || !privateAddress(ip) ||
-      !Number.isInteger(port) || port < 1024 || port > 65535 ||
-      !/^[A-Za-z0-9_-]{43}$/.test(ticket ?? '') || !/^[A-Za-z0-9_-]{120,3000}$/.test(der ?? '')) {
-    throw Error('Paste the entire invitation from your friend')
+  if (typeof text !== 'string' || text.length > 4096) throw problem('INVITE')
+  const code = text.trim()
+  if (/^SC1C1~[^~]+~\d+~[A-Za-z0-9_-]{43}~[A-Za-z0-9_-]{120,3000}$/.test(code)) throw problem('OLD_INVITE')
+  if (!/^SC2-[A-Za-z0-9_-]{94}$/.test(code)) throw problem('INVITE')
+  const bytes = Buffer.from(code.slice(4), 'base64url')
+  const ip = bytes.subarray(0, 4).join('.')
+  const port = bytes.readUInt16BE(4)
+  if (bytes.toString('base64url') !== code.slice(4) || !privateAddress(ip) || port < 1024) throw problem('INVITE')
+  return { ip, port, ticket: bytes.subarray(6, 38).toString('base64url'), pin: bytes.subarray(38) }
+}
+
+// Fetch only the public certificate. This socket never transmits a ticket
+// or application data. The invitation authenticates the exact certificate
+// before it becomes the sole trust root of the separate room connection.
+async function pinnedCertificate(ip, port, pin) {
+  const socket = connectTls({ host: ip, port, servername, minVersion: 'TLSv1.3', rejectUnauthorized: false })
+  const timer = setTimeout(() => socket.destroy(problem('ROOM_UNREACHABLE')), 8500)
+  try {
+    await once(socket, 'secureConnect')
+    const cert = socket.getPeerX509Certificate()
+    if (!cert || !timingSafeEqual(fingerprint(cert), pin) ||
+        !cert.checkHost(servername) || !cert.verify(cert.publicKey)) throw problem('ROOM_CERT')
+    return cert.toString()
+  } finally {
+    clearTimeout(timer)
+    socket.destroy()
   }
-  const cert = new X509Certificate(Buffer.from(der, 'base64url'))
-  if (!cert.checkHost(servername) || !cert.verify(cert.publicKey)) throw Error('Invalid room certificate')
-  return { ip, port, ticket, cert: cert.toString() }
 }
 
 export async function joinRoom(protocol, text) {
-  let parsed
-  try { parsed = invitation(text) } catch { throw problem('INVITE') }
-  const { ip, port, ticket, cert } = parsed
-  const ws = new protocol.WebSocket('wss://' + ip + ':' + port + '/campaign', {
-    ca: cert, servername, rejectUnauthorized: true, minVersion: 'TLSv1.3',
-    headers: { 'X-Room-Ticket': ticket }, followRedirects: false, agent: false,
-    perMessageDeflate: false, handshakeTimeout: 12000, maxPayload,
-  })
-  await once(ws, 'open').catch(error => {
+  const { ip, port, ticket, pin } = invitation(text)
+  let ws
+  try {
+    const cert = await pinnedCertificate(ip, port, pin)
+    ws = new protocol.WebSocket('wss://' + ip + ':' + port + '/campaign', {
+      ca: cert, servername, rejectUnauthorized: true, minVersion: 'TLSv1.3',
+      headers: { 'X-Room-Ticket': ticket }, followRedirects: false, agent: false,
+      perMessageDeflate: false, handshakeTimeout: 8500, maxPayload,
+    })
+    await once(ws, 'open')
+  } catch (error) {
+    if (['ROOM_CERT', 'ROOM_UNREACHABLE'].includes(error.code)) throw error
     if (error.code === 'ECONNREFUSED') throw problem('ROOM_REFUSED')
     if (/Unexpected server response/.test(error.message)) throw problem('ROOM_REJECTED')
     if (['EHOSTUNREACH', 'ENETUNREACH', 'ETIMEDOUT'].includes(error.code) || /timed out/.test(error.message)) {
       throw problem('ROOM_UNREACHABLE')
     }
     throw problem('ROOM_UNAVAILABLE')
-  })
+  }
   listenForLife(ws)
   return { ws, ip }
 }
