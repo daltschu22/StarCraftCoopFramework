@@ -7,7 +7,7 @@ Build and play two-player StarCraft and Brood War campaigns. Share a single map,
 Both players need **64-bit Windows** and the same home network or private VPN.
 
 1. **Install [StarCraft through Battle.net](https://us.forums.blizzard.com/en/starcraft/t/sc-and-sc-r-installation-guide/27).** The free edition works. Close the game before you start.
-2. **[Get the launcher](https://github.com/daltschu22/StarCraftCoopFramework/releases/latest).** Under **Assets**, download and run the file ending in `.exe` on both PCs.
+2. **[Download StarCraftCoopLauncher.exe](https://github.com/daltschu22/StarCraftCoopFramework/releases/latest/download/StarCraftCoopLauncher.exe)** and run it on both PCs. This is the only launcher download you need.
 3. **Get the same maps on both PCs** and click **Check files**. The invitation connects you to the room. It doesn’t transfer maps.
 
 | What you want to play | What each player does |
@@ -20,13 +20,15 @@ Both players need **64-bit Windows** and the same home network or private VPN.
 - **Host** — Choose **Host campaign**, pick a mission, difficulty and network. Click **Open private room**, then **Copy invitation**. Send it privately to your friend.
 - **Guest** — Choose **Join a friend**, paste the invitation and select **Join private room**.
 
-After your friend joins, the host can change difficulty at each briefing, including retries. StarCraft starts when both players click **Ready to play**. You can retry, continue together or resume from the start of the saved mission later. The host keeps the save.
+The launcher checks the game connection before the briefing. If direct UDP fails, it automatically tries the private room. The host can change difficulty at each briefing, including retries. When both players click **Ready to play**, the launcher rechecks the connection and starts StarCraft. The host keeps the save.
+
+If you get stuck, select **Open latest log** on both PCs and compare the last few lines. See [connection help](PLAY.md#if-a-connection-fails).
 
 ## Make a campaign
 
 Create a **Use Map Settings** mission with two allied human players, fixed races, starting locations and objectives both players can complete. You can share one compatible map directly. For a campaign, number the maps in play order or use a `campaign.json` to set briefings, alternate routes and Easy variants.
 
-The optional [map kit](https://github.com/daltschu22/StarCraftCoopFramework/releases/latest/download/Coop-Map-Kit.zip) lets authors inspect maps, compare changes and package a campaign for friends. Follow the [two-mission example](custom/AGENTS.md#build-a-custom-campaign) to get started.
+The optional [StarCraftCoopMapKit.zip](https://github.com/daltschu22/StarCraftCoopFramework/releases/latest/download/StarCraftCoopMapKit.zip) lets authors inspect maps, compare changes and package a campaign for friends. Follow the [two-mission example](custom/AGENTS.md#build-a-custom-campaign) to get started.
 
 To use a coding agent, open this repository and ask it to follow the [conversion playbook](custom/MAP-READINESS.md). For example, “Convert the maps in `C:\Maps\My Project` for two players. Keep the originals and show me what still needs playtesting.”
 
