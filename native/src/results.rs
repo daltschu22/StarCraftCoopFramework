@@ -245,6 +245,7 @@ impl Trace {
             .filter_map(|(f, row)| (f <= frame).then_some(row))
             .collect::<Vec<_>>();
         let mut report = Report {
+            proposal: None,
             trace: if win { "win" } else { "loss" }.into(),
             frame,
             samples: through.len() as u32,

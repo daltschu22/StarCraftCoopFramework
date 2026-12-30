@@ -10,9 +10,11 @@ For a shared folder with `campaign/`, `assets/` and an optional `assets.json`, c
 
 1. Choose **Custom maps** → **Open file…**. Select a trusted two-player `.scx` or `.scm` map, `campaign.json` or a ZIP prepared with the map kit. **Open folder…** opens an unpacked project.
 2. If you both have the pack, compare the pack codes and click **Check files**. Otherwise the host can check **Offer this pack to my guest if missing**. No ModDB download is needed for custom maps.
-3. Connect to the same LAN or private VPN. One player selects a mission or save, chooses a private network, opens the room and shares the invitation privately. The other uses **Join a friend**.
+3. Connect to the same LAN or private VPN. The host selects a mission or save, chooses a private network, opens the room and shares the invitation privately. On the other PC, choose **Custom maps** → **Join a friend**, paste the invitation and select **Join private room**. You can do this without opening a map first.
 4. If the guest gets a download offer, compare the pack code and size before choosing **Download and join**. Accept only trusted packs. The ZIP includes maps, rules and declared assets, potentially including Lua scripts. The guest keeps a copy in the preview profile under `Downloads`. A required game client DLL needs separate approval and never comes from the room.
 5. Review the briefing. If the author included an Easy variant, the host can change the difficulty for this mission. Both players click **Ready to play**.
+
+For packs marked **Host saves shared choices** under **Mod details**, start on matching preview launchers. The host keeps your campaign database. The room shares the mod's saved choices with the guest before each mission. A new campaign starts empty. If the launchers disagree, retry from the host's last checkpoint.
 
 Keep the window open between missions. Both wins advance, both losses retry, and a disconnect retains the checkpoint. Progress is stored on the host for the same pair and campaign version. **Reload maps** picks up editor changes. After an edit each player needs the same updated files. Keep the previous version to resume its saves.
 

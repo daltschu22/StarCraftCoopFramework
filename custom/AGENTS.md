@@ -51,6 +51,8 @@ For a project already using `mod.json`, use `coop-pack.exe init "C:\Maps\My Proj
 
 Report the shared folder, pack code, number of assets, each mission's human slots, warnings, the checks performed and outstanding gameplay tests. Check visibility in each supported graphics mode and flag HD-only assets. If the old build relied on a custom DLL for buttons or logic, ask for that feature's source or a behavioral specification. A matching pack alone cannot prove that behavior.
 
+For choices that carry across co-op missions, use the [saved-values example](https://github.com/daltschu22/StarCraftModFramework/blob/feature/mod-scripting/custom/scripting/README.md#keep-choices-across-missions). Require `save` and use matching preview launchers. Rehearse each mission with `--mission`, `--difficulty` and a disposable `--saved` JSON object. Report the expected changes on a win and retry. Never seed the released pack with test values. Verify a real host restart before claiming persistence. The guest may download the pack through the room. Both players still approve the exact client locally.
+
 ## Build a custom campaign
 
 Start with two playable co-op maps. For example, put copies of your maps in one folder like this.

@@ -148,7 +148,9 @@ internal sealed partial class CampaignWindow {
         Caption(card, "Game content", 36, 150, 835, 32, 18, Title, true);
         Caption(card, CountLabel(Items(context, "missions").Count(), "mission") + "    ·    " +
             CountLabel(Num(context, "assetCount"), "asset") +
-            (Yes(context, "hd") ? "    ·    HD requested" : ""), 36, 184, 839, 35, 17, Dim);
+            (Yes(context, "hd") ? "    ·    HD requested" : "") +
+            (Yes(context, "campaignValues") ? "    ·    Host saves shared choices" : ""),
+            36, 184, 839, 35, 17, Dim);
         int units = Num(context, "units"), weapons = Num(context, "weapons");
         int minerals = Num(context, "minerals"), gas = Num(context, "gas");
         string rules = units + weapons > 0 ? "Edited " + CountLabel(units, "unit") + " and " +
@@ -178,7 +180,14 @@ internal sealed partial class CampaignWindow {
         var right = Box(body, 543, 0, 373, 481, Surface);
         bool choosing = choosingCustom && !Custom;
         bool personal = choosing || Custom;
-        if (choosing) {
+        if (choosing && guest) {
+            ActionButton(left, "Back to maps", 24, 23, 195, 44, false, () => {
+                guest = false;
+                Home();
+            });
+            roomForm = Box(left, 24, 82, 475, 379, Surface);
+            GuestForm();
+        } else if (choosing) {
             // There is no custom catalog yet. Never let a click or Enter
             // launch the previously selected reference campaign here.
             Caption(left, "Play maps and mods", 25, 24, 470, 46, 26, Title, true);
@@ -191,8 +200,12 @@ internal sealed partial class CampaignWindow {
             Caption(left, "A project folder", 26, 283, 466, 30, 18, Accent, true);
             Caption(left, "Open a mod project, a folder containing campaign and assets, or numbered co-op maps.",
                 27, 316, 460, 56, 16, Title);
-            Caption(left, "Custom games don’t need the ModDB campaign pack.",
-                27, 411, 470, 39, 15, Dim);
+            ActionButton(left, "Join a friend", 24, 405, 184, 48, false, () => {
+                guest = true;
+                Home();
+            });
+            Caption(left, "Your host can send the pack when you join.",
+                224, 399, 274, 60, 15, Dim);
         } else if (ClientPending) {
             ClientForm(left);
         } else if (Solo) {
@@ -237,7 +250,7 @@ internal sealed partial class CampaignWindow {
                 var details = ActionButton(right, "Mod details", 220, 155, 127, 33, false, ModDetails);
                 details.Font = Face(14, true);
             }
-            var open = ActionButton(right, "Open file…", 26, 193, 156, 38, choosing, OpenCustom);
+            var open = ActionButton(right, "Open file…", 26, 193, 156, 38, choosing && !guest, OpenCustom);
             tips.SetToolTip(open, "Choose a solo or co-op map, ZIP, campaign.json or mod.json.");
             ActionButton(right, "Open folder…", 190, 193, 157, 38, false, () => {
                 using (var picker = new FolderBrowserDialog {
@@ -246,7 +259,7 @@ internal sealed partial class CampaignWindow {
                 }
             });
             if (choosing) {
-                AcceptButton = open;
+                if (!guest) AcceptButton = open;
                 Caption(right, "No map selected", 26, 244, 320, 37, 16, Dim);
             } else {
                 var chosen = Caption(right, Str(context, "packName"), 26, 239, 318, 31, 17, Title, true);
@@ -289,7 +302,8 @@ internal sealed partial class CampaignWindow {
             else if (Custom) hint = Str(context, "warning") != "" ? Str(context, "warning") :
                 Solo ? "Check the files or start your solo game." :
                 "Compare the pack code with your friend, then click Check files.";
-            else if (choosingCustom) hint = "Open a file or folder to choose your missions.";
+            else if (guest) hint = "To join a shared custom game, paste the invitation. No ModDB pack is needed.";
+            else if (choosingCustom) hint = "Open a file or folder, or join a friend to download their pack.";
             else if (LocalFiles.PackFound(archive)) hint = "Map ZIP found. Click Check files to verify StarCraft and all 78 maps.";
             else if (LocalFiles.MapFolder(archive) != "") hint = "Installed maps found. Click Check files to verify all 78 maps.";
             else if (String.IsNullOrWhiteSpace(archive)) hint = "Get the maps from ModDB, then select the download with Choose map ZIP.";
@@ -417,6 +431,7 @@ internal sealed partial class CampaignWindow {
         while (roomForm.Controls.Count > 0) roomForm.Controls[0].Dispose();
         if (join) GuestForm(); else HostForm();
         roomForm.ResumeLayout();
+        if (!Custom && fileStatus != null && !fileStatus.IsDisposed && fileStatus.ForeColor != Accent) FileHint();
     }
 
     void HostForm() {
@@ -493,7 +508,7 @@ internal sealed partial class CampaignWindow {
         if (Custom && adapters.Length > 0) {
             sharePack = Place(roomForm, new CheckBox { Text = "Offer this pack to my guest if missing", ForeColor = Title,
                 Font = Face(15, true), Cursor = Cursors.Hand }, 1, 282, 474, 34);
-            tips.SetToolTip(sharePack, "Share all maps, rules and declared assets with the invited guest. Game clients and saves stay on this PC.");
+            tips.SetToolTip(sharePack, "Share maps, rules and declared assets. The ZIP excludes game clients and save files.");
         } else Caption(roomForm, adapters.Length == 0 ? "Connect to a LAN or private VPN, then refresh." :
             "Choose the LAN or VPN you share with your friend.", 1, 282, 474, 34, 14, Dim);
         AcceptButton = adapters.Length > 0 ?

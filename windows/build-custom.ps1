@@ -98,7 +98,7 @@ if ($Scripts) {
     $examples = New-Item -ItemType Directory -Path "$kit\examples"
     foreach ($example in 'dispatch.lua','stagger.lua','units.json','impact.lua','impacts.json','radio.lua','transfer.lua','actions.json',
         'briefing.lua','briefing.json','palette.lua','dispatch.json',
-        'beacon.lua','beacon.json','beacon-field.json') {
+        'beacon.lua','beacon.json','beacon-field.json','reserves.lua','reserves.json','reserves-start.json') {
         Copy-Item -LiteralPath "$scriptRoot\examples\$example" -Destination $examples.FullName
     }
     $null = New-Item -ItemType Directory -Path "$examples\ui"
@@ -120,7 +120,7 @@ if (!$KitOnly) {
     Copy-Item -LiteralPath "$local\runtime\Campaign Co-op.exe" -Destination $app
     & $compiler /nologo /optimize+ /platform:x64 /codepage:65001 /warnaserror+ /reference:System.IO.Compression.dll,System.Web.Extensions.dll "/out:$app\bin\coop-map.exe" "$root\runtime\MapTool.cs" "$root\runtime\Difficulty.cs"
     if ($LASTEXITCODE) {throw 'Reference map helper build failed'}
-    foreach ($name in @('runtime/mission.mjs','runtime/checkpoint.mjs','runtime/session.mjs','runtime/sharing.mjs','runtime/game.mjs','runtime/native.mjs',
+    foreach ($name in @('runtime/mission.mjs','runtime/checkpoint.mjs','runtime/session.mjs','runtime/sharing.mjs','runtime/values.mjs','runtime/game.mjs','runtime/native.mjs',
         'runtime/launcher.mjs','runtime/room.mjs','runtime/diagnostics.mjs','runtime/network.mjs','windows/results.mjs','custom/pack.mjs','custom/scenario.mjs','custom/mod.mjs','custom/client.mjs','custom/rules.mjs','custom/player.mjs')) {
         Copy-CoopPart $root $name $app
     }
@@ -132,6 +132,17 @@ if (!$KitOnly) {
     } elseif (!(Test-Path -LiteralPath "$app\bin\coop-desktop.exe")) {
         throw 'Use a current player ZIP or build the desktop backend with windows\player-build.ps1 -Step helpers.'
     }
+    # A base ZIP can contain the older store. Check the actual helper in
+    # this preview before advertising support for shared campaign values.
+    $previousDesktop = $env:COOP_TEST_DESKTOP
+    try {
+        $env:COOP_TEST_DESKTOP = "$app\bin\coop-desktop.exe"
+        $checks = & "$app\bin\node.exe" --no-warnings --test "$root\windows\values.test.mjs"
+        if ($LASTEXITCODE) {
+            $checks | Write-Host
+            throw 'Campaign save checks failed. Rebuild the Rust desktop with windows\player-build.ps1 -Step helpers -Component native.'
+        }
+    } finally { $env:COOP_TEST_DESKTOP = $previousDesktop }
     [IO.File]::WriteAllText("$app\custom\preview.txt", 'This preview uses a separate local save profile.', $encoding)
     Copy-Item -LiteralPath "$root\custom\PLAY.md" -Destination "$app\START HERE.txt"
     $updated = [ordered]@{}

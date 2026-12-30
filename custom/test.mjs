@@ -365,6 +365,15 @@ const sides = await Promise.all(copies.map(async (dir, role) => {
   const result = run(true, 'pack', project, zip)
   assert.notEqual(result.campaignSha256, bundled.campaignSha256)
   assert.deepEqual(run(true, 'verify', zip).mod.client, client)
+  if (!release) {
+    // Declaration only. The fixture verifies the UI contract without
+    // approving or loading the stand-in game client.
+    writeFileSync(manifest, JSON.stringify({ ...declared, campaignValues: 1 }))
+    const withValues = run(true, 'pack', project, join(work, 'choices.zip'))
+    assert.notEqual(withValues.campaignSha256, result.campaignSha256)
+    assert.equal(withValues.mod.campaignValues, 1)
+    writeFileSync(manifest, JSON.stringify(declared))
+  }
   const profiles = sides.map((_, i) => join(work, 'client-profile-' + i))
   const pair = sides.map((pc, i) => pc.openCampaign(i ? zip : project, pc.runtime, profiles[i]))
   try {

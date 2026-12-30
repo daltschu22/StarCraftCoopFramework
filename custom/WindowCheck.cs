@@ -57,6 +57,18 @@ static class CustomWindowCheck {
                 if (button("Open private room") != null || button("Check files").Enabled ||
                     button("Choose map ZIP…") != null || button("Open folder…") == null)
                     throw new Exception("Unselected custom campaign could open the reference room");
+                button("Join a friend").PerformClick();
+                var join = button("Join private room");
+                if (join == null || join.Enabled || window.AcceptButton != join || button("Open private room") != null ||
+                    button("Check files").Enabled || button("Open file…") == null)
+                    throw new Exception("Cannot join from Custom maps without a local pack");
+                var invitation = Children(window).OfType<TextBox>().Single(c => c.AccessibleName == "Private invitation");
+                invitation.Text = "invitation";
+                if (!join.Enabled) throw new Exception("Cannot enter a private invitation");
+                invitation.Clear();
+                button("Back to maps").PerformClick();
+                if (window.AcceptButton != button("Open file…")) throw new Exception("Lost the map picker after joining");
+                Console.WriteLine("PASS join from Custom maps without a local pack");
                 button("StarCraft campaigns").PerformClick();
                 if (button("Choose map ZIP…") == null) throw new Exception("Did not return to campaigns");
                 button("Custom maps").PerformClick();
@@ -99,11 +111,21 @@ static class CustomWindowCheck {
                     throw new Exception("Missing mod rules");
                 button("Back to setup").PerformClick();
                 if (button("Play solo") == null) throw new Exception("Lost solo setup");
-                select.Invoke(window, new object[] { Path.Combine(exercise, "client.zip") });
+                string choices = Path.Combine(exercise, "choices.zip");
+                bool values = File.Exists(choices);
+                select.Invoke(window, new object[] { values ? choices : Path.Combine(exercise, "client.zip") });
                 until("client approval", () => button("Choose game client…") != null);
                 if (button("Play solo") != null || button("Host campaign") != null ||
                     button("Join a friend") != null || button("Check files").Enabled)
                     throw new Exception("Client approval was bypassed");
+                if (values) {
+                    button("Mod details").PerformClick();
+                    if (!Children(window).OfType<Label>().Any(c => c.Text.Contains("Host saves shared choices")))
+                        throw new Exception("Missing shared choice indicator");
+                    button("Back to setup").PerformClick();
+                    if (button("Choose game client…") == null) throw new Exception("Lost client approval");
+                    Console.WriteLine("PASS co-op choices indicator before client approval");
+                }
                 select.Invoke(window, new object[] { Path.Combine(exercise, "scenario.zip") });
                 until("co-op mod", () => button("Join a friend") != null && button("Mod details") != null);
                 if (button("Play solo") != null || menu("Starting mission").Items.Count != 2)

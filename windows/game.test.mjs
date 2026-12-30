@@ -55,6 +55,7 @@ async function exercise(t, type) {
         }
         if (command !== 'setupGame') return
         if (type === 'cancel') return cancel.abort()
+        if (type === 'proposal') return send('coop', ['SCRIPT_SAVED', '{}'])
         if (type === 'rejected') return send('setupProgress', { status: { extra: 'Invalid scenario asset snapshot' } })
         if (type !== 'missing') send('coop', ['ASSETS', type === 'changed' ? '0'.repeat(64) : hash])
         send('networkStatus', { transport: type === 'relay' ? 'netcodeV2' : 'native' })
@@ -72,6 +73,7 @@ async function exercise(t, type) {
     failure: /simulated startup failure/, cancel: /Solo game closed/,
     changed: { code: 'MOD_ASSETS' }, missing: { code: 'MOD_ASSETS' },
     rejected: { code: 'MOD_ASSETS' }, relay: { code: 'GAME_SETUP' },
+    proposal: /Unexpected campaign values/,
   }
   if (type === 'success') {
     assert.deepEqual(await game, { trace: 'solo' })
@@ -90,6 +92,6 @@ async function exercise(t, type) {
   assert.ok(!commands.has('netcodeV2Setup'))
 }
 
-for (const type of ['success', 'cancel', 'failure', 'relay', 'changed', 'missing', 'rejected']) {
+for (const type of ['success', 'cancel', 'failure', 'relay', 'changed', 'missing', 'rejected', 'proposal']) {
   test('solo game bridge - ' + type, { timeout: 20000 }, t => exercise(t, type))
 }

@@ -73,6 +73,7 @@ function rehearse(tool, source, project, options, pack, supported) {
   const args = ['build', source, entry, frames]
   if (options['--units']) args.push('--units', local(options['--units']))
   if (options['--config']) args.push('--config', local(options['--config']))
+  if (options['--saved']) args.push('--saved', local(options['--saved']))
   const mission = options['--mission'] ?? 'C01'
   const difficulty = options['--difficulty'] ?? 'regular'
   const variant = ['regular', 'easy'].includes(difficulty) && pack.maps.get(mission)?.[difficulty]
@@ -106,6 +107,7 @@ function rehearse(tool, source, project, options, pack, supported) {
     writeFileSync(entry, JSON.stringify(doc))
   }
   return { api: r.api, requires: r.requires, info: r.info, notes: r.notes.slice(-8),
+    ...(r.requires.includes('save') && { saved: r.saved, proposal: r.proposal }),
     soundFrames: r.soundFrames, soundCount: r.soundCount, commands: r.commands,
     lastFrame: r.lastFrame, images: r.images, firstWrite: r.firstWrite,
     firstUnitWrite: r.firstUnitWrite, overlayFrames: r.overlayFrames, weaponHits: r.weaponHits,
@@ -137,6 +139,8 @@ export async function scriptPack(pack, output, options, reader, helper, describe
     const file = join(project, 'mod.json')
     const mod = JSON.parse(readFileSync(file, 'utf8'))
     const script = rehearse(tool, local(options['--lua']), project, options, pack, capabilities(bytes))
+    if (script.requires.includes('save')) mod.campaignValues = 1
+    else if (mod.campaignValues) throw Error('The campaign requires a script with the save capability.')
     writeFileSync(file, JSON.stringify({ ...mod, assets: true, client }) + '\n')
     const revised = loadPack(project, reader, helper)
     const details = describe(revised)

@@ -9,3 +9,6 @@ pub mod results;
 pub mod room;
 pub mod scenario;
 pub mod store;
+// This format is shared with the game without linking Lua into the desktop.
+#[path = "../../custom/scripting/src/values.rs"]
+pub mod values;

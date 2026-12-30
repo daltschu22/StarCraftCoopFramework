@@ -69,6 +69,18 @@ pub(crate) fn prepare(setup: &crate::app_messages::GameSetupInfo) -> bool {
                 height: map.map_data.height.saturating_mul(32),
             };
             script.context(info, Some(&map.hash))?;
+            match (script.needs("save"), &setup.scenario_saved) {
+                (true, Some(raw)) => script.start_values(
+                    scmod_script::values::Values::parse(raw).map_err(std::io::Error::other)?,
+                )?,
+                (false, None) => (),
+                _ => {
+                    return Err(std::io::Error::other(
+                        "Campaign values need a compatible launcher and a pack built with save",
+                    )
+                    .into());
+                }
+            }
             Ok((script, images))
         },
     ) {
@@ -95,6 +107,18 @@ pub(crate) fn prepare(setup: &crate::app_messages::GameSetupInfo) -> bool {
             error!("Invalid script. Check the source with scmod-script before playing.");
             false
         }
+    }
+}
+
+// Called by the engine's one-shot result path. A failed, unstarted or
+// interrupted callback must never leak an earlier proposal into a win.
+pub(crate) fn report_values() {
+    let proposal = VM
+        .try_lock()
+        .and_then(|vm| vm.as_ref()?.script.proposal()?.encode().ok());
+    if let Some(text) = proposal {
+        send_game_msg_to_async(GameThreadMessage::Campaign("SCRIPT_SAVED", text));
+        info!("SCMOD_SCRIPT proposal ready");
     }
 }
 

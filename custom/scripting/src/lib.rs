@@ -31,6 +31,8 @@ pub use context::{Context, Variant};
 pub use drawing::{Align, Anchor, Mark, Point};
 mod helpers;
 mod program;
+mod saving;
+pub mod values;
 pub use actions::{ACTION_PREFIX, Action, POINT_PREFIX};
 pub use program::{
     CAPABILITIES, DATA_PREFIX, MAX_FILE, MAX_PROGRAM, asset_name, clean_line, diagnostic,
@@ -219,6 +221,7 @@ impl Effects {
 }
 
 pub struct Script {
+    campaign: Option<saving::Campaign>,
     pub sounds: Sounds,
     pub commands: Cards,
     pub animations: Option<Animations>,
@@ -309,6 +312,7 @@ impl Script {
             .eval()?;
         Ok((
             Self {
+                campaign: None,
                 damage: DamageRules::default(),
                 animations,
                 info: Context::default(),
@@ -367,6 +371,12 @@ impl Script {
             ));
         }
         self.failed = true;
+        if self.needs("save") && (self.campaign.is_none() || self.info.humans.len() != 2) {
+            return Err(Error::runtime(
+                "Missing campaign values. Use a compatible co-op launcher",
+            ));
+        }
+        let changes = RefCell::new(saving::Edits::default());
         self.work.reset();
         self.budget.store(BUDGET, Ordering::Relaxed);
         let accepted = self.controls.accept(frame, inputs.actions, &self.info);
@@ -386,6 +396,9 @@ impl Script {
         self.lua.scope(|scope| {
             let game = self.lua.create_table()?;
             let needs = |key: &str| self.needs(key);
+            if let Some(values) = &self.campaign {
+                values.bind(scope, &game, &changes)?;
+            }
             if needs("info") {
                 game.set(
                     "info",
@@ -509,6 +522,9 @@ impl Script {
         })?;
         let mut result = effects.into_inner();
         self.damage.commit(&result.damage, inputs.units)?;
+        if let Some(values) = &mut self.campaign {
+            values.commit(changes.into_inner())?;
+        }
         self.last = Some(frame);
         self.failed = false;
         result.accepted = accepted;

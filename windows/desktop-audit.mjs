@@ -11,10 +11,12 @@ import { DatabaseSync } from 'node:sqlite'
 import { pathToFileURL } from 'node:url'
 import { install, waitForPlayer } from './probe.mjs'
 import { invitation } from '../runtime/room.mjs'
+import { fileDigest } from '../custom/pack.mjs'
 
 const [mode, test = 'files'] = process.argv.slice(2)
 const preview = mode === 'preview'
-const customTest = ['custom', 'custom-resume', 'mod', 'solo', 'project', 'download'].includes(test)
+const valuesTest = test === 'values' || test === 'values-resume'
+const customTest = valuesTest || ['custom', 'custom-resume', 'mod', 'solo', 'project', 'download'].includes(test)
 assert.ok(preview ? test === 'files' || customTest : ['release', 'lab'].includes(mode) &&
   (['files', 'reconnect', 'connection', 'compatibility'].includes(test) || customTest || mode === 'release' && test === 'upgrade'))
 const local = resolve(import.meta.dirname, '..', 'local')
@@ -53,7 +55,7 @@ function launch(index, profileName, dir = index === 0 ? pkg.host : pkg.guest, ve
           if (done) throw Error('Worker stopped waiting for ' + type)
           const msg = JSON.parse(value)
           if (customTest && ['trigger', 'state', 'synced', 'objectives', 'assets', 'clientData', 'network', 'ready',
-            'hosting', 'relay', 'briefing', 'slots', 'gameNetwork', 'playing'].includes(msg.type)) side.events.push(msg)
+            'hosting', 'relay', 'briefing', 'slots', 'gameNetwork', 'playing', 'packProgress'].includes(msg.type)) side.events.push(msg)
           if (msg.type === type && check(msg)) return msg
           if (msg.type === 'failure') throw Error('Worker rejected ' + type + ' on side ' + index +
             (customTest ? ' ' + msg.message : ' ' + (msg.code || 'unknown')))
@@ -325,9 +327,11 @@ function project(folder, solo, client, scripted = false) {
   mkdirSync(join(folder, 'assets', 'rez'), { recursive: true })
   writeFileSync(join(folder, 'assets', 'rez', 'badnames.json'), '[ ]\n')
   if (scripted) {
-    const source = readFileSync(resolve(local, '..', 'custom/scripting/examples/dispatch.lua'), 'utf8')
+    const example = valuesTest ? 'reserves' : 'dispatch'
+    const source = readFileSync(resolve(local, '..', 'custom/scripting/examples', example + '.lua'), 'utf8')
     mkdirSync(join(folder, 'assets/scmod'))
-    writeFileSync(join(folder, 'assets/scmod/script.json'), JSON.stringify({ api: 1, source }))
+    writeFileSync(join(folder, 'assets/scmod/script.json'), JSON.stringify({ api: 1, source,
+      requires: valuesTest ? ['info', 'save'] : undefined }))
   } else if (client) {
     cpSync(resolve(local, '..', 'custom/extensions/example/supply.json'), join(folder, 'assets/supply.json'))
   }
@@ -338,7 +342,7 @@ function project(folder, solo, client, scripted = false) {
   }
   writeFileSync(join(folder, 'mod.json'), JSON.stringify({ format: 1, id: 'live-signal', title: 'Live signal',
     version: '1.0.0', gameBuild: 13515, mode: solo ? 'solo' : 'coop', players: solo ? 1 : 2,
-    entry: solo ? 'solo.scx' : 'campaign.json', assets: true, rules, client }))
+    entry: solo ? 'solo.scx' : 'campaign.json', assets: true, rules, client, campaignValues: valuesTest ? 1 : undefined }))
 }
 
 function checkAssets(side, enabled, zip, supply = false, scripted = false) {
@@ -357,6 +361,10 @@ function checkAssets(side, enabled, zip, supply = false, scripted = false) {
       assert.equal(native.split('SCMOD_SCRIPT ready api=1').length, 2)
       assert.match(native, /SCMOD_SCRIPT painted [34] commands/)
       assert.doesNotMatch(native, /SCMOD_SCRIPT stopped/)
+      if (valuesTest) {
+        assert.ok(report.script?.proposalReady)
+        assert.ok(!/scenarioSaved|SCRIPT_SAVED|\\?"depot\\?"/.test(native), 'Campaign values leaked into a game log')
+      }
     } else if (supply) assert.equal(native.split('Supply drop at frame 96 for P1 (+25)').length, 2)
     assert.deepEqual(report.unobserved, [])
   }
@@ -391,30 +399,53 @@ async function checkProject() {
   waitForPlayer()
   assert.ok(process.argv[4], 'Supply a local mod folder or kit ZIP')
   const source = resolve(process.argv[4])
+  const sharePack = process.argv[5] === '--download'
+  const through = Number(process.env.COOP_TEST_FRAMES ?? 240)
+  assert.ok(Number.isInteger(through) && through >= 240 && through <= 1920 && through % 240 === 0)
   const trusted = trustedClient(process.argv.slice(6))
   const sides = [launch(0, 'Host'), launch(1, 'Guest')]
   const [host, guest] = sides
   const inputs = { ...config, archive: '' }
   const packs = await Promise.all(sides.map(async (s, i) => {
     await s.home()
+    if (sharePack && i === 1) return
     s.send('select', { file: i && process.argv[5] ? resolve(process.argv[5]) : source })
     const pack = await s.wait('home')
     assert.ok(pack.custom && !pack.solo && pack.modId, 'Select a two-player mod')
     await approve(s, pack, trusted, inputs)
     return pack
   }))
-  assert.equal(packs[0].multiplayer, packs[1].multiplayer)
-  console.log('Same pack on both sides', packs[0].packCode, 'assets', packs[0].assetCount)
-  host.send('host', { ...inputs, ip: '127.0.0.1', mission: 'C01' })
+  host.send('host', { ...inputs, ip: '127.0.0.1', mission: 'C01', sharePack })
   guest.send('join', { ...inputs, invite: (await host.wait('hosting')).invite })
+  if (sharePack) {
+    const offer = await guest.wait('packOffer')
+    assert.equal(offer.digest.slice(0, 10), packs[0].packCode)
+    assert.equal(offer.client, trusted?.sha256 ?? null)
+    const start = Date.now()
+    guest.send('download', { pack: offer.digest })
+    const received = packs[1] = await guest.wait('downloaded')
+    assert.ok(received.packFile.startsWith(join(guest.profile, 'Downloads')))
+    const progress = guest.events.filter(e => e.type === 'packProgress')
+    assert.equal(progress.at(-1).position, offer.size)
+    assert.equal(progress.at(-1).percent, 100)
+    assert.equal(await fileDigest(received.packFile), offer.archive)
+    if (trusted) {
+      assert.equal((await guest.wait('packClient')).client, trusted.sha256)
+      guest.send('downloadClient', { pack: offer.digest, file: trusted.file })
+    }
+    console.log('Verified guest download', offer.size, 'bytes in', Date.now() - start, 'ms')
+  }
+  assert.equal(packs[0].multiplayer, packs[1].multiplayer)
+  assert.equal(packs[0].packCode, packs[1].packCode)
+  console.log('Same pack on both sides', packs[0].packCode, 'assets', packs[0].assetCount)
   const briefs = await Promise.all(sides.map(s => s.wait('briefing')))
   assert.deepEqual(briefs[0].slots, briefs[1].slots)
   assert.deepEqual(briefs[0].brief, briefs[1].brief)
   assert.equal(briefs[0].round, briefs[1].round)
   for (const s of sides) s.send('ready', { round: briefs[0].round })
   console.log('Starting C01 regular, slots', briefs[0].slots.join(','))
-  const samples = await Promise.all(sides.map(s => s.wait('synced', m => m.frame >= 240)))
-  assert.ok(samples.every(s => s.frame === 240))
+  const samples = await Promise.all(sides.map(s => s.wait('synced', m => m.frame >= through)))
+  assert.ok(samples.every(s => s.frame === through))
   for (const s of sides) {
     assert.ok(s.events.some(m => m.type === 'playing'))
     if (packs[0].assetCount) assert.equal(s.events.some(m => m.type === 'assets'), packs[0].clientApi !== 'directory-v1')
@@ -431,10 +462,11 @@ async function checkProject() {
       const audit = JSON.parse(execFileSync(join(pkg.kit, 'coop-pack.exe'), ['assets', source, path],
         { windowsHide: true, maxBuffer: 4 * 1024 * 1024 }))
       assert.ok(audit.ok && audit.opened > 0, 'No asset requests observed in this game')
-      console.log(s === host ? 'Host' : 'Guest', 'opened', audit.opened, 'of', audit.total, 'assets by frame 240')
+      console.log(s === host ? 'Host' : 'Guest', 'opened', audit.opened, 'of', audit.total, 'assets by frame', through)
     }
   }
-  console.log('PASS both clients synchronized through frame 240. Check later objectives and custom mechanics manually.')
+  console.log('PASS both clients synchronized through frame', through)
+  console.log('Check later objectives and custom mechanics manually.')
 }
 
 // Two shipped desktop workers, no game. Only the host starts with the pack.
@@ -559,26 +591,26 @@ async function solo() {
 // independently packed ZIP must share the same campaign and save identity.
 async function custom() {
   waitForPlayer()
-  const resume = test === 'custom-resume'
+  const resume = test === 'custom-resume' || test === 'values-resume'
   const branch = resume ? 2 : 3
   const last = resume ? 'C02' : 'C03'
   const rounds = [['C01', 'easy', 'NEXT'], [last, 'regular', 'END']]
-  if (!resume) rounds.unshift(['C01', 'regular', 'RETRY'])
+  if (!resume || valuesTest) rounds.unshift(['C01', 'regular', 'RETRY'])
   const folder = join(work, 'campaign')
   const zip = join(work, 'Live signal.zip')
   assert.ok(pkg.kit, 'Prepare the map kit with the player downloads first')
   const options = { windowsHide: true, encoding: 'utf8',
     env: { ...process.env, COOP_QA_RELEASE: mode === 'release' ? '1' : '0' } }
   execFileSync('python', [resolve(local, '..', 'custom', 'test_maps.py'), folder, resume ? '--live-left' : '--live'], options)
-  const mod = test === 'mod'
-  const scripted = mod && process.argv[4] === '--lua'
-  const supply = mod && trustedClient(process.argv.slice(scripted ? 5 : 4))
+  const mod = test === 'mod' || valuesTest
+  const scripted = valuesTest || mod && process.argv[4] === '--lua'
+  const supply = mod && trustedClient(process.argv.slice(scripted && !valuesTest ? 5 : 4))
   assert.ok(!scripted || supply, 'The Lua fixture requires an explicitly trusted script client')
   if (mod) project(folder, false, supply && { api: 'snapshot-v1', sha256: supply.sha256 }, scripted)
   const result = JSON.parse(execFileSync(join(pkg.kit, 'coop-pack.exe'), ['pack', folder, zip], options))
   assert.ok(result.ok && /^[a-f0-9]{64}$/.test(result.campaignSha256))
   assert.deepEqual(result.missions[0].branches, { 2: 'C02', 3: 'C03' })
-  let sides, host, guest, code
+  let sides, host, guest, code, downloaded
   const wait = type => Promise.all(sides.map(side => side.wait(type)))
   const inputs = { ...config, archive: '' }
   async function enter(reopen) {
@@ -588,16 +620,18 @@ async function custom() {
     const packs = await Promise.all(sides.map(async (side, i) => {
       const initial = await side.wait('home')
       assert.equal(initial.custom, reopen)
+      if (valuesTest && i === 1 && !reopen) return
       // On restart, verify automatic recovery and then swap the ZIP and
       // folder. Save identity must follow pack contents across both forms.
       const sources = [folder, zip]
       const paths = [join(folder, mod ? 'mod.json' : 'campaign.json'), zip]
-      if (reopen) assert.equal(initial.packFile, paths[i])
+      if (reopen) assert.equal(initial.packFile, i === 1 && downloaded ? downloaded : paths[i])
       const source = reopen ? 1 - i : i
       side.send('select', { file: sources[source] })
       const pack = await side.wait('home')
       assert.equal(pack.packFile, paths[source])
       assert.ok(pack.custom && pack.missions.length === 3 && pack.packCode === result.campaignSha256.slice(0, 10))
+      if (valuesTest) assert.equal(pack.campaignValues, true)
       assert.deepEqual(pack.missions.map(m => m.easyAvailable), [true, false, false])
       assert.deepEqual(pack.campaigns, initial.campaigns)
       assert.equal(pack.campaigns.length, reopen && !i ? 1 : 0)
@@ -607,12 +641,22 @@ async function custom() {
       return pack
     }))
     code ??= packs[0].multiplayer
-    assert.ok(packs.every(p => p.multiplayer === code))
     const saved = packs[0].campaigns[0]
-    if (reopen) assert.ok(saved.mission === last && saved.attempt === 1 && saved.difficulty === 'regular')
+    if (reopen) assert.ok(saved.mission === last && saved.attempt === rounds.length - 1 && saved.difficulty === 'regular')
     const selection = reopen ? { campaign: saved.id } : { mission: 'C01', difficulty: rounds[0][1] }
-    host.send('host', { ...inputs, ip: '127.0.0.1', ...selection })
+    host.send('host', { ...inputs, ip: '127.0.0.1', ...selection, sharePack: valuesTest && !reopen })
     guest.send('join', { ...inputs, invite: (await host.wait('hosting')).invite })
+    if (valuesTest && !reopen) {
+      const offer = await guest.wait('packOffer')
+      assert.ok(offer.script && offer.client === supply.sha256 && offer.digest === result.campaignSha256)
+      guest.send('download', { pack: offer.digest })
+      packs[1] = await guest.wait('downloaded')
+      downloaded = packs[1].packFile
+      assert.ok(downloaded.startsWith(join(guest.profile, 'Downloads')))
+      assert.equal((await guest.wait('packClient')).client, supply.sha256)
+      guest.send('downloadClient', { pack: offer.digest, file: supply.file })
+    }
+    assert.ok(packs.every(p => p.multiplayer === code))
   }
   await enter(false)
   const rows = ['mission\tslots\tdifficulty\tframe\tsamples\tchanges\tbranch\tdecision\tmanifest_sha256']
@@ -652,17 +696,32 @@ async function custom() {
       const state = side.events.find(m => m.type === 'state' && m.frame === 240)
       assert.ok(state?.state.allies.every(Boolean) && state.players.every(p => p.mobile > 0))
       if (mod) {
-        assert.deepEqual(state.minerals, [supply && slots[0] === 1 ? 275 : 250, 250])
+        const reserve = id === 'C01' ? 250 : 275
+        assert.deepEqual(state.minerals, valuesTest ? [reserve, reserve] : [supply && slots[0] === 1 ? 275 : 250, 250])
         assert.deepEqual(state.gas, [75, 75])
       }
       assert.ok(side.events.some(m => m.type === 'objectives' && m.text === 'Reach the relay.'))
-      const triggers = side.events.filter(m => m.type === 'trigger' && m.record === (id === 'C01' ? branch : 1))
+      // The losing Regular variant always visits the right-hand marker.
+      // Only the Easy victory uses the selected destination in this test.
+      const expectedRecord = kind === 'RETRY' ? 3 : id === 'C01' ? branch : 1
+      const triggers = side.events.filter(m => m.type === 'trigger' && m.record === expectedRecord)
       assert.deepEqual([...new Set(triggers.map(t => t.role))].sort(), [0, 1])
     }
     sides.forEach(s => s.send('return'))
     const pair = await wait('complete')
     for (const [n, m] of pair.entries()) {
       assert.equal(m.kind, kind)
+      if (valuesTest) {
+        assert.ok(!('proposal' in m.report))
+        const db = new DatabaseSync(join(sides[n].profile, 'Custom', result.campaignSha256, 'campaigns.sqlite3'),
+          { readOnly: true })
+        try {
+          const snapshots = db.prepare('SELECT snapshot FROM campaign_values').all().map(r => JSON.parse(r.snapshot))
+          assert.deepEqual(snapshots, n || kind === 'RETRY' ? [] : [
+            { depot: 'North', open: kind === 'NEXT', stock: kind === 'NEXT' ? 25 : 0 },
+          ])
+        } finally { db.close() }
+      }
       assert.equal(m.next, rounds[i + 1]?.[0])
       assert.ok(sides[n].events.some(t => t.type === 'synced' && t.frame === 240))
       checkAssets(sides[n], mod, zip, !!supply, scripted)
@@ -693,6 +752,7 @@ async function custom() {
     rows.join('\n') + '\n')
   console.log('PASS live custom folder and ZIP, branch', branch, resume ? 'restarted and swapped sources' :
     'retry and slot switch', 'completed host save')
+  if (valuesTest) console.log('PASS guest download, discarded defeat, two-player reserves and atomic host-only campaign values')
 }
 
 try {

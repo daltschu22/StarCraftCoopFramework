@@ -1,5 +1,5 @@
-// One local StarCraft session. The only remote inputs are the shared seed,
-// match UUID, and the guest's slot credentials from the private room.
+// One local StarCraft session. The room supplies the shared seed, match
+// UUID, guest slot credentials and optional checked campaign values.
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -9,6 +9,7 @@ import { observed, outcome } from '../windows/results.mjs'
 import { roles, sha256, users } from './mission.mjs'
 import { problem, setupFailure } from './diagnostics.mjs'
 import { summary } from './native.mjs'
+import { validateValues, valuesHash } from './values.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const identity = JSON.parse(readFileSync(join(root, 'evidence', 'identity.json')))
@@ -57,7 +58,7 @@ export function summarize(id, rows, result, samples, custom, desktop) {
 
 function configure(send, role, setup, credentials, folder, preferences, assets) {
   const { muted = false, width = 1280, height = 800, x = 40, y = 40 } = preferences
-  const hd = assets?.directory ? preferences.hd : preferences.hd || undefined
+  const hd = preferences.testHd ?? (assets?.directory ? preferences.hd : preferences.hd || undefined)
   const settingsFilePath = join(folder, 'settings.json')
   writeFileSync(settingsFilePath, JSON.stringify({
     WindowMode: 0, MusicEnabled: !muted, SfxEnabled: !muted, HDPreferences: hd,
@@ -70,7 +71,7 @@ function configure(send, role, setup, credentials, folder, preferences, assets) 
     local: { gameWinX: x, gameWinY: y, gameWinWidth: width, gameWinHeight: height,
       scenarioAssets: assets?.path && { path: assets.path, sha256: assets.sha256 } },
     scr: { displayMode: 0, musicOn: !muted, soundOn: !muted, selectedSkin: 'default',
-      unitPortraits: assets?.directory && preferences.hd ? 2 : undefined,
+      unitPortraits: assets?.directory && hd ? 2 : undefined,
       hdGraphicsOn: hd,
       showBonusSkins: false, fpsLimitOn: true, fpsLimit: muted ? 30 : 90 },
     settingsFilePath, language: 'en',
@@ -117,6 +118,8 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
     (!credentials || setup.users.length !== 2)) throw Error('Invalid player setup for this game mode.')
   const token = randomUUID()
   const samples = [], rows = []
+  let proposal
+  const from = setup.scenarioSaved === undefined ? undefined : valuesHash(setup.scenarioSaved)
   const done = Promise.withResolvers()
   let ws, game, exit, result, report, timer, crashCheck, error, objectives
   let connected = false, mapped = false, started = false, playing = false, finished = false
@@ -168,6 +171,9 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
         notify('assets', {})
       } else if (kind === 'DATA' && assets?.directory) {
         notify('clientData', {})
+      } else if (kind === 'SCRIPT_SAVED') {
+        if (solo || !from || proposal || result) throw Error('Unexpected campaign values from the game.')
+        proposal = { from, values: validateValues(value) }
       } else if (solo) return
       else if (kind === 'ROSTER') {
         const [index, players] = JSON.parse(value)
@@ -251,7 +257,9 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
       return { trace: 'solo' }
     }
     if (!report) throw Error('Missing the final co-op result')
-    return report
+    // Keep proposals off the UI pipe and out of diagnostic reports. The
+    // room will hold an attempt if either final message is missing.
+    return proposal ? { ...report, proposal } : report
   } finally {
     clearTimeout(timer)
     clearInterval(crashCheck)

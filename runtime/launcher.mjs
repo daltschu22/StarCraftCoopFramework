@@ -34,7 +34,8 @@ async function digest(file) {
 const common = [
   'bin/shieldbattery_64.dll', 'bin/sb_init_64.dll', 'bin/coop-loopback.exe',
   'bin/sc1-coop-route.exe', 'bin/coop-desktop.exe', 'runtime/native.mjs', 'runtime/game.mjs', 'runtime/mission.mjs',
-  'runtime/room.mjs', 'runtime/network.mjs', 'runtime/session.mjs', 'runtime/sharing.mjs', 'runtime/diagnostics.mjs', 'windows/results.mjs',
+  'runtime/room.mjs', 'runtime/network.mjs', 'runtime/session.mjs', 'runtime/sharing.mjs', 'runtime/values.mjs',
+  'runtime/diagnostics.mjs', 'windows/results.mjs',
   'bin/coop-inspect.exe', 'custom/player.mjs', 'custom/pack.mjs', 'custom/scenario.mjs', 'custom/mod.mjs', 'custom/rules.mjs',
   'custom/client.mjs',
   'route/maps.tsv', 'route/bridge.tsv', 'route/records.tsv', 'route/events.tsv', 'route/views.tsv', 'route/difficulty.tsv',
@@ -234,6 +235,7 @@ async function main() {
     send(event, { version: version.slice(0, 10), multiplayer: code.slice(0, 10),
       interfaces: solo ? [] : request(runtime.desktop, 'interfaces'), preview, solo,
       modVersion: mod?.version, modId: mod?.id, assetCount: source?.assets?.files.length ?? 0,
+      campaignValues: mod?.campaignValues === 1, valuesSupported: true, graphicsTest: true,
       clientApi: mod?.client?.api, clientHash: mod?.client?.sha256, clientApproved: !!approval,
       clientPack: mod?.client ? source.digest : undefined,
       units: mod?.rules?.units.length ?? 0, weapons: mod?.rules?.weapons.length ?? 0,
@@ -323,6 +325,9 @@ async function main() {
     // Respect ShieldBattery's local background-launch setting when running
     // paired desktop checks. A remote guest cannot change focus preferences.
     const prefs = { muted: Boolean(input.muted), views: requested.views, background: process.env.SB_GAME_BACKGROUND === '1' }
+    // Only a local playtest requests a graphics mode. Keep this outside
+    // persisted settings, pack identity and all room messages.
+    if (custom && ['classic', 'hd'].includes(input.testGraphics)) prefs.testHd = input.testGraphics === 'hd'
     if (Number.isInteger(input.width)) prefs.width = Math.max(640, Math.min(input.width - 96, 1600))
     if (Number.isInteger(input.height)) prefs.height = Math.max(480, Math.min(input.height - 128, 1000))
     const selection = { install, archive, preferences: prefs, multiplayer, store, work, emit: send, approval }

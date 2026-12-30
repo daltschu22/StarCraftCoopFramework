@@ -80,7 +80,7 @@ for (const notice of ['STORMLIB-NOTICES.txt', 'RELAY-NOTICES.txt', 'DESKTOP-NOTI
   assert.ok(lstatSync(file).size > 1024)
   include('licenses/' + notice, file)
 }
-for (const name of ['checkpoint', 'diagnostics', 'game', 'launcher', 'mission', 'native', 'network', 'room', 'session', 'sharing']) include('runtime/' + name + '.mjs')
+for (const name of ['checkpoint', 'diagnostics', 'game', 'launcher', 'mission', 'native', 'network', 'room', 'session', 'sharing', 'values']) include('runtime/' + name + '.mjs')
 for (const name of ['maps', 'events', 'records', 'bridge', 'views', 'difficulty']) include('route/' + name + '.tsv')
 include('windows/results.mjs')
 include('evidence/identity.json')
@@ -151,8 +151,13 @@ for (const role of ['host', 'guest']) {
   const build = JSON.parse(actual)
   assert.equal(build.version, version)
   assert.match(build.multiplayer, /^[a-f0-9]{64}$/)
-  if (role === 'host') summary.multiplayer = build.multiplayer
-  else assert.equal(build.multiplayer, summary.multiplayer)
+  if (role === 'host') {
+    summary.multiplayer = build.multiplayer
+    // Include the packaged Rust store in the campaign compatibility checks.
+    run(join(dir, 'bin', 'node.exe'), ['--no-warnings', '--test', join(root, 'windows', 'values.test.mjs')], {
+      env: { ...process.env, COOP_TEST_DESKTOP: join(dir, 'bin', 'coop-desktop.exe') },
+    })
+  } else assert.equal(build.multiplayer, summary.multiplayer)
   summary[role] = dir
 }
 if (release) {

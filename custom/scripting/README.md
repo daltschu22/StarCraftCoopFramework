@@ -1,10 +1,10 @@
 # Optional Lua scripting preview
 
-The [roadmap](ROADMAP.md) describes the planned features and acceptance tests. Use this guide to check what the current client supports.
+Use the [roadmap](ROADMAP.md) to find the acceptance tests and this guide to check the supported calls and limits.
 
 Use a shared script client to try game rules, control [individual units](#work-with-units) and draw your own HUD. Edit the Lua file and rebuild the pack for each change. The same client can run different projects. Ordinary maps, data packs and [native extensions](../extensions/README.md) keep their existing paths.
 
-This branch targets trusted private games on Windows x64, build 13515. The launcher and Map Kit from v0.3.0 can open the new packs through their existing separate-client support. Only the explicit `-Lua` build interprets `assets/scmod/script.json`. That file contains executable Lua source. Review the script and the native build independently. Restricted Lua is experimental. The native game client has full user permissions. Never use a modified client on Battle.net.
+This branch targets trusted private games on Windows x64, build 13515. For room downloads and saved script values, both PCs need matching preview launchers. The v0.3.0 launcher can run scripted packs that omit `save` when both players already have the files. Only the explicit `-Lua` build interprets `assets/scmod/script.json`. That file contains executable Lua source. Review the script and the native build independently. Restricted Lua is experimental. The native game client has full user permissions. Never use a modified client on Battle.net.
 
 With an extracted Script Kit, follow the [quick start](QUICKSTART.md). It includes examples, `scmod-script.exe` for offline checks and `coop-pack.exe script` for creating a new ZIP. The [Windows guide](../../windows/README.md#build-the-script-kit) covers building and checking the kit. The steps below also work from a checkout with a regular Map Kit.
 
@@ -93,6 +93,7 @@ Pass `--config` to `coop-pack script` and `scmod-script check`, or `-Config` to 
 | `sound` | [Game effects, WAV and Ogg cues](#time-audio-and-captions) |
 | `targeting` and `selection` | [Map point buttons and synchronized selections](#choose-a-map-point) |
 | `commands` | [Filter native command cards](#filter-command-cards) by icon |
+| `save` | [Keep choices across missions](#keep-choices-across-missions) on a matching co-op preview |
 
 With `modules`, the total source limit is 256 KiB, encoded document limit 2 MiB and Lua allocation limit 8 MiB. Use up to 64 modules and 64 JSON files. Each JSON file is limited to 128 KiB, with 512 KiB, 16,384 values and 16 levels across the data. Use objects or arrays containing integers, booleans and strings. Keep names flat with up to 64 lowercase ASCII letters, digits, underscores and hyphens before the file extension. No import can read an undeclared file.
 
@@ -340,6 +341,46 @@ Enable `commands` and supply a fixed list per type. For example, `{"requires":["
 
 This filters presentation. It does not remove a unit's underlying abilities or authorize commands. Test keyboard shortcuts, queued actions and any alternate cards separately. Use map technology and availability settings for gameplay restrictions.
 
+## Keep choices across missions
+
+Add `"save"` to `requires` for a two-player campaign. The Script Kit adds `"campaignValues":1` to the outer `mod.json`. Both players need a launcher with that feature and the exact approved client. The original v0.3.0 player reports an unknown mod field. Use the matching preview on both sides and keep the field intact. Solo and ordinary maps keep their original behavior.
+
+```lua
+return function(frame, game)
+    if frame ~= 96 then return end
+    local info = game.info() -- also include "info" in requires
+    if info.mission == "C01" then
+        game.save("stock", 25)
+    elseif info.mission == "C02" then
+        local n = game.saved("stock") or 0
+        for i = 1, #info.humans do
+            local p = info.humans[i]
+            game.set_minerals(p, game.minerals(p) + n)
+        end
+        game.save("stock", 0)
+    end
+end
+```
+
+- `game.saved(key)` returns the value at mission start, or `nil` for a missing key. It stays the same for the whole attempt. Starting a new campaign at a later mission also starts empty. Plan a default for each key.
+- `game.save(key, value)` proposes a value for the next checkpoint. Unchanged keys carry over. The last write to a key wins. Use Lua locals for changes you need to read immediately.
+- Use up to 64 keys and 64 save calls per frame. Keys are case-sensitive ASCII names of 1–32 letters, digits or underscores, starting with a letter. Values are booleans, integers from −9007199254740991 through 9007199254740991, or single-line UTF-8 strings up to 512 bytes without control characters. The complete snapshot fits in 4096 bytes of compact JSON, including escaping. Use small flags or counts. A bad write stops the script.
+- Both players see the same values. Store only shared game information. The host sends the starting snapshot in the private room. Both Ready votes must include its SHA-256. At the result, the two proposals and their starting hashes must match. Only a verified win with an agreed destination or ending commits the new snapshot, in the same host transaction as the checkpoint. A defeat, failed callback, disconnect before agreement or inconsistent report preserves the starting values.
+- Save identity follows the full pack. An edit to the script, maps, rules or assets starts a separate save. Keep the old ZIP and client to resume an earlier run. Room downloads contain the pack alone. The host retains the database.
+
+Try [reserves.lua](examples/reserves.lua) with [reserves.json](examples/reserves.json). This rehearsal of C02 gives each player 25 minerals. The `saved` and `proposal` objects show the opening and proposed closing values. `--saved` accepts a JSON object for rehearsal only. It never seeds a playable campaign or changes the exported ZIP.
+
+```powershell
+$example = '.\custom\scripting\examples'
+cargo run --locked --manifest-path custom/scripting/Cargo.toml -- check "$example\reserves.lua" 240 --config "$example\reserves.json" --mission C02 --saved "$example\reserves-start.json"
+```
+
+Use the same options with `coop-pack script` in the Script Kit. The PowerShell helper accepts `-Config`, `-Mission`, `-Difficulty` and `-Saved`. For a live campaign, use [the two-launcher tests](../../windows/README.md#test-saved-campaign-choices). A single `playtest` starts a fresh, disposable campaign. A game log's `script.proposalReady` only reports that the game submitted a proposal. Check the next mission to verify it was kept.
+
+## Compare graphics modes
+
+Use `--graphics classic` or `--graphics hd` on a Script Kit `playtest` with a matching preview player. These overrides apply only to the local test. They do not edit the pack or saved preferences. The report lists the pack preference in `hdRequested` and the override in `testGraphics`. Check `players[].script.graphics` for the actual mode when the script draws at or after frame 96. A missing observation or unsupported HD installation cannot confirm the mode. The pose exercise accepts `-Classic -Launcher PATH` for the preview or `-HD` to test the pack's own HD request.
+
 ## Test a solo script
 
 Run [the solo playtest](../MODS.md#test-a-solo-scenario) with the reviewed client and a project that specifies one human. Inspect `outcome` on completion. A script that fails during a live game can report `players[0].script.stoppedAt` even when the launcher stops the game. Rehearse through that frame with matching fixture data. For the [solo regression test](../../windows/check-script-solo.ps1), use the current Script Kit with a newly built client. The test covers a P3 victory with a script, a plain defeat, early cancellation and a deliberate script error at frame 96.
@@ -392,7 +433,9 @@ Both local clients opened the script and PNG, drew a texture, changed cells, agr
 
 ### Check gameplay and presentation together
 
-The [system exercises](../../windows/check-script-systems.ps1) use original scenarios and isolated profiles. Run `operations`, `combat`, `poses`, `cards` and `voices` individually. Add `-Offline` for checker and packaging only. `-Case targeting` is interactive. Select P2's unit, click **Mark point** and choose a ground position. The tool compares the action and selection on the two sides. Use `-Case poses -HD` to require HD rendering.
+The [system exercises](../../windows/check-script-systems.ps1) use original scenarios and isolated profiles. Run `operations`, `combat`, `poses`, `cards` and `voices` individually. Add `-Offline` for checker and packaging only. `-Case targeting` is interactive. Select P2's unit, click **Mark point** and choose a ground position. The tool compares the action and selection on the two sides. Use `-Case poses -HD` to require HD rendering. To compare with Classic, add `-Launcher PATH_TO_PREVIEW` and use `-Classic` instead of `-HD`.
+
+Use `-Case operations -Encounter` to add an extra unit to a disposable map. This checks that the kit updates the staged map identity used by `game.info()` while keeping the original ZIP unchanged.
 
 ```powershell
 .\windows\check-script-systems.ps1 -Case combat -Kit $kit -Client $client -TrustSha256 $hash -Install 'C:\Program Files (x86)\StarCraft'

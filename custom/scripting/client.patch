@@ -374,18 +374,46 @@ index 2dbe931..26e3964 100644
          self.0.process_commands()
      }
 diff --git a/game/src/app_messages.rs b/game/src/app_messages.rs
-index d2c5098..206f978 100644
+index d2c5098..a1962aa 100644
 --- a/game/src/app_messages.rs
 +++ b/game/src/app_messages.rs
-@@ -522,6 +522,8 @@ pub enum GameType {
+@@ -522,6 +522,10 @@ pub enum GameType {
  #[derive(Clone, Debug, Deserialize)]
  #[serde(rename_all = "camelCase")]
  pub struct GameSetupInfo {
 +    #[serde(default)]
 +    pub scenario_difficulty: Option<String>,
++    #[serde(default)]
++    pub scenario_saved: Option<String>,
      pub name: String,
      pub map: MapInfo,
      pub map_path: String,
+diff --git a/game/src/app_socket.rs b/game/src/app_socket.rs
+index 0d334a6..bed7ff3 100644
+--- a/game/src/app_socket.rs
++++ b/game/src/app_socket.rs
+@@ -87,7 +87,11 @@ async fn app_websocket_connection(
+         match message {
+             MessageResult::WebSocket(ws) => {
+                 // The app pings every few seconds for as long as the game runs.
+-                if !matches!(ws, WsMessage::Pong(_)) {
++                // The launcher stores campaign values in its checkpoint.
++                // Avoid copying the final proposal into diagnostic logs.
++                if matches!(&ws, WsMessage::Text(s) if s.contains("SCRIPT_SAVED")) {
++                    debug!("Sending campaign values ({REDACTED})");
++                } else if !matches!(ws, WsMessage::Pong(_)) {
+                     debug!("Sending message: {ws:?}");
+                 }
+                 if let Err(e) = ws_sink.send(ws).await {
+@@ -157,7 +161,7 @@ enum MessageResult {
+ /// For these, neither the raw message text nor serde's own error output (which can embed
+ /// mistyped field *values*) may reach a log line or error string. Add any new secret-bearing
+ /// command here and redaction applies everywhere in `handle_app_message` automatically.
+-const SENSITIVE_COMMANDS: &[&str] = &["netcodeV2Setup"];
++const SENSITIVE_COMMANDS: &[&str] = &["netcodeV2Setup", "setupGame"];
+ 
+ const REDACTED: &str = "<payload redacted>";
+ 
 diff --git a/game/src/bw_scr.rs b/game/src/bw_scr.rs
 index 66bb065..40ba9b1 100644
 --- a/game/src/bw_scr.rs
@@ -737,3 +765,16 @@ index 5e5ff09..0e8b7fa 100644
              Campaign(kind, data) => {
                  return app_socket::send_message(&self.ws_send, "/game/coop", (kind, data))
                      .map(|_| ())
+diff --git a/game/src/game_thread.rs b/game/src/game_thread.rs
+index 0a2e194..d66a09e 100644
+--- a/game/src/game_thread.rs
++++ b/game/src/game_thread.rs
+@@ -426,6 +426,8 @@ pub fn send_game_results() {
+         // live v2 session.
+         crate::netcode_v2::with_turn_state(|s| s.expect_result_report());
+         let results = unsafe { game_results() };
++        // This ordered channel reaches the launcher before /game/result.
++        crate::extension::author::report_values();
+         send_game_msg_to_async(GameThreadMessage::Results(results));
+     }
+ }

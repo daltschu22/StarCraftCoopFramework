@@ -264,6 +264,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (mut fixture, mut folder) = (None, None);
     let (mut config, mut data) = (None, None);
     let mut sounds = None;
+    let mut saved = None;
     let (mut iscript, mut sd_iscript) = (None, None);
     let mut info = Context::default();
     let mut preview = preview::Preview::default();
@@ -281,6 +282,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "--config" => config = Some(Path::new(value)),
             "--data" => data = Some(Path::new(value)),
             "--sounds" => sounds = Some(Path::new(value)),
+            "--saved" => {
+                saved = Some(serde_json::from_slice::<scmod_script::values::Values>(
+                    &config::read(Path::new(value), 65536)?,
+                )?)
+            }
             "--iscript" => iscript = Some(config::read(Path::new(value), 65536)?),
             "--sd-iscript" => sd_iscript = Some(config::read(Path::new(value), 65536)?),
             "--mission" => info.mission = value.clone(),
@@ -345,6 +351,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         config::read(&base.join(name), limit).ok()
     })?;
     script.context(info.clone(), None)?;
+    if script.needs("save") || saved.is_some() {
+        script.start_values(saved.get_or_insert_default().clone())?;
+    }
     let sizes = images
         .iter()
         .map(|(name, p)| (name, p.size))
@@ -471,6 +480,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "{}",
         json!({
             "api": 1, "lastFrame": stop, "initialCounters": initial, "images": sizes,
+            "saved": saved, "proposal": script.proposal(),
             "requires":doc.requires,"commands":doc.commands,"notes":notes,"info":info,"draw":preview.path,
             "firstWrite": first_write, "counters": values, "firstUnitWrite": simulation.first,
             "unitEvents":simulation.events,"unitEventCount":simulation.count,

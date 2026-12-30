@@ -8,10 +8,14 @@ param(
     [string]$Launcher,
     [ValidateSet('operations','combat','poses','cards','voices','targeting')][string]$Case = 'operations',
     [switch]$HD,
+    [switch]$Classic,
+    [switch]$Encounter,
     [switch]$Offline
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\env.ps1"
+if ($HD -and $Classic) { throw 'Choose one graphics mode at a time.' }
+if ($Encounter -and ($Case -ne 'operations' -or $Offline)) { throw 'Use -Encounter with the live operations exercise.' }
 if ((Get-FileHash -LiteralPath $Client).Hash.ToLowerInvariant() -cne $TrustSha256) {
     throw 'Choose the exact reviewed Lua client.'
 }
@@ -120,10 +124,29 @@ Write-Host "Starting $Case in C01 Regular with P1 and P2"
 if ($Case -eq 'targeting') {
     Write-Host 'In the P2 window, select the Zealot, click Mark point and then click the ground.'
 }
-$r = & $tool playtest $zip --launcher $Launcher --install $Install --mission C01 --frames 480 --client $Client --trust-sha256 $TrustSha256 | ConvertFrom-Json
+$display = @()
+if ($Classic) { $display = @('--graphics','classic') }
+if ($Encounter) {
+    $original = (Get-FileHash -LiteralPath $zip).Hash
+    $source = & $tool triggers $zip --mission C01 --record 1 | ConvertFrom-Json
+    if ($LASTEXITCODE -or !$source.ok) { throw 'Missing original C01 hash.' }
+    $recipe = Join-Path $folder 'encounter.json'
+    @{ sourceSha256=$source.sourceSha256; units=@(@{slot=1; type=7; x=352; y=720}) } |
+        ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $recipe -Encoding utf8NoBOM
+    $display += @('--encounter', $recipe)
+}
+$r = & $tool playtest $zip --launcher $Launcher --install $Install --mission C01 --frames 480 --client $Client --trust-sha256 $TrustSha256 @display | ConvertFrom-Json
 $r | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath "$folder\result.json" -Encoding utf8NoBOM
 if (!$r.ok -or $r.cleanupWarning -or $r.stop -ne 'checkpoint' -or $r.frame -ne 480 -or $r.players.Count -ne 2 -or ($r.slots -join ',') -ne '1,2') {
     throw "Unexpected exercise result. $($r.error)"
+}
+if ($Encounter) {
+    if ($r.encounter.sourceSha256 -cne $source.sourceSha256 -or $r.encounter.units.Count -ne 1 -or
+        $r.encounter.mapSha256 -ceq $source.sourceSha256 -or $r.testPack -ceq $r.sourcePack -or
+        (Get-FileHash -LiteralPath $zip).Hash -cne $original) {
+        throw 'The encounter should change only the test variant in a disposable copy.'
+    }
+    Write-Host 'PASS a staged encounter with mission information and an unchanged source ZIP'
 }
 $states = foreach ($side in $r.players) {
     if ($side.lastSynced -ne 480 -or $side.lastState.frame -ne 480 -or !$side.snapshotConfirmed -or !$side.script.ready -or $side.script.stopped) {
@@ -132,6 +155,15 @@ $states = foreach ($side in $r.players) {
     $side.lastState | ConvertTo-Json -Depth 8 -Compress
     if ($HD -and (!$r.hdRequested -or $side.script.graphics -ne 'hd')) {
         throw 'Could not confirm HD rendering on both clients.'
+    }
+    if ($Classic -and ($r.testGraphics -ne 'classic' -or $side.script.graphics -ne 'classic')) {
+        throw 'Could not confirm Classic rendering on both clients.'
+    }
+    if ($Case -in 'operations','combat') {
+        $credit = $side.script.credit
+        $at = if ($Case -eq 'operations') { 166 } else { 364 }
+        if ($credit.frame -ne $at -or $credit.slot -ne 1 -or $credit.type -ne 37 -or
+            $credit.kills -ne 1 -or $credit.points -ne 50) { throw 'Missing one P1 kill and 50 points.' }
     }
     if ($side.script.graphics) { Write-Host "$($side.role) rendered in $($side.script.graphics)" }
     if ($Case -eq 'voices') {

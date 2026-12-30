@@ -5,6 +5,7 @@ param(
     [Parameter(Mandatory)][string]$Client,
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$TrustSha256,
     [Parameter(Mandatory)][string]$Install,
+    [string]$Launcher,
     [ValidateSet('all','victory','defeat','limit','failure')][string]$Case = 'all'
 )
 $ErrorActionPreference = 'Stop'
@@ -17,7 +18,7 @@ $help = & $tool --help | ConvertFrom-Json
 if (!$help.ok -or !($help.usage -match 'coop-pack script ') -or !($help.usage -match 'playtest .*--solo')) {
     throw 'Extract a current Script Kit with solo testing support.'
 }
-$player = Get-Content -Raw -LiteralPath "$coopTools\release-package.json" | ConvertFrom-Json
+if (!$Launcher) { $Launcher = (Get-Content -Raw -LiteralPath "$coopTools\release-package.json" | ConvertFrom-Json).host }
 $folder = New-Item -ItemType Directory -Path "$coopTools\desktop-script-solo-$([guid]::NewGuid().ToString('N'))"
 $project = Join-Path $folder.FullName 'campaign'
 $previous = $env:COOP_QA_RELEASE
@@ -59,7 +60,7 @@ end
         $extra = @('--client', $Client, '--trust-sha256', $TrustSha256)
     }
     Write-Host "Starting $mode test in C01 Regular with P3 versus P6"
-    $r = & $tool playtest $inputFile --solo --seconds $seconds --launcher $player.host --install $Install @extra | ConvertFrom-Json
+    $r = & $tool playtest $inputFile --solo --seconds $seconds --launcher $Launcher --install $Install @extra | ConvertFrom-Json
     $code = $LASTEXITCODE
     $r | ConvertTo-Json -Depth 16 | Set-Content -LiteralPath "$folder\$mode.json" -Encoding utf8NoBOM
     if (!$r -or $r.players.Count -ne 1) { throw "Expected a solo report. $($r.error)" }

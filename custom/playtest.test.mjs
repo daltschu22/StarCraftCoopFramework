@@ -60,10 +60,12 @@ test('script reports distinguish local audio and graphics from engine kill stati
     '[INFO] SCMOD_SCRIPT cue output',
     '[INFO] SCMOD_SCRIPT cue play private filename',
     '[INFO] SCMOD_SCRIPT graphics hd',
+    '[INFO] SCMOD_SCRIPT proposal ready',
     '[INFO] SCMOD_SCRIPT credit frame=166 slot=1 type=37 kills=1 points=25',
     '[INFO] SCMOD_SCRIPT credit frame=166 slot=1 type=37 kills=1 points=4294967296',
   ].join('\n'))
   assert.equal(summary.graphics, 'hd')
+  assert.equal(summary.proposalReady, true)
   assert.deepEqual(summary.audio, { play: 1, stop: 1, game: true, output: true })
   assert.deepEqual(summary.credit, { frame: 166, slot: 1, type: 37, kills: 1, points: 25 })
 })
@@ -73,6 +75,8 @@ test('solo tests require an explicit choice and keep time limits separate from c
   assert.deepEqual(playtestLimit([3], solo), { requestedSeconds: 30 })
   assert.deepEqual(playtestLimit([3], { ...solo, '--seconds': '600' }), { requestedSeconds: 600 })
   assert.deepEqual(playtestLimit([3, 8], {}), { requestedFrames: 240 })
+  assert.deepEqual(playtestLimit([3, 8], { '--graphics': 'classic' }), { requestedFrames: 240 })
+  assert.throws(() => playtestLimit([3, 8], { '--graphics': 'native' }), /graphics/)
   assert.deepEqual(playtestLimit([3, 8], { '--frames': '14400' }), { requestedFrames: 14400 })
   for (const seconds of ['0', '601', '1.5', '60e0', '-1', ' 9']) {
     assert.throws(() => playtestLimit([3], { ...solo, '--seconds': seconds }))

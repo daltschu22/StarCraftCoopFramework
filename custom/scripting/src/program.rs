@@ -5,7 +5,7 @@ use mlua::{Error, Function, Lua, Result, Scope, Table, Value, chunk::ChunkMode};
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub const CAPABILITIES: &str = "SCMOD_CAPS/1 diagnostics helpers modules soft-edits info hud world targeting orders appearance selection damage animations commands sound;";
+pub const CAPABILITIES: &str = "SCMOD_CAPS/1 diagnostics helpers modules soft-edits info hud world targeting orders appearance selection damage animations commands sound save;";
 pub const MAX_PROGRAM: usize = 256 * 1024;
 pub const MAX_FILE: usize = 128 * 1024;
 pub const DATA_PREFIX: &str = "scmod/data/";

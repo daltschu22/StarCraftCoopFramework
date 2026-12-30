@@ -120,16 +120,20 @@ if ($LASTEXITCODE -or $built.campaignSha256 -ne $plan.campaignSha256) { throw 'R
 
 | What the mod needs | Where to start |
 | --- | --- |
-| Map objectives, unit creation, scripted orders, branching | Use ordinary map triggers and campaign outcomes. A Lua script can share reserved death counters with these triggers. |
+| Map objectives, victory, defeat and branching | Use ordinary map triggers and campaign outcomes. A Lua script can share reserved death counters with these triggers. |
 | Replacement art, sounds, terrain and tables | Include the files under `assets/` using the paths StarCraft requests. Test both graphics modes you support. |
 | Per-unit health, weapon reactions, timers, menus or portraits | Use the Script Kit and the shared Lua game client. Draw commands allow a custom layout and clickable artwork. |
-| New movement behavior, intercepting a lethal hit before it lands or changing the engine's own controls | Review the native integration. These operations are outside the current Lua API. |
+| Unit orders, creation, movement, poses, map markers, timed audio, command filtering or weapon damage | Try the [Lua capabilities](https://github.com/daltschu22/StarCraftModFramework/blob/feature/mod-scripting/custom/scripting/README.md#choose-capabilities) on a small encounter. Survival floors cover the documented weapon path. Check direct kills separately. |
+| Shared choices across two-player missions | Use `save` on matching preview launchers. Rehearse with `--saved` and test defeat, agreement and restart. |
+| Uncovered engine behavior, custom pathfinding or replacement native interfaces | Review a separate native integration. Keep the original client available until the port passes its live tests. |
 
 Each pack selects one game client. A native module and the shared Lua client cannot be selected together. An existing native project can keep its client and use the framework for packaging, private rooms, testing and progression. If several mods need the same new capability, define its behavior and test it independently before exposing it to scripts. Never silently simplify a mechanic to fit the script API.
 
 ## Author a scripted mod
 
 The optional [Script Kit preview](https://github.com/daltschu22/StarCraftModFramework/blob/feature/mod-scripting/custom/scripting/QUICKSTART.md) includes a standalone checker and examples for counters, combat, animated portraits and interactive controls. Follow `SCRIPTING.md` in the extracted kit. Rebuild from an unscripted source project after each edit. The ZIP contains the script as source and pins the hash of a separate Lua game client. Existing native mods keep their own clients.
+
+For `game.save` and `game.saved`, use matching preview launchers on both PCs. Add `"save"` to `requires` and let the Script Kit write `"campaignValues":1` in `mod.json`. This field requires co-op, assets and a `snapshot-v1` client. An earlier player may report an unknown field. Upgrade both launchers. Removing the field would prevent a safe start. See [campaign choices](https://github.com/daltschu22/StarCraftModFramework/blob/feature/mod-scripting/custom/scripting/README.md#keep-choices-across-missions) for the limits.
 
 ## Require a separate game client
 
@@ -184,7 +188,7 @@ $info.triggers | Select-Object -First 10
 
 Record numbers start at 1. The listing includes owner indices, condition and action codes, and whether each record can be identified in the live report. Use `--record` to see fields such as player, unit, amount and location. These are raw CHK values. Duplicate triggers can be untracked.
 
-For a live test, close other games and use a trusted, freshly extracted v0.3.0 Windows launcher ZIP. `--launcher` points at the folder containing `build.json`. `--install` points at your StarCraft installation. The command starts two real games over loopback with temporary profiles. It leaves the campaign save alone. Start with the unmodified mission.
+For a live test, close other games and use a trusted, freshly extracted Windows launcher ZIP. Use the matching player preview for saved values. Other exercises can use v0.3.0. `--launcher` points at the folder containing `build.json`. `--install` points at your StarCraft installation. The command starts two real games over loopback with temporary profiles. It leaves the campaign save alone. Start with the unmodified mission.
 
 ```powershell
 $pair = @('--launcher', 'C:\Builds\Player', '--install', 'C:\Program Files (x86)\StarCraft',
@@ -243,7 +247,7 @@ To confirm an override, click **Game logs**, find the attempt and select its `lo
 
 The command checks the game's snapshot hash and reports `requested` and `unobserved` files. A missing request can simply mean you have yet to reach that map, unit, graphics mode or event. Check what appears or plays in the game too. Keep full logs private.
 
-For a Lua game, `assets` also reports `script` if the game read the script document. If the v0.3.0 launcher shows a generic setup error, check `script.stoppedAt` for a failing frame. With the same script, rehearse at least through that frame using inputs that reproduce the failure. The following extracts the script summary without displaying private log lines.
+For a Lua game, `assets` also reports `script` if the game read the script document. If the v0.3.0 launcher shows a generic setup error, check `script.stoppedAt` for a failing frame and `script.error` for the source line where available. With the same script, rehearse at least through that frame using inputs that reproduce the failure. The following extracts the script summary without displaying private log lines.
 
 ```powershell
 $report = .\coop-pack.exe assets '.\Signal.zip' 'C:\Path\To\Attempt\logs\coop.0.log' | ConvertFrom-Json

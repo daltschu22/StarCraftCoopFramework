@@ -9,6 +9,9 @@ param(
     [Parameter(Mandatory)][string]$Output,
     [string]$Units,
     [string]$Config,
+    [string]$Saved,
+    [ValidatePattern('^C[0-9]{2}$')][string]$Mission = 'C01',
+    [ValidateSet('regular','easy')][string]$Difficulty = 'regular',
     [ValidateRange(0,14400)][int]$LastFrame = 480
 )
 $ErrorActionPreference = 'Stop'
@@ -52,6 +55,8 @@ function Write-ScriptSummary($verified, $rehearsal) {
         simulatedOverlayFrames = $rehearsal.overlayFrames
         images = $rehearsal.images
         commands = $rehearsal.commands
+        saved = $rehearsal.saved
+        proposal = $rehearsal.proposal
         soundFrames = $rehearsal.soundFrames
         simulatedSoundEvents = $rehearsal.soundCount
         simulatedActionsAccepted = $rehearsal.actionsAccepted
@@ -63,13 +68,17 @@ if ((Invoke-MapKitCommand --help).usage -match 'coop-pack script ') {
     $extra = @()
     if ($Units) { $extra = @('--units', (Resolve-Path -LiteralPath $Units).Path) }
     if ($Config) { $extra += @('--config', (Resolve-Path -LiteralPath $Config).Path) }
+    if ($Saved) { $extra += @('--saved', (Resolve-Path -LiteralPath $Saved).Path) }
+    $extra += @('--mission', $Mission.ToUpperInvariant(), '--difficulty', $Difficulty.ToLowerInvariant())
     $built = Invoke-MapKitCommand script $inputPath $output --lua $source --client $dll --frames $LastFrame @extra
     $verified = Invoke-MapKitCommand verify $output --sha256 $built.archiveSha256
     if ($built.campaignSha256 -cne $verified.campaignSha256) { throw 'Different pack after export.' }
     Write-ScriptSummary $verified $built.script
     return
 }
-if ($Config) { throw 'Use a current Script Kit for projects with a configuration file.' }
+if ($Config -or $Saved -or $Mission -ne 'C01' -or $Difficulty -ne 'regular') {
+    throw 'Use a current Script Kit for configuration files, mission variants and saved values.'
+}
 $requirement = (Invoke-MapKitCommand client $dll).client
 # Detect accidental use of a standard client. This cannot establish trust.
 $marker = 'SCMOD_SCRIPT ready api=1 units=1 hits=1 images=1 actions=1 unwind=1'

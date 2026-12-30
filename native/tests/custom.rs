@@ -84,6 +84,7 @@ fn compare_pack_codes_and_branch_saves() -> Result<()> {
             }
             for (record, destination) in &mission.targets {
                 let report = Report {
+                    proposal: None,
                     trace: format!("win,record:{record}"),
                     digest: "b".repeat(64),
                     frame: 312,

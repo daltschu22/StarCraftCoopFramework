@@ -5,6 +5,7 @@ param(
     [Parameter(Mandatory)][string]$Client,
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$TrustSha256,
     [Parameter(Mandatory)][string]$Install,
+    [string]$Launcher,
     [switch]$Actions
 )
 $ErrorActionPreference = 'Stop'
@@ -15,7 +16,7 @@ if ((Get-FileHash -LiteralPath $Client).Hash.ToLowerInvariant() -cne $TrustSha25
 $tool = (Resolve-Path -LiteralPath (Join-Path $Kit 'coop-pack.exe')).Path
 $help = & $tool --help | ConvertFrom-Json
 if (!$help.ok -or !($help.usage -match 'coop-pack playtest ')) { throw 'Build the current Map Kit before running this test.' }
-$player = Get-Content -Raw -LiteralPath "$coopTools\release-package.json" | ConvertFrom-Json
+if (!$Launcher) { $Launcher = (Get-Content -Raw -LiteralPath "$coopTools\release-package.json" | ConvertFrom-Json).host }
 $folder = New-Item -ItemType Directory -Path "$coopTools\desktop-hud-$([guid]::NewGuid().ToString('N'))"
 $project = Join-Path $folder.FullName 'campaign'
 $previous = $env:COOP_QA_RELEASE
@@ -79,7 +80,7 @@ if ((Get-Process -Name StarCraft -ErrorAction SilentlyContinue) -or
 }
 Write-Host 'Starting the radio HUD in C01 Regular with P1 and P2'
 if ($Actions) { Write-Host 'In each game window click Send once before the 1440-frame checkpoint.' }
-$run = & $tool playtest $zip --launcher $player.host --install $Install --mission C01 --frames $frames --client $Client --trust-sha256 $TrustSha256 | ConvertFrom-Json
+$run = & $tool playtest $zip --launcher $Launcher --install $Install --mission C01 --frames $frames --client $Client --trust-sha256 $TrustSha256 | ConvertFrom-Json
 $run | ConvertTo-Json -Depth 16 | Set-Content -LiteralPath "$folder\hud.json" -Encoding utf8NoBOM
 $checkpoint = if ($Actions) { $frames } else { 240 }
 if (!$run.ok -or $run.cleanupWarning -or

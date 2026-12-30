@@ -12,7 +12,12 @@ The shared client should let authors ship their own rules, art, interactions and
 
 ## Milestones and acceptance checks
 
-These are goals. A feature is ready to rely on only when documented in the API guide with its tested scope. Keep incomplete engine operations unavailable. Exercise each new call with the offline checker and the game.
+All eleven areas have an implementation in the preview. The [API guide](README.md#choose-capabilities) lists the available calls and limits. Passing a simulation or local pair only covers that exercise. Recheck each project's own behavior in the game.
+
+- The checker covers bounded scripts, player-specific rendering, unit actions, poses, audio, damage, targeting, card declarations and saved choices.
+- Controlled local pairs checked P1/P2, a later P3/P8 pairing, and a solo P3 exercise. A test client simulated a P2 selection and ground click. Both games received the same position at frame 114. Repeat with two people for input feel and cancellation.
+- The [campaign checks](../../windows/README.md#test-saved-campaign-choices) cover a fresh guest download, a discarded defeat and a host save reopened on the next map. The older launcher can still play packs without the `save` requirement. Downloads and saved choices need matching new players.
+- Check separate PCs, actual audio quality, moving camera alignment, art in both graphics modes, hotkeys and queued actions before claiming a complete port.
 
 ### A · Authoring and compatibility
 

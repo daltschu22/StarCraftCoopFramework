@@ -1,4 +1,4 @@
-// Local authoring only. Use the released launcher's normal room protocol
+// Local authoring only. Use the trusted launcher's normal room protocol
 // with separate disposable profiles. Never start a program from a map.
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
@@ -69,6 +69,7 @@ export function scriptReport(log) {
     }
     if (/^texture \d+x\d+ cell=\d+$/.test(line)) report.textures++
     if (/^animated cell=\d+$/.test(line)) report.animated++
+    if (line === 'proposal ready') report.proposalReady = true
     if (/^graphics (classic|hd)$/.test(line)) report.graphics = line.slice(9)
     const credit = /^credit frame=(\d{1,10}) slot=([1-8]) type=(\d{1,3}) kills=(\d{1,10}) points=(\d{1,10})$/.exec(line)
     if (credit) {
@@ -210,6 +211,7 @@ function startSide(launcher, work, role) {
   child.stdin.on('error', () => {}) // A closed pipe is reported by the reader.
   const stats = { role, phase: 'startup', samples: 0, lastSynced: null, triggerChanges: 0,
     recentTriggers: [], playing: false, snapshotConfirmed: false, directoryReports: 0 }
+  let profile = 'StarCraft Co-op'
   return {
     stats,
     send(action, fields = {}) { child.stdin.write(JSON.stringify({ action, ...fields }) + '\n') },
@@ -224,6 +226,7 @@ function startSide(launcher, work, role) {
           const { done, value } = await lines.next()
           requireTest(!done, role + ' launcher stopped during ' + phase)
           const msg = JSON.parse(value)
+          if (msg.type === 'home' && msg.preview === true) profile = 'StarCraft Co-op Preview'
           observe(stats, msg)
           if (accept(msg)) return msg
         }
@@ -242,7 +245,7 @@ function startSide(launcher, work, role) {
       } finally { clearTimeout(timeout) }
     },
     assetLog() {
-      const dir = join(base, 'StarCraft Co-op', 'GameLogs')
+      const dir = join(base, profile, 'GameLogs')
       const names = readdirSync(dir)
       requireTest(names.length === 1, 'Missing or ambiguous game log.')
       return join(dir, names[0], 'logs', 'coop.0.log')
@@ -286,6 +289,9 @@ async function paired(sides, config, mission, difficulty, slots, frames) {
 // Solo has no remote sync samples. Measure a wall-clock limit only after
 // the launcher confirms the human slot. Do not infer victory from a timeout.
 export function playtestLimit(slots, options) {
+  if (options['--graphics'] !== undefined) {
+    requireTest(['classic', 'hd'].includes(options['--graphics']), 'Choose --graphics classic or --graphics hd.')
+  }
   if (slots.length === 1) {
     requireTest(options['--solo'] === true && options['--frames'] === undefined,
       'Choose --solo for a one-human map and use --seconds instead of --frames.')
@@ -351,7 +357,8 @@ export async function testProject(cmd, pack, options, reader, helper, assetRepor
   const client = approvedClient(pack, options)
   const work = mkdtempSync(join(tmpdir(), 'coop-playtest-'))
   const sides = []
-  const report = { ...summary, ...limit, sourcePack: pack.digest, players: [] }
+  const testGraphics = options['--graphics']
+  const report = { ...summary, ...limit, sourcePack: pack.digest, players: [], testGraphics }
   try {
     const project = join(work, 'project')
     initMod(pack, project, reader, helper)
@@ -363,7 +370,7 @@ export async function testProject(cmd, pack, options, reader, helper, assetRepor
     }
     const staged = loadPack(project, reader, helper)
     report.testPack = staged.digest
-    const config = { install, archive: '', muted: true, width: 736, height: 608 }
+    const config = { install, archive: '', muted: true, width: 736, height: 608, testGraphics }
     let completed = false
     try {
       for (const role of solo ? ['solo'] : ['host', 'guest']) {
@@ -374,6 +381,9 @@ export async function testProject(cmd, pack, options, reader, helper, assetRepor
       const selected = await Promise.all(sides.map(async side => {
         const home = await side.wait('home')
         requireTest(!home.custom && !home.campaigns.length, 'Expected an isolated launcher profile.')
+        requireTest(!testGraphics || home.graphicsTest === true, 'Use the matching preview launcher for --graphics.')
+        requireTest(!staged.mod?.campaignValues || home.valuesSupported === true,
+          'Saved values need a matching player preview. The v0.3.0 launcher cannot run this pack.')
         side.send('select', { file: project })
         const choice = await side.wait('home')
         requireTest(choice.custom && choice.solo === solo && choice.packCode === staged.digest.slice(0, 10),

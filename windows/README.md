@@ -13,7 +13,7 @@ For map authoring on a fresh 64-bit Windows checkout, run `.\windows\build-custo
 
 On Windows x64, extract a trusted, matching launcher ZIP into a fresh directory containing `build.json`. Use its path with `-Base`, or put the extraction under `local\base`. The preview build compiles the map reader, CLI and window with the .NET Framework compiler. It checks the copied runtime files against the base manifest and verifies both new ZIPs after extraction.
 
-The preview needs the current Rust desktop executable and its notices. Run `player-build.ps1 -Step launcher` and `player-build.ps1 -Step helpers` as described below before using an older base. An earlier game DLL can exercise map rules and the desktop, but asset packs require a build with the updated game patch. The [mod guide](../custom/MODS.md) ships in the kit.
+The preview needs the current Rust desktop executable and its notices. Run `player-build.ps1 -Step launcher` and `player-build.ps1 -Step helpers` as described below before using an older base. Preview and release packaging test the supplied desktop helper against the campaign save format. An earlier game DLL can exercise map rules and the desktop, but asset packs require a build with the updated game patch. The [mod guide](../custom/MODS.md) ships in the kit.
 
 ```powershell
 .\windows\build-custom.ps1 -Base 'C:\Builds\Campaign Co-op'
@@ -43,6 +43,8 @@ With an extracted player, supply `-Base` as above and run `.\windows\get-runtime
 ### Scenario mod checks
 
 After a full player preview build, run `node windows/desktop-audit.mjs preview download` with the test installation configured. It checks a private offer, cancellation, verified transfer and rejoin using two extracted launchers. Add `--trusted-client PATH SHA256` to exercise a scripted pack and separate client approval with a reviewed local Lua client. These checks stop at the briefing. Run `node --test windows/sharing.test.mjs` for malformed transfers and cleanup.
+
+For a real private pair with an existing trusted two-player project, use `node windows/desktop-audit.mjs preview project "C:\Maps\Signal.zip" --download`. Only the host opens the source. The guest accepts the room transfer, verifies the archive and starts C01. If the mod requires a separate DLL, append `--trusted-client PATH SHA256` only after independently reviewing that build. The test stops at frame 240 by default. Set `$env:COOP_TEST_FRAMES = '1440'` to check a longer opening. Use multiples of 240 through 1920 and clear the variable afterwards. Do not publish raw logs or private packs.
 
 Use Node 24 for source tests. Set the example installation path to your own StarCraft folder. The Node tests use generated data only. The custom check uses the prepared player and kit ZIPs from [the portable release checks](#portable-release). It opens real private rooms with synthetic game outcomes.
 
@@ -84,7 +86,7 @@ For a one-human map, [run one isolated game](../custom/MODS.md#test-a-solo-scena
 
 For the opt-in Lua client, use the [script build, packaging and live audit](../custom/scripting/README.md). It uses a different game client and a versioned script asset. The Rust example has its own commands below.
 
-The [solo check](check-script-solo.ps1) requires the extracted Script Kit, a reviewed Lua client, a prepared player, Python and the same editor fixtures as the co-op checks. It starts four games in sequence. The last game deliberately stops a test script at frame 96 to check the error report.
+The [solo check](check-script-solo.ps1) requires the extracted Script Kit, a reviewed Lua client, a prepared player, Python and the same editor fixtures as the co-op checks. It starts four games in sequence. The last game deliberately stops a test script at frame 96 to check the error report. For solo, HUD, unit and system checks, pass `-Launcher PATH_TO_EXTRACTED_PLAYER` to test a particular preview. Without this option the scripts use the prepared release player.
 
 ```powershell
 $kit = (Get-Content -Raw .\local\script-kit.json | ConvertFrom-Json).kit
@@ -113,6 +115,27 @@ For a trusted HD project, set `$env:COOP_TEST_HD = '1'` before the `project` aud
 ```powershell
 node windows/desktop-audit.mjs release project $project $project --trusted-client $client $hash
 ```
+
+## Test saved campaign choices
+
+Build the current Rust desktop helper, the full preview, the Script Kit and its Lua client first. Run these checks from the repository root with Node 24, Python, a trusted client path and its independently verified SHA-256. The Node suite tests both transaction implementations when `COOP_TEST_DESKTOP` is set. It creates disposable databases, including a pre-feature database and a forced rollback.
+
+```powershell
+$player = Get-Content -Raw .\local\custom.json | ConvertFrom-Json
+$env:COOP_TEST_DESKTOP = Join-Path $player.app 'bin\coop-desktop.exe'
+node --test windows/values.test.mjs
+cargo test --locked --manifest-path native/Cargo.toml --test checkpoints
+cargo test --locked --manifest-path custom/scripting/Cargo.toml --test saving
+```
+
+The next two commands start actual games in isolated local profiles. Close other games and run one command at a time. Each guest starts without the pack, downloads it and approves the separate client. C01 Regular proposes 10 supplies and loses. The Easy win records 25. Check 275 minerals per human in the next mission at frame 240, a final amount of zero and an empty guest history. The first command continues into C03 with slots P3/P8. The second restarts both launchers before C02 and exchanges folder and ZIP.
+
+```powershell
+node windows/desktop-audit.mjs preview values --trusted-client $client $hash
+node windows/desktop-audit.mjs preview values-resume --trusted-client $client $hash
+```
+
+The [reserves example](../custom/scripting/examples/reserves.lua) and [offline instructions](../custom/scripting/README.md#keep-choices-across-missions) use the same script. A single kit playtest never opens a player's existing checkpoint.
 
 ## Build player downloads
 

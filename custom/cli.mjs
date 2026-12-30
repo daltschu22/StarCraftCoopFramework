@@ -15,7 +15,7 @@ const reader = createRequire(import.meta.url)(join(root, 'lib/broodmap'))
 const helper = join(root, 'bin/coop-inspect.exe')
 const scriptKit = existsSync(join(root, 'custom/script.sha256'))
 const usage = [
-  ...(scriptKit ? ['coop-pack script <map-or-project-or-zip> [new.zip] --lua FILE --client DLL [--config FILE] [--frames 480] [--units FIXTURE] [--mission C01] [--difficulty regular|easy]'] : []),
+  ...(scriptKit ? ['coop-pack script <map-or-project-or-zip> [new.zip] --lua FILE --client DLL [--config FILE] [--frames 480] [--units FIXTURE] [--mission C01] [--difficulty regular|easy] [--saved VALUES.json]'] : []),
   'coop-pack inspect <map-or-folder> [--solo] [--details] [--before original-map]',
   'coop-pack adapt <map> <edits.json> [new-map]',
   'coop-pack init <map-or-campaign-or-zip> <new-folder>',
@@ -23,8 +23,8 @@ const usage = [
   'coop-pack repair <mod-or-zip> [new.zip] [--sd-from mod-or-zip] [--client file | --data-only]',
   'coop-pack triggers <map-or-project> [--mission C01] [--difficulty regular|easy] [--record number]',
   'coop-pack compare-logs <host-coop.0.log> <guest-coop.0.log>',
-  'coop-pack playtest <one-human-map-or-project> --solo --launcher extracted-folder --install game-folder [--seconds 30] [--encounter file.json] [--client file --trust-sha256 hex]',
-  'coop-pack playtest <two-player-project> --launcher extracted-folder --install game-folder [--mission C01] [--difficulty regular|easy] [--frames 240] [--encounter file.json] [--client file --trust-sha256 hex]',
+  'coop-pack playtest <one-human-map-or-project> --solo --launcher extracted-folder --install game-folder [--seconds 30] [--graphics classic|hd] [--encounter file.json] [--client file --trust-sha256 hex]',
+  'coop-pack playtest <two-player-project> --launcher extracted-folder --install game-folder [--mission C01] [--difficulty regular|easy] [--frames 240] [--graphics classic|hd] [--encounter file.json] [--client file --trust-sha256 hex]',
   'coop-pack assets <mod-folder-or-zip> <coop.0.log>',
   'coop-pack check <map-or-folder-or-campaign.json-or-mod.json-or-zip> [--title NAME]',
   'coop-pack pack <map-or-folder-or-campaign.json-or-mod.json> <new.zip> [--title NAME] [--playtest]',
@@ -105,10 +105,10 @@ async function main(args) {
   if (!cmd || ['help', '--help', '-h'].includes(cmd)) return { ok: true, usage }
   const pos = [], options = {}
   const valueOptions = {
-    script: ['--lua', '--client', '--units', '--frames', '--config', '--mission', '--difficulty'],
+    script: ['--lua', '--client', '--units', '--frames', '--config', '--mission', '--difficulty', '--saved'],
     repair: ['--client', '--sd-from'],
     triggers: ['--mission', '--difficulty', '--record'],
-    playtest: ['--launcher', '--install', '--seconds', '--mission', '--difficulty', '--frames', '--encounter', '--client', '--trust-sha256'],
+    playtest: ['--launcher', '--install', '--seconds', '--mission', '--difficulty', '--frames', '--encounter', '--client', '--trust-sha256', '--graphics'],
   }
   for (let i = 0; i < args.length; ++i) {
     const a = args[i]

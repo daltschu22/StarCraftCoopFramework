@@ -5,6 +5,7 @@ param(
     [Parameter(Mandatory)][string]$Client,
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$TrustSha256,
     [Parameter(Mandatory)][string]$Install,
+    [string]$Launcher,
     [switch]$ReactionOnly,
     [switch]$HitsOnly
 )
@@ -16,7 +17,7 @@ if ((Get-FileHash -LiteralPath $Client).Hash.ToLowerInvariant() -cne $TrustSha25
 $tool = (Resolve-Path -LiteralPath (Join-Path $Kit 'coop-pack.exe')).Path
 $help = & $tool --help | ConvertFrom-Json
 if (!$help.ok -or !($help.usage -match 'coop-pack playtest ')) { throw 'Build the current Map Kit before running this test.' }
-$player = Get-Content -Raw -LiteralPath "$coopTools\release-package.json" | ConvertFrom-Json
+if (!$Launcher) { $Launcher = (Get-Content -Raw -LiteralPath "$coopTools\release-package.json" | ConvertFrom-Json).host }
 $folder = New-Item -ItemType Directory -Path "$coopTools\desktop-unit-$([guid]::NewGuid().ToString('N'))"
 $project = Join-Path $folder.FullName 'campaign'
 $previous = $env:COOP_QA_RELEASE
@@ -59,7 +60,7 @@ $results = foreach ($mode in $modes) {
     $pack = & "$PSScriptRoot\pack-script.ps1" -Kit $Kit -Client $Client -Project $project -Script $path -Output $zip | ConvertFrom-Json
     if ($pack.client.sha256 -cne $TrustSha256) { throw 'Unexpected client requirement.' }
     Write-Host "Starting $mode encounter in C01 Regular with P1 and P2"
-    $run = & $tool playtest $zip --launcher $player.host --install $Install --mission C01 --frames 480 --encounter $recipe --client $Client --trust-sha256 $TrustSha256 | ConvertFrom-Json
+    $run = & $tool playtest $zip --launcher $Launcher --install $Install --mission C01 --frames 480 --encounter $recipe --client $Client --trust-sha256 $TrustSha256 | ConvertFrom-Json
     $run | ConvertTo-Json -Depth 16 | Set-Content -LiteralPath "$folder\$mode.json" -Encoding utf8NoBOM
     if (!$run.ok -or $run.cleanupWarning -or $run.decision -ne 'RETRY' -or $run.frame -ne 312 -or
         $run.players.Count -ne 2 -or ($run.slots -join ',') -ne '1,2') {

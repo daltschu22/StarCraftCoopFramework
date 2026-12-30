@@ -38,12 +38,14 @@ With v0.3.0, share maps separately and use **Custom maps** on both PCs. With mat
 
 Compare the pack codes, click **Check files** on both PCs, then [host](#host) or [join](#guest). The host chooses the mission.
 
+On this preview, **Mod details** shows **Host saves shared choices** for campaigns that remember decisions across maps. Only the host keeps the campaign database. Both players receive the shared choices when the mission starts. A loss, disconnect before agreement or disputed result leaves the previous choices intact. Use the same preview on both PCs for these packs. v0.3.0 may report an unknown mod field.
+
 ### Download a pack from the host
 
 Use the same player preview on both PCs. A private invitation admits one guest. Only share content you have permission to distribute.
 
 1. The host opens a custom co-op map, project or kit ZIP. Under **Host campaign**, check **Offer this pack to my guest if missing** before opening the room. Sharing is off by default.
-2. The guest can start from **StarCraft campaigns** without installing the reference pack. Choose **Join a friend** and paste the invitation. If the selected pack already matches, the room skips the transfer.
+2. The guest can start from **Custom maps** or **StarCraft campaigns** without selecting a map. Choose **Join a friend**, paste the invitation and select **Join private room**. If the selected pack already matches, the room skips the transfer.
 3. Check the title, size and pack code with the host. Only accept a trusted project. **Download and join** receives a verified copy over the private room. The guest can cancel at any time. A partial transfer is discarded.
 4. If the pack needs a separate client, review the scripts and independently verify the required client with the author. Choose its DLL on your own PC. The launcher checks both packs, maps and slots before play. Both players still have to ready up.
 
