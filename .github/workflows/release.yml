@@ -85,7 +85,7 @@ jobs:
                 format('{0}/about.*', matrix.component), format('{0}/build.rs', matrix.component)) }}-${{
               (matrix.component == 'native' || matrix.component == 'route') &&
               hashFiles('route/src/**', 'route/Cargo.*', 'route/build.rs', 'route/*.tsv') || 'none' }}-${{
-              matrix.component == 'native' && hashFiles('evidence/identity.json') || 'none' }}
+              matrix.component == 'native' && hashFiles('evidence/identity.json', 'custom/scripting/src/values.rs') || 'none' }}
 
       - name: Prepare the pinned sources and Rust compiler
         if: steps.binaries.outputs.cache-hit != 'true'
