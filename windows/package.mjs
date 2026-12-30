@@ -140,14 +140,18 @@ for (const role of ['host', 'guest']) {
     assert.equal(await hash(join(dir, name)), digest, 'Incorrect extracted file ' + name)
   }
   const script = [
-    "import {verifyPackage, localRuntime} from './runtime/launcher.mjs'",
-    'const digest = await verifyPackage()', 'const {protocol, client, reader} = localRuntime()',
+    "import {verifyPlayerBuild, localRuntime} from './runtime/launcher.mjs'",
+    'const build = await verifyPlayerBuild()', 'const {protocol, client, reader} = localRuntime()',
     'if (!protocol.WebSocket || !client.launch || !reader.summarizeMapJson) throw Error("Runtime is incomplete")',
-    'console.log(digest)',
+    'console.log(JSON.stringify(build))',
   ].join('\n')
   const actual = run(join(dir, 'bin', 'node.exe'), ['--no-warnings', '--input-type=module', '-e', script],
     { cwd: dir, encoding: 'utf8' }).trim()
-  assert.equal(actual, version)
+  const build = JSON.parse(actual)
+  assert.equal(build.version, version)
+  assert.match(build.multiplayer, /^[a-f0-9]{64}$/)
+  if (role === 'host') summary.multiplayer = build.multiplayer
+  else assert.equal(build.multiplayer, summary.multiplayer)
   summary[role] = dir
 }
 if (release) {

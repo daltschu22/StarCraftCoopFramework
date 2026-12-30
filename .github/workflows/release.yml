@@ -28,6 +28,9 @@ jobs:
     name: Windows x64 downloads
     runs-on: windows-2025
     timeout-minutes: 60
+    outputs:
+      app: ${{ steps.package.outputs.app }}
+      coop: ${{ steps.package.outputs.coop }}
     steps:
       - name: Check the requested release version
         if: github.event_name == 'workflow_dispatch' && inputs.version != ''
@@ -91,7 +94,12 @@ jobs:
         if: steps.helpers.outputs.cache-hit != 'true'
         run: .\windows\player-build.ps1 -Step helpers
       - name: Package the EXE and ZIP and test both extractions
-        run: .\windows\player-build.ps1 -Step package
+        id: package
+        run: |
+          .\windows\player-build.ps1 -Step package
+          $player = Get-Content -Raw .\local\release-package.json | ConvertFrom-Json
+          "app=$($player.version.Substring(0, 10))" >> $env:GITHUB_OUTPUT
+          "coop=$($player.multiplayer.Substring(0, 10))" >> $env:GITHUB_OUTPUT
       - name: Verify filenames and checksums
         run: .\windows\verify-downloads.ps1 -Directory .\local\releases
 
@@ -152,6 +160,8 @@ jobs:
 
       - name: Verify the transferred files and create the draft
         env:
+          APP: ${{ needs.build.outputs.app }}
+          COOP: ${{ needs.build.outputs.coop }}
           CHANGES: ${{ inputs.changes }}
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.version || github.ref_name }}
@@ -164,6 +174,7 @@ jobs:
           zip=(Campaign-Coop-*.zip)
           [[ ${#exe[@]} == 1 && -f "${exe[0]}" ]] || { echo 'Expected one player EXE'; exit 1; }
           [[ "${#zip[@]}" == 1 && -f "${zip[0]}" ]] || { echo 'Expected one player ZIP'; exit 1; }
+          [[ "$APP" =~ ^[0-9a-f]{10}$ && "$COOP" =~ ^[0-9a-f]{10}$ && "${zip[0]}" == *-"$APP".zip ]] || { echo 'Missing or inconsistent launcher codes'; exit 1; }
           # Keep build identifiers in the manifests. Stable public names
           # allow direct latest/download links across releases.
           cp "${exe[0]}" StarCraftCoopLauncher.exe
@@ -175,6 +186,10 @@ jobs:
           if [[ -z "$CHANGES" ]]; then CHANGES="[View the changes in this build]($base/commits/$TAG)."; fi
           notes=$(cat <<EOF
           **Both players should [download StarCraftCoopLauncher.exe]($download/StarCraftCoopLauncher.exe).** Close the old launcher and run the new EXE on both PCs. Keep your map files and use the same Windows accounts to resume your saves.
+
+          **APP** \`$APP\` · **CO-OP** \`$COOP\` (StarCraft campaigns)
+
+          Check the bottom right of the launcher. **APP** identifies this release. Both players need matching **CO-OP** codes. Custom maps have their own CO-OP code.
 
           ### What changed
 
