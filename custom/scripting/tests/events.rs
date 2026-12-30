@@ -4,6 +4,7 @@ use std::process::Command;
 fn code(source: &str) -> Script {
     let doc = Document {
         api: 1,
+        images: vec![],
         source: source.to_owned(),
     };
     Script::load(&serde_json::to_vec(&doc).unwrap()).unwrap()

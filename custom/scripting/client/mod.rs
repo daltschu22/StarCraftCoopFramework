@@ -7,6 +7,7 @@ use parking_lot::Mutex;
 use scmod_script::{Counter, Draw, ENTRY, Handles, Inputs, Script};
 
 mod impacts;
+mod pictures;
 mod roster;
 pub(crate) use impacts::Impact;
 
@@ -28,13 +29,14 @@ pub(crate) fn prepare() -> bool {
         error!("Script client needs the versioned script asset");
         return false;
     };
-    match Script::load(bytes) {
-        Ok(script) => {
+    match Script::load_with_assets(bytes, |key| super::asset(key.as_bytes())) {
+        Ok((script, images)) => {
+            pictures::prepare(images);
             *VM.lock() = Some(Mission {
                 script,
                 handles: Handles::default(),
             });
-            info!("SCMOD_SCRIPT ready api=1 units=1 hits=1");
+            info!("SCMOD_SCRIPT ready api=1 units=1 hits=1 images=1");
             true
         }
         Err(_) => {
@@ -108,6 +110,25 @@ pub(super) fn draw(ctx: &Context) {
     let paint = ctx.layer_painter(LayerId::new(Order::Foreground, "scmod-script".into()));
     for command in commands.iter() {
         match *command {
+            Draw::Image {
+                ref name,
+                x,
+                y,
+                w,
+                h,
+                columns,
+                rows,
+                frame,
+            } => {
+                if let Some((texture, uv)) = pictures::texture(ctx, name, columns, rows, frame) {
+                    paint.image(
+                        texture,
+                        Rect::from_min_max(point(x, y), point(x + w, y + h)),
+                        uv,
+                        Color32::WHITE,
+                    );
+                }
+            }
             Draw::Rect { x, y, w, h, rgba } => {
                 paint.rect_filled(
                     Rect::from_min_max(point(x, y), point(x + w, y + h)),

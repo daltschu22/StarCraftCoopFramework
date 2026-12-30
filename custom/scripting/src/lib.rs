@@ -13,6 +13,8 @@ use std::sync::{
 };
 
 mod events;
+mod images;
+pub use images::{IMAGE_PREFIX, Images, MAX_IMAGE_BYTES, MAX_IMAGES, Pixels, image_name};
 mod units;
 pub use events::{Hit, Inputs, MAX_HITS};
 pub use units::{Handles, UnitEdit, UnitState, Units};
@@ -30,6 +32,8 @@ const MAX_DRAWS: usize = 128;
 pub struct Document {
     pub api: u32,
     pub source: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
@@ -41,6 +45,16 @@ pub enum Counter {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub enum Draw {
+    Image {
+        name: String,
+        x: i32,
+        y: i32,
+        w: i32,
+        h: i32,
+        columns: u32,
+        rows: u32,
+        frame: u32,
+    },
     Rect {
         x: i32,
         y: i32,
@@ -118,10 +132,18 @@ pub struct Script {
     budget: Arc<AtomicU32>,
     last: Option<u32>,
     failed: bool,
+    sizes: images::Sizes,
 }
 
 impl Script {
     pub fn load(bytes: &[u8]) -> Result<Self> {
+        Ok(Self::load_with_assets(bytes, |_| None::<&[u8]>)?.0)
+    }
+
+    pub fn load_with_assets<B: AsRef<[u8]>>(
+        bytes: &[u8],
+        lookup: impl FnMut(&str) -> Option<B>,
+    ) -> Result<(Self, Images)> {
         if bytes.len() > MAX_DOCUMENT {
             return Err(Error::runtime("Script document exceeds 128 KiB"));
         }
@@ -131,6 +153,8 @@ impl Script {
                 "Expected API 1 and 1..65536 bytes of Lua source",
             ));
         }
+        let images = images::load(doc.images, lookup)?;
+        let sizes = images.iter().map(|(k, v)| (k.clone(), v.size)).collect();
         let lua = Lua::new_with(StdLib::NONE, LuaOptions::default())?;
         lua.set_memory_limit(MEMORY)?;
         let budget = Arc::new(AtomicU32::new(BUDGET));
@@ -152,13 +176,17 @@ impl Script {
             .set_mode(ChunkMode::Text)
             .set_environment(lua.create_table()?)
             .eval()?;
-        Ok(Self {
-            lua,
-            tick,
-            budget,
-            last: None,
-            failed: false,
-        })
+        Ok((
+            Self {
+                sizes,
+                lua,
+                tick,
+                budget,
+                last: None,
+                failed: false,
+            },
+            images,
+        ))
     }
 
     /// Stage a whole frame. The caller commits only a successful batch.
@@ -234,6 +262,7 @@ impl Script {
             )?;
 
             let ui = self.lua.create_table()?;
+            images::bind(scope, &ui, &self.sizes, &effects)?;
             ui.set(
                 "rect",
                 scope.create_function(|_, (x, y, w, h, c)| {

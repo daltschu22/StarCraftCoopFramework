@@ -2,7 +2,24 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { addUnits } from './author.mjs'
 import { sections } from './scenario.mjs'
-import { observations, compareObservations } from './playtest.mjs'
+import { observations, compareObservations, scriptReport } from './playtest.mjs'
+
+test('playtest reports script and texture observations without exposing raw lines', () => {
+  const log = [
+    '[INFO] SCMOD_SCRIPT ready api=1 units=1 hits=1 images=1',
+    '[INFO] SCMOD_SCRIPT painted 7 commands',
+    '[INFO] SCMOD_SCRIPT texture 96x24 cell=1',
+    '[INFO] SCMOD_SCRIPT texture 48x48 cell=0',
+    '[INFO] SCMOD_SCRIPT animated cell=3',
+    '[DEBUG] SCMOD_SCRIPT animated cell=4',
+    '[INFO] SCMOD_SCRIPT animated cell=4 ignored game text',
+    '[INFO] SCMOD_SCRIPT stopped at frame 5.',
+  ].join('\r\n')
+  assert.deepEqual(scriptReport(log), {
+    ready: true, painted: true, textures: 2, animated: 1, stopped: false,
+  })
+  assert.equal(scriptReport('[ERROR] SCMOD_SCRIPT stopped at frame 5. Check code.').stopped, true)
+})
 
 function section(name, bytes) {
   const header = Buffer.alloc(8)

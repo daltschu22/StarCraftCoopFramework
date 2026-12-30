@@ -56,13 +56,47 @@ end
 | `game.deaths(slot, unit)`, `game.set_deaths(slot, unit, value)` | Read or change a death counter for unit ID 0–227. Coordinate reserved counters with the map author. |
 | `ui.rect(x, y, w, h, rgba)` | Draw a filled rectangle from its top-left corner. Width and height are 1–4096. |
 | `ui.line(x, y, x2, y2, width, rgba)` | Draw a line with thickness 1–32. |
+| `ui.image(name, x, y, w, h)` | Draw a declared PNG by filename, including `.png`. See [portraits and animation](#portraits-and-animation). |
+| `ui.image(name, x, y, w, h, columns, rows, cell)` | Draw one cell from a grid, starting at zero in the top left. |
+| `ui.image_size(name)` | Return the full PNG width and height in pixels. |
 | `ui.text(x, y, size, rgba, text)` | Draw one UTF-8 line up to 512 bytes. Use size 6–96. |
 
 The canvas is 1280 × 720, centered and scaled uniformly in the game window. Use integer positions from −4096 through 4096. Colors are `0xRRGGBBAA` with alpha last. Draw commands run in order and replace the previous display each tick. Send an empty frame to clear it. The renderer consumes a copy and cannot change the simulation.
 
-Lua 5.4 language features include locals, closures, tables, numeric loops and integer arithmetic. Use `//` for integer division. API 1 exposes no standard library, filesystem, networking, code loader, clock, random source or local input. Both PCs must compute the same changes from synchronized game state. Interactive commands, unit spawning, movement orders, image drawing, cross-mission script storage and replay support are outside this prototype.
+Lua 5.4 language features include locals, closures, tables, numeric loops and integer arithmetic. Use `//` for integer division. API 1 exposes no standard library, filesystem, networking, code loader, clock, random source or local input. Both PCs must compute the same changes from synchronized game state. Interactive commands, unit spawning, movement orders, cross-mission script storage and replay support are outside this prototype.
 
-The versioned document contains only `api` (1) and `source` (the UTF-8 Lua text). Use the helper to generate it. Source is limited to 64 KiB and the encoded document to 128 KiB. The VM has a 2 MiB Lua allocation limit and an instruction hook at roughly 50,000 instructions per load or frame. Each frame permits up to 64 distinct counter writes and 128 drawing commands. A failed frame discards its writes, clears the overlay and reports failure to the launcher. Rehearse locally for code diagnostics. Look for `SCMOD_SCRIPT` in the game log.
+The versioned document contains `api` (1), `source` (the UTF-8 Lua text) and an optional `images` list of filenames. Use the helper to generate it. Source is limited to 64 KiB and the encoded document to 128 KiB. The VM has a 2 MiB Lua allocation limit and an instruction hook at roughly 50,000 instructions per load or frame. Each frame permits up to 64 distinct counter writes and 128 drawing commands. A failed frame discards its writes, clears the overlay and reports failure to the launcher. Rehearse locally for code diagnostics. Look for `SCMOD_SCRIPT` in the game log.
+
+## Portraits and animation
+
+Use any layout you like. For a static portrait put `pilot.png` under `assets/scmod/ui/` in the base mod and call `ui.image("pilot.png", 60, 134, 96, 96)` during the frames where it should appear. Layer text, lines, more images and rectangles in drawing order. The coordinates are relative to the screen. This leaves the game's unit sprites and portraits alone.
+
+For animation, arrange equal-sized cells in one PNG and choose a cell in Lua. The [radio example](examples/radio.lua) draws an original four-frame operator and a progress bar. It changes the cell every six simulation frames.
+
+```lua
+return function(frame, game, ui)
+    local cell = (frame // 6) % 4
+    ui.image("operator.png", 62, 136, 96, 96, 4, 1, cell)
+end
+```
+
+To try it, use a new folder in an editable mod with `"assets": true` in `mod.json`. For a map or campaign, use `coop-pack.exe init` to make that mod first. The example generator refuses to overwrite an existing image.
+
+```powershell
+$manifest = 'custom/scripting/Cargo.toml'
+$script = 'custom/scripting/examples/radio.lua'
+$ui = Join-Path $project 'assets\scmod\ui'
+$null = New-Item -ItemType Directory -Force -Path $ui
+cargo run --locked --manifest-path $manifest --example portrait -- "$ui\operator.png"
+cargo run --locked --manifest-path $manifest -- check $script 480 --images $ui
+.\windows\pack-script.ps1 -Kit $kit -Client $client -Project $project -Script $script -Output 'C:\Share\Radio.zip'
+```
+
+The offline check should list `operator.png` as 128 by 32 with 240 visible frames. You can combine `--images` and `--units` in either order. Packaging reads the project's image folder automatically. For an existing asset checksum index, update it to include the new art before packaging.
+
+- Use flat lowercase PNG names with letters, digits, `_` and `-`, up to 80 bytes including `.png`. Reserve this folder for the HUD. The client loads only declared names from the verified snapshot.
+- Use static PNGs up to 2048 by 2048 pixels and 16 MiB per file. A project can use up to 64 images, 64 MiB encoded and 16,777,216 pixels combined. Use a sheet for animation. Each cell must be a whole number of pixels.
+- Use integer positions and positive display sizes up to 4096. The optional grid arguments must appear together. Cell numbers advance left to right, then top to bottom. Drawing a missing file or an invalid cell fails the frame.
 
 ## Work with units
 
@@ -179,6 +213,16 @@ On the local pair, both clients reported the following observations at frame 240
 In the damage reaction run, the Zergling first hit the Marine at frame 22. The Marine's shot reduced the Zergling's HP at frame 34. The example applied an eight-tick stun, the Zergling recovered at frame 94 and it hit the Marine again at frame 96. Both local players reported these frames. This exercise used a synthetic encounter on build 13515. Separate-PC play and other unit types still need live testing.
 
 In the fourth run a P2 Ghost and a P1 Marine both hit one P6 Zergling. Only the Marine triggered the example. Both players saw the Ghost's weapon 2 at frame 13, a separate shield hit on a P2 Zealot at 20, the Marine's weapon 0 at 34 and the fatal impact at 56. They confirmed the same state at 240 and retried at 312.
+
+### Test a custom HUD
+
+With the same settings and the branch's updated Map Kit, run the [HUD check](../../windows/check-script-hud.ps1).
+
+```powershell
+.\windows\check-script-hud.ps1 -Kit $kit -Client $client -TrustSha256 $hash -Install 'C:\Program Files (x86)\StarCraft'
+```
+
+Both local clients opened the script and PNG, drew a texture, changed cells, agreed at frame 240 and retried at 312. The operator, both lines and the progress bar were visible in a 640 by 480 game window. The test checks log evidence. Inspect your own art at the intended display sizes. The `playtest` report includes a `script` section per player with readiness, drawing, texture and animation observations. A texture is counted as animated when the renderer sees a second cell on it.
 
 ## Prototype results
 

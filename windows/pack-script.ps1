@@ -35,7 +35,7 @@ function Invoke-MapKitCommand {
 }
 $requirement = (Invoke-MapKitCommand client $dll).client
 # Detect accidental use of a standard client. This cannot establish trust.
-$marker = 'SCMOD_SCRIPT ready api=1 units=1 hits=1'
+$marker = 'SCMOD_SCRIPT ready api=1 units=1 hits=1 images=1'
 if ($requirement.api -ne 'snapshot-v1' -or
     ![Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($dll)).Contains($marker)) {
     throw 'Choose the script client built with this checkout using build-client.ps1 -Lua.'
@@ -54,6 +54,8 @@ try {
     $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $asset))
     $extra = @()
     if ($Units) { $extra = @('--units', (Resolve-Path -LiteralPath $Units).Path) }
+    $art = Join-Path $copy 'assets\scmod\ui'
+    if (Test-Path -LiteralPath $art) { $extra += @('--images', $art) }
     $rehearsal = & cargo.exe run --locked --quiet --manifest-path "$coopRoot\custom\scripting\Cargo.toml" -- build $source $asset $LastFrame @extra | ConvertFrom-Json
     if ($LASTEXITCODE -or $rehearsal.api -ne 1) { throw 'Script rehearsal failed.' }
     $mod | Add-Member -Force NoteProperty assets $true
@@ -79,6 +81,7 @@ try {
         simulatedFirstWrite = $rehearsal.firstWrite
         simulatedFirstUnitWrite = $rehearsal.firstUnitWrite
         simulatedOverlayFrames = $rehearsal.overlayFrames
+        images = $rehearsal.images
     } | ConvertTo-Json -Depth 32
 } finally {
     $resolved = [IO.Path]::GetFullPath($work)

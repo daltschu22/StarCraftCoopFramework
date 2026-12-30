@@ -16,6 +16,24 @@ function requireTest(ok, message) {
   if (!ok) throw Error(message)
 }
 
+// Expose only fixed counters and booleans. Render observations are local
+// to each PC and must never participate in co-op state comparisons.
+export function scriptReport(log) {
+  const report = { ready: false, painted: false, textures: 0, animated: 0, stopped: false }
+  for (const match of log.matchAll(/\[(INFO|ERROR)\] SCMOD_SCRIPT ([^\r\n]{1,160})(?=\r?\n|$)/g)) {
+    const [, level, line] = match
+    if (level === 'ERROR') {
+      if (line.startsWith('stopped at frame ')) report.stopped = true
+      continue
+    }
+    if (/^ready api=1( [a-z]+=\d+)*$/.test(line)) report.ready = true
+    if (/^painted [1-9]\d{0,2} commands$/.test(line)) report.painted = true
+    if (/^texture \d+x\d+ cell=\d+$/.test(line)) report.textures++
+    if (/^animated cell=\d+$/.test(line)) report.animated++
+  }
+  return report
+}
+
 // Offline logs contain observations, not the live session's sync stamps.
 // Compare each stream separately and never print text from a game log.
 export function observations(log) {
@@ -262,8 +280,12 @@ export async function testProject(cmd, pack, options, reader, helper, assetRepor
     if (staged.assets && staged.mod.client?.api !== 'directory-v1') {
       for (const side of sides) {
         requireTest(side.stats.snapshotConfirmed, 'Missing asset receipt.')
-        const { opened, total, requested } = assetReport(staged, side.assetLog())
+        const log = side.assetLog()
+        const { opened, total, requested } = assetReport(staged, log)
         side.stats.assets = { opened, total, requested }
+        if (requested.includes('scmod/script.json')) {
+          side.stats.script = scriptReport(readFileSync(log, 'utf8'))
+        }
       }
     }
     return { ok: true, ...report }

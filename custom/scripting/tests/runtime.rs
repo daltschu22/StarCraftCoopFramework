@@ -5,6 +5,7 @@ fn load(source: &str) -> mlua::Result<Script> {
     Script::load(
         &serde_json::to_vec(&Document {
             api: 1,
+            images: vec![],
             source: source.into(),
         })
         .unwrap(),

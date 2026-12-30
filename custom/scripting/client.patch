@@ -1,5 +1,5 @@
 diff --git a/game/Cargo.lock b/game/Cargo.lock
-index 4372d9b..ecd349e 100644
+index 4372d9b..7e6c3a7 100644
 --- a/game/Cargo.lock
 +++ b/game/Cargo.lock
 @@ -714,6 +714,16 @@ dependencies = [
@@ -88,7 +88,7 @@ index 4372d9b..ecd349e 100644
  [[package]]
  name = "moxcms"
  version = "0.8.1"
-@@ -4558,6 +4623,15 @@ dependencies = [
+@@ -4558,6 +4623,16 @@ dependencies = [
   "typed-arena",
  ]
  
@@ -97,6 +97,7 @@ index 4372d9b..ecd349e 100644
 +version = "0.1.0"
 +dependencies = [
 + "mlua",
++ "png 0.18.1",
 + "serde",
 + "serde_json",
 +]
@@ -104,7 +105,7 @@ index 4372d9b..ecd349e 100644
  [[package]]
  name = "scoped-tls"
  version = "1.0.1"
-@@ -4716,6 +4790,7 @@ dependencies = [
+@@ -4716,6 +4791,7 @@ dependencies = [
   "rally-point-client",
   "rcgen",
   "ring",
@@ -112,7 +113,7 @@ index 4372d9b..ecd349e 100644
   "scopeguard",
   "scr-analysis",
   "serde",
-@@ -6017,6 +6092,15 @@ dependencies = [
+@@ -6017,6 +6093,15 @@ dependencies = [
   "windows-sys 0.61.2",
  ]
  

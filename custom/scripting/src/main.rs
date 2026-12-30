@@ -1,5 +1,8 @@
 //! Offline script rehearsal. No game, remote service or native client needed.
-use scmod_script::{Document, Hit, Inputs, MAX_SOURCE, Script, UnitState, Units};
+use scmod_script::{
+    Document, Hit, IMAGE_PREFIX, Inputs, MAX_IMAGE_BYTES, MAX_IMAGES, MAX_SOURCE, Script,
+    UnitState, Units, image_name,
+};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions};
@@ -103,16 +106,46 @@ fn read_units(path: &str) -> Result<(Units, Vec<Change>), Box<dyn std::error::Er
     Ok((result, changes))
 }
 
+fn image_files(path: &Path) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    if !path.symlink_metadata()?.is_dir() {
+        return Err("Use a local image folder without links".into());
+    }
+    let mut names = vec![];
+    for entry in path.read_dir()? {
+        let entry = entry?;
+        let name = entry
+            .file_name()
+            .into_string()
+            .map_err(|_| "Use ASCII image names")?;
+        if !entry.file_type()?.is_file() || !image_name(&name) {
+            return Err(format!("Expected lowercase PNG filenames using a-z, 0-9, - and _ in scmod/ui. Invalid file {name}").into());
+        }
+        if names.len() >= MAX_IMAGES || entry.metadata()?.len() > MAX_IMAGE_BYTES as u64 {
+            return Err("Use at most 64 images, each up to 16 MiB".into());
+        }
+        names.push(name);
+    }
+    names.sort();
+    Ok(names)
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    let (args, (mut units, changes)) = match args.as_slice() {
-        [args @ .., flag, path] if flag == "--units" => (args, read_units(path)?),
-        args => (args, (Units::new(), vec![])),
-    };
+    let mut args = args.as_slice();
+    let (mut fixture, mut folder) = (None, None);
+    while let [rest @ .., flag, value] = args {
+        match flag.as_str() {
+            "--units" if fixture.is_none() => fixture = Some(read_units(value)?),
+            "--images" if folder.is_none() => folder = Some(Path::new(value)),
+            _ => break,
+        }
+        args = rest;
+    }
+    let (mut units, changes) = fixture.unwrap_or_default();
     let (source, output, stop) = match args {
         [cmd, source, frames] if cmd == "check" => (source, None, frames),
         [cmd, source, output, frames] if cmd == "build" => (source, Some(output), frames),
-        _ => return Err("Use scmod-script check FILE.lua LAST_FRAME or scmod-script build FILE.lua NEW.json LAST_FRAME. Both accept --units FIXTURE.json".into()),
+        _ => return Err("Use scmod-script check FILE.lua LAST_FRAME or scmod-script build FILE.lua NEW.json LAST_FRAME. Both accept --units FIXTURE.json and --images PNG_FOLDER".into()),
     };
     let stop: u32 = stop.parse()?;
     if stop > 14400 {
@@ -125,8 +158,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let bytes = serde_json::to_vec(&Document {
         api: 1,
         source: text,
+        images: folder.map(image_files).transpose()?.unwrap_or_default(),
     })?;
-    let mut script = Script::load(&bytes)?;
+    let (mut script, images) = Script::load_with_assets(&bytes, |key| {
+        let path = folder?.join(key.strip_prefix(IMAGE_PREFIX)?);
+        let mut bytes = vec![];
+        File::open(path)
+            .ok()?
+            .take(MAX_IMAGE_BYTES as u64 + 1)
+            .read_to_end(&mut bytes)
+            .ok()?;
+        Some(bytes)
+    })?;
+    let sizes = images
+        .into_iter()
+        .map(|(name, p)| (name, p.size))
+        .collect::<BTreeMap<_, _>>();
     let mut counters = BTreeMap::new();
     let mut drawn = 0;
     let mut first_write = None;
@@ -191,7 +238,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .collect();
     println!(
         "{}",
-        json!({"api":1, "lastFrame":stop, "initialCounters":0,
+        json!({"api":1, "lastFrame":stop, "initialCounters":0,"images":sizes,
         "firstWrite":first_write, "counters":values, "firstUnitWrite":first_unit_write, "units":units,
         "overlayFrames":drawn, "firstOverlay":first_overlay, "weaponHits":hit_count, "output":output})
     );
