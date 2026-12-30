@@ -34,6 +34,10 @@ Authors can [build a Rust game extension](custom/extensions/README.md) without d
 
 ### Copy this request to your coding agent
 
+For an existing mod with custom graphics or an older launcher
+
+> Follow <https://github.com/daltschu22/StarCraftModFramework/blob/main/custom/AGENTS.md#share-an-existing-mod-folder>. Use a Map Kit that lists `repair` and `playtest` in its help, or build it from main with `.\windows\build-custom.ps1 -KitOnly`. Preview repairs on a copy. Preserve my maps, gameplay and any required game client. Ask me for missing art or trust decisions. Verify a new ZIP for the v0.3.0 player, keep the DLL separate, and report pack and CO-OP codes, warnings, synchronized frames and outstanding gameplay checks.
+
 For a data-only folder
 
 > Prepare my existing co-op mod for StarCraft Mod Framework v0.3.0. Follow the folder checklist at <https://github.com/daltschu22/StarCraftModFramework/blob/v0.3.0/custom/AGENTS.md#share-an-existing-mod-folder>. Work on a copy. Share only `campaign/` with its maps and `campaign.json`, `assets/` and `assets.json` if present. Leave out the old launcher, DLLs, runtime, profiles and logs. Run `coop-pack.exe check` from the v0.3.0 Map Kit on the original and the clean folder. Compare the full pack hashes. Report the folder path, pack code, asset count, player slots, warnings and any features that rely on custom code. Test with the standard launcher using **Custom maps → Open folder…** and say what still needs live play. A ZIP is optional.
@@ -55,6 +59,7 @@ The room stays open between missions. The host owns the save. Changing difficult
 - **Start a mod** — Run `.\coop-pack.exe init MyMap.scx MyProject` in the extracted Map Kit. The [mod guide](custom/MODS.md) covers unit stats, weapon damage, starting resources, assets and testing.
 - **Link maps** — Follow the [two-mission example](custom/AGENTS.md#build-a-custom-campaign) to set mission order, briefings, branches and Easy variants.
 - **Adapt a map** — Check the [map readiness guide](custom/MAP-READINESS.md) for player slots, shared objectives and compatible endings.
+- **Repair and test a mod** — [Build the newer Map Kit](windows/README.md#build-the-map-kit-and-player-preview) to [check Classic assets](custom/MODS.md#check-and-repair-classic-art), [inspect triggers, run a local encounter and compare logs](custom/MODS.md#test-a-two-player-encounter). These commands work with the v0.3.0 player and came after its original Map Kit.
 
 ## What the downloads include
 

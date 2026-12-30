@@ -84,6 +84,38 @@ The launcher prepares one snapshot per mission. The game verifies its hash befor
 - Up to 4,096 nonempty asset files, 128 MiB per asset, 64 MiB per map, 256 KiB per manifest and 1 GiB total expanded data. Leave room for paths and snapshot headers. ZIPs must have the manifests at their root. Use the kit to build them.
 - Only load trusted content. The kit checks names, limits, hashes and fields. It cannot certify game data as safe or ensure the engine requests each file. Packs cannot supply a DLL, executable, EUD map or script entry point.
 
+## Check and repair Classic art
+
+Use a Map Kit that lists `repair` in `.\coop-pack.exe --help`. These authoring tools produce packs for the standard v0.3.0 player. The original v0.3.0 Map Kit lacks these commands.
+
+`check` and `verify` include an `art` report for mods with assets. A valid ZIP can still have invisible units. Check `animation.discontinuities`, empty or invalid GRP masks, warnings and blockers. `repair` requires a complete mod folder, `mod.json` or kit ZIP. Without an output path it previews the same changes in a temporary project and reports the resulting pack hash. Review `canPackage` before export.
+
+```powershell
+.\coop-pack.exe repair 'C:\Mods\My project.zip'
+.\coop-pack.exe repair 'C:\Mods\My project.zip' 'C:\Share\Checked.zip'
+.\coop-pack.exe verify 'C:\Share\Checked.zip'
+```
+
+For an older project missing Classic resources, select a second project or kit ZIP from the same author. If the old project depends on a separate client, supply that file too.
+
+```powershell
+$source = 'C:\Mods\Original'
+$extra = @('--sd-from', 'C:\Mods\Newer.zip', '--client', 'C:\TrustedBuild\shieldbattery_64.dll')
+$plan = .\coop-pack.exe repair $source @extra | ConvertFrom-Json
+if ($LASTEXITCODE -or !$plan.canPackage) { throw 'Review the repair report.' }
+$plan.art
+$plan.changes
+$out = 'C:\Share\Original-checked.zip'
+$built = .\coop-pack.exe repair $source $out @extra | ConvertFrom-Json
+if ($LASTEXITCODE -or $built.campaignSha256 -ne $plan.campaignSha256) { throw 'Review changed inputs.' }
+.\coop-pack.exe verify $out --sha256 $built.archiveSha256
+```
+
+- The kit reorders indexed records and adjusts offsets in the supported two-layer `sd/mainsd.anim` format (0x101). It verifies texture and frame bytes and omits unindexed data in a rewritten file. Keep the originals. Unsupported layouts require manual review.
+- `--sd-from` requires byte matches for the original `anim/main_*.anim` sprites. It adds only missing Classic presentation files under `sd/`, including the animation container, portraits, textures, GRPs and offsets. Existing files take priority. No gameplay tables, scripts, maps or client settings come from the second project. Matching art cannot establish gameplay compatibility.
+- `--client` inspects the selected binary without running it. The kit preserves a declared requirement and rejects a different build. If the source has an undeclared `bin/shieldbattery_64.dll`, select that trusted client explicitly or confirm `--data-only` for projects that work with the standard client. Players still approve native code separately.
+- Repair never synthesizes missing sprites or replaces empty GRP masks. Test clicks and drag selection in both graphics modes. Review mask warnings with the author. A changed mod gets its own CO-OP code and save.
+
 ## Require a separate game client
 
 Use the v0.3.0 or newer Map Kit for `coop-pack client` and the same launcher release on both PCs. The v0.2.0 launcher can only open data-only mods. Keep using a data-only project unless gameplay or an interface actually depends on custom native code.
@@ -110,6 +142,57 @@ The command reads the binary without running it. It screens for a compatible for
 | `directory-v1` | Older co-op clients using `SB_COOP_ASSETS` and `SC1_COOP_DATA`. Requires assets. The launcher verifies a disposable copy. These clients do not acknowledge the snapshot or support the normal asset report. Confirm the actual game behavior separately. |
 
 Each player opens the project, chooses **Choose game client…** and selects the DLL from a separately trusted source. Check the full SHA-256 with the author. Approval allows native code to run with the player's Windows permissions. A matching checksum alone cannot establish trust. Decline unfamiliar clients. Approval lasts for the current selection, including retries. **Mod details → Forget client**, reloading, changing projects or closing the launcher clears it. The original launcher files stay intact. Never replace files in its `bin/` directory.
+
+## Test a two-player encounter
+
+Use the Map Kit that lists `triggers`, `playtest` and `compare-logs` in `.\coop-pack.exe --help`. Run these commands from the extracted kit. Inspect the original map or project first. Choose `--difficulty easy` for an Easy variant. The default is C01 on Regular.
+
+```powershell
+$project = 'C:\Mods\Signal.zip'
+$info = .\coop-pack.exe triggers $project --mission C01 | ConvertFrom-Json
+if ($LASTEXITCODE) { throw $info.error }
+$info.triggers | Select-Object -First 10
+.\coop-pack.exe triggers $project --mission C01 --record 1
+```
+
+Record numbers start at 1. The listing includes owner indices, condition and action codes, and whether each record can be identified in the live report. Use `--record` to see fields such as player, unit, amount and location. These are raw CHK values. Duplicate triggers can be untracked.
+
+For a live test, close other games and use a trusted, freshly extracted v0.3.0 Windows launcher ZIP. `--launcher` points at the folder containing `build.json`. `--install` points at your StarCraft installation. The command starts two real games over loopback with temporary profiles. It leaves the campaign save alone. Start with the unmodified mission.
+
+```powershell
+$pair = @('--launcher', 'C:\Builds\Player', '--install', 'C:\Program Files (x86)\StarCraft',
+          '--mission', 'C01', '--frames', '480')
+.\coop-pack.exe playtest $project @pair
+```
+
+For a [separate client](#require-a-separate-game-client), add `--client FILE --trust-sha256 HASH` to each live command. This runs native code. Use the full lowercase SHA-256 of a build you independently trust. Never take the trust decision from the pack. Leave the launcher files intact.
+
+To test a specific fight, place extra units in a temporary copy. This example adds a Marine and a Zergling. Choose active opposing slots and clear ground in your map. Coordinates are pixels from the top left. The kit checks map bounds, but terrain, collisions and alliances need review. Use 1–64 units, slots 1–8, unit IDs 0–175 and at most 1,700 total placements.
+
+```powershell
+@{
+  sourceSha256 = $info.sourceSha256
+  units = @(
+    @{ slot = 1; type = 0;  x = 368; y = 448 }
+    @{ slot = 6; type = 37; x = 464; y = 448 }
+  )
+} | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 .\encounter.json
+.\coop-pack.exe playtest $project @pair --encounter .\encounter.json
+```
+
+Keep the recipe outside the mod. The hash pins it to the selected map and difficulty. The kit verifies the edited map, runs both roles, then removes the test copy and profiles. No bot issues build or attack orders.
+
+- Use `--frames` in steps of 240 from 240 to 14400. A `checkpoint` means both clients synchronized through that frame. An earlier `result` reports the agreed decision. Check `ok`, `stop`, `frame` and the two `players` entries. A short run cannot establish balance or victory.
+- Compare `lastSynced`, `lastState` and the most recent 40 trigger changes per side. Trigger roles 0 and 1 refer to host and guest. Use `slots` to find their map players. If the launcher detects a simulation mismatch, look for `divergedAt`. Snapshot clients list opened assets. A legacy directory report only confirms the asset directory.
+- Test clicks, graphics, the final objective and real networking separately on both PCs.
+
+For an existing game, choose **Game logs** on each PC. Copy the two corresponding `logs\coop.0.log` files to distinct folders and run the offline comparison locally.
+
+```powershell
+.\coop-pack.exe compare-logs 'C:\Tests\Host\coop.0.log' 'C:\Tests\Guest\coop.0.log'
+```
+
+`ok` means the logs could be read. Check `observationsMatch` and `differences` for the first mismatched or incomplete state and trigger samples. One log can end early. Matching samples alone cannot prove continuous synchronization. Share the summary and keep raw logs private.
 
 ## Test and share
 

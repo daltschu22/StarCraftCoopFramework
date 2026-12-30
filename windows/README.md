@@ -31,7 +31,7 @@ Use Node 24 for source tests. Set the example installation path to your own Star
 
 ```powershell
 $StarCraftFolder = 'C:\Program Files (x86)\StarCraft'
-node --test custom/mod.test.mjs windows/diagnostics.test.mjs
+node --test custom/mod.test.mjs custom/art.test.mjs custom/playtest.test.mjs windows/diagnostics.test.mjs
 .\windows\check-custom.ps1 -Release -Install $StarCraftFolder
 ```
 
@@ -60,6 +60,8 @@ $env:COOP_TEST_INSTALL = $StarCraftFolder
 $env:COOP_PACKAGE = 'release'
 node --test windows/game.test.mjs windows/network.test.mjs
 ```
+
+For authors testing a single mission, the [Map Kit playtest guide](../custom/MODS.md#test-a-two-player-encounter) covers the packaged commands for trigger inspection, placing units in a copy, running a live pair and comparing existing game logs. Only `playtest` starts StarCraft.
 
 ### Test a native extension
 

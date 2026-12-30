@@ -79,6 +79,7 @@ if ($KitDirectory) {
     $compiled = @('bin/coop-inspect.exe','bin/coop-edit-copy.exe','coop-pack.exe')
     $expected = $compiled + @('AGENTS.md','MAP-READINESS.md','MODS.md','bin/node.exe','bin/StormLib.dll',
         'custom/cli.mjs','custom/pack.mjs','custom/scenario.mjs','custom/mod.mjs','custom/client.mjs','custom/rules.mjs','custom/author.mjs',
+        'custom/art.mjs','custom/repair.mjs','custom/playtest.mjs',
         'licenses/Node.txt','licenses/STORMLIB-NOTICES.txt')
     foreach ($part in 'LICENSE-APACHE','LICENSE-MIT','package.json','node-entry.js','pkg/broodmap_wasm.js','pkg/broodmap_wasm_bg.wasm') {
         $expected += "lib/broodmap/$part"

@@ -6,6 +6,9 @@ import { exportPack, initMod, openPack, fileDigest } from './pack.mjs'
 import { inspect, readScenario } from './scenario.mjs'
 import { adapt, compareWith, details } from './author.mjs'
 import { inspectClient } from './client.mjs'
+import { inspectArt } from './art.mjs'
+import { repair } from './repair.mjs'
+import { compareLogs, testProject } from './playtest.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const reader = createRequire(import.meta.url)(join(root, 'lib/broodmap'))
@@ -15,6 +18,10 @@ const usage = [
   'coop-pack adapt <map> <edits.json> [new-map]',
   'coop-pack init <map-or-campaign-or-zip> <new-folder>',
   'coop-pack client <trusted-build/bin/shieldbattery_64.dll>',
+  'coop-pack repair <mod-or-zip> [new.zip] [--sd-from mod-or-zip] [--client file | --data-only]',
+  'coop-pack triggers <map-or-project> [--mission C01] [--difficulty regular|easy] [--record number]',
+  'coop-pack compare-logs <host-coop.0.log> <guest-coop.0.log>',
+  'coop-pack playtest <two-player-project> --launcher extracted-folder --install game-folder [--mission C01] [--difficulty regular|easy] [--frames 240] [--encounter file.json] [--client file --trust-sha256 hex]',
   'coop-pack assets <mod-folder-or-zip> <coop.0.log>',
   'coop-pack check <map-or-folder-or-campaign.json-or-mod.json-or-zip> [--title NAME]',
   'coop-pack pack <map-or-folder-or-campaign.json-or-mod.json> <new.zip> [--title NAME] [--playtest]',
@@ -93,9 +100,17 @@ async function main(args) {
   const cmd = args.shift()
   if (!cmd || ['help', '--help', '-h'].includes(cmd)) return { ok: true, usage }
   const pos = [], options = {}
+  const valueOptions = {
+    repair: ['--client', '--sd-from'],
+    triggers: ['--mission', '--difficulty', '--record'],
+    playtest: ['--launcher', '--install', '--mission', '--difficulty', '--frames', '--encounter', '--client', '--trust-sha256'],
+  }
   for (let i = 0; i < args.length; ++i) {
     const a = args[i]
     if (!a.startsWith('--')) pos.push(a)
+    else if (cmd === 'repair' && !Object.hasOwn(options, a) && a === '--data-only') options[a] = true
+    else if (Object.hasOwn(valueOptions, cmd) && !Object.hasOwn(options, a) && valueOptions[cmd].includes(a) &&
+        args[i + 1] && !args[i + 1].startsWith('--')) options[a] = args[++i]
     else if (!Object.hasOwn(options, a) && a === '--playtest' && cmd === 'pack') options[a] = true
     else if (!Object.hasOwn(options, a) && ['--details', '--solo'].includes(a) && cmd === 'inspect') options[a] = true
     else if (!Object.hasOwn(options, a) && i + 1 < args.length &&
@@ -107,13 +122,15 @@ async function main(args) {
   if (cmd === 'adapt' && [2, 3].includes(pos.length)) {
     return { ok: true, ...adapt(resolve(pos[0]), resolve(pos[1]), pos[2] && resolve(pos[2]), reader, helper) }
   }
-  if (!['inspect', 'check', 'verify', 'pack', 'init', 'assets', 'client'].includes(cmd) ||
-      pos.length !== (['pack', 'init', 'assets'].includes(cmd) ? 2 : 1)) {
+  const counts = { inspect: [1], check: [1], verify: [1], pack: [2], init: [2], assets: [2], client: [1],
+    repair: [1, 2], triggers: [1], playtest: [1], 'compare-logs': [2] }
+  if (!Object.hasOwn(counts, cmd) || !counts[cmd].includes(pos.length) || pos.some(p => !p)) {
     throw Error('Unexpected command or number of paths.')
   }
   const [input, output] = pos.map(p => resolve(p))
   if (!/^[a-z]:\\/i.test(input) || input.slice(2).includes(':')) throw Error('Use a local file or folder.')
   if (cmd === 'client') return { ok: true, client: inspectClient(input).client }
+  if (cmd === 'compare-logs') return compareLogs(input, output)
   if (cmd === 'inspect') {
     const directory = lstatSync(input).isDirectory()
     if (directory && (options['--before'] || options['--details'])) throw Error('Use a single map for details or comparison.')
@@ -128,12 +145,19 @@ async function main(args) {
   if (options['--sha256'] !== undefined && options['--sha256'].toLowerCase() !== sha) throw Error('ZIP checksum mismatch.')
   const pack = openPack(input, reader, helper, options['--title'])
   try {
+    if (cmd === 'playtest' || cmd === 'triggers') return await testProject(cmd, pack, options, reader, helper, assetReport)
+    if (cmd === 'repair') {
+      const result = repair(pack, output, options, reader, helper, describe)
+      if (output && !result.canPackage) return { ok: false, ...result, error: result.art.blockers.join(' ') }
+      return { ok: true, ...result, output, archiveSha256: output && await fileDigest(output) }
+    }
     if (cmd === 'assets') return assetReport(pack, output)
     if (cmd === 'init') {
       initMod(pack, output, reader, helper)
       return { ok: true, ...describe(openPack(output, reader, helper)), output }
     }
     const info = describe(pack)
+    if (pack.assets && ['check', 'verify'].includes(cmd)) info.art = inspectArt(pack.assets)
     if (info.needsEndings && cmd !== 'verify' && !options['--playtest']) {
       return { ok: false, ...info, error: 'Each human needs Victory and Defeat actions. For an unfinished test only, pack with --playtest.' }
     }

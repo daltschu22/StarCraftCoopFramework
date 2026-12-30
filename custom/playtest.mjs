@@ -1,0 +1,275 @@
+// Local authoring only. Use the released launcher's normal room protocol
+// with separate disposable profiles. Never start a program from a map.
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { tmpdir } from 'node:os'
+import { extname, join, resolve } from 'node:path'
+import { createInterface } from 'node:readline'
+import { isDeepStrictEqual } from 'node:util'
+import { encounter, triggerReport } from './author.mjs'
+import { inspectClient } from './client.mjs'
+import { initMod, loadPack } from './pack.mjs'
+
+function requireTest(ok, message) {
+  if (!ok) throw Error(message)
+}
+
+// Offline logs contain observations, not the live session's sync stamps.
+// Compare each stream separately and never print text from a game log.
+export function observations(log) {
+  const streams = { STATE: [], TRIG: [] }
+  for (const match of log.matchAll(/\[INFO\] SC1_COOP_(STATE|TRIG) ([^\r\n]*)/g)) {
+    const [, kind, value] = match
+    requireTest(value.length <= 262144 && streams[kind].length < 200000, 'Too many or oversized observations.')
+    let frame
+    if (kind === 'STATE') {
+      try { frame = JSON.parse(value)?.frame } catch { throw Error('Invalid state observation.') }
+    } else {
+      const fields = /^(\d+) \d+ \d+ [0-9a-f]{8} \d+ \d+ \d+ \d+$/.exec(value)
+      requireTest(fields, 'Invalid trigger observation.')
+      frame = Number(fields[1])
+    }
+    requireTest(Number.isSafeInteger(frame) && frame >= 0, 'Invalid observation frame.')
+    streams[kind].push({ frame, digest: createHash('sha256').update(value).digest('hex') })
+  }
+  requireTest(streams.STATE.length, 'No game state observations found. Choose a co-op game log.')
+  return streams
+}
+
+export function compareObservations(host, guest) {
+  const differences = []
+  const counts = {}
+  for (const kind of ['STATE', 'TRIG']) {
+    const a = host[kind], b = guest[kind]
+    let i = 0
+    while (i < a.length && i < b.length && a[i].digest === b[i].digest) i++
+    counts[kind] = { host: a.length, guest: b.length, matched: i }
+    if (i < a.length || i < b.length) {
+      differences.push({ kind, observation: i + 1, reason: !a[i] || !b[i] ? 'incomplete' : 'different',
+        lastMatchingFrame: a[i - 1]?.frame ?? null, hostFrame: a[i]?.frame ?? null, guestFrame: b[i]?.frame ?? null })
+    }
+  }
+  return { ok: true, observationsMatch: !differences.length, counts, differences }
+}
+
+export function compareLogs(...paths) {
+  return compareObservations(...paths.map(path => {
+    requireTest(/^[a-z]:\\/i.test(path) && !path.slice(2).includes(':') && /\.log$/i.test(path),
+      'Select two local game logs.')
+    const file = lstatSync(path)
+    requireTest(file.isFile() && file.size <= 64 * 1024 * 1024, 'Choose game logs up to 64 MiB each.')
+    return observations(readFileSync(path, 'utf8'))
+  }))
+}
+
+function pathOption(options, key) {
+  const path = options[key] && resolve(options[key])
+  requireTest(path && /^[a-z]:\\/i.test(path) && !path.slice(2).includes(':'), 'Supply a local path for ' + key)
+  return path
+}
+
+function selection(pack, options) {
+  const mission = options['--mission'] ?? 'C01'
+  const difficulty = options['--difficulty'] ?? 'regular'
+  const map = pack.maps.get(mission)
+  const variant = map && ['regular', 'easy'].includes(difficulty) && map[difficulty]
+  requireTest(variant, 'Choose an existing mission and difficulty, for example C01 regular.')
+  return { mission, difficulty, variant }
+}
+
+// Only explicitly selected fields enter the JSON report. No invitation,
+// credentials, game paths, raw logs or map text are included.
+function observe(stats, msg) {
+  switch (msg.type) {
+    case 'assets': stats.snapshotConfirmed = true; break
+    case 'clientData': stats.directoryReports++; break
+    case 'playing': stats.playing = true; break
+    case 'synced':
+      requireTest(msg.frame === stats.samples * 240, 'Missing sync checkpoint.')
+      stats.lastSynced = msg.frame
+      stats.samples++
+      break
+    case 'trigger': {
+      const { frame, record, role, cursor } = msg
+      stats.triggerChanges++
+      if (stats.recentTriggers.length === 40) stats.recentTriggers.shift()
+      stats.recentTriggers.push({ frame, record, role, cursor })
+      break
+    }
+    case 'state': {
+      const { frame, minerals, gas, players } = msg
+      stats.lastState = { frame, minerals, gas, players }
+      break
+    }
+    case 'failure': {
+      const mismatch = /simulations diverged at frame (\d+)/.exec(msg.message)
+      if (mismatch) stats.divergedAt = Number(mismatch[1])
+      stats.failure = /^[A-Z0-9_]{1,48}$/.test(msg.code) ? msg.code : 'LAUNCHER'
+      throw Error(stats.role + (mismatch ? ' diverged at frame ' + mismatch[1] : ' failed during ' + stats.phase +
+        ' (' + stats.failure + '). Check StarCraft, launcher version, client and pack.'))
+    }
+  }
+}
+
+function startSide(launcher, work, role) {
+  const base = join(work, role)
+  mkdirSync(base)
+  const env = { ...process.env, LOCALAPPDATA: base, SB_GAME_BACKGROUND: '1' }
+  delete env.COOP_TEST_PROFILE
+  delete env.NODE_OPTIONS
+  delete env.NODE_PATH
+  const child = spawn(process.execPath, ['--no-warnings', 'runtime/launcher.mjs'], {
+    cwd: launcher, env, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'],
+  })
+  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
+  const closed = once(child, 'close').catch(() => [-1])
+  child.stdin.on('error', () => {}) // A closed pipe is reported by the reader.
+  const stats = { role, phase: 'startup', samples: 0, lastSynced: null, triggerChanges: 0,
+    recentTriggers: [], playing: false, snapshotConfirmed: false, directoryReports: 0 }
+  return {
+    stats,
+    send(action, fields = {}) { child.stdin.write(JSON.stringify({ action, ...fields }) + '\n') },
+    async wait(phase, accept = m => m.type === phase, timeout = 180000) {
+      stats.phase = phase
+      let timer
+      const limit = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(Error(role + ' timed out during ' + phase)), timeout)
+      })
+      async function readUntilAccepted() {
+        for (;;) {
+          const { done, value } = await lines.next()
+          requireTest(!done, role + ' launcher stopped during ' + phase)
+          const msg = JSON.parse(value)
+          observe(stats, msg)
+          if (accept(msg)) return msg
+        }
+      }
+      try { return await Promise.race([readUntilAccepted(), limit]) }
+      finally { clearTimeout(timer) }
+    },
+    async close() {
+      // Closing the input asks the launcher to shut down its own game.
+      // Bound cleanup if this particular worker becomes unresponsive.
+      child.stdin.end()
+      const timeout = setTimeout(() => child.kill(), 30000)
+      try {
+        const [exit] = await closed
+        requireTest(exit === 0, role + ' launcher did not exit cleanly.')
+      } finally { clearTimeout(timeout) }
+    },
+    assetLog() {
+      const dir = join(base, 'StarCraft Co-op', 'GameLogs')
+      const names = readdirSync(dir)
+      requireTest(names.length === 1, 'Missing or ambiguous game log.')
+      return join(dir, names[0], 'logs', 'coop.0.log')
+    },
+  }
+}
+
+function approvedClient(pack, options) {
+  const required = pack.mod?.client
+  if (!required && !options['--client'] && !options['--trust-sha256']) return
+  requireTest(required && options['--client'] && options['--trust-sha256'] === required.sha256,
+    'For a client mod only, explicitly supply --client and an independently trusted full --trust-sha256.')
+  const file = pathOption(options, '--client')
+  requireTest(isDeepStrictEqual(inspectClient(file).client, required), 'Different game client.')
+  return file
+}
+
+async function paired(sides, config, mission, difficulty, slots, frames) {
+  const [host, guest] = sides
+  host.send('host', { ...config, mission, difficulty, ip: '127.0.0.1' })
+  const { invite } = await host.wait('hosting')
+  guest.send('join', { ...config, invite })
+  const briefs = await Promise.all(sides.map(s => s.wait('briefing')))
+  requireTest(briefs.every((b, i) => b.role === i && b.id === mission && b.difficulty === difficulty &&
+    b.round === briefs[0].round && isDeepStrictEqual(b.slots, slots) && isDeepStrictEqual(b.brief, briefs[0].brief)),
+  'Briefing or slot mismatch.')
+  for (const s of sides) s.send('ready', { round: briefs[0].round })
+  const ends = await Promise.all(sides.map(s => s.wait('game',
+    m => m.type === 'result' || m.type === 'synced' && m.frame === frames, 180000 + frames * 100)))
+  requireTest(sides.every(s => s.stats.playing) && isDeepStrictEqual(ends[0], ends[1]),
+    'The players did not reach the same checkpoint or result.')
+  if (ends[0].type === 'synced') return { stop: 'checkpoint', frame: frames }
+  requireTest(ends[0].trace !== 'unknown', 'Game ended with an unverified result.')
+  for (const s of sides) s.send('return')
+  const results = await Promise.all(sides.map(s => s.wait('complete')))
+  requireTest(results[0].kind === results[1].kind && results[0].next === results[1].next,
+    'The two launchers disagreed on the outcome.')
+  return { stop: 'result', frame: ends[0].frame, decision: results[0].kind, next: results[0].next }
+}
+
+export async function testProject(cmd, pack, options, reader, helper, assetReport) {
+  const { mission, difficulty, variant } = selection(pack, options)
+  const summary = { mission, difficulty, slots: variant.slots, warnings: variant.warnings }
+  if (cmd === 'triggers') {
+    return { ok: true, ...summary, ...triggerReport(variant, options['--record'], reader, helper) }
+  }
+  const solo = variant.slots.length === 1
+  const frames = Number(options['--frames'] ?? 240)
+  requireTest(!solo && Number.isInteger(frames) && frames >= 240 && frames <= 14400 && frames % 240 === 0,
+    'Choose a two-player mission and 240 to 14400 frames in steps of 240.')
+  const launcher = pathOption(options, '--launcher')
+  const install = pathOption(options, '--install')
+  requireTest(lstatSync(launcher).isDirectory() && existsSync(join(launcher, 'build.json')) &&
+    existsSync(join(launcher, 'runtime', 'launcher.mjs')), 'Choose an extracted, trusted Windows launcher ZIP.')
+  const client = approvedClient(pack, options)
+  const work = mkdtempSync(join(tmpdir(), 'coop-playtest-'))
+  const sides = []
+  const report = { ...summary, requestedFrames: frames, sourcePack: pack.digest, players: [] }
+  try {
+    const project = join(work, 'project')
+    initMod(pack, project, reader, helper)
+    if (options['--encounter']) {
+      const copy = join(work, 'encounter' + extname(variant.name))
+      report.encounter = encounter(variant, pathOption(options, '--encounter'), copy, reader, helper)
+      copyFileSync(copy, join(project, variant.name))
+    }
+    const staged = loadPack(project, reader, helper)
+    report.testPack = staged.digest
+    const config = { install, archive: '', muted: true, width: 736, height: 608 }
+    try {
+      for (const role of ['host', 'guest']) {
+        const side = startSide(launcher, work, role)
+        sides.push(side)
+        report.players.push(side.stats)
+      }
+      const selected = await Promise.all(sides.map(async side => {
+        const home = await side.wait('home')
+        requireTest(!home.custom && !home.campaigns.length, 'Expected an isolated launcher profile.')
+        side.send('select', { file: project })
+        const choice = await side.wait('home')
+        requireTest(choice.custom && !choice.solo && choice.packCode === staged.digest.slice(0, 10),
+          'Launcher opened a different project.')
+        if (client) {
+          requireTest(choice.clientPack === staged.digest && choice.clientHash === staged.mod.client.sha256,
+            'Client requirement changed.')
+          side.send('client', { file: client, pack: choice.clientPack })
+          requireTest((await side.wait('home')).clientApproved, 'Client approval failed.')
+        }
+        return choice
+      }))
+      requireTest(selected[0].multiplayer === selected[1].multiplayer, 'Different CO-OP codes.')
+      report.app = selected[0].version
+      report.coop = selected[0].multiplayer
+      Object.assign(report, await paired(sides, config, mission, difficulty, variant.slots, frames))
+    } finally {
+      const closed = await Promise.allSettled(sides.map(s => s.close()))
+      if (closed.some(c => c.status === 'rejected')) report.cleanupWarning = 'A launcher stopped unexpectedly.'
+    }
+    if (staged.assets && staged.mod.client?.api !== 'directory-v1') {
+      for (const side of sides) {
+        requireTest(side.stats.snapshotConfirmed, 'Missing asset receipt.')
+        const { opened, total, requested } = assetReport(staged, side.assetLog())
+        side.stats.assets = { opened, total, requested }
+      }
+    }
+    return { ok: true, ...report }
+  } catch (error) {
+    return { ok: false, ...report, error: error.message }
+  } finally {
+    rmSync(work, { recursive: true, force: true, maxRetries: 5 })
+  }
+}

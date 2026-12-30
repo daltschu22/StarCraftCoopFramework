@@ -12,6 +12,8 @@ For an existing project, follow [the agent checklist](custom/AGENTS.md#share-an-
 2. Build the tools with `.\windows\build-custom.ps1 -KitOnly` or use the extracted Map Kit. Run `coop-pack.exe check` on the original and clean folders. Compare the full `campaignSha256` digests, asset counts, player slots and warnings. Packing a ZIP is optional. Confirm checksum failures with the author before updating any asset list.
 3. Test with the same mod-capable launcher on both sides. Use **Custom maps → Open folder…** on the shared directory. Verify the displayed pack codes and in-game behavior. From this checkout, [the project audit](windows/README.md#scenario-mod-checks) can run a local pair. For snapshot clients, use the kit's `assets` command to check which files the game opened. Verify legacy directory clients in game. Report any behavior supplied by a separate client that still needs source support.
 
+For older projects with custom graphics, [preview asset repairs](custom/MODS.md#check-and-repair-classic-art) on the original before stripping any client files. Compare the repaired ZIP with its preview and confirm each source map hash is unchanged. Use [the encounter tools](custom/MODS.md#test-a-two-player-encounter) for controlled pairs, trigger records and offline log comparisons. Keep test recipes and raw logs out of distributed projects.
+
 ## Build a custom campaign
 
 When the user wants to link existing maps, start with the [two-mission example](custom/AGENTS.md#build-a-custom-campaign). The framework can load custom campaigns independently of the community pack.

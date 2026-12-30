@@ -95,6 +95,88 @@ export function compareWith(before, data, reader, helper) {
   return { sourceSha256: hash, ...compare(source.data, data) }
 }
 
+// One-based map records. Raw owner/condition/action codes stay distinct
+// from the two human roles used in the live observer.
+export function triggerReport(variant, record, reader, helper) {
+  const { data } = readScenario(variant.path, reader, helper)
+  requireThat(data, 'Use an ordinary map without EUD triggers.')
+  const { triggers } = sections(data)
+  const selected = record === undefined ? undefined : Number(record)
+  requireThat(selected === undefined || Number.isInteger(selected) && selected >= 1 &&
+    selected <= triggers.length, 'Choose an existing one-based trigger record.')
+  const observed = new Set([...variant.records.values()].map(v => Number(v.record)))
+  const list = []
+  for (const [index, t] of triggers.entries()) {
+    if (selected !== undefined && index + 1 !== selected) continue
+    const conditions = [], ops = []
+    for (let p = 0; p < 320 && t[p + 15]; p += 20) {
+      conditions.push({ kind: t[p + 15], disabled: !!(t[p + 17] & 2), player: t.readUInt32LE(p + 4),
+        unit: t.readUInt16LE(p + 12), comparison: t[p + 14], amount: t.readUInt32LE(p + 8),
+        location: t.readUInt32LE(p), resource: t[p + 16] })
+    }
+    for (let p = 320; p < 2368 && t[p + 26]; p += 32) {
+      ops.push({ kind: t[p + 26], disabled: !!(t[p + 28] & 2), player: t.readUInt32LE(p + 16),
+        unit: t.readUInt16LE(p + 24), modifier: t[p + 27], value: t.readUInt32LE(p + 20),
+        location: t.readUInt32LE(p), string: t.readUInt32LE(p + 4), time: t.readUInt32LE(p + 12) })
+    }
+    list.push({ record: index + 1, disabled: !!(t[2368] & 8), tracked: observed.has(index + 1),
+      ownerIndices: [...t.subarray(2372, 2399)].flatMap((v, i) => v ? [i] : []),
+      conditions: selected ? conditions : conditions.map(c => c.kind),
+      actions: selected ? ops : ops.map(a => a.kind) })
+  }
+  return { sourceSha256: variant.hash, triggerCount: triggers.length, triggers: list }
+}
+
+// Change only a disposable map copy. Keep placement serials unique and
+// leave every existing unit, trigger, branch and start location in place.
+export function addUnits(input, rows) {
+  const data = Buffer.from(input)
+  const { parts } = sections(data)
+  const dim = parts.get('DIM '), owners = parts.get('OWNR'), units = parts.get('UNIT')
+  const existing = placements(units)
+  requireThat(dim?.length === 4 && owners?.length === 12, 'Missing dimensions or player slots.')
+  requireThat(Array.isArray(rows) && rows.length >= 1 && rows.length <= 64 && existing.length + rows.length <= 1700,
+    'Use 1 to 64 additional units and at most 1700 placements.')
+  const used = new Set(existing.map(u => u.readUInt32LE(0)))
+  const added = Buffer.alloc(rows.length * 36)
+  let serial = 1
+  for (const [i, row] of rows.entries()) {
+    fields(row, ['slot', 'type', 'x', 'y'])
+    const { slot, type, x, y } = row
+    requireThat([slot, type, x, y].every(Number.isInteger) && slot >= 1 && slot <= 8 &&
+      [5, 6].includes(owners[slot - 1]) && type >= 0 && type < 176 &&
+      x >= 0 && x < dim.readUInt16LE(0) * 32 && y >= 0 && y < dim.readUInt16LE(2) * 32,
+    'Use active slots, unit IDs 0-175 and pixel coordinates inside the map.')
+    while (used.has(serial)) serial++
+    const at = i * 36
+    added.writeUInt32LE(serial++, at)
+    added.writeUInt16LE(x, at + 4)
+    added.writeUInt16LE(y, at + 6)
+    added.writeUInt16LE(type, at + 8)
+    added[at + 16] = slot - 1
+  }
+  const offset = units.byteOffset - data.byteOffset
+  data.writeUInt32LE(units.length + added.length, offset - 4)
+  const end = offset + units.length
+  return Buffer.concat([data.subarray(0, end), added, data.subarray(end)])
+}
+
+export function encounter(variant, recipeFile, output, reader, helper) {
+  const recipe = JSON.parse(read(recipeFile, 65536).toString('utf8').replace(/^\uFEFF/, ''))
+  fields(recipe, ['sourceSha256', 'units'])
+  requireThat(recipe.sourceSha256 === variant.hash && digest(mapFile(variant.path)) === variant.hash,
+    'Encounter map changed. Check the selected mission and difficulty.')
+  const { data } = readScenario(variant.path, reader, helper)
+  requireThat(data, 'Use an ordinary map without EUD triggers.')
+  const revised = addUnits(data, recipe.units)
+  const chk = output + '.chk'
+  writeFileSync(chk, revised, { flag: 'wx' })
+  execFileSync(join(dirname(helper), 'coop-edit-copy.exe'), [variant.path, chk, output],
+    { timeout: 30000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+  requireThat(readScenario(output, reader, helper).data?.equals(revised), 'Could not verify encounter placements.')
+  return { sourceSha256: variant.hash, units: recipe.units, mapSha256: digest(mapFile(output)) }
+}
+
 function edit(original, recipe) {
   const data = Buffer.from(original)
   const { parts, triggers } = sections(data)

@@ -8,6 +8,13 @@ For a solo scenario, gameplay edits or custom assets, start with [Build a scenar
 
 ## Share an existing mod folder
 
+For custom graphics or an older standalone project, start with [Check and repair Classic art](MODS.md#check-and-repair-classic-art). Use a Map Kit whose `coop-pack.exe --help` lists `repair`, `triggers` and `playtest`. The v0.3.0 player can open the resulting ZIP. Its original Map Kit predates these commands.
+
+1. Run `coop-pack.exe repair SOURCE` for a preview. Check `art.blockers`, `art.warnings`, `art.masks` and `canPackage`. Use `--sd-from OTHER` only with a matching version of the same author's art. Missing art cannot be generated from a checksum.
+2. If native behavior is required, supply `--client FILE` explicitly. Preserve the original game client and keep it separate from the ZIP. Never infer player consent from the project. Use `--data-only` only when the bundled launcher client provides all required behavior.
+3. With the same inputs, supply a new ZIP path after SOURCE. Compare the preview and final `campaignSha256`. Verify the output with `coop-pack.exe verify OUTPUT --sha256 ARCHIVE_HASH`. Report files added, assets repaired, remaining warnings, required client and any unverified features.
+4. [Inspect triggers and playtest](MODS.md#test-a-two-player-encounter) on isolated profiles. Report mission, slots, difficulty, last synchronized frame and outcome. Distinguish a checkpoint from a win. Test both graphics modes where available, selection, attacks, portraits and objectives. Keep DLLs, game logs and test recipes out of the ZIP.
+
 Both players install the same mod-capable launcher once. For ordinary projects the author sends only data. The recipient can use **Custom maps → Open folder…** on the parent directory. The map kit is optional for players.
 
 First check whether the project needs a custom client. If it does, use the v0.3.0 or newer launcher and Map Kit. Follow [Require a separate game client](MODS.md#require-a-separate-game-client). For new gameplay or overlays, start with [the Rust example](https://github.com/daltschu22/StarCraftModFramework/blob/v0.3.0/custom/extensions/README.md). Preserve the declaration on export and report the API, full checksum and required launcher version. Keep the DLL outside the mod and leave approval to each player. Never drop a client requirement to make a pack pass validation. Use the data-only steps below only for projects that work with the bundled client.

@@ -45,7 +45,8 @@ function Export-CoopDirectory([string]$Source,[string]$Name) {
     $info[$Name] = $zip
     $info["$Name-SHA256"] = (Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant()
 }
-$toolFiles = @('custom/cli.mjs','custom/pack.mjs','custom/scenario.mjs','custom/mod.mjs','custom/client.mjs','custom/rules.mjs','custom/author.mjs')
+$toolFiles = @('custom/cli.mjs','custom/pack.mjs','custom/scenario.mjs','custom/mod.mjs','custom/client.mjs','custom/rules.mjs','custom/author.mjs',
+    'custom/art.mjs','custom/repair.mjs','custom/playtest.mjs')
 if ($standalone) {
     foreach ($dir in @('bin','licenses','lib\broodmap\pkg')) {
         $null = New-Item -ItemType Directory -Force -Path "$kit\$dir"
