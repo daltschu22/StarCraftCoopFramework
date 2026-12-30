@@ -81,6 +81,71 @@ fn bounded_staged_edits_read_back_without_modifying_the_snapshot() {
 }
 
 #[test]
+fn exact_stun_is_staged_in_call_order_and_respects_independent_disables() {
+    let mut units = fixture();
+    units.get_mut(&2).unwrap().disabled = true;
+    units.insert(
+        4,
+        UnitState {
+            building: true,
+            ..units[&1]
+        },
+    );
+    units.insert(
+        5,
+        UnitState {
+            invincible: true,
+            ..units[&1]
+        },
+    );
+    let doc = serde_json::json!({"api":1,"requires":["stun-control","orders"],"source":r#"
+        return function(f,g)
+            if f==0 then
+                if g.set_stun(4,0) or g.set_stun(5,2) or g.set_stun(99,0) then invalid() end
+                g.stun(3,1)
+                if g.unit(3).stun_ticks~=3 then lost_timer() end
+                if not g.set_stun(3,1) or g.unit(3).stun_ticks~=1 then shorten() end
+                g.set_stun(1,0)
+                g.stun(1,12)
+                if g.order(1,'stop') or not g.unit(1).disabled then premature() end
+            else
+                if g.unit(3).stun_ticks~=1 or g.order(3,'stop') then early() end
+                if not g.set_stun(3,0) or g.unit(3).disabled or not g.order(3,'stop') then late() end
+                g.set_stun(2,0)
+                if not g.unit(2).disabled or g.order(2,'stop') then other_disable() end
+            end
+        end"#});
+    let mut vm = Script::load(&serde_json::to_vec(&doc).unwrap()).unwrap();
+    let edits = vm.step_with_units(0, |_| 0, &units).unwrap().unit_writes;
+    assert_eq!(units[&3].stun_ticks, 3);
+    assert_eq!(edits.len(), 2);
+    for (id, edit) in edits {
+        edit.apply(units.get_mut(&id).unwrap());
+    }
+    assert_eq!(units[&1].stun_ticks, 12);
+    assert_eq!(units[&3].stun_ticks, 1);
+    let next = vm.step_with_units(5, |_| 0, &units).unwrap();
+    assert!(next.orders.contains_key(&3));
+    next.unit_writes[&3].apply(units.get_mut(&3).unwrap());
+    assert_eq!(units[&3].stun_ticks, 0);
+    assert_eq!(units[&3].air_cooldown, 60);
+}
+
+#[test]
+fn exact_stun_requires_support_and_rejects_bad_arguments_before_commit() {
+    let units = fixture();
+    let mut legacy = script("return function(f,g) if g.set_stun then bad() end end");
+    legacy.step_with_units(0, |_| 0, &units).unwrap();
+    for value in ["-1", "256", "0.5", "false", "nil"] {
+        let doc = serde_json::json!({"api":1, "requires":["stun-control","soft-edits"],
+            "source":format!("return function(f,g) g.set_stun(3,0) g.set_stun(99,{value}) end")});
+        let mut vm = Script::load(&serde_json::to_vec(&doc).unwrap()).unwrap();
+        assert!(vm.step_with_units(0, |_| 0, &units).is_err());
+        assert_eq!(units[&3].stun_ticks, 3);
+    }
+}
+
+#[test]
 fn handles_retire_and_are_never_reissued_even_when_engine_tags_wrap() {
     let mut h = Handles::default();
     let mut live = BTreeMap::from([(12, ()), (5, ())]);

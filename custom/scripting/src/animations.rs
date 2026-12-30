@@ -3,7 +3,10 @@
 use super::{Effects, MAX_WRITES, Units, number, units::id};
 use mlua::{Error, Result, Scope, Table, Value};
 use serde::Serialize;
-use std::{cell::RefCell, collections::BTreeMap};
+use std::{
+    cell::RefCell,
+    collections::{BTreeMap, BTreeSet},
+};
 
 pub const ISCRIPT: &str = "scripts/iscript.bin";
 pub const ISCRIPT_SD: &str = "sd/scripts/iscript.bin";
@@ -25,6 +28,7 @@ struct Entry {
 pub struct Animations {
     scripts: BTreeMap<u16, Entry>,
     headers: BTreeMap<u16, u16>,
+    skipped: BTreeSet<u16>,
 }
 
 fn word(data: &[u8], i: usize) -> Option<u16> {
@@ -32,11 +36,44 @@ fn word(data: &[u8], i: usize) -> Option<u16> {
 }
 
 impl Animations {
+    /// Installed game data must use the known layout throughout.
     pub fn parse(data: &[u8]) -> Result<Self> {
-        Self::checked(data)
+        Self::checked(data, false)
             .ok_or_else(|| Error::runtime("Invalid iscript.bin animation table or start offset"))
     }
-    fn checked(data: &[u8]) -> Option<Self> {
+
+    /// Packs can also contain private lookup tables. Ignore only entries
+    /// with an unknown layout. Never interpret their payload as offsets.
+    pub fn parse_pack(data: &[u8]) -> Result<Self> {
+        Self::checked(data, true)
+            .ok_or_else(|| Error::runtime("Invalid iscript.bin animation table or start offset"))
+    }
+
+    pub fn skipped(&self) -> &BTreeSet<u16> {
+        &self.skipped
+    }
+
+    pub fn warning(&self) -> Option<String> {
+        let n = self.skipped.len();
+        if n == 0 {
+            return None;
+        }
+        let mut ids = self
+            .skipped
+            .iter()
+            .take(12)
+            .map(u16::to_string)
+            .collect::<Vec<_>>()
+            .join(", ");
+        if n > 12 {
+            ids.push_str(", ...");
+        }
+        Some(format!(
+            "game.play skipped {n} unsupported iscript.bin entries ({ids})."
+        ))
+    }
+
+    fn checked(data: &[u8], allow_custom: bool) -> Option<Self> {
         if data.len() > LIMIT {
             return None;
         }
@@ -44,9 +81,10 @@ impl Animations {
         let mut cursor = directory;
         let mut scripts = BTreeMap::new();
         let mut headers = BTreeMap::new();
+        let mut skipped = BTreeSet::new();
         let mut reserved = vec![false; directory];
         reserved.get_mut(..2)?.fill(true);
-        while scripts.len() <= 4096 {
+        while scripts.len() + skipped.len() <= 4096 {
             let id = word(data, cursor)?;
             let header = word(data, cursor + 2)?;
             cursor += 4;
@@ -64,23 +102,31 @@ impl Animations {
                         }
                     }
                 }
-                return Some(Self { scripts, headers });
+                return Some(Self {
+                    scripts,
+                    headers,
+                    skipped,
+                });
             }
-            let p = header as usize;
-            if data.get(p..p + 4)? != b"SCPE" || word(data, p + 6)? != 0 {
+            if scripts.contains_key(&id) || skipped.contains(&id) {
                 return None;
             }
+            let p = header as usize;
+            // Even skipped rows need a distinct, in-bounds header. Keep
+            // those bytes off limits to every standard animation start.
+            let prefix = data.get(p..p + 8)?;
             // SCPE types encode the size of the animation array, not
             // necessarily the index of the last nonzero animation.
-            let count = match word(data, p + 4)? {
-                0 | 1 => 2,
-                2 => 4,
-                12 | 13 => 14,
-                14 | 15 => 16,
-                20 | 21 => 22,
-                23 => 24,
-                24 => 26,
-                26 | 27 => 28,
+            let count = match (&prefix[..4], word(prefix, 4)?, word(prefix, 6)?) {
+                (b"SCPE", 0 | 1, 0) => 2,
+                (b"SCPE", 2, 0) => 4,
+                (b"SCPE", 12 | 13, 0) => 14,
+                (b"SCPE", 14 | 15, 0) => 16,
+                (b"SCPE", 20 | 21, 0) => 22,
+                (b"SCPE", 23, 0) => 24,
+                (b"SCPE", 24, 0) => 26,
+                (b"SCPE", 26 | 27, 0) => 28,
+                _ if allow_custom => 0,
                 _ => return None,
             };
             let h = reserved.get_mut(p..p + 8 + 2 * count)?;
@@ -88,12 +134,14 @@ impl Animations {
                 return None;
             }
             h.fill(true);
+            if count == 0 {
+                skipped.insert(id);
+                continue;
+            }
             let starts = (0..count)
                 .map(|i| word(data, p + 8 + i * 2))
                 .collect::<Option<Vec<_>>>()?;
-            if scripts.insert(id, Entry { header, starts }).is_some() {
-                return None;
-            }
+            scripts.insert(id, Entry { header, starts });
             headers.insert(header, id);
         }
         None

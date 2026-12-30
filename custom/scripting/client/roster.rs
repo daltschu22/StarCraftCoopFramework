@@ -207,7 +207,7 @@ impl Roster {
                 }
                 raw.ground_cooldown = raw.ground_cooldown.max(edit.delay);
                 raw.air_cooldown = raw.air_cooldown.max(edit.delay);
-                raw.maelstrom_timer = raw.maelstrom_timer.max(edit.stun_ticks);
+                raw.maelstrom_timer = edit.stun_after(raw.maelstrom_timer);
                 if let Some(sprite) = u.sprite() {
                     if let Some(pose) = edit.pose
                         && let Some(image) = sprite.main_image()

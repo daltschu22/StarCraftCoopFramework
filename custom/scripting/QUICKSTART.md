@@ -14,6 +14,20 @@ Check `.\coop-pack.exe --help`. These instructions use a kit that lists `script`
 
 Expect the first unit edit at frame 34, 240 frames of animation in the second example and two accepted actions with two rejected in the third. Rehearsal starts at frame zero. It runs the script against the supplied state and cannot predict engine combat or camera placement.
 
+## Check timing and script cost
+
+With the v0.4.1 Map Kit, run the short recovery example.
+
+```powershell
+$run = .\scmod-script.exe check .\examples\recovery.lua 13 --config .\examples\recovery.json --units .\examples\units.json | ConvertFrom-Json
+$run.unitEvents
+$run.instructions
+```
+
+The unit starts stunned. On frame 13 the script calls `game.set_stun(id, 0)` and requests movement. Add `"stun-control"` to your config's `requires` list to set or clear the timer. `game.stun` still only extends it. A different disable can keep the unit from moving.
+
+Use a fixture resembling your busiest fight. Read `peak`, `peakFrame` and `limit` under `instructions`. The checker counts blocks of 500 Lua instructions, so a short example can show zero. The limit is still 50,000 per frame. Check the same fields under `script.instructions` in the kit's pack preview and live asset reports.
+
 ## Turn an existing map into a scripted ZIP
 
 Start from a compatible map, campaign, editable mod folder or verified kit ZIP. Set these paths for your files. Pick a ZIP name that does not exist, outside the project. This example grants P1 25 minerals and draws a timer.
@@ -27,6 +41,9 @@ if (!$plan.ok -or !$plan.canPackage) { throw 'Inspect the script and art report.
 $plan.missions
 $plan.packCode
 $plan.script
+$plan.script.warnings
+$plan.script.skippedAnimations
+$plan.script.instructions
 $plan.art.warnings
 $built = .\coop-pack.exe script $source $zip --lua $lua | ConvertFrom-Json
 if (!$built.ok -or $plan.campaignSha256 -ne $built.campaignSha256) { throw 'Review the changed project.' }
@@ -55,7 +72,7 @@ $lua = '.\examples\radio.lua'
 $zip = 'C:\Share\Radio.zip'
 ```
 
-The tool finds image files in the project automatically. Use lowercase filenames containing letters, digits, underscores or hyphens followed by `.png`. A sprite sheet must divide into equal cells. The example changes its four-frame portrait every six simulation frames. See the [full API and limits](https://github.com/daltschu22/StarCraftModFramework/blob/feature/mod-scripting/custom/scripting/README.md).
+The tool finds image files in the project automatically. Use lowercase filenames containing letters, digits, underscores or hyphens followed by `.png`. A sprite sheet must divide into equal cells. The example changes its four-frame portrait every six simulation frames. See the [full API and limits](https://github.com/daltschu22/StarCraftModFramework/blob/v0.4.1/custom/scripting/README.md).
 
 ## Preview a player-specific briefing
 
@@ -79,9 +96,11 @@ The P2 order arrives at frame 30 and sets a target of (520,360). P1's request is
 
 Use a JSON config alongside the source to opt in. For example, `{"requires":["orders","damage","appearance","soft-edits"]}` lets you direct units, filter damage and control their facing and elevation. For game animations also add `animations`. Keep matching animation data in `assets/scripts/iscript.bin` and any SD override. A bad table or incompatible unit can break a game. Check live results on both clients.
 
+The v0.4.1 checker lists nonstandard animation headers in `skippedAnimations`. Valid entries remain available. `game.play` returns false for a skipped entry. Rebuild any skipped tables your script needs. Bad offsets, overlaps and mismatched SD files still block loading.
+
 For a voice line, add `sound` and `hud` to `requires`. Add `"sounds":["line.wav"]` at the top level of the config. Put the file in `assets/scmod/sound/`. Use `ui.only(2)`, `ui.sound("line.wav",80)` and `ui.sound_frames("line.wav")` to play a timed line for P2. A standalone check needs `--sounds PATH_TO_SOUND_FOLDER`. The kit reads the folder while building a ZIP. `ui.stop_sound("line.wav")` ends a line early.
 
-The [API reference](https://github.com/daltschu22/StarCraftModFramework/blob/feature/mod-scripting/custom/scripting/README.md) has the capability names, limits, diagnostic fixtures, rules for command cards and engine behavior.
+The [API reference](https://github.com/daltschu22/StarCraftModFramework/blob/v0.4.1/custom/scripting/README.md) has the capability names, limits, diagnostic fixtures, rules for command cards and engine behavior.
 
 For a graphics check on the matching launcher, run `playtest` with `--graphics classic`, then `--graphics hd`. These test preferences leave the pack unchanged. A script with visible drawing after frame 96 can report the observed mode in `players[].script.graphics`. Check for empty sprites or incorrect click areas on both screens.
 

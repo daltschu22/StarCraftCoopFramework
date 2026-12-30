@@ -120,12 +120,16 @@ function rehearse(tool, source, project, options, pack, supported) {
   for (const name of r.requires) {
     if (!supported.has(name)) throw Error('The selected Lua client lacks the required capability ' + name + '.')
   }
+  if (r.skippedAnimations?.length && !supported.has('partial-animations')) {
+    throw Error('This Lua client requires standard animation tables throughout. Rebuild the skipped entries or use a matching newer client.')
+  }
   if (r.requires.includes('info')) {
     const doc = JSON.parse(readFileSync(entry, 'utf8'))
     doc.variants = variants(pack, dirname(project))
     writeFileSync(entry, JSON.stringify(doc))
   }
   return { api: r.api, requires: r.requires, info: r.info, notes: r.notes.slice(-8),
+    instructions: r.instructions, warnings: r.warnings, skippedAnimations: r.skippedAnimations,
     ...(r.requires.includes('save') && { saved: r.saved, proposal: r.proposal }),
     soundFrames: r.soundFrames, soundCount: r.soundCount, commands: r.commands,
     lastFrame: r.lastFrame, images: r.images, firstWrite: r.firstWrite,

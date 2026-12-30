@@ -60,6 +60,56 @@ fn validate_animation_offsets_and_reject_mixed_resolution_tables() {
 }
 
 #[test]
+fn pack_skips_opaque_rows_without_making_them_addressable() {
+    let mut bytes = table();
+    bytes[24..28].copy_from_slice(b"DATA");
+    // Add a third row with an unknown SCPE layout, out of ID order.
+    bytes[40..44].copy_from_slice(b"SCPE");
+    bytes[44] = 99;
+    bytes.splice(60..60, [9, 0, 40, 0]);
+    assert!(Animations::parse(&bytes).is_err());
+    let doc = br#"{"api":1,"requires":["animations"],"source":"return function() end"}"#;
+    let (vm, _) = Script::load_with_assets(doc, |_| Some(&bytes)).unwrap();
+    let t = vm.animations.unwrap();
+    assert_eq!(t.skipped().iter().copied().collect::<Vec<_>>(), [9, 710]);
+    assert!(t.warning().unwrap().contains("9, 710"));
+    assert_eq!(t.entry(24), None);
+    assert_eq!(t.entry(40), None);
+    assert_eq!(t.pose(101, None, 3).unwrap().pos, 2);
+    for id in [9, 710] {
+        assert!(t.pose(101, Some(id), 0).is_none());
+        assert!(t.pose(id, Some(101), 0).is_none());
+    }
+    // A damaged directory, a start inside an opaque header, a bad opcode,
+    // a duplicate ID or no usable tables must still stop the load.
+    for (index, value) in [
+        (0, 255),
+        (8, 0),
+        (16, 24),
+        (16, 43),
+        (16, 52),
+        (2, 255),
+        (58, 12),
+        (58, 49),
+        (58, 0),
+        (62, 24),
+        (60, 101),
+        (64, 0),
+    ] {
+        let mut bad = bytes.clone();
+        bad[index] = value;
+        assert!(
+            Animations::parse_pack(&bad).is_err(),
+            "index {index}, value {value}"
+        );
+    }
+    let mut bad = bytes.clone();
+    bad[60..62].copy_from_slice(&710u16.to_le_bytes());
+    assert!(Animations::parse_pack(&bad).is_err());
+    assert!(Animations::parse_pack(&bytes[..bytes.len() - 1]).is_err());
+}
+
+#[test]
 fn change_then_restore_a_units_own_script_without_exposing_offsets_to_lua() {
     let bytes = table();
     let doc=br#"{"api":1,"requires":["animations"],"source":"return function(f,g) if f==0 then if not g.play(1,3,710) or g.unit(1).animation~=3 or g.play(1,2) or g.play(40,0) then bad() end elseif f==1 then g.play(1,0) else g.play(1,28) end end"}"#;

@@ -4,7 +4,7 @@ Play a solo scenario, share a mod with a friend or run the six community co-op c
 
 **[Download the Windows launcher](https://github.com/daltschu22/StarCraftModFramework/releases/latest/download/StarCraftCoopLauncher.exe)** · [Optional Map Kit](https://github.com/daltschu22/StarCraftModFramework/releases/latest/download/StarCraftCoopMapKit.zip) · [Setup and troubleshooting](PLAY.md) · [Release notes](https://github.com/daltschu22/StarCraftModFramework/releases/latest)
 
-> The links above point to the latest public release. These instructions cover the [changes in PR #12](https://github.com/daltschu22/StarCraftModFramework/pull/12). For v0.3.0 use the [previous instructions](https://github.com/daltschu22/StarCraftModFramework/blob/v0.3.0/PLAY.md). Room downloads, built-in Lua and saved script choices need the matching new build.
+> Use the same release on both PCs. For Lua mods, use the Map Kit that matches the launcher. The [v0.4.1 scripting guide](custom/scripting/QUICKSTART.md) covers timed recovery, animation warnings and instruction counts. See the [v0.3.0 instructions](https://github.com/daltschu22/StarCraftModFramework/blob/v0.3.0/PLAY.md) for older installations.
 
 ## Start playing
 
@@ -39,11 +39,11 @@ A mod that depends on a [separate native game client](custom/MODS.md#require-a-s
 
 For an existing project
 
-> Follow [the mod checklist](https://github.com/daltschu22/StarCraftModFramework/blob/feature/mod-scripting/custom/AGENTS.md#share-an-existing-mod-folder). Use the Map Kit from the same build as my launcher. Work on a copy, preserve my maps and artwork, and identify what needs custom code. Keep any required native client separate. Check Classic and HD assets, verify the new ZIP and report its pack code, player slots, warnings and remaining gameplay tests. Ask before dropping mechanics or running untrusted code.
+> Follow [the mod checklist](https://github.com/daltschu22/StarCraftModFramework/blob/main/custom/AGENTS.md#share-an-existing-mod-folder). Use the Map Kit from the same build as my launcher. Work on a copy, preserve my maps and artwork, and identify what needs custom code. Keep any required native client separate. Check Classic and HD assets, verify the new ZIP and report its pack code, player slots, warnings and remaining gameplay tests. Ask before dropping mechanics or running untrusted code.
 
 For gameplay, dialogue or a HUD in Lua
 
-> Follow [the scripting quick start](https://github.com/daltschu22/StarCraftModFramework/blob/feature/mod-scripting/custom/scripting/QUICKSTART.md). Use the matching Map Kit to rehearse and package the scripts. Keep the original project intact. Identify any unsupported behavior from the old client. Test both roles, retry and resume. Give me the verified mod ZIP, pack code, client hash and test results. Leave the launcher and DLLs out of the ZIP.
+> Follow [the scripting quick start](https://github.com/daltschu22/StarCraftModFramework/blob/main/custom/scripting/QUICKSTART.md). Use the matching Map Kit to rehearse and package the scripts. Keep the original project intact. Identify any unsupported behavior from the old client. Test both roles, retry and resume. Give me the verified mod ZIP, pack code, client hash and test results. Leave the launcher and DLLs out of the ZIP.
 
 ## Play with a friend
 

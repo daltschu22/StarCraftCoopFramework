@@ -476,10 +476,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .iter()
         .map(|(k, v)| (format!("{k:?}"), v))
         .collect();
+    let animations = script.animations.as_ref();
+    let warnings: Vec<_> = animations
+        .and_then(|table| table.warning())
+        .into_iter()
+        .collect();
+    let skipped = animations
+        .map(|table| table.skipped().iter().copied().collect::<Vec<_>>())
+        .unwrap_or_default();
     println!(
         "{}",
         json!({
             "api": 1, "lastFrame": stop, "initialCounters": initial, "images": sizes,
+            "instructions": script.instructions(), "warnings": warnings, "skippedAnimations": skipped,
             "saved": saved, "proposal": script.proposal(),
             "requires":doc.requires,"commands":doc.commands,"notes":notes,"info":info,"draw":preview.path,
             "firstWrite": first_write, "counters": values, "firstUnitWrite": simulation.first,

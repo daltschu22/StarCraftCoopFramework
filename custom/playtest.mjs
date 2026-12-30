@@ -58,6 +58,15 @@ export function scriptReport(log) {
       continue
     }
     if (/^ready api=1( [a-z]+=\d+)*$/.test(line)) report.ready = true
+    const usage = /^instructions limit=(\d{1,8}) interval=(\d{1,8}) load=(\d{1,8}) peak=(\d{1,8}) frame=(\d{1,10})$/.exec(line)
+    if (usage) {
+      const [limit, interval, load, peak, peakFrame] = usage.slice(1).map(Number)
+      if (interval > 0 && limit % interval === 0 && load < limit && peak < limit &&
+          load % interval === 0 && peak % interval === 0 && peakFrame <= 0xffffffff &&
+          (!report.instructions || peak > report.instructions.peak)) {
+        report.instructions = { limit, interval, load, peak, peakFrame }
+      }
+    }
     if (/^painted [1-9]\d{0,2} commands$/.test(line)) report.painted = true
     const card = /^card type=(\d{1,3}) original=(\d{1,2}) kept=(\d{1,2}) icons=(\d{1,2})$/.exec(line)
     if (card) {

@@ -87,6 +87,12 @@ Lua 5.4 language features include locals, closures, tables, numeric loops and in
 
 The versioned document contains `api` (1), `source` (the UTF-8 Lua text) and an optional `images` list of filenames. Generate it with the kit. Legacy scripts have a 64 KiB source limit, 128 KiB document limit, 2 MiB Lua allocation limit and 128 drawing commands per frame. The instruction hook allows roughly 50,000 instructions per load or frame. Up to 64 distinct counter writes are allowed per frame. A failed frame discards its writes, clears the overlay and reports failure to the launcher. The game log includes a bounded `SCMOD_SCRIPT detail` record with the source and line where available. Check `script.error` and `script.stoppedAt` in a playtest report.
 
+### Measure the instruction budget
+
+Read `instructions` in the JSON from `scmod-script.exe check` or `script.instructions` from `coop-pack.exe script`. The report separates the initial `load` from `peak`, the highest count in a successful frame, and `peakFrame`, the first frame to reach it. The existing hook samples in blocks of 500 instructions. A short callback can show zero. Leave headroom below the 50,000 limit for busy frames. A failed frame reports the cause separately and stops the script.
+
+Use `--units` to exercise the busiest encounter, including hits and actions. An empty fixture can skip most of the work. Compare with `script.instructions` in each player's asset report after a private playtest. These counts measure Lua instructions. Native calls, rendering time and memory have separate costs. The script cannot read these measurements.
+
 ## Choose capabilities
 
 Pass `--config` to `coop-pack script` and `scmod-script check`. Keep the config and Lua files outside the pack. Start with [briefing.json](examples/briefing.json) and [briefing.lua](examples/briefing.lua). The kit checks every required name against the selected client's capability record, and the runtime rejects unknown names. These checks establish compatibility. Each player should review the mod before choosing **Allow scripts**. Only a separate native client requires choosing a DLL.
@@ -95,6 +101,7 @@ Pass `--config` to `coop-pack script` and `scmod-script check`. Keep the config 
 | --- | --- |
 | `diagnostics` | `game.log(text)` stages a single-line author note, up to 512 characters. Excess calls return false after 8 notes per frame or 2,000 per mission. Local logs may contain authored text. |
 | `soft-edits` | The four health, shield, stun and cooldown edits return true when staged, false for inactive or invincible units and unsupported unit kinds. Wrong types and ranges still stop the script. |
+| `stun-control` | Replace or clear the native Maelstrom timer with `game.set_stun`. Requires the v0.4.1 client or later. |
 | `helpers` | Integer `min`, `max`, `abs`, `clamp`, `isqrt` and `distance`. Dense list `insert`, `remove`, `concat`, stable `sort` and `ipairs`. Ordered `pairs` visits integer keys in ascending order then strings in byte order. Text `format`, `sub` and `len` work in bytes. The `math`, `table` and `string` names are also available. Use `%s`, `%d`, `%i`, `%x`, `%X` or `%%`. Only scalars can be formatted or passed to `tostring`. Limit lists to 1,024 elements and strings returned by helpers to 4,096 bytes. |
 | `modules` | Declare `sources` as a dictionary of names and neighboring Lua filenames. Use `import("palette")` to get the module's return value once per mission. Declare `data` as a list of filenames under `assets/scmod/data/` and call `game.data("dispatch.json")`. The returned table persists locally within the script. |
 | `info` | `game.info()` returns a fresh table with `mission` (`C01` etc.), `difficulty` (`regular` or `easy`), `humans` (physical slots, starting at 1) and `solo`. An older launcher can use the kit's embedded table of staged map hashes. |
@@ -182,6 +189,9 @@ This selects P6 Zerglings in the leftmost 640 pixels. The [damage reaction examp
 | `game.set_shields(id, points)` | Set 0 through `max_shields` on a shielded unit. |
 | `game.delay_attacks(id, frames)` | Raise ground and air weapon cooldowns to at least 1–255 frames. An attack already in flight can still land. |
 | `game.stun(id, ticks)` | Raise the native Maelstrom timer to at least 1–255 status ticks on a non-building unit. Read `stun_ticks` to see the remaining value. One tick is about eight simulation frames. Existing longer timers remain intact. |
+| `game.set_stun(id, ticks)` | With `stun-control`, set the timer to exactly 0–255 ticks. Zero clears it. Returns false for an inactive, invincible or building unit. Invalid arguments stop the script. |
+
+Stun edits apply in call order. After a clear, a fresh `game.unit(id)` and a subsequent `game.order` see the new timer in the same callback. Other disables such as Stasis or Lockdown still apply. The setter replaces the native timer even if another effect started it. Only use it when the script owns that timer.
 
 Exact state includes `hp256` in 1/256 HP, `facing` clockwise from north, `target` (unit ID or `nil`), `target_x`, `target_y`, `animation`, `lift`, `layer` and `kills`. Other fields include `id`, `slot`, `type`, map-pixel `x` and `y`, `hp`, `max_hp`, `shields`, `max_shields`, `energy`, the current `order` number, `air`, `building`, `invincible`, `disabled`, `stun_ticks`, `ground_cooldown` and `air_cooldown`. Use absolute player slots 1–8 and type IDs 0–227. Resource and unit edits commit together after the entire callback succeeds.
 
@@ -214,13 +224,18 @@ Enable `animations` for `game.play(id,animation[,script])`. Omit the script numb
 
 The live client checks the installed animation table or the pack's `assets/scripts/iscript.bin`. If present, `assets/sd/scripts/iscript.bin` must match it. The checker validates the directory and start offsets. This does not validate every possible script instruction or sprite frame. For offline pose tests, give each relevant fixture unit its original numeric `script` and pass `--iscript PATH`. The kit picks up a pack's tables automatically. Without a table, use a separate fixture for the other checks and test stock animations in the game.
 
+The v0.4.1 Map Kit skips pack entries with an unsupported header layout. Read `script.warnings` and `script.skippedAnimations` in a pack preview, or `warnings` and `skippedAnimations` from the standalone checker. The pack keeps its original bytes. A skipped script is unavailable as either the original or replacement in `game.play`. Rebuild it as a standard SCPE table if you need it. A client must advertise `partial-animations` to accept a pack with skipped entries. Broken directories, overlapping headers, invalid standard start offsets, mismatched SD data and tables with no supported entries still fail.
+
 ### Rehearse damage and recovery
 
 ```powershell
 .\scmod-script.exe check .\examples\stagger.lua 120 --units .\examples\units.json
+.\scmod-script.exe check .\examples\recovery.lua 13 --config .\examples\recovery.json --units .\examples\units.json
 ```
 
 The [fixture](examples/units.json) gives units IDs in array order starting at 1. Each change sets a unit's HP or shields before the callback. Zero removes it from the fixture. The two hits at frames 24 and 48 should produce one stagger at frame 24 and 64 visible frames. Rehearsal uses fixed positions and a status tick every eight frames. It does not simulate combat, pathfinding, regeneration or the game's exact timer phase.
+
+The [recovery example](examples/recovery.lua) uses [stun-control and orders](examples/recovery.json) to hold the unit for 13 frames. It allows extra ticks up front, clears the timer on frame 13 and requests movement immediately. Check `unitEvents` for the edit and order on that frame. The engine decides when actual movement starts.
 
 Pass `--units .\examples\units.json` to `coop-pack script` to rehearse the same case while packaging. The fixture stays out of the ZIP. Without a fixture the offline roster is empty.
 
