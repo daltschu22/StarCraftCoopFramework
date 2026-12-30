@@ -5,7 +5,8 @@ param(
     [Parameter(Mandatory)][string]$Client,
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$TrustSha256,
     [Parameter(Mandatory)][string]$Install,
-    [switch]$ReactionOnly
+    [switch]$ReactionOnly,
+    [switch]$HitsOnly
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\env.ps1"
@@ -30,19 +31,25 @@ $source = Get-Content -LiteralPath "$coopRoot\custom\scripting\tests\encounter.l
 $recipe = Join-Path $folder.FullName 'encounter.json'
 $base = & $tool triggers $project --mission C01 --record 1 | ConvertFrom-Json
 if (!$base.ok) { throw 'Could not read the diagnostic mission.' }
-@{ sourceSha256=$base.sourceSha256; units=@(@{slot=6; type=37; x=352; y=448}) } |
-    ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $recipe -Encoding utf8NoBOM
-
-$modes = if ($ReactionOnly) { 'reaction' } else { 'control','stun','reaction' }
+$placements = @(@{slot=6; type=37; x=352; y=448})
+if ($ReactionOnly -and $HitsOnly) { throw 'Select only one focused encounter.' }
+$modes = if ($ReactionOnly) { 'reaction' } elseif ($HitsOnly) { 'hits' } else { 'control','stun','reaction','hits' }
 $results = foreach ($mode in $modes) {
     if ((Get-Process -Name StarCraft -ErrorAction SilentlyContinue) -or
         (Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object CommandLine -Match 'desktop-audit|ui-audit|audit.mjs|sweep.mjs')) {
         throw 'Close other games and audits first.'
     }
     $path = Join-Path $folder.FullName "$mode.lua"
-    if ($mode -eq 'reaction') {
-        $example = Get-Content -LiteralPath "$coopRoot\custom\scripting\examples\stagger.lua" -Raw -Encoding utf8
-        $test = Get-Content -LiteralPath "$coopRoot\custom\scripting\tests\reaction.lua" -Raw -Encoding utf8
+    $units = $placements
+    if ($mode -eq 'hits') {
+        $units += @(@{slot=2; type=1; x=256; y=496}, @{slot=6; type=37; x=864; y=448})
+    }
+    @{ sourceSha256=$base.sourceSha256; units=$units } |
+        ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $recipe -Encoding utf8NoBOM
+    if ($mode -in 'reaction','hits') {
+        $name = if ($mode -eq 'hits') { 'impact' } else { 'stagger' }
+        $example = Get-Content -LiteralPath "$coopRoot\custom\scripting\examples\$name.lua" -Raw -Encoding utf8
+        $test = Get-Content -LiteralPath "$coopRoot\custom\scripting\tests\$mode.lua" -Raw -Encoding utf8
         [IO.File]::WriteAllText($path, "local react = (function()`n$example`nend)()`n$test")
     } else {
         $flag = ($mode -eq 'stun').ToString().ToLowerInvariant()
@@ -65,6 +72,18 @@ $results = foreach ($mode in $modes) {
     }
     if ($states[0] -cne $states[1]) { throw 'Differing unit observations.' }
     $state = $run.players[0].lastState
+    if ($mode -eq 'hits') {
+        $first, $shot = $state.minerals
+        $shield, $encoded = $state.gas
+        $weapon = [Math]::Floor($encoded / 1000)
+        $fatal = $encoded % 1000
+        Write-Host "Ghost weapon $weapon at $first, Marine weapon 0 at $shot, shield hit $shield, kill $fatal"
+        if ($weapon -ne 2 -or $first -le 0 -or $shot -le $first -or $shield -le 0 -or $fatal -le $shot) {
+            throw 'Expected distinct attackers, a selective stun, shield damage and a fatal hit.'
+        }
+        Write-Host 'PASS both players reported the same impacts and weapon-specific effect.'
+        continue
+    }
     if ($mode -eq 'reaction') {
         $hit, $wound = $state.minerals
         $awake, $resumed = $state.gas
@@ -82,7 +101,7 @@ $results = foreach ($mode in $modes) {
     Write-Host ($row | ConvertTo-Json -Compress)
     $row
 }
-if ($ReactionOnly) { return }
+if ($ReactionOnly -or $HitsOnly) { return }
 $control, $stun = $results
 if ($control.checks -ne 31 -or $stun.checks -ne 31 -or $control.firstMovement -le 0 -or
     $control.firstDamage -le 0 -or $stun.firstActive -le $control.firstDamage -or

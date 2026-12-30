@@ -140,11 +140,43 @@ index 61955ee..97a3753 100644
  atomic_enum = "0.3"
  # Decodes the base64-wrapped rally-point2 credentials (token / client key / relay cert) handed
  # over at launch. Already in the tree transitively; pinned here as a direct dep.
+diff --git a/game/scr-analysis/src/lib.rs b/game/scr-analysis/src/lib.rs
+index 2dbe931..c5db622 100644
+--- a/game/scr-analysis/src/lib.rs
++++ b/game/scr-analysis/src/lib.rs
+@@ -386,6 +386,10 @@ impl<'e> Analysis<'e> {
+         self.0.create_game_dialog_vtbl_on_multiplayer_create()
+     }
+ 
++    pub fn do_weapon_damage(&mut self) -> Option<VirtualAddress> {
++        self.0.do_weapon_damage()
++    }
++
+     pub fn process_commands(&mut self) -> Option<VirtualAddress> {
+         self.0.process_commands()
+     }
 diff --git a/game/src/bw_scr.rs b/game/src/bw_scr.rs
-index 66bb065..84262bb 100644
+index 66bb065..217bbcb 100644
 --- a/game/src/bw_scr.rs
 +++ b/game/src/bw_scr.rs
-@@ -7136,7 +7136,7 @@ unsafe fn step_game_logic_hook(
+@@ -393,6 +393,7 @@ pub struct BwScr {
+     init_game_data: VirtualAddress,
+     init_unit_data: VirtualAddress,
+     step_game: VirtualAddress,
++    weapon_damage: VirtualAddress,
+     update_unit_visibility: Option<VirtualAddress>,
+     replay_skins: Option<replay_skins::ReplaySkins>,
+     step_network_addr: VirtualAddress,
+@@ -6785,6 +6786,8 @@ mod hooks {
+         !0 => InitObsUi();
+         !0 => InitUnitData();
+         !0 => StepGame();
++        // Pinned x64 do_weapon_damage, as described by samase_scarf::bullets.
++        !0 => ScriptWeaponDamage(*mut bw::Unit, usize, usize, usize, usize, *mut bw::Unit, usize) -> usize;
+         !0 => StepGameLoop();
+         // Takes an array of callbacks to run before drawing the layers, and its length; the
+         // in-game loop passes its per-frame HUD update alone.
+@@ -7136,7 +7139,7 @@ unsafe fn step_game_logic_hook(
          if !game.is_null() && !crate::rollback_live::logs_confirmed_sync_probes() {
              let frame = (*game).frame_count;
              if !game_thread::is_replay() {
@@ -153,6 +185,57 @@ index 66bb065..84262bb 100644
              }
              static LAST_PROBE_FRAME: AtomicU32 = AtomicU32::new(u32::MAX);
              if crate::rollback::desync_evidence::is_sync_probe_point(frame)
+diff --git a/game/src/bw_scr/init.rs b/game/src/bw_scr/init.rs
+index 4dac1b2..c6a698e 100644
+--- a/game/src/bw_scr/init.rs
++++ b/game/src/bw_scr/init.rs
+@@ -232,6 +232,7 @@ impl BwScr {
+             .sprites_by_y_tile_end()
+             .ok_or("sprites_by_y_tile_end")?;
+         let step_game = analysis.step_game().ok_or("step_game")?;
++        let weapon_damage = analysis.do_weapon_damage().ok_or("script weapon events")?;
+         let update_unit_visibility = analysis.update_unit_visibility();
+         let replay_skins = super::replay_skins::ReplaySkins::new(&mut analysis, ctx);
+         let free_sprites = LinkedList {
+@@ -967,6 +968,7 @@ impl BwScr {
+             next_command_selected_unit,
+             unit_cost_cache,
+             step_game,
++            weapon_damage,
+             update_unit_visibility,
+             replay_skins,
+             step_io,
+diff --git a/game/src/bw_scr/patching.rs b/game/src/bw_scr/patching.rs
+index efec10a..7fdffdb 100644
+--- a/game/src/bw_scr/patching.rs
++++ b/game/src/bw_scr/patching.rs
+@@ -435,6 +435,26 @@ impl BwScr {
+                 },
+                 address,
+             );
++            let address = self.weapon_damage.0 as usize - base;
++            exe.hook_closure_address(
++                ScriptWeaponDamage,
++                move |target, damage, weapon, divisor, facing, attacker, player, orig| {
++                    // Observe resolved damage. Always leave combat and its return value to BW.
++                    let before = if !game_thread::is_replay() && !rollback_resimulating() {
++                        crate::extension::author::Impact::begin(
++                            self.unit_array(), target, attacker, player as u8, weapon as u8,
++                        )
++                    } else {
++                        None
++                    };
++                    let result = orig(target, damage, weapon, divisor, facing, attacker, player);
++                    if let Some(hit) = before {
++                        hit.finish(self.unit_array());
++                    }
++                    result
++                },
++                address,
++            );
+             let address = self.step_game.0 as usize - base;
+             exe.hook_closure_address(
+                 StepGame,
 diff --git a/game/src/extension.rs b/game/src/extension.rs
 index 230cdf1..4551eb8 100644
 --- a/game/src/extension.rs

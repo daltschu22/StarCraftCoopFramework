@@ -12,7 +12,9 @@ use std::sync::{
     atomic::{AtomicU32, Ordering},
 };
 
+mod events;
 mod units;
+pub use events::{Hit, Inputs, MAX_HITS};
 pub use units::{Handles, UnitEdit, UnitState, Units};
 
 pub const ENTRY: &str = "scmod/script.json";
@@ -171,6 +173,15 @@ impl Script {
         read: impl FnMut(Counter) -> u32,
         units: &Units,
     ) -> Result<Effects> {
+        self.step_with_inputs(frame, read, Inputs::new(units))
+    }
+
+    pub fn step_with_inputs(
+        &mut self,
+        frame: u32,
+        read: impl FnMut(Counter) -> u32,
+        inputs: Inputs<'_>,
+    ) -> Result<Effects> {
         if self.failed || self.last.is_some_and(|last| frame <= last) {
             return Err(Error::runtime(
                 "Expected a healthy script and increasing frames",
@@ -190,7 +201,8 @@ impl Script {
         };
         self.lua.scope(|scope| {
             let game = self.lua.create_table()?;
-            units::bind(scope, &game, units, &effects)?;
+            units::bind(scope, &game, inputs.units, &effects)?;
+            events::bind(scope, &game, inputs.hits)?;
             for (name, field) in [
                 ("minerals", Counter::Minerals as fn(u8) -> Counter),
                 ("gas", Counter::Gas as fn(u8) -> Counter),

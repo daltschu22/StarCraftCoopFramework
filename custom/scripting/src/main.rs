@@ -1,5 +1,5 @@
 //! Offline script rehearsal. No game, remote service or native client needed.
-use scmod_script::{Document, MAX_SOURCE, Script, UnitState, Units};
+use scmod_script::{Document, Hit, Inputs, MAX_SOURCE, Script, UnitState, Units};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions};
@@ -19,7 +19,46 @@ struct Fixture {
 struct Change {
     frame: u32,
     id: u32,
-    hp: u32,
+    hp: Option<u32>,
+    shields: Option<u32>,
+    weapon: Option<u8>,
+    source: Option<u32>,
+}
+
+impl Change {
+    fn apply(&self, units: &mut Units, hits: &mut Vec<Hit>) -> Result<(), &'static str> {
+        let u = *units
+            .get(&self.id)
+            .ok_or("A fixture change targets a removed unit")?;
+        let hp = self.hp.unwrap_or(u.hp);
+        let shields = self.shields.unwrap_or(u.shields);
+        if let (Some(weapon), Some(id)) = (self.weapon, self.source) {
+            let attacker = units
+                .get(&id)
+                .ok_or("A fixture hit uses a removed attacker")?;
+            if hp > u.hp || shields > u.shields || (hp == u.hp && shields == u.shields) {
+                return Err("Fixture hits must reduce HP or shields without healing");
+            }
+            hits.push(Hit {
+                weapon,
+                source: Some(id),
+                source_slot: attacker.slot,
+                source_type: Some(attacker.kind),
+                target: Some(self.id),
+                target_slot: u.slot,
+                target_type: u.kind,
+                hp256: (u.hp - hp) * 256,
+                shields256: (u.shields - shields) * 256,
+                fatal: hp == 0,
+            });
+        }
+        if hp == 0 {
+            units.remove(&self.id);
+        } else {
+            units.insert(self.id, UnitState { hp, shields, ..u });
+        }
+        Ok(())
+    }
 }
 
 fn read_units(path: &str) -> Result<(Units, Vec<Change>), Box<dyn std::error::Error>> {
@@ -48,8 +87,16 @@ fn read_units(path: &str) -> Result<(Units, Vec<Change>), Box<dyn std::error::Er
         result.insert(i as u32 + 1, u);
     }
     for c in &changes {
-        if c.frame > 14400 || result.get(&c.id).is_none_or(|u| c.hp > u.max_hp) {
-            return Err("Invalid change frame, unit ID or HP".into());
+        if c.frame > 14400
+            || result.get(&c.id).is_none_or(|u| {
+                c.hp.is_some_and(|v| v > u.max_hp) || c.shields.is_some_and(|v| v > u.max_shields)
+            })
+            || (c.hp.is_none() && c.shields.is_none())
+            || c.source.is_some() != c.weapon.is_some()
+            || c.source.is_some_and(|id| !result.contains_key(&id))
+            || c.weapon.is_some_and(|id| id >= 130)
+        {
+            return Err("Invalid change frame, unit ID, HP, shields or weapon/source pair".into());
         }
     }
     changes.sort_by_key(|c| c.frame);
@@ -85,6 +132,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut first_write = None;
     let mut first_unit_write = None;
     let mut first_overlay = None;
+    let mut hit_count = 0;
     let mut changes = changes.into_iter().peekable();
     for frame in 0..=stop {
         // Fixtures hold positions fixed. Approximate status ticks from
@@ -98,18 +146,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
         }
+        let mut hits = vec![];
         while let Some(c) = changes.next_if(|c| c.frame == frame) {
-            let u = units
-                .get_mut(&c.id)
-                .ok_or("A fixture change targets a removed unit")?;
-            if c.hp == 0 {
-                units.remove(&c.id);
-            } else {
-                u.hp = c.hp;
-            }
+            c.apply(&mut units, &mut hits)
+                .map_err(|e| format!("Frame {frame} failed: {e}"))?;
         }
+        hit_count += hits.len();
         let effects = script
-            .step_with_units(frame, |key| *counters.get(&key).unwrap_or(&0), &units)
+            .step_with_inputs(
+                frame,
+                |key| *counters.get(&key).unwrap_or(&0),
+                Inputs {
+                    units: &units,
+                    hits: &hits,
+                },
+            )
             .map_err(|e| format!("Frame {frame} failed: {e}"))?;
         for (id, change) in effects.unit_writes {
             first_unit_write.get_or_insert(frame);
@@ -142,7 +193,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "{}",
         json!({"api":1, "lastFrame":stop, "initialCounters":0,
         "firstWrite":first_write, "counters":values, "firstUnitWrite":first_unit_write, "units":units,
-        "overlayFrames":drawn, "firstOverlay":first_overlay, "output":output})
+        "overlayFrames":drawn, "firstOverlay":first_overlay, "weaponHits":hit_count, "output":output})
     );
     Ok(())
 }

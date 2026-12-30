@@ -66,7 +66,7 @@ The versioned document contains only `api` (1) and `source` (the UTF-8 Lua text)
 
 ## Work with units
 
-Build the unit-capable client from this branch with `-Lua`. Existing Lua sources still run. The older preview DLL lacks this API, so use the new DLL when packaging a new project. Retain the original DLL for older packs pinned to its checksum.
+Build the latest script client from this branch with `-Lua`. Existing Lua sources still run. Use the new DLL when packaging a new project. Earlier previews lack some of these calls. Retain the original DLL for older packs pinned to its checksum.
 
 ```lua
 return function(frame, game, ui)
@@ -81,7 +81,7 @@ return function(frame, game, ui)
 end
 ```
 
-This selects P6 Zerglings in the leftmost 640 pixels. The [damage reaction example](examples/stagger.lua) instead remembers each target's previous health and applies a cooldown per unit. A drop in HP cannot identify the attacker or weapon. Avoid assuming that every hit came from a particular cannon.
+This selects P6 Zerglings in the leftmost 640 pixels. The [damage reaction example](examples/stagger.lua) instead remembers each target's previous health and applies a cooldown per unit. A drop in HP cannot identify the attacker or weapon. Use [weapon hits](#react-to-weapon-hits) when the cause matters.
 
 | Call | Effect |
 | --- | --- |
@@ -104,9 +104,45 @@ $units = 'custom/scripting/examples/units.json'
 cargo run --locked --manifest-path custom/scripting/Cargo.toml -- check $script 120 --units $units
 ```
 
-The [fixture](examples/units.json) gives units IDs in array order starting at 1. Each change sets a unit's HP before the callback. Zero removes it from the fixture. The two hits at frames 24 and 48 should produce one stagger at frame 24 and 64 visible frames. Rehearsal uses fixed positions and a status tick every eight frames. It does not simulate combat, pathfinding, regeneration or the game's exact timer phase.
+The [fixture](examples/units.json) gives units IDs in array order starting at 1. Each change sets a unit's HP or shields before the callback. Zero removes it from the fixture. The two hits at frames 24 and 48 should produce one stagger at frame 24 and 64 visible frames. Rehearsal uses fixed positions and a status tick every eight frames. It does not simulate combat, pathfinding, regeneration or the game's exact timer phase.
 
 Pass `-Units $units` to `pack-script.ps1` to rehearse the same case while packaging. The fixture stays out of the ZIP. Without a fixture the offline roster is empty.
+
+## React to weapon hits
+
+`game.hits()` returns impacts since the previous script tick, in resolution order. `game.hits(weapon)` selects a weapon ID from 0 through 129. Use the IDs from your pack's weapon data. Several attacks on a unit in one frame produce separate entries. Reading the list twice returns fresh copies of the same events.
+
+The [example](examples/impact.lua) staggers a P6 unit only when P1 hits it with weapon 0. Substitute your own players, weapon, unit type and effect.
+
+```lua
+return function(frame, game, ui)
+    local hits = game.hits(0)
+    for i = 1, #hits do
+        local h = hits[i]
+        if h.source_slot == 1 and h.target_slot == 6 and h.target and not h.fatal then
+            local u = game.unit(h.target)
+            if u and not u.invincible and not u.building then game.stun(u.id, 8) end
+        end
+    end
+end
+```
+
+| Field | Meaning |
+| --- | --- |
+| `weapon` | Weapon ID supplied by the engine. |
+| `source`, `target` | Mission unit IDs when available. A projectile may outlive its shooter. An ID can have retired since impact. Check for `nil` and look the unit up before editing it. |
+| `source_slot`, `target_slot` | Player credited for the attack (0 if unknown) and target owner at impact. Targets are P1 through P8. |
+| `source_type`, `target_type` | Unit types at impact. The attacking unit may be unavailable. For a turret the client looks up its parent. |
+| `hp256`, `shields256` | Health and shield loss during weapon resolution, in 1/256 points. A shield-only hit has zero `hp256`. |
+| `fatal` | The target died during the impact. A later impact in the same frame could also have removed the target before the callback. |
+
+This feed covers damage passing through the engine's weapon resolver. Misses, hits without health or shield loss, direct script health edits and map-trigger deletions produce no impact. Other damage paths can change HP without producing a hit. Per frame the client accepts 512 impacts and scripts can make 32 queries and copy up to 1,024 records in total. Exceeding a limit stops the script.
+
+```powershell
+cargo run --locked --manifest-path custom/scripting/Cargo.toml -- check custom/scripting/examples/impact.lua 40 --units custom/scripting/examples/impacts.json
+```
+
+The [fixture](examples/impacts.json) has an ordinary HP change at frame 3, a hit from weapon 2 at 8 and one from weapon 0 at 34. Expect `weaponHits` 2 and `firstUnitWrite` 34. Add both `source` (a fixture unit ID) and `weapon` to a change to simulate a hit. Set the resulting whole `hp` or `shields`. Hits must reduce at least one and cannot heal. The tool applies changes in file order within each frame.
 
 ## Test a live pair
 
@@ -131,9 +167,9 @@ $kit = (Get-Content .\local\custom.json -Raw | ConvertFrom-Json).kit
 .\windows\check-script-units.ps1 -Kit $kit -Client $client -TrustSha256 $hash -Install 'C:\Program Files (x86)\StarCraft'
 ```
 
-The [encounter script](tests/encounter.lua) runs on a disposable map with a P6 Zergling near a P1 Marine. It changes the Marine's HP twice, delays its attacks, changes a P2 Zealot's shields and checks the values on later frames. The test repeats the encounter with a 12-tick stun. A [third run](tests/reaction.lua) uses `stagger.lua` to respond to actual HP loss during combat. Add `-ReactionOnly` to repeat just that run. The scripts record their observations in the fixture's unused resource counters for both roles to compare. Keep these diagnostics out of playable projects.
+The [encounter script](tests/encounter.lua) runs on a disposable map with a P6 Zergling near a P1 Marine. It changes the Marine's HP twice, delays its attacks, changes a P2 Zealot's shields and checks the values on later frames. The test repeats the encounter with a 12-tick stun. A [third run](tests/reaction.lua) uses `stagger.lua` to respond to actual HP loss during combat. Add `-ReactionOnly` to repeat just that run. The [fourth run](tests/hits.lua) checks the weapon-specific example. Use `-HitsOnly` to repeat it. The scripts record their observations in the fixture's unused resource counters for both roles to compare. Keep these diagnostics out of playable projects.
 
-On the local pair, both clients reported the following observations at frame 240 and agreed to retry at frame 312. These timings are specific to the encounter. The scripted stun uses a game status timer. It does not animate a kneeling sprite or identify the weapon that hit the unit.
+On the local pair, both clients reported the following observations at frame 240 and agreed to retry at frame 312. These timings are specific to the encounter. The scripted stun uses a game status timer. It leaves sprite animations to the game.
 
 | C01 Regular with P1 and P2 | First active frame observed | First Zergling movement | First damage to Marine |
 | --- | --- | --- | --- |
@@ -141,6 +177,8 @@ On the local pair, both clients reported the following observations at frame 240
 | 12-tick stun at start | 94 | 101 | 114 |
 
 In the damage reaction run, the Zergling first hit the Marine at frame 22. The Marine's shot reduced the Zergling's HP at frame 34. The example applied an eight-tick stun, the Zergling recovered at frame 94 and it hit the Marine again at frame 96. Both local players reported these frames. This exercise used a synthetic encounter on build 13515. Separate-PC play and other unit types still need live testing.
+
+In the fourth run a P2 Ghost and a P1 Marine both hit one P6 Zergling. Only the Marine triggered the example. Both players saw the Ghost's weapon 2 at frame 13, a separate shield hit on a P2 Zealot at 20, the Marine's weapon 0 at 34 and the fatal impact at 56. They confirmed the same state at 240 and retried at 312.
 
 ## Prototype results
 

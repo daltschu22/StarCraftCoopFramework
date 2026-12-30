@@ -35,10 +35,10 @@ function Invoke-MapKitCommand {
 }
 $requirement = (Invoke-MapKitCommand client $dll).client
 # Detect accidental use of a standard client. This cannot establish trust.
-$marker = 'SCMOD_SCRIPT ready api=1 units=1'
+$marker = 'SCMOD_SCRIPT ready api=1 units=1 hits=1'
 if ($requirement.api -ne 'snapshot-v1' -or
     ![Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($dll)).Contains($marker)) {
-    throw 'Choose the unit-capable script client built with this checkout using build-client.ps1 -Lua.'
+    throw 'Choose the script client built with this checkout using build-client.ps1 -Lua.'
 }
 $work = [IO.Directory]::CreateTempSubdirectory('scmod-script-').FullName
 try {

@@ -18,6 +18,10 @@ pub struct Handles {
 }
 
 impl Handles {
+    pub fn lookup(&self, tag: u32) -> Option<u32> {
+        self.active.get(&tag).copied()
+    }
+
     pub fn refresh<T>(&mut self, by_tag: &BTreeMap<u32, T>) -> Option<BTreeMap<u32, u32>> {
         self.active.retain(|tag, _| by_tag.contains_key(tag));
         let mut ids = BTreeMap::new();

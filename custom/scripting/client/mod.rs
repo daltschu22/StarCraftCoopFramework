@@ -4,9 +4,11 @@ use crate::bw::unit::UnitIterator;
 use crate::game_thread::{GameThreadMessage, send_game_msg_to_async};
 use egui::{Align2, Color32, Context, FontId, LayerId, Order, Rect, Stroke, pos2, vec2};
 use parking_lot::Mutex;
-use scmod_script::{Counter, Draw, ENTRY, Handles, Script};
+use scmod_script::{Counter, Draw, ENTRY, Handles, Inputs, Script};
 
+mod impacts;
 mod roster;
+pub(crate) use impacts::Impact;
 
 struct Mission {
     script: Script,
@@ -32,7 +34,7 @@ pub(crate) fn prepare() -> bool {
                 script,
                 handles: Handles::default(),
             });
-            info!("SCMOD_SCRIPT ready api=1 units=1");
+            info!("SCMOD_SCRIPT ready api=1 units=1 hits=1");
             true
         }
         Err(_) => {
@@ -54,13 +56,18 @@ pub(super) fn step(game: &mut Frame<'_>, array: Option<bw_dat::UnitArray>, activ
     let mut vm = VM.lock();
     let Some(mission) = vm.as_mut() else { return };
     let frame = game.number();
+    let events = impacts::drain(&mission.handles);
     let batch = roster::read(&mut mission.handles, array, active).and_then(|roster| {
+        let hits = impacts::resolved(events, &mission.handles);
         let batch = mission
             .script
-            .step_with_units(
+            .step_with_inputs(
                 frame,
                 |key| counter(game, key).map_or(0, |v| *v),
-                &roster.snapshot,
+                Inputs {
+                    units: &roster.snapshot,
+                    hits: &hits,
+                },
             )
             .ok()?;
         roster.commit(&batch.unit_writes)?;

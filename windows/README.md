@@ -67,7 +67,7 @@ For authors testing a single mission, the [Map Kit playtest guide](../custom/MOD
 
 For the opt-in Lua client, use the [script build, packaging and live audit](../custom/scripting/README.md). It uses a different game client and a versioned script asset. The following commands exercise the original native example.
 
-The [unit encounter tests](../custom/scripting/README.md#compare-a-live-encounter-with-and-without-stun) compare two local players' observations of HP, shields, attack delays, movement and recovery after a stun. They require a Map Kit with `playtest` support.
+The [unit encounter tests](../custom/scripting/README.md#compare-a-live-encounter-with-and-without-stun) compare two local players' observations of HP, shields, attack delays, movement, weapon hits and recovery after a stun. They require a Map Kit with `playtest` support.
 
 Use the [Rust extension example](../custom/extensions/README.md), a source-matched Map Kit and two packaged launcher copies. Run the following only for the reviewed example. The last command starts two real game processes and runs native code.
 
