@@ -118,6 +118,26 @@ The [separate T03 shortcut check](evidence/shortcut-13515-x86_64.tsv) destroyed 
 
 ### Windows release results
 
+#### v0.3.0
+
+The [Windows workflow](https://github.com/daltschu22/StarCraftModFramework/actions/runs/52675520695) built [v0.3.0](https://github.com/daltschu22/StarCraftModFramework/releases/tag/v0.3.0) from `25cebed`. The three downloads matched the SHA-256 list and all four files matched GitHub’s asset digests. The EXE passed first launch, reuse and repair in a disposable profile. The ZIP copies and installed files matched **APP** `1b37aee74e`. The reference campaign **CO-OP** code was `14612605c0`. The Map Kit contained the expected 23 files.
+
+The [extension](windows/README.md#test-a-native-extension) and [ordinary mod](windows/README.md#scenario-mod-checks) each ran through the same three games using two local StarCraft processes on build 13515. One player opened a folder and the other its kit ZIP. Both saw the same objective and 75 gas per human at frame 240.
+
+| Mission | Slots | Minerals at frame 240 with the [example](custom/extensions/README.md) | With the bundled client | Both results at frame 312 |
+| --- | --- | --- | --- | --- |
+| C01 Regular | P1/P2 | 275 / 250 | 250 / 250 | Defeat, retry |
+| C01 Easy | P1/P2 | 275 / 250 | 250 / 250 | Branch 3 to C03 |
+| C03 Regular | P3/P8 | 250 / 250 | 250 / 250 | Victory, host save complete |
+
+Both extension clients recorded one P1 supply drop at frame 96 per game. The bonus stayed assigned to P1 when the human slots changed. Both clients confirmed the expected asset snapshot and file reads. The packaged kit and desktop exercises separately checked approval, altered client bytes, mismatched packs, readiness and synthetic outcomes.
+
+- **Upgrade and compatibility** — Returning v0.2.0 players reopened a T02 retry and an interrupted T03. Leaving the briefings preserved identities, settings, both Easy saves and attempt history. A guide-only edit allowed the T02 briefing. A route catalog edit blocked both players before loading. The EXE installation and a ZIP copy agreed on difficulty at the shared briefing.
+- **Solo** — P3 beat the P6 computer in a mod. A subsequent plain map had no mod assets. Cancelling left the T02 Easy checkpoint and player settings intact.
+- **Reconnect** — T02 Easy P1/P2 synchronized at frame 240 on loopback. After the guest disconnected, the host kept the interrupted attempt, rejected a different guest and reopened the same mission with the original guest.
+
+These checks used disposable profiles on one computer. They leave [separate-PC play](#remaining-two-pc-check) and individual third-party clients for their own tests.
+
 #### v0.2.0
 
 The [Windows workflow](https://github.com/daltschu22/StarCraftModFramework/actions/runs/52664397274) built [v0.2.0](https://github.com/daltschu22/StarCraftModFramework/releases/tag/v0.2.0) from `5ad8dcd`. The downloaded EXE, player ZIP and Map Kit matched the published SHA-256 list. Both ZIP extractions and the EXE installation verified as **APP** `f0ad24f5e0` and **CO-OP** `e3d2e003d7` for the reference campaigns. Custom packs have their own CO-OP codes.
