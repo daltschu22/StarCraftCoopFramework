@@ -8,6 +8,8 @@ For map authoring on a fresh 64-bit Windows checkout, run `.\windows\build-custo
 
 On Windows x64, extract a trusted, matching launcher ZIP into a fresh directory containing `build.json`. Use its path with `-Base`, or put the extraction under `local\base`. The preview build compiles the map reader, CLI and window with the .NET Framework compiler. It checks the copied runtime files against the base manifest and verifies both new ZIPs after extraction.
 
+The preview needs the current Rust desktop executable and its notices. Run `player-build.ps1 -Step launcher` and `player-build.ps1 -Step helpers` as described below before using an older base. An earlier game DLL can exercise map rules and the desktop, but asset packs require a build with the updated game patch. The [mod guide](../custom/MODS.md) ships in the kit.
+
 ```powershell
 .\windows\build-custom.ps1 -Base 'C:\Builds\Campaign Co-op'
 Get-Content -Raw .\local\custom.json
@@ -17,6 +19,35 @@ Get-Content -Raw .\local\custom.json
 Use `-KitOnly` to build just the agent kit. The check needs the full preview and Python 3 x64. Without `-Install` it skips the installed game check. It creates synthetic SCM and SCX fixtures, runs the packaged CLI and two loopback clients, simulates game results and checks the desktop selectors. It never starts StarCraft. Test gameplay separately with two players and the author's maps.
 
 The [map kit guide](../custom/AGENTS.md) ships beside `coop-pack.exe`. The [preview player guide](../custom/PLAY.md) ships in the player ZIP. Custom saves in the preview use a separate local profile.
+
+### Scenario mod checks
+
+Run these from the repository root with Node 24. The first command uses generated data only. The second uses the prepared player and kit ZIPs from [the portable release checks](#portable-release). It opens real private rooms with synthetic game outcomes.
+
+```powershell
+node --test custom/mod.test.mjs windows/diagnostics.test.mjs
+.\windows\check-custom.ps1 -Release -Install $StarCraftFolder
+```
+
+The next commands start real games. Use an idle installation and isolated profiles. The fixture generator needs Python 3 x64, StormLib and the verified campaign ZIP under `local/` for standard editor sections. Set `COOP_TEST_INSTALL` when the game lives outside the default folder.
+
+```powershell
+$env:COOP_TEST_INSTALL = $StarCraftFolder
+node windows/desktop-audit.mjs release solo
+node windows/desktop-audit.mjs release mod
+node windows/desktop-audit.mjs release reconnect
+```
+
+The solo test runs P3 against a computer, checks a real resource lookup, then opens the plain map and cancels it. The mod test opens a folder and a ZIP, checks both clients' asset reads and mineral and gas bonuses at frame 240, retries on Easy, takes a branch and changes human slots. The reconnect test interrupts a reference mission. These local pairs still need a separate-PC check. Set `COOP_KEEP_AUDIT=1` only for local investigation if you need to keep the disposable profiles. They contain private logs.
+
+To test a trusted author's data with both packaged clients, set `$project` to the parent of `campaign/` and `assets/`, a mod folder or a kit ZIP. Optionally append a second source to test folder and ZIP equivalence. The audit plays C01 on Regular until both clients synchronize at frame 240. It checks the game's asset report before closing the disposable profiles. Play through the mission separately to check the objectives, commands and custom mechanics.
+
+```powershell
+node windows/desktop-audit.mjs release project $project
+node --test windows/game.test.mjs
+```
+
+The bridge tests use a simulated game client with the installed game fingerprint and dependencies from the prepared player.
 
 ## Build player downloads
 
@@ -31,7 +62,7 @@ The first command checks tools and existing checkout revisions. The second prepa
 
 ### GitHub Actions
 
-Run [Build Windows release](https://github.com/daltschu22/StarCraftCoopFramework/actions/workflows/release.yml) manually and leave **version** empty for a candidate from the selected branch or tag. **Campaign-Coop-Windows-x64** contains the EXE, player ZIP and SHA-256 list. The separate **Coop-Map-Kit** artifact contains the authoring ZIP and its checksum. Both artifacts remain available for 14 days.
+Run [Build Windows release](https://github.com/daltschu22/StarCraftModdingFramework/actions/workflows/release.yml) manually and leave **version** empty for a candidate from the selected branch or tag. **Campaign-Coop-Windows-x64** contains the EXE, player ZIP and SHA-256 list. The separate **Coop-Map-Kit** artifact contains the authoring ZIP and its checksum. Both artifacts remain available for 14 days.
 
 For a draft release, select **main** and enter a new **version** such as `v1.2.0` or `v1.2.0-rc.1`. This builds once, verifies both downloads and creates the tag at the exact commit tested. GitHub can reuse [caches from the default branch](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache) across later versions. The workflow uses its [repository token](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow) to create the tag without triggering another build. An existing tag is never moved.
 
@@ -102,6 +133,10 @@ $env:Path = "$coopTools\about\cargo-about-0.9.3-x86_64-pc-windows-msvc;$env:Path
 Push-Location -LiteralPath .\relay
 try {
     cargo about generate --locked --fail -o "$coopTools\RELAY-NOTICES.txt" about.hbs
+} finally { Pop-Location }
+Push-Location -LiteralPath .\native
+try {
+    cargo about generate --locked --fail -o "$coopTools\DESKTOP-NOTICES.txt" about.hbs
 } finally { Pop-Location }
 node windows/package.mjs lab
 node windows/desktop-audit.mjs lab files

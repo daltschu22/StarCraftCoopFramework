@@ -1,8 +1,12 @@
-# StarCraft Coop Framework player preview
+# StarCraft Modding Framework player preview
 
 Use a 64-bit Windows PC with StarCraft installed through Battle.net. This preview targets build 1.23.10.13515. Both players should extract the full player ZIP to separate PCs, close StarCraft and open `Campaign Co-op.exe`. This preview keeps separate saves.
 
 ## Play your own map
+
+For mods, select a trusted `mod.json` or kit ZIP with **Custom maps → Open file…**. Select the outer manifest to include the assets and rules. **Mod details** shows what you selected. Older base builds cannot load asset overrides. A solo mod or loose one-human map offers **Play solo** and leaves co-op saves alone.
+
+For a shared folder with `campaign/`, `assets/` and an optional `assets.json`, choose **Open folder…** on the parent. Both players need the same mod-capable launcher. Keep other launchers and DLLs out of the folder.
 
 1. Choose **Custom maps** → **Open file…**. Select a trusted two-player `.scx` or `.scm` map, `campaign.json` or a ZIP prepared with the map kit. **Open folder…** opens an unpacked project.
 2. Compare the pack codes and click **Check files** on both PCs. Pick the same pack version. No ModDB download is needed for custom maps.

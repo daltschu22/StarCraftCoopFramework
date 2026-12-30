@@ -118,7 +118,7 @@ The [separate T03 shortcut check](evidence/shortcut-13515-x86_64.tsv) destroyed 
 
 ### Windows release results
 
-The [v0.1.3 build](https://github.com/daltschu22/StarCraftCoopFramework/actions/runs/52644985495) shows APP `343cb94323` and CO-OP `9d595a95d7` for the reference campaigns. The public EXE, ZIP and map kit matched the original workflow artifacts byte for byte. All 63 entries in the player manifest matched the ZIP contents. Two local profiles preserved their identities and checkpoint choices through the upgrade from v0.1.2.
+The [v0.1.3 build](https://github.com/daltschu22/StarCraftModdingFramework/actions/runs/52644985495) shows APP `343cb94323` and CO-OP `9d595a95d7` for the reference campaigns. The public EXE, ZIP and map kit matched the original workflow artifacts byte for byte. All 63 entries in the player manifest matched the ZIP contents. Two local profiles preserved their identities and checkpoint choices through the upgrade from v0.1.2.
 
 With the guest's first direct UDP probe sent to a silent socket, both BP01 clients reached frame 240 through the room. In the separate [recovery run](evidence/package-recovery-13515-x86_64.tsv) the runner forced the first probe to fail. Both players stayed on the fallback for a Regular T02 defeat at frame 371, an Easy rescue at frame 2,793 and an Easy T03 opening through frame 240. The slots changed from P1/P2 to P2/P3. Both clients checked connectivity before each briefing and launch. All of these runs used one PC.
 
@@ -126,7 +126,7 @@ The installed v0.1.3 EXE and the ZIP copy also ran T07 through the Windows inter
 
 #### Earlier builds and comparisons
 
-The [v0.1.1 downloads](https://github.com/daltschu22/StarCraftCoopFramework/releases/tag/v0.1.1) use build `10d21a5aee`. All five public files matched the draft checksums. The ZIP and EXE produced identical 62-file installations. The 19-file map kit ran separately. Both native launcher windows received Easy from host setup, then switched to Regular together before either game started.
+The [v0.1.1 downloads](https://github.com/daltschu22/StarCraftModdingFramework/releases/tag/v0.1.1) use build `10d21a5aee`. All five public files matched the draft checksums. The ZIP and EXE produced identical 62-file installations. The 19-file map kit ran separately. Both native launcher windows received Easy from host setup, then switched to Regular together before either game started.
 
 The [upgrade test](windows/README.md#check-an-update-without-starting-a-game) used v0.1.0 to create a T02 retry and an interrupted T03 attempt in disposable profiles. On v0.1.1, the original pair reopened the T02 briefing on Easy and selected Regular for T03. Backing out preserved both Easy checkpoints, attempt histories, identities and camera preferences.
 
@@ -160,7 +160,7 @@ The installed v0.1.1 EXE and a ZIP extraction also ran T07 through the Windows i
 
 The [development recovery run](evidence/room-recovery-13515-x86_64.tsv) lost T02, retried without a new invitation, completed a staged rescue, verified the T03 briefing and ran the original T03 with the commanders moving from P1/P2 to P2/P3. The final HOLD is a deliberate guest disconnect. The [opening run](evidence/room-opening-13515-x86_64.tsv) checks that disconnect on the original T02. These runs use one PC and loopback.
 
-Two extractions of the [GitHub build](https://github.com/daltschu22/StarCraftCoopFramework/actions/runs/52593757693) also checked [T02](evidence/package-opening-13515-x86_64.tsv), [P10](evidence/package-p10-13515-x86_64.tsv), [P07](evidence/package-p07-13515-x86_64.tsv), [BP02](evidence/package-bp02-13515-x86_64.tsv) and [BZ02](evidence/package-bz02-13515-x86_64.tsv) through the first shared army sample. In each case the runner disconnected deliberately and checked that the checkpoint stayed on that mission.
+Two extractions of the [GitHub build](https://github.com/daltschu22/StarCraftModdingFramework/actions/runs/52593757693) also checked [T02](evidence/package-opening-13515-x86_64.tsv), [P10](evidence/package-p10-13515-x86_64.tsv), [P07](evidence/package-p07-13515-x86_64.tsv), [BP02](evidence/package-bp02-13515-x86_64.tsv) and [BZ02](evidence/package-bz02-13515-x86_64.tsv) through the first shared army sample. In each case the runner disconnected deliberately and checked that the checkpoint stayed on that mission.
 
 For the development audit, build both debug game DLLs and the release relay and planner, then run the following from PowerShell. The harness can also accept two independently extracted launcher directories after the architecture.
 

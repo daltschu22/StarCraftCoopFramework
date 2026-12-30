@@ -52,7 +52,7 @@ jobs:
           .\windows\player-build.ps1 -Step source
 
       # Restore before installing Rust or compiling anything. Only the two
-      # independently keyed native components may be reused between runs.
+      # independently keyed native build groups may be reused between runs.
       - name: Restore the x64 game library
         id: game
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -68,15 +68,17 @@ jobs:
             local/sb-play/game/dist/fonts/NotoSansKR-Hangul.ttf
             local/sb-play/game/dist/fonts/NotoSansSC-GB2312.ttf
 
-      - name: Restore the relay and mission planner
+      - name: Restore the Rust desktop backend, relay and mission planner
         id: helpers
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          key: helpers-v1-windows-2025-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('windows/build-helpers.ps1', 'windows/build-release.ps1', 'windows/env.ps1', 'windows/get-runtime.ps1', 'relay/src/**', 'relay/Cargo.*', 'relay/about.*', 'relay/build.rs', 'route/src/**', 'route/Cargo.*', 'route/build.rs', 'route/maps.tsv', 'route/events.tsv', 'route/bridge.tsv', '.cargo/**') }}
+          key: helpers-v1-windows-2025-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('windows/build-helpers.ps1', 'windows/build-release.ps1', 'windows/env.ps1', 'windows/get-runtime.ps1', 'native/src/**', 'native/Cargo.*', 'native/about.*', 'evidence/identity.json', 'route/*.tsv', 'relay/src/**', 'relay/Cargo.*', 'relay/about.*', 'relay/build.rs', 'route/src/**', 'route/Cargo.*', 'route/build.rs', 'route/maps.tsv', 'route/events.tsv', 'route/bridge.tsv', '.cargo/**') }}
           path: |
             relay/target/x86_64-pc-windows-msvc/release/coop-loopback.exe
             route/target/x86_64-pc-windows-msvc/release/sc1-coop-route.exe
             local/RELAY-NOTICES.txt
+            native/target/x86_64-pc-windows-msvc/release/coop-desktop.exe
+            local/DESKTOP-NOTICES.txt
 
       - name: Install the x64 Rust compiler
         if: steps.game.outputs.cache-hit != 'true' || steps.helpers.outputs.cache-hit != 'true'
@@ -90,7 +92,7 @@ jobs:
       - name: Compile the x64 release DLL and generate notices
         if: steps.game.outputs.cache-hit != 'true'
         run: .\windows\player-build.ps1 -Step release-x64
-      - name: Compile the relay and mission planner and generate notices
+      - name: Compile the desktop backend, relay and mission planner and generate notices
         if: steps.helpers.outputs.cache-hit != 'true'
         run: .\windows\player-build.ps1 -Step helpers
       - name: Package the EXE and ZIP and test both extractions
@@ -195,6 +197,10 @@ jobs:
 
           $CHANGES
 
+          ### Play a mod
+
+          Use **Custom maps → Open folder…** on the parent of \`campaign/\` and \`assets/\`. Include \`assets.json\` if present. You can also open \`mod.json\`, a kit ZIP or a single map. Both co-op players need the same launcher and content. [Mod guide]($base/blob/$TAG/custom/MODS.md) · [Agent checklist]($base/blob/$TAG/custom/AGENTS.md#share-an-existing-mod-folder)
+
           ### Play together
 
           1. Install StarCraft through Battle.net on both 64-bit Windows PCs. Close the game and connect to the same private LAN or VPN.
@@ -223,6 +229,6 @@ jobs:
               -f "ref=refs/tags/$TAG" -f "sha=$GITHUB_SHA" --silent
           fi
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
-            --title "StarCraft Coop Framework $TAG" \
+            --title "StarCraft Modding Framework $TAG" \
             --notes "$notes" \
             StarCraftCoopLauncher.exe StarCraftCoopLauncher.zip StarCraftCoopMapKit.zip Checksums.txt

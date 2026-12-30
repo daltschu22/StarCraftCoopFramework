@@ -1,8 +1,42 @@
-# Package StarCraft maps for two-player co-op
+# Package StarCraft maps, campaigns and mods
 
 This folder contains the Windows x64 map kit. Work in PowerShell. Run `coop-pack.exe` from this folder. Node and the map readers are included. No game installation, original campaign or network connection is needed to build a pack. The players will need the custom-capable launcher and StarCraft.
 
 In a source checkout, start with [Find the tools](MAP-READINESS.md#find-the-tools).
+
+For a solo scenario, gameplay edits or custom assets, start with [Build a scenario mod](MODS.md). Use `coop-pack.exe inspect MyMap.scx --solo` for a one-human map. Use `coop-pack.exe init MyMap.scx MyProject` to make an editable project. Always open the enclosing mod when verifying its rules and assets.
+
+## Share an existing mod folder
+
+Both players install the same mod-capable launcher once. The author sends only data. The recipient can use **Custom maps → Open folder…** on the parent directory. The map kit is optional for players.
+
+For a legacy project with a launcher beside its data, open PowerShell in this kit and set the two paths below. Use a new destination outside the original project. Copy the optional asset checksum file if present.
+
+```powershell
+$source = 'C:\Maps\My Project'
+$share = 'C:\Maps\My Project - data'
+if (Test-Path -LiteralPath $share) { throw 'Choose a fresh folder' }
+if (!(Test-Path -LiteralPath "$source\campaign\campaign.json" -PathType Leaf)) { throw 'Missing campaign' }
+$original = & .\coop-pack.exe check $source | ConvertFrom-Json
+if ($LASTEXITCODE -or !$original.ok) { throw $original.error }
+New-Item -ItemType Directory -Path $share | Out-Null
+Copy-Item -LiteralPath "$source\campaign","$source\assets" -Destination $share -Recurse
+if (Test-Path -LiteralPath "$source\assets.json") {
+    Copy-Item -LiteralPath "$source\assets.json" -Destination $share
+}
+$check = & .\coop-pack.exe check $share | ConvertFrom-Json
+if ($LASTEXITCODE -or !$check.ok) { throw $check.error }
+if ($check.campaignSha256 -ne $original.campaignSha256) { throw 'The copied project differs' }
+$check.campaignSha256.Substring(0, 10)
+$check.assets
+$check.missions | ConvertTo-Json -Depth 8
+```
+
+Review the share directory for unrelated files, links, programs, private material and distribution rights before sending it. Keep only referenced campaign files and intended assets. The launcher reads the optional `assets.json` as an exact list of `assets/path` to SHA-256 strings. A stale or missing entry is an error. Do not silently discard it to make a test pass.
+
+For a project already using `mod.json`, use `coop-pack.exe init "C:\Maps\My Project" "C:\Maps\Clean Copy"` to export just the declared content. For either format, a ZIP is optional. Follow [the mod guide](MODS.md#test-and-share) to check the ZIP and actual game reads.
+
+Report the shared folder, pack code, number of assets, each mission's human slots, warnings, the checks performed and outstanding gameplay tests. If the old build relied on a custom DLL for buttons or logic, ask for that feature's source or a behavioral specification. A matching pack alone cannot prove that behavior.
 
 ## Build a custom campaign
 

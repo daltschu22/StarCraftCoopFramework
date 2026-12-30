@@ -1,12 +1,14 @@
 # Scenario mods and the Rust launcher
 
+> Historical starting point for this branch. See [current architecture](MODDING-PLAN.md), [the mod guide](../custom/MODS.md) and [Windows checks](../windows/README.md) for the implemented behavior.
+
 Continue work on `feature/scenario-mods` and open a ready-for-review pull request against `main`. The first playable milestone is a solo scenario alongside the existing two-player campaigns. Use the Rust backend for the new launch path and keep the existing game-start bridge until a replacement has passed a live test.
 
 ## Where work stopped
 
-At branch creation, [the base commit](https://github.com/daltschu22/StarCraftCoopFramework/commit/89963e620176aaacd4238ea44bf5f932318e0074) already contained the five Rust milestones in [native/](../native/). [PR #2](https://github.com/daltschu22/StarCraftCoopFramework/pull/2) is a review copy against a separate historical base. Build on the code already in this branch. Merging that review branch would duplicate work.
+At branch creation, [the base commit](https://github.com/daltschu22/StarCraftModdingFramework/commit/89963e620176aaacd4238ea44bf5f932318e0074) already contained the five Rust milestones in [native/](../native/). [PR #2](https://github.com/daltschu22/StarCraftModdingFramework/pull/2) is a review copy against a separate historical base. Build on the code already in this branch. Merging that review branch would duplicate work.
 
-The [original plan](MODDING-PLAN.md) proposed waiting for the smaller launcher. The current direction is to connect the Rust backend while adding the first scenario mode. The Windows UI still uses [the Node launcher](../runtime/launcher.mjs). [v0.1.4](https://github.com/daltschu22/StarCraftCoopFramework/releases/tag/v0.1.4) shipped persistent game logs. Preserve them for both modes.
+The [original plan](MODDING-PLAN.md) proposed waiting for the smaller launcher. The current direction is to connect the Rust backend while adding the first scenario mode. The Windows UI still uses [the Node launcher](../runtime/launcher.mjs). [v0.1.4](https://github.com/daltschu22/StarCraftModdingFramework/releases/tag/v0.1.4) shipped persistent game logs. Preserve them for both modes.
 
 This commit contains documentation only. On the original development PC, two uncommitted prototypes may be available under the ignored `local/mod-pr/custom/` directory. `scenario.mjs` adds an optional solo inspection flag. `mod.mjs` tries manifest checks, asset hashing and a temporary asset snapshot. Both passed Node syntax checks only. Compare them individually with the branch before reusing anything. The remaining scratch files may be stale. No integrated build or live playtest has verified these prototypes.
 

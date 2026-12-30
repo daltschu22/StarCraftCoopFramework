@@ -1,36 +1,28 @@
-# From co-op launcher to StarCraft modding framework
+# Scenario mods and launch architecture
 
-**Proposal on hold.** Finish the smaller Windows launcher first. Revisit a ShieldBattery fork when we have a specific mod that needs a change inside StarCraft.
+Start with the [mod guide](../custom/MODS.md) to make a project and the [player guide](../PLAY.md) to open one. The [original branch handoff](MODDING-HANDOFF.md) records the design at the start of this change.
 
-## What works today
+## Project identity
 
-The released launcher handles two-player maps and campaigns. It uses Node.js to coordinate play. The [Rust library](../native/src/) already handles saves, map preparation, private connections and mission results in tests. It still needs to drive the desktop and start a real game.
+[The project reader](../custom/pack.mjs) is shared by the player and kit. It preserves the format 1 campaign digest when a co-op map or campaign has no mod manifest. For a mod, the digest also covers the normalized versioned manifest, the canonical rules and a digest of the asset snapshot. Both clients agree on the complete project, including maps they have yet to play. The co-op code includes the shared game runtime. The APP code covers all files in the build manifest.
 
-We already customize ShieldBattery. The [Windows build](../windows/player-build.ps1) checks out a fixed version and applies [compatibility changes](../coop-locators.patch) and [session changes](../coop-session.patch). Those changes touch nine files under `game/`. We can keep using that setup until maintaining the patches costs more than maintaining a fork.
+A loose map with one human gets a solo manifest in memory. A campaign requires two. In a folder with both manifests, `mod.json` selects the enclosing project. Opening the inner campaign directly still selects the original campaign and its saves.
 
-## Finish the launcher first
+The player checks the source again before the first mission. On each stage it verifies the original map, applies [typed rule edits](../custom/rules.mjs) to a fresh copy when requested and compares the playable map against the import preview. The last check before setup hashes the actual staged map in Rust. The launcher compares the briefing, map, player order and difficulty again when both players are ready.
 
-1. Connect the existing Windows interface to Rust. Check the connection before preparing a mission and again when both players are ready. Preserve short invitations, useful errors on both PCs and logs that survive closing the room.
-2. Resolve the main dependency. The [launcher](../runtime/launcher.mjs) uses ShieldBattery’s Node.js add-on to start StarCraft. Confirm a supported way to launch without Node.js before promising a smaller download. A fork alone won’t remove that dependency.
-3. Run the packaged launcher on two PCs. Test a custom map and a campaign. Change difficulty, lose, retry, win, advance, disconnect and resume from a copy of an existing save. Check both players’ results and measure the final download.
-4. Investigate the reported Microsoft Defender detection separately. Preserve the affected build’s hash and detection details for review. Removing Node.js does not establish that the alert is resolved.
+## Desktop and game
 
-## First milestone when modding resumes
+- [Windows Forms](../runtime/Window.cs) sends local commands to [the worker](../runtime/launcher.mjs). [The native adapter](../runtime/native.mjs) starts the packaged [Rust backend](../native/src/main.rs) with a local JSON request over standard input. Install verification, reference staging, player setup, summary generation and SQLite operations each have a bounded request lifetime.
+- [The room backend](../native/src/channel.rs) runs for the lifetime of a private room. It owns the TLS connection, invitations and [connection checks](../native/src/preflight.rs). It verifies the relay endpoint before passing credentials to the local game bridge. The host checks again just before launch. The connection can fall back to the private room if direct UDP is unavailable.
+- [The session coordinator](../runtime/session.mjs) handles briefing changes, votes, round IDs, synchronized samples and confirmation. [Rust](../native/src/store.rs) writes the host checkpoint only after a matching decision. A hold retains the attempt. The JavaScript store and room implementations are available to older controlled tests. The desktop selects the native backend and fails if it is missing.
+- Node remains required for the Windows worker, custom map import, live session coordination and [game startup](../runtime/game.mjs) through the pinned ShieldBattery add-on and local WebSocket. The solo path uses one user, native transport and a fresh game process. It skips room setup and checkpoint creation. Computer opponents keep their original map slots.
+- [The asset reader](../custom/mod.mjs) makes a per-mission file of sorted, lowercase resource names and contents. The [game patch](../coop-session.patch) checks its length, structure and hash before loading the game. Each path refers to a range of those immutable bytes. No lookup takes a filesystem path from an in-game request. A game process without a snapshot uses the ordinary file handler.
+- Temporary maps and snapshots live under the session directory. Private game and launcher logs survive cleanup in `GameLogs`. Keep room invitations, local paths and raw game logs out of public reports.
 
-**Make a standalone solo scenario work alongside co-op.** A player should be able to select the scenario and play without opening a room, inviting a friend or creating a campaign save. Their existing co-op progress should still be there when they switch back.
+## Extending the framework
 
-- Keep installation checks, package selection, version checks, logs and game startup in the launcher.
-- Let each mode decide how many players it needs, whether to use a room and how to handle results. Keep shared victory, branching, retries and both ready votes in co-op.
-- Start with a small data-only mod description. Include an ID, version, supported game builds, mode, player count and starting map. Keep existing `campaign.json` packs working unchanged. Give each mod its own saves and settings.
-- Give authors one example and a checker that explains missing files or incompatible versions before launch. For multiplayer, compare the selected content on both PCs.
+Add a rule only when it has a clear map representation or a tested game integration. Cover its bounds, effect on staged bytes, identity, player agreement, cancellation and the next ordinary launch. Use a small project that exercises both the folder and ZIP paths. Never branch on the name of a campaign or assume a custom client's compiled behavior can be recovered from its assets.
 
-## When a ShieldBattery fork earns its upkeep
+The Windows build applies two patches to [a pinned revision](../windows/player-build.ps1). If sustained game changes justify a separate fork, preserve the pin, upstream notices and existing co-op behavior. A replacement for the game-start bridge needs independent live validation before removing Node.
 
-First write down one specific behavior the launcher and map format cannot provide. Demonstrate the limitation with a small test scenario. If it requires lasting changes in [ShieldBattery’s game code](https://github.com/ShieldBattery/ShieldBattery#project-structure), make a separate fork and keep the launcher here.
-
-1. Start from the exact revision in the build script. Bring over the two existing patches as separate commits and preserve upstream notices.
-2. Reproduce current co-op behavior before adding a new feature. Pin the framework build to the tested fork commit and retain the previous revision for rollback.
-3. Limit changes to the game integration the example needs. Keep the website, accounts and matchmaking outside the project.
-4. Test upstream updates against the solo example and a two-player campaign before changing the pinned revision.
-
-Success means an author can add another scenario through its files without rebuilding the launcher, and existing co-op players can still finish and resume a campaign.
+See [Windows checks](../windows/README.md) for the packaged kit, solo, modded co-op, upgrade and connection tests. A local pair cannot establish behavior on separate PCs or prove that every third-party asset is used.
