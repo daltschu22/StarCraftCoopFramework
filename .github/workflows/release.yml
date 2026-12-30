@@ -289,8 +289,6 @@ jobs:
           - **Checksums.txt** lists the SHA-256 checksums for all three downloads.
 
           The launcher is unsigned. [Setup and troubleshooting]($base/blob/$TAG/PLAY.md)
-
-          Thanks to **R4Z0R84, TyrZ and Radio_Free_Zerg** for adapting six campaigns for two commanders, and to **TheHuntress and Smackstar** for the balance work that helped shape Easy.
           EOF
           )
           # Build on main so future versions can restore the native caches.
