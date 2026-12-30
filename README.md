@@ -46,6 +46,12 @@ The room stays open between missions. The host owns the save. Changing difficult
 - **Link maps** — Follow the [two-mission example](custom/AGENTS.md#build-a-custom-campaign) to set mission order, briefings, branches and Easy variants.
 - **Adapt a map** — Check the [map readiness guide](custom/MAP-READINESS.md) for player slots, shared objectives and compatible endings.
 
+## What the downloads include
+
+Players need the launcher and their chosen maps. Authors can use the Map Kit separately. Both downloads include Node.js and the map readers, so players and authors need no separate Node.js installation.
+
+The [Rust backend](native/src/main.rs) handles private rooms, map verification, player setup, results and saves. The [Windows interface](runtime/Window.cs) uses C#. Node.js runs the desktop worker, mod import, session coordination, [game startup](runtime/game.mjs) and [Map Kit commands](custom/cli.mjs).
+
 [Build from source](windows/README.md#build-player-downloads) · [Architecture](HANDOFF.md) · [Test coverage](AUDIT.md) · [Report an issue](CONTRIBUTING.md)
 
 ## Thanks to the campaign creators
