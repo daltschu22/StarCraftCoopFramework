@@ -21,6 +21,7 @@ static class CustomWindowCheck {
         var root = AppDomain.CurrentDomain.BaseDirectory;
         // Keep SQLite files below MAX_PATH even in a nested test extraction.
         var profile = Path.Combine(Path.GetDirectoryName(args[0]), "ui-" + Guid.NewGuid().ToString("N"));
+        Environment.SetEnvironmentVariable("COOP_TEST_PROFILE", null);
         Environment.SetEnvironmentVariable("LOCALAPPDATA", profile);
         try {
             var type = Assembly.LoadFrom(Path.Combine(root, "Campaign Co-op.exe")).GetType("CampaignWindow", true);
@@ -42,44 +43,48 @@ static class CustomWindowCheck {
                     while (!test()) {
                         Application.DoEvents();
                         Thread.Sleep(30);
-                        if (watch.Elapsed.TotalSeconds > 60 || button("Back to setup") != null)
+                        if (watch.Elapsed.TotalSeconds > 60 || (button("Back to setup") != null &&
+                            !Children(window).OfType<Button>().Any(c => c.Text == "Revoke access")))
                             throw new Exception("Failure during " + label + " " +
                                 String.Join(" ", Children(window).OfType<TextBox>().Select(c => c.Text).Take(2)));
                     }
                 };
                 worker.Invoke(window, null);
-                until("reference catalog", () => button("Custom maps") != null);
-                if (menu("Episode").Items.Count != 6) throw new Exception("Missing reference episodes");
-                if (button("Choose map ZIP…") == null || button("Installed maps…") == null ||
-                    button("Open folder…") != null || menu("Starting difficulty").Text != "Regular")
-                    throw new Exception("Mixed reference and custom controls");
-                button("Custom maps").PerformClick();
-                if (button("Open private room") != null || button("Check files").Enabled ||
-                    button("Choose map ZIP…") != null || button("Open folder…") == null)
-                    throw new Exception("Unselected custom campaign could open the reference room");
-                button("Join a friend").PerformClick();
+                until("first screen", () => button("Open file…") != null);
                 var join = button("Join private room");
-                if (join == null || join.Enabled || window.AcceptButton != join || button("Open private room") != null ||
-                    button("Check files").Enabled || button("Open file…") == null)
-                    throw new Exception("Cannot join from Custom maps without a local pack");
+                if (join == null || join.Enabled || window.AcceptButton != null || button("Open private room") != null ||
+                    button("Check files") != null || button("Open folder…") == null || button("Choose map ZIP…") != null ||
+                    Children(window).OfType<ComboBox>().Any() || !button("Open file…").Parent.AllowDrop)
+                    throw new Exception("Missing first-run picker or invitation controls");
                 var invitation = Children(window).OfType<TextBox>().Single(c => c.AccessibleName == "Private invitation");
                 invitation.Text = "invitation";
-                if (!join.Enabled) throw new Exception("Cannot enter a private invitation");
+                if (!join.Enabled || window.AcceptButton != join) throw new Exception("Cannot enter a private invitation");
                 invitation.Clear();
-                button("Back to maps").PerformClick();
-                if (window.AcceptButton != button("Open file…")) throw new Exception("Lost the map picker after joining");
-                Console.WriteLine("PASS join from Custom maps without a local pack");
+                if (join.Enabled || window.AcceptButton != null) throw new Exception("Accepted an empty invitation");
+                Console.WriteLine("PASS join from the first screen without a local pack");
                 button("StarCraft campaigns").PerformClick();
-                if (button("Choose map ZIP…") == null) throw new Exception("Did not return to campaigns");
-                button("Custom maps").PerformClick();
+                if (menu("Episode").Items.Count != 6) throw new Exception("Missing reference episodes");
+                if (button("Choose map ZIP…") == null || button("Installed maps…") == null ||
+                    button("Open folder…") != null || menu("Starting difficulty").Text != "Regular" ||
+                    !button("Home").Visible)
+                    throw new Exception("Mixed reference and custom controls");
+                button("Home").PerformClick();
+                if (button("Open file…") == null) throw new Exception("Missing home actions");
                 select.Invoke(window, new object[] { args[0] });
                 until("custom catalog", () => button("Reload maps") != null);
-                if (menu("Episode").Items.Count != 1 || menu("Starting mission").Items.Count != 2 ||
+                if (Children(window).OfType<ComboBox>().Any(m => m.AccessibleName == "Episode" || m.AccessibleName == "Campaign") ||
+                    menu("Starting mission").Items.Count != 2 ||
                     !menu("Starting mission").Items[0].ToString().StartsWith("C01")) throw new Exception("Missing custom missions");
                 var level = menu("Starting difficulty");
                 if (!level.Enabled || level.Items.Count != 2 || level.SelectedIndex != 0)
                     throw new Exception("Missing Easy choice");
                 level.SelectedIndex = 1;
+                Func<CheckBox> sharing = () => Children(window).OfType<CheckBox>().SingleOrDefault(c => c.Text.StartsWith("Offer this pack"));
+                bool hasNetwork = button("Open private room") != null;
+                if (hasNetwork) {
+                    if (sharing() == null || sharing().Checked) throw new Exception("Pack sharing must be opt-in");
+                    sharing().Checked = true;
+                }
                 button("Join a friend").PerformClick();
                 button("Host campaign").PerformClick();
                 if (menu("Starting difficulty").Text != "Easy") throw new Exception("Lost host difficulty");
@@ -92,7 +97,9 @@ static class CustomWindowCheck {
                 if (menu("Starting difficulty").Enabled || menu("Starting difficulty").Text != "Regular")
                     throw new Exception("Easy offered without a second variant");
                 if (args.Length > 1) {
+                    button("Game settings").PerformClick();
                     Children(window).OfType<TextBox>().Single(c => c.AccessibleName == "StarCraft folder").Text = args[1];
+                    button("Save settings").PerformClick();
                     button("Check files").PerformClick();
                     until("custom inputs", () => Children(window).OfType<Label>().Any(c => c.Text.Contains("selected campaign verified")));
                 }
@@ -100,6 +107,7 @@ static class CustomWindowCheck {
                 if (button("Join private room").Enabled) throw new Exception("Accepted blank invitation");
                 button("Host campaign").PerformClick();
                 if (menu("Starting mission").SelectedIndex != 1) throw new Exception("Mission changed on tab switch");
+                if (hasNetwork && !sharing().Checked) throw new Exception("Lost explicit sharing choice during setup");
                 var exercise = Path.GetDirectoryName(args[0]);
                 select.Invoke(window, new object[] { Path.Combine(exercise, "pilot.zip") });
                 until("solo mod", () => button("Play solo") != null);
@@ -111,6 +119,30 @@ static class CustomWindowCheck {
                     throw new Exception("Missing mod rules");
                 button("Back to setup").PerformClick();
                 if (button("Play solo") == null) throw new Exception("Lost solo setup");
+                var script = Path.Combine(exercise, "lua.zip");
+                if (File.Exists(script)) {
+                    select.Invoke(window, new object[] { script });
+                    until("Lua prompt", () => button("Allow scripts") != null);
+                    if (button("Host campaign") != null || button("Choose game client…") != null ||
+                        button("Check files").Enabled || window.AcceptButton != null || button("Allow scripts").Focused)
+                        throw new Exception("Lua permission must require an explicit action");
+                    button("Allow scripts").PerformClick();
+                    until("Lua authorized", () => button("Host campaign") != null);
+                    if (!button("Check files").Enabled || (hasNetwork && sharing().Checked))
+                        throw new Exception("Wrong approved pack or sharing state");
+                    button("Mod details").PerformClick();
+                    button("Revoke access").PerformClick();
+                    until("permission revoked", () => button("Allow scripts") != null);
+                    button("Allow scripts").PerformClick();
+                    until("Lua reauthorized", () => button("Host campaign") != null);
+                    button("Reload maps").PerformClick();
+                    until("reload clears permission", () => button("Allow scripts") != null);
+                    type.GetMethod("Read", flags).Invoke(window, new object[] { "{\"type\":\"packClient\"}" });
+                    if (button("Allow scripts") == null || button("Leave room") == null ||
+                        button("Choose game client…") != null || window.AcceptButton != null)
+                        throw new Exception("Downloaded Lua permission must be separate from accepting the ZIP");
+                    Console.WriteLine("PASS packaged Lua permission, approval, revocation, reload and downloaded prompt");
+                }
                 string choices = Path.Combine(exercise, "choices.zip");
                 bool values = File.Exists(choices);
                 select.Invoke(window, new object[] { values ? choices : Path.Combine(exercise, "client.zip") });
@@ -130,8 +162,10 @@ static class CustomWindowCheck {
                 until("co-op mod", () => button("Join a friend") != null && button("Mod details") != null);
                 if (button("Play solo") != null || menu("Starting mission").Items.Count != 2)
                     throw new Exception("Wrong co-op mod controls");
+                if (hasNetwork && sharing().Checked) throw new Exception("Sharing persisted across projects");
+                button("Home").PerformClick();
+                until("back to home", () => button("StarCraft campaigns") != null);
                 button("StarCraft campaigns").PerformClick();
-                until("back to reference", () => button("Choose map ZIP…") != null);
                 int count = 0;
                 for (int i = 0; i < 6; ++i) {
                     menu("Episode").SelectedIndex = i;

@@ -1,8 +1,12 @@
 # Build a standalone map kit, or a kit and a preview from an extracted launcher.
 [CmdletBinding()]
-param([string]$Base = "$PSScriptRoot\..\local\base", [switch]$KitOnly, [switch]$Scripts)
+param([string]$Base = "$PSScriptRoot\..\local\base", [switch]$KitOnly, [switch]$Scripts, [switch]$ReleaseKit)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+if ($ReleaseKit) {
+    if (!$KitOnly -or !$PSBoundParameters.ContainsKey('Base')) { throw 'Use -ReleaseKit with -KitOnly and the release player -Base.' }
+    $Scripts = $true
+}
 if ($Scripts -and !$KitOnly) { throw 'Use -KitOnly -Scripts to build the optional author kit.' }
 $standalone = $KitOnly -and !$PSBoundParameters.ContainsKey('Base')
 if ($standalone) {
@@ -77,33 +81,31 @@ if ($LASTEXITCODE) {throw 'Map copy helper build failed'}
 if ($Scripts) {
     . "$PSScriptRoot\env.ps1"
     $scriptRoot = "$root\custom\scripting"
-    $target = 'x86_64-pc-windows-msvc'
-    $about = "$local\about\cargo-about-0.9.3-x86_64-pc-windows-msvc\cargo-about.exe"
-    if (!(Test-Path -LiteralPath $about)) { throw 'Run windows\get-runtime.ps1 for the pinned cargo-about build.' }
-    Push-Location -LiteralPath $scriptRoot
-    try {
-        & "$PSScriptRoot\build-script-code.ps1"
-        & $about generate --locked --offline --fail -o "$kit\licenses\SCRIPT-NOTICES.txt" about.hbs
-        if ($LASTEXITCODE) { throw 'Missing script tool notices.' }
-    } finally {
-        Pop-Location
+    if ($ReleaseKit) {
+        $tools = "$local\lua-release"
+    } else {
+        $tools = "$stage\tools"
+        Push-Location -LiteralPath $scriptRoot
+        try { & "$PSScriptRoot\build-script-code.ps1" -Tools $tools }
+        finally { Pop-Location }
     }
-    $bin = "$scriptRoot\target\$target\release"
-    Copy-Item -LiteralPath "$bin\scmod-script.exe" -Destination $kit
+    Copy-Item -LiteralPath "$tools\scmod-script.exe" -Destination $kit
+    Copy-Item -LiteralPath "$tools\SCRIPT-NOTICES.txt" -Destination "$kit\licenses"
     Copy-Item -LiteralPath "$scriptRoot\NOTICES.txt" -Destination "$kit\licenses\Lua-NOTICES.txt"
     Copy-Item -LiteralPath "$scriptRoot\QUICKSTART.md" -Destination "$kit\SCRIPTING.md"
     Copy-CoopPart $root 'custom/scripts.mjs' $kit
     $digest = (Get-FileHash -LiteralPath "$kit\scmod-script.exe").Hash.ToLowerInvariant()
     [IO.File]::WriteAllText("$kit\custom\script.sha256", $digest, $encoding)
     $examples = New-Item -ItemType Directory -Path "$kit\examples"
-    foreach ($example in 'dispatch.lua','stagger.lua','units.json','impact.lua','impacts.json','radio.lua','transfer.lua','actions.json',
-        'briefing.lua','briefing.json','palette.lua','dispatch.json',
-        'beacon.lua','beacon.json','beacon-field.json','reserves.lua','reserves.json','reserves-start.json') {
+    foreach ($example in (& "$PSScriptRoot\script-examples.ps1")) {
         Copy-Item -LiteralPath "$scriptRoot\examples\$example" -Destination $examples.FullName
     }
     $null = New-Item -ItemType Directory -Path "$examples\ui"
-    & "$bin\examples\portrait.exe" "$examples\ui\operator.png"
-    if ($LASTEXITCODE) { throw 'Cannot prepare the HUD example.' }
+    Copy-Item -LiteralPath "$tools\operator.png" -Destination "$examples\ui"
+    if ($ReleaseKit) {
+        & "$kit\bin\node.exe" --no-warnings "$PSScriptRoot\kit-lua.mjs" $Base $kit --write
+        if ($LASTEXITCODE) { throw 'Unable to match the Map Kit to the included Lua client.' }
+    }
 }
 & $compiler /nologo /optimize+ /platform:x64 /codepage:65001 /warnaserror+ "/out:$kit\coop-pack.exe" "$root\custom\PackCommand.cs"
 if ($LASTEXITCODE) {throw 'CLI build failed'}
@@ -111,7 +113,7 @@ $help = & "$kit\coop-pack.exe" --help | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0 -or !$help.ok) {throw 'Packager could not start'}
 if ($Scripts) {
     if (!($help.usage -match 'coop-pack script ')) { throw 'Missing script command.' }
-    Export-CoopDirectory $kit 'Coop-Script-Kit'
+    Export-CoopDirectory $kit $(if ($ReleaseKit) { 'Coop-Map-Kit' } else { 'Coop-Script-Kit' })
 } else {
     Export-CoopDirectory $kit 'Coop-Map-Kit'
 }
@@ -156,6 +158,6 @@ if (!$KitOnly) {
     $info.app = $app
     Export-CoopDirectory $app 'Coop-Player-Preview'
 }
-$summary = if ($Scripts) { 'script-kit.json' } else { 'custom.json' }
+$summary = if ($ReleaseKit) { 'release-kit.json' } elseif ($Scripts) { 'script-kit.json' } else { 'custom.json' }
 [IO.File]::WriteAllText((Join-Path $local $summary), ($info | ConvertTo-Json), $encoding)
 $info | ConvertTo-Json

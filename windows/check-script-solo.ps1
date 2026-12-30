@@ -16,19 +16,16 @@ if ((Get-FileHash -LiteralPath $Client).Hash.ToLowerInvariant() -cne $TrustSha25
 $tool = (Resolve-Path -LiteralPath (Join-Path $Kit 'coop-pack.exe')).Path
 $help = & $tool --help | ConvertFrom-Json
 if (!$help.ok -or !($help.usage -match 'coop-pack script ') -or !($help.usage -match 'playtest .*--solo')) {
-    throw 'Extract a current Script Kit with solo testing support.'
+    throw 'Extract a current Map Kit with Lua and solo testing support.'
 }
 if (!$Launcher) { $Launcher = (Get-Content -Raw -LiteralPath "$coopTools\release-package.json" | ConvertFrom-Json).host }
+$included = Join-Path $Launcher 'bin\lua\shieldbattery_64.dll'
+$useIncluded = (Test-Path -LiteralPath "$Kit\custom\lua.json") -and
+    (Test-Path -LiteralPath $included) -and (Get-FileHash -LiteralPath $included).Hash.ToLowerInvariant() -ceq $TrustSha256
 $folder = New-Item -ItemType Directory -Path "$coopTools\desktop-script-solo-$([guid]::NewGuid().ToString('N'))"
 $project = Join-Path $folder.FullName 'campaign'
-$previous = $env:COOP_QA_RELEASE
-try {
-    $env:COOP_QA_RELEASE = '1'
-    python "$coopRoot\custom\test_maps.py" $project --live-solo
-    if ($LASTEXITCODE) { throw 'Failed to create the solo diagnostics.' }
-} finally {
-    $env:COOP_QA_RELEASE = $previous
-}
+python "$coopRoot\custom\test_maps.py" $project --live-solo
+if ($LASTEXITCODE) { throw 'Failed to create the solo diagnostics.' }
 $modes = if ($Case -eq 'all') { 'victory','defeat','limit','failure' } else { $Case }
 foreach ($mode in $modes) {
     if ((Get-Process -Name StarCraft -ErrorAction SilentlyContinue) -or
@@ -53,11 +50,14 @@ end
 "@
         [IO.File]::WriteAllText($script, $source)
         $frames = if ($mode -eq 'failure') { 48 } else { 480 }
-        $built = & $tool script $map $inputFile --client $Client --lua $script --frames $frames | ConvertFrom-Json
+        $link = @()
+        if (!$useIncluded) { $link = @('--client', $Client) }
+        $built = & $tool script $map $inputFile --lua $script --frames $frames @link | ConvertFrom-Json
         if (!$built.ok -or $built.mod.client.sha256 -cne $TrustSha256 -or $built.mod.mode -ne 'solo') {
             throw "Unexpected client or mode. $($built.error)"
         }
-        $extra = @('--client', $Client, '--trust-sha256', $TrustSha256)
+        $extra = @('--allow-scripts')
+        if (!$useIncluded) { $extra = @('--client', $Client, '--trust-sha256', $TrustSha256) }
     }
     Write-Host "Starting $mode test in C01 Regular with P3 versus P6"
     $r = & $tool playtest $inputFile --solo --seconds $seconds --launcher $Launcher --install $Install @extra | ConvertFrom-Json

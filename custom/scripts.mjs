@@ -1,4 +1,4 @@
-// Included only in the optional author kit. Read the selected client as
+// Map Kit only. Read any explicitly selected alternate client as
 // data. Only the kit's own, checked rehearsal executable may run here.
 import { spawnSync } from 'node:child_process'
 import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync,
@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { inspectArt } from './art.mjs'
-import { inspectClient } from './client.mjs'
+import { clientRequirement, inspectClient } from './client.mjs'
 import { checkProjectFiles } from './repair.mjs'
 import { exportPack, fileDigest, initMod, loadPack, openPack } from './pack.mjs'
 import { scriptStageHash } from './playtest.mjs'
@@ -38,10 +38,29 @@ function checkSource(pack, output) {
   checkProjectFiles(pack, root, folder || ext === '.json' ? output : undefined)
 }
 
-function capabilities(bytes) {
+// The release builder records the exact client's identity and supported
+// calls. Authors can package a mod with just the Map Kit. A pack cannot
+// change this default or point the kit at another executable.
+export function scriptClient(file) {
+  const { bytes, client } = inspectClient(file)
+  if (client.api !== 'snapshot-v1' || !bytes.includes(clientMarker)) {
+    throw Error('Select the current Lua client with callback error handling. Older previews and the regular client are unsupported.')
+  }
   const start = bytes.indexOf('SCMOD_CAPS/1 ')
   const record = start < 0 ? '' : bytes.toString('latin1', start, start + 512)
-  return new Set(/^SCMOD_CAPS\/1 ([a-z0-9-]+(?: [a-z0-9-]+)*);/.exec(record)?.[1].split(' ') ?? [])
+  const capabilities = /^SCMOD_CAPS\/1 ([a-z0-9-]+(?: [a-z0-9-]+)*);/.exec(record)?.[1].split(' ') ?? []
+  return { client, capabilities }
+}
+
+export function defaultClient(kit) {
+  const file = join(kit, 'custom', 'lua.json')
+  if (!existsSync(file)) throw Error('This development kit needs --client DLL from a reviewed Lua build.')
+  const { client, capabilities } = JSON.parse(readFileSync(file, 'utf8'))
+  if (clientRequirement(client).api !== 'snapshot-v1' || !Array.isArray(capabilities) ||
+      !capabilities.length || capabilities.some(s => typeof s !== 'string' || !/^[a-z0-9-]+$/.test(s))) {
+    throw Error('Invalid Lua client information. Extract the matching Map Kit again.')
+  }
+  return { client, capabilities }
 }
 
 // Older launchers supply the hash of the staged map, including its normalized
@@ -94,7 +113,7 @@ function rehearse(tool, source, project, options, pack, supported) {
     timeout: 120000, maxBuffer: 16 * 1024 * 1024 })
   if (child.error || child.status !== 0) {
     const reason = (child.stderr ?? '').trim().slice(0, 2048)
-    throw Error('Script rehearsal failed. ' + (reason || 'Check the script kit and frame limit.'))
+    throw Error('Script rehearsal failed. ' + (reason || 'Check the Map Kit and frame limit.'))
   }
   const r = JSON.parse(child.stdout)
   if (r.api !== 1 || r.lastFrame !== Number(frames)) throw Error('Unexpected script rehearsal result.')
@@ -115,18 +134,15 @@ function rehearse(tool, source, project, options, pack, supported) {
 }
 
 export async function scriptPack(pack, output, options, reader, helper, describe) {
-  if (!options['--lua'] || !options['--client']) throw Error('Select a reviewed --lua source and --client DLL.')
+  if (!options['--lua']) throw Error('Select a reviewed --lua source.')
   const kit = resolve(import.meta.dirname, '..')
   const tool = join(kit, 'scmod-script.exe')
   const expected = readFileSync(join(kit, 'custom', 'script.sha256'), 'utf8').trim()
   if (!lstatSync(tool).isFile() || !/^[a-f0-9]{64}$/.test(expected) || await fileDigest(tool) !== expected) {
-    throw Error('The kit rehearsal tool has changed. Extract the complete script kit again.')
+    throw Error('The kit rehearsal tool has changed. Extract the complete Map Kit again.')
   }
   checkSource(pack, output)
-  const { bytes, client } = inspectClient(local(options['--client']))
-  if (client.api !== 'snapshot-v1' || !bytes.includes(clientMarker)) {
-    throw Error('Select the current Lua client with callback error handling. Older previews and the regular client are unsupported.')
-  }
+  const { client, capabilities } = options['--client'] ? scriptClient(local(options['--client'])) : defaultClient(kit)
   if (pack.mod?.client && !isDeepStrictEqual(pack.mod.client, client)) {
     throw Error('This project already requires a different game client.')
   }
@@ -138,7 +154,7 @@ export async function scriptPack(pack, output, options, reader, helper, describe
     initMod(pack, project, reader, helper)
     const file = join(project, 'mod.json')
     const mod = JSON.parse(readFileSync(file, 'utf8'))
-    const script = rehearse(tool, local(options['--lua']), project, options, pack, capabilities(bytes))
+    const script = rehearse(tool, local(options['--lua']), project, options, pack, new Set(capabilities))
     if (script.requires.includes('save')) mod.campaignValues = 1
     else if (mod.campaignValues) throw Error('The campaign requires a script with the save capability.')
     writeFileSync(file, JSON.stringify({ ...mod, assets: true, client }) + '\n')

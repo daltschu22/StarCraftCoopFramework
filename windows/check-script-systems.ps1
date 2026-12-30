@@ -20,16 +20,12 @@ if ((Get-FileHash -LiteralPath $Client).Hash.ToLowerInvariant() -cne $TrustSha25
     throw 'Choose the exact reviewed Lua client.'
 }
 $tool = (Resolve-Path -LiteralPath (Join-Path $Kit 'coop-pack.exe')).Path
-if (!$Launcher) { $Launcher = (Get-Content -Raw -LiteralPath "$coopTools\release-package.json" | ConvertFrom-Json).host }
+if (!$Launcher -and !$Offline) { $Launcher = (Get-Content -Raw -LiteralPath "$coopTools\release-package.json" | ConvertFrom-Json).host }
 $folder = New-Item -ItemType Directory -Path "$coopTools\desktop-scene-$([guid]::NewGuid().ToString('N'))"
 $project = Join-Path $folder.FullName 'campaign'
-$previous = $env:COOP_QA_RELEASE
-try {
-    $env:COOP_QA_RELEASE = '1'
-    $mode = if ($Case -eq 'cards') { '--live-cards' } else { '--live-controls' }
-    python "$coopRoot\custom\test_maps.py" $project $mode
-    if ($LASTEXITCODE) { throw 'Could not build the diagnostic map.' }
-} finally { $env:COOP_QA_RELEASE = $previous }
+$mode = if ($Case -eq 'cards') { '--live-cards' } else { '--live-controls' }
+python "$coopRoot\custom\test_maps.py" $project $mode
+if ($LASTEXITCODE) { throw 'Could not build the diagnostic map.' }
 $tests = Join-Path $coopRoot 'custom\scripting\tests'
 $script = Join-Path $tests "$Case.lua"
 $config = Join-Path $tests "$Case.json"
@@ -112,7 +108,16 @@ if ($Case -eq 'targeting' -and ($trial.actionsAccepted -ne 1 -or $trial.actionsI
 if ($Case -eq 'cards' -and (($trial.commands.'106'.keep -join ',') -ne '7,286,236' -or $trial.counters.'Minerals(2)' -ne 1)) {
     throw 'Check card declaration and simulated selection.'
 }
-$built = & $tool script $project $zip --client $Client --lua $script --config $config @options --frames 480 | ConvertFrom-Json
+$link = @('--client', $Client)
+$approval = @('--client', $Client, '--trust-sha256', $TrustSha256)
+if ($Launcher -and (Test-Path -LiteralPath "$Kit\custom\lua.json")) {
+    $included = Join-Path $Launcher 'bin\lua\shieldbattery_64.dll'
+    if ((Test-Path -LiteralPath $included) -and (Get-FileHash -LiteralPath $included).Hash.ToLowerInvariant() -ceq $TrustSha256) {
+        $link = @()
+        $approval = @('--allow-scripts')
+    }
+}
+$built = & $tool script $project $zip @link --lua $script --config $config @options --frames 480 | ConvertFrom-Json
 if ($LASTEXITCODE -or !$built.ok -or $built.mod.client.sha256 -cne $TrustSha256) { throw "Could not package the exercise. $($built.error)" }
 Write-Host "PASS $Case rehearsal and pack $($built.packCode)"
 if ($Offline) { return }
@@ -135,7 +140,7 @@ if ($Encounter) {
         ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $recipe -Encoding utf8NoBOM
     $display += @('--encounter', $recipe)
 }
-$r = & $tool playtest $zip --launcher $Launcher --install $Install --mission C01 --frames 480 --client $Client --trust-sha256 $TrustSha256 @display | ConvertFrom-Json
+$r = & $tool playtest $zip --launcher $Launcher --install $Install --mission C01 --frames 480 @approval @display | ConvertFrom-Json
 $r | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath "$folder\result.json" -Encoding utf8NoBOM
 if (!$r.ok -or $r.cleanupWarning -or $r.stop -ne 'checkpoint' -or $r.frame -ne 480 -or $r.players.Count -ne 2 -or ($r.slots -join ',') -ne '1,2') {
     throw "Unexpected exercise result. $($r.error)"

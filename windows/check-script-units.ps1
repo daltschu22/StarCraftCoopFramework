@@ -20,14 +20,8 @@ if (!$help.ok -or !($help.usage -match 'coop-pack playtest ')) { throw 'Build th
 if (!$Launcher) { $Launcher = (Get-Content -Raw -LiteralPath "$coopTools\release-package.json" | ConvertFrom-Json).host }
 $folder = New-Item -ItemType Directory -Path "$coopTools\desktop-unit-$([guid]::NewGuid().ToString('N'))"
 $project = Join-Path $folder.FullName 'campaign'
-$previous = $env:COOP_QA_RELEASE
-try {
-    $env:COOP_QA_RELEASE = '1'
-    python "$coopRoot\custom\test_maps.py" $project --live
-    if ($LASTEXITCODE) { throw 'Failed to create the diagnostic maps.' }
-} finally {
-    $env:COOP_QA_RELEASE = $previous
-}
+python "$coopRoot\custom\test_maps.py" $project --live
+if ($LASTEXITCODE) { throw 'Failed to create the diagnostic maps.' }
 $source = Get-Content -LiteralPath "$coopRoot\custom\scripting\tests\encounter.lua" -Raw -Encoding utf8
 $recipe = Join-Path $folder.FullName 'encounter.json'
 $base = & $tool triggers $project --mission C01 --record 1 | ConvertFrom-Json

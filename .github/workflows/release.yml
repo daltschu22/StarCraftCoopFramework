@@ -42,6 +42,14 @@ jobs:
               local/sb-play/game/dist/THIRD_PARTY_NOTICES.txt
               local/sb-play/game/dist/fonts/NotoSansKR-Hangul.ttf
               local/sb-play/game/dist/fonts/NotoSansSC-GB2312.ttf
+          - component: lua
+            workspace: custom/scripting
+            files: |
+              local/lua-release/shieldbattery_64.dll
+              local/lua-release/DEPENDENCIES.txt
+              local/lua-release/scmod-script.exe
+              local/lua-release/SCRIPT-NOTICES.txt
+              local/lua-release/operator.png
           - component: native
             workspace: native
             files: |
@@ -81,6 +89,10 @@ jobs:
             windows-2025-v3-${{ matrix.component }}-${{ env.RUSTUP_TOOLCHAIN }}-${{
               hashFiles('windows/player-build.ps1', 'windows/build-release.ps1', 'windows/env.ps1', 'windows/get-runtime.ps1', '.cargo/**') }}-${{
               matrix.component == 'game' && hashFiles('coop-locators.patch', 'coop-session.patch') ||
+              matrix.component == 'lua' && hashFiles('windows/build-client.ps1', 'windows/build-script-code.ps1',
+                'coop-locators.patch', 'coop-session.patch', 'custom/extensions/extension.rs', 'custom/extensions/hooks.patch',
+                'custom/scripting/client.patch', 'custom/scripting/client/**', 'custom/scripting/src/**', 'custom/scripting/Cargo.*',
+                'custom/scripting/about.*', 'custom/scripting/examples/**', 'custom/scripting/tests/**') ||
               hashFiles('windows/build-helpers.ps1', format('{0}/src/**', matrix.component), format('{0}/Cargo.*', matrix.component),
                 format('{0}/about.*', matrix.component), format('{0}/build.rs', matrix.component)) }}-${{
               (matrix.component == 'native' || matrix.component == 'route') &&
@@ -113,6 +125,10 @@ jobs:
           .\windows\get-runtime.ps1
           if ($env:COMPONENT -eq 'game') {
             .\windows\player-build.ps1 -Step release-x64
+          } elseif ($env:COMPONENT -eq 'lua') {
+            cargo test --locked --manifest-path custom/scripting/Cargo.toml
+            if ($LASTEXITCODE) { throw 'Lua runtime tests failed.' }
+            .\windows\player-build.ps1 -Step lua
           } else {
             .\windows\player-build.ps1 -Step helpers -Component $env:COMPONENT
           }
@@ -160,7 +176,7 @@ jobs:
       - name: Verify runtime dependencies and compile the launcher
         run: .\windows\player-build.ps1 -Step launcher
 
-      - name: Assemble the four components from this run
+      - name: Assemble the player and scripting components from this run
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: component-*
@@ -177,16 +193,20 @@ jobs:
       - name: Verify filenames and checksums
         run: .\windows\verify-downloads.ps1 -Directory .\local\releases
 
-      - name: Build the optional map kit from the verified player runtime
+      - name: Verify the Map Kit and the included Lua client from the packaged downloads
+        run: .\windows\prepare-downloads.ps1 -Directory .\local\releases -KitDirectory .\local\author-download
+
+      - name: Test the extracted launcher and authoring kit without StarCraft
         run: |
           $player = Get-Content -Raw .\local\release-package.json | ConvertFrom-Json
-          .\windows\build-custom.ps1 -KitOnly -Base $player.host
-          $kit = Get-Content -Raw .\local\custom.json | ConvertFrom-Json
-          $out = New-Item -ItemType Directory -Path .\local\author-download
-          $zip = Copy-Item -LiteralPath $kit.'Coop-Map-Kit' -Destination $out.FullName -PassThru
-          $hash = (Get-FileHash -LiteralPath $zip.FullName).Hash.ToLowerInvariant()
-          if ($zip.Name -cne 'Coop-Map-Kit.zip' -or $hash -cne $kit.'Coop-Map-Kit-SHA256') { throw 'Map kit verification failed' }
-          [IO.File]::WriteAllText((Join-Path $out.FullName 'Coop-Map-Kit-SHA256.txt'), "$hash  Coop-Map-Kit.zip`n", [Text.Encoding]::ASCII)
+          $env:COOP_PACKAGE = 'release'
+          $env:COOP_TEST_DESKTOP = Join-Path $player.host 'bin\coop-desktop.exe'
+          # The game bridge test also verifies a real local game installation.
+          $tests = @(Get-ChildItem -LiteralPath windows,custom -Filter '*.test.mjs' -File |
+            Where-Object Name -ne 'game.test.mjs' | ForEach-Object FullName)
+          & "$($player.host)\bin\node.exe" --no-warnings --test @tests
+          if ($LASTEXITCODE) { throw 'Launcher, private room or Map Kit tests failed.' }
+          .\windows\check-custom.ps1 -Release
 
       - name: Upload only the EXE, ZIP and checksums
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -271,16 +291,16 @@ jobs:
 
           ### Play a mod
 
-          Use **Custom maps → Open folder…** on the parent of \`campaign/\` and \`assets/\`. Include \`assets.json\` if present. You can also open \`mod.json\`, a kit ZIP or a single map. Both co-op players need the same launcher and content. [Mod guide]($base/blob/$TAG/custom/MODS.md) · [Agent checklist]($base/blob/$TAG/custom/AGENTS.md#share-an-existing-mod-folder)
+          From **Home**, use **Open folder…** on the parent of \`campaign/\` and \`assets/\`. Include \`assets.json\` if present. You can also open \`mod.json\`, a kit ZIP or a single map. A Lua pack built with the matching Map Kit uses the included client. Choose **Allow scripts** only for a mod you trust. [Mod guide]($base/blob/$TAG/custom/MODS.md) · [Agent checklist]($base/blob/$TAG/custom/AGENTS.md#share-an-existing-mod-folder)
 
           ### Play together
 
           1. Install StarCraft through Battle.net on both 64-bit Windows PCs. Close the game and connect to the same private LAN or VPN.
-          2. Choose the same maps on both PCs and click **Check files**.
-             - **Custom maps** → **Open file…** or **Open folder…**. Compare the pack codes.
+          2. Open the same maps on both PCs or have the host offer a custom pack through the room.
+             - **Open file…** or **Open folder…**. To share a missing pack, check **Offer this pack to my guest if missing**.
              - **StarCraft campaigns** → **Choose map ZIP…**. Select [the ModDB pack](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update) without extracting it. One pack covers both difficulties.
           3. The host chooses a mission, difficulty and network, then clicks **Open private room**. Use **Copy invitation** and share it privately.
-          4. Your friend selects **Join a friend**, pastes the code and clicks **Join private room**. After the connection check and briefing, both players click **Ready to play**.
+          4. Your friend pastes the code under **Join a friend** and clicks **Join private room**. If offered a pack, confirm its name, size and code before **Download and join**. After the connection check and briefing, both players click **Ready to play**.
 
           ### Optional downloads
 

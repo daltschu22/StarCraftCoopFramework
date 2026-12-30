@@ -17,9 +17,8 @@ const parent = dirname(build.kit)
 const kit = join(release ? build.kit : join(parent, 'verify-Coop-Map-Kit'), 'coop-pack.exe')
 const work = mkdtempSync(join(local, 'exercise-'))
 const fixture = work + '-maps'
-execFileSync('python', [join(import.meta.dirname, 'test_maps.py'), fixture], {
-  env: { ...process.env, COOP_QA_RELEASE: release ? '1' : '0' }, windowsHide: true,
-})
+const fixtureOptions = { env: { ...process.env, COOP_QA_RELEASE: release ? '1' : '0' }, windowsHide: true }
+execFileSync('python', [join(import.meta.dirname, 'test_maps.py'), fixture], fixtureOptions)
 const file = n => join(fixture, n)
 const run = (expected, ...args) => {
   const result = spawnSync(kit, args, { encoding: 'utf8', windowsHide: true, cwd: work, timeout: 90000 })
@@ -73,7 +72,7 @@ recipe(edits)
 const preview = run(true, 'adapt', split, editFile)
 assert.ok(preview.preview && !existsSync(adapted))
 const change = run(true, 'adapt', split, editFile, adapted)
-execFileSync('python', [join(import.meta.dirname, 'test_maps.py'), work, '--check-asset'], { windowsHide: true })
+execFileSync('python', [join(import.meta.dirname, 'test_maps.py'), work, '--check-asset'], fixtureOptions)
 assert.ok(!change.preview && readFileSync(split).equals(savedSource))
 assert.deepEqual(preview.changes, change.changes)
 assert.deepEqual(change.changes.changedUnits, [3, 4])
@@ -365,7 +364,22 @@ const sides = await Promise.all(copies.map(async (dir, role) => {
   const result = run(true, 'pack', project, zip)
   assert.notEqual(result.campaignSha256, bundled.campaignSha256)
   assert.deepEqual(run(true, 'verify', zip).mod.client, client)
-  if (!release) {
+  if (release && existsSync(join(dirname(kit), 'custom', 'lua.json'))) {
+    const luaZip = join(work, 'lua.zip')
+    const scripted = run(true, 'script', out, luaZip, '--lua', join(dirname(kit), 'examples', 'dispatch.lua'))
+    const included = 'bin/lua/shieldbattery_64.dll'
+    for (const pc of sides) {
+      assert.ok(pc.runtime.manifest[included])
+      assert.equal(scripted.mod.client.sha256, pc.runtime.manifest[included])
+    }
+    const loaded = side.openCampaign(luaZip, side.runtime, join(work, 'lua-profile'))
+    try {
+      assert.throws(() => side.checkClient(loaded.pack), /approve/)
+      assert.equal(loaded.pack.digest, scripted.campaignSha256)
+    } finally { loaded.close() }
+    console.log('PASS default Map Kit Lua client matches both launchers and still requires consent')
+  }
+  if (!release || existsSync(join(dirname(kit), 'custom', 'lua.json'))) {
     // Declaration only. The fixture verifies the UI contract without
     // approving or loading the stand-in game client.
     writeFileSync(manifest, JSON.stringify({ ...declared, campaignValues: 1 }))

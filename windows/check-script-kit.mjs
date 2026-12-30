@@ -26,7 +26,7 @@ const digest = file => createHash('sha256').update(readFileSync(file)).digest('h
 const parse = file => JSON.parse(readFileSync(file, 'utf8'))
 const options = { cwd: work, windowsHide: true, encoding: 'utf8', timeout: 120000 }
 execFileSync('python', [join(root, 'custom/test_maps.py'), project, '--live'],
-  { ...options, env: { ...process.env, COOP_QA_RELEASE: '1' } })
+  options)
 options.env = { SystemRoot: process.env.SystemRoot, TEMP: process.env.TEMP,
   TMP: process.env.TMP, Path: join(process.env.SystemRoot, 'System32') }
 function run(success, ...args) {
@@ -43,6 +43,11 @@ const flags = ['--client', client, '--lua', join(examples, 'dispatch.lua')]
 const help = pack('--help').usage
 assert.ok(help.some(line => line.startsWith('coop-pack script ')))
 assert.ok(help.some(line => line.startsWith('coop-pack playtest ') && line.includes('--solo')))
+if (existsSync(join(kit, 'custom', 'lua.json'))) {
+  assert.match(readFileSync(join(kit, 'LUA-API.md'), 'utf8'), /## Keep choices across missions/)
+  assert.ok(help.filter(line => line.startsWith('coop-pack playtest ')).every(line => line.includes('--allow-scripts')))
+  reject(/Invalid option/, 'playtest', project, '--allow-scripts', '--allow-scripts')
+}
 reject(/--solo/, 'playtest', join(project, 'solo.scx'))
 reject(/1 to 600/, 'playtest', join(project, 'solo.scx'), '--solo', '--seconds', '601')
 reject(/two-player mission/, 'playtest', project, '--solo')
@@ -144,7 +149,14 @@ reject(/already|new local ZIP/i, 'script', project, zip, ...flags)
 assert.equal(digest(zip), built.archiveSha256)
 reject(/outside/i, 'script', project, join(project, 'copy.zip'), ...flags)
 reject(/existing script/i, 'script', zip, ...flags)
-reject(/--client/, 'script', project, '--lua', join(examples, 'dispatch.lua'))
+if (existsSync(join(kit, 'custom', 'lua.json'))) {
+  const inferred = pack('script', project, '--lua', join(examples, 'dispatch.lua'))
+  assert.equal(inferred.campaignSha256, preview.campaignSha256)
+  assert.equal(inferred.mod.client.sha256, digest(client))
+  assert.equal(pack('script', project, ...reserveFlags.slice(2), '--difficulty', 'easy').campaignSha256,
+    reserves.campaignSha256)
+  console.log('PASS Map Kit default targets the identical launcher client, including saved campaigns')
+} else reject(/--client/, 'script', project, '--lua', join(examples, 'dispatch.lua'))
 reject(/--frames/, 'script', project, ...flags, '--frames', '14401')
 reject(/rehearsal failed/i, 'script', project, '--client', client, '--lua', join(examples, 'radio.lua'))
 assert.equal(pack('check', project).campaignSha256, base.campaignSha256)

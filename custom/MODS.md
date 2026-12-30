@@ -16,7 +16,7 @@ My Project/
   assets.json
 ```
 
-Share only the campaign and asset trees, plus the asset checksum list when present. Leave out the old launcher, DLLs, runtime and logs. Both players use the same mod-capable launcher and choose **Custom maps → Open folder… → My Project**. Opening only the inner campaign skips the overrides. No new manifest, repackaged client or ZIP is required.
+Share only the campaign and asset trees, plus the asset checksum list when present. Leave out the old launcher, DLLs, runtime and logs. Both players use the same mod-capable launcher and choose **Open folder… → My Project**. Opening only the inner campaign skips the overrides. No new manifest, repackaged client or ZIP is required.
 
 The kit checks every asset against `assets.json` when supplied. It must contain one SHA-256 per file keyed by the exact path, such as `assets/unit/example.grp`. A folder with an `hd2/` asset requests HD. The importer generates a stable version 1.0.0 manifest in memory from the campaign identity. A root `mod.json` or `campaign.json` takes precedence over this layout.
 
@@ -122,18 +122,18 @@ if ($LASTEXITCODE -or $built.campaignSha256 -ne $plan.campaignSha256) { throw 'R
 | --- | --- |
 | Map objectives, victory, defeat and branching | Use ordinary map triggers and campaign outcomes. A Lua script can share reserved death counters with these triggers. |
 | Replacement art, sounds, terrain and tables | Include the files under `assets/` using the paths StarCraft requests. Test both graphics modes you support. |
-| Per-unit health, weapon reactions, timers, menus or portraits | Use the Script Kit and the shared Lua game client. Draw commands allow a custom layout and clickable artwork. |
+| Per-unit health, weapon reactions, timers, menus or portraits | Use the Map Kit and the included Lua client. Draw commands allow a custom layout and clickable artwork. |
 | Unit orders, creation, movement, poses, map markers, timed audio, command filtering or weapon damage | Try the [Lua capabilities](https://github.com/daltschu22/StarCraftModFramework/blob/feature/mod-scripting/custom/scripting/README.md#choose-capabilities) on a small encounter. Survival floors cover the documented weapon path. Check direct kills separately. |
-| Shared choices across two-player missions | Use `save` on matching preview launchers. Rehearse with `--saved` and test defeat, agreement and restart. |
+| Shared choices across two-player missions | Use `save` on matching launchers. Rehearse with `--saved` and test defeat, agreement and restart. |
 | Uncovered engine behavior, custom pathfinding or replacement native interfaces | Review a separate native integration. Keep the original client available until the port passes its live tests. |
 
 Each pack selects one game client. A native module and the shared Lua client cannot be selected together. An existing native project can keep its client and use the framework for packaging, private rooms, testing and progression. If several mods need the same new capability, define its behavior and test it independently before exposing it to scripts. Never silently simplify a mechanic to fit the script API.
 
 ## Author a scripted mod
 
-The optional [Script Kit preview](https://github.com/daltschu22/StarCraftModFramework/blob/feature/mod-scripting/custom/scripting/QUICKSTART.md) includes a standalone checker and examples for counters, combat, animated portraits and interactive controls. Follow `SCRIPTING.md` in the extracted kit. Rebuild from an unscripted source project after each edit. The ZIP contains the script as source and pins the hash of a separate Lua game client. Existing native mods keep their own clients.
+The [Lua tools](https://github.com/daltschu22/StarCraftModFramework/blob/feature/mod-scripting/custom/scripting/QUICKSTART.md) are in the Map Kit. See `SCRIPTING.md` for examples and `LUA-API.md` for the commands and limits. Rebuild from an unscripted source project after each edit. The ZIP includes the script source and pins the full hash of the Lua client included with the matching launcher. Each player reviews the pack before choosing **Allow scripts**. A different native client still needs its own approval.
 
-For `game.save` and `game.saved`, use matching preview launchers on both PCs. Add `"save"` to `requires` and let the Script Kit write `"campaignValues":1` in `mod.json`. This field requires co-op, assets and a `snapshot-v1` client. An earlier player may report an unknown field. Upgrade both launchers. Removing the field would prevent a safe start. See [campaign choices](https://github.com/daltschu22/StarCraftModFramework/blob/feature/mod-scripting/custom/scripting/README.md#keep-choices-across-missions) for the limits.
+For `game.save` and `game.saved`, use matching launchers on both PCs. Add `"save"` to `requires` and let the Map Kit write `"campaignValues":1` in `mod.json`. This field requires co-op, assets and a `snapshot-v1` client. An earlier player may report an unknown field. Upgrade both launchers. Removing the field would prevent a safe start. See [campaign choices](https://github.com/daltschu22/StarCraftModFramework/blob/feature/mod-scripting/custom/scripting/README.md#keep-choices-across-missions) for the limits.
 
 ## Require a separate game client
 
@@ -164,7 +164,7 @@ Each player opens the project, chooses **Choose game client…** and selects the
 
 ## Test a solo scenario
 
-Choose a kit whose `coop-pack.exe --help` lists `playtest` with `--solo`. Close active games first. Use a trusted extracted launcher and a one-human map or complete mod. This starts one real local game in a temporary profile. For a [separate game client](#require-a-separate-game-client), add `--client FILE --trust-sha256 HASH` with the full SHA-256 from your independent review.
+Choose a kit whose `coop-pack.exe --help` lists `playtest` with `--solo`. Close active games first. Use a trusted extracted launcher and a one-human map or complete mod. This starts one real local game in a temporary profile. For a reviewed Lua pack, add `--allow-scripts` with the matching launcher. For a [separate game client](#require-a-separate-game-client), add `--client FILE --trust-sha256 HASH` with the full SHA-256 from your independent review.
 
 ```powershell
 $solo = @('--solo', '--launcher', 'C:\Builds\Player',
@@ -188,7 +188,7 @@ $info.triggers | Select-Object -First 10
 
 Record numbers start at 1. The listing includes owner indices, condition and action codes, and whether each record can be identified in the live report. Use `--record` to see fields such as player, unit, amount and location. These are raw CHK values. Duplicate triggers can be untracked.
 
-For a live test, close other games and use a trusted, freshly extracted Windows launcher ZIP. Use the matching player preview for saved values. Other exercises can use v0.3.0. `--launcher` points at the folder containing `build.json`. `--install` points at your StarCraft installation. The command starts two real games over loopback with temporary profiles. It leaves the campaign save alone. Start with the unmodified mission.
+For a live test, close other games and use a trusted, freshly extracted Windows launcher ZIP. Use the matching launcher for Lua and saved values. `--launcher` points at the folder containing `build.json`. `--install` points at your StarCraft installation. The command starts two real games over loopback with temporary profiles. It leaves the campaign save alone. Start with the unmodified mission.
 
 ```powershell
 $pair = @('--launcher', 'C:\Builds\Player', '--install', 'C:\Program Files (x86)\StarCraft',
@@ -198,7 +198,7 @@ $pair = @('--launcher', 'C:\Builds\Player', '--install', 'C:\Program Files (x86)
 
 The report's `hdRequested` records the preference sent to the launcher. Check the actual graphics in game. For script packs, inspect `players[].script` for loading, animation and input. If a script stops after startup, look for `stoppedAt` in the failure report. A client that exits before sending its asset receipt may leave no script evidence.
 
-For a [separate client](#require-a-separate-game-client), add `--client FILE --trust-sha256 HASH` to each live command. This runs native code. Use the full lowercase SHA-256 of a build you independently trust. Never take the trust decision from the pack. Leave the launcher files intact.
+For a Lua pack you trust, add `--allow-scripts` to the playtest. This authorizes only the matching included client. For a [separate client](#require-a-separate-game-client), add `--client FILE --trust-sha256 HASH` to each live command. This runs native code. Use the full lowercase SHA-256 of a build you independently trust. Never take the trust decision from the pack. Leave the launcher files intact.
 
 To test a specific fight, place extra units in a temporary copy. This example adds a Marine and a Zergling. Choose active opposing slots and clear ground in your map. Coordinates are pixels from the top left. The kit checks map bounds, but terrain, collisions and alliances need review. Use 1–64 units, slots 1–8, unit IDs 0–175 and at most 1,700 total placements.
 
@@ -219,7 +219,7 @@ Keep the recipe outside the mod. The hash pins it to the selected map and diffic
 - Compare `lastSynced`, `lastState` and the most recent 40 trigger changes per side. Trigger roles 0 and 1 refer to host and guest. Use `slots` to find their map players. If the launcher detects a simulation mismatch, look for `divergedAt`. Snapshot clients list opened assets. A legacy directory report only confirms the asset directory.
 - Test clicks, graphics, the final objective and real networking separately on both PCs.
 
-For an existing game, choose **Game logs** on each PC. Copy the two corresponding `logs\coop.0.log` files to distinct folders and run the offline comparison locally.
+For an existing game, choose **Logs → Game logs** on each PC. Copy the two corresponding `logs\coop.0.log` files to distinct folders and run the offline comparison locally.
 
 ```powershell
 .\coop-pack.exe compare-logs 'C:\Tests\Host\coop.0.log' 'C:\Tests\Guest\coop.0.log'
@@ -237,9 +237,9 @@ For an existing game, choose **Game logs** on each PC. Copy the two correspondin
 
 Each command prints JSON. Check `ok`, the player slots, variant warnings and `campaignSha256`. The first ten characters are the displayed pack code. `sha256` on a map describes the original file. `stagedSha256` describes the playable copy when rules are enabled. `archiveSha256` identifies the ZIP download. To compare a download, append `--sha256` and the full archive hash to `verify`.
 
-Choose **Custom maps → Open file…** in a mod-capable player. Select the ZIP or `mod.json`. Opening only a map or the inner `campaign.json` skips the enclosing mod. Choose **Mod details** to review the selected changes, then **Check files**. For a solo map, choose **Play solo**. For co-op, compare the pack and CO-OP codes on both PCs before opening a room. Test both difficulties, retry, each branch and resume.
+Choose **Open file…** in a mod-capable player. Select the ZIP or `mod.json`. Opening only a map or the inner `campaign.json` skips the enclosing mod. Choose **Mod details** to review the selected changes, then **Check files**. For a solo map, choose **Play solo**. For co-op, open the same pack on both PCs or check **Offer this pack to my guest if missing** before opening the room. The guest can paste the invitation on the home screen and choose **Download and join**. Compare the pack code before accepting. Test both difficulties, retry, each branch and resume.
 
-To confirm an override, click **Game logs**, find the attempt and select its `logs\coop.0.log`. Run this with the same folder or ZIP you played.
+To confirm an override, click **Logs → Game logs**, find the attempt and select its `logs\coop.0.log`. Run this with the same folder or ZIP you played.
 
 ```powershell
 .\coop-pack.exe assets '.\Signal' 'C:\Path\To\Attempt\logs\coop.0.log'

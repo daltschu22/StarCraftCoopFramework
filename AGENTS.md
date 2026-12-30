@@ -6,13 +6,13 @@ Start with [HANDOFF.md](HANDOFF.md) for architecture, [PLAY.md](PLAY.md) for the
 
 ## Prepare a mod folder for sharing
 
-For authors who explicitly want Lua gameplay or an overlay, see [the optional script client](custom/scripting/README.md). Start with `cargo test --locked --manifest-path custom/scripting/Cargo.toml`. The standard launcher never interprets Lua. Preserve existing native behavior and use the scripted path only when the selected project and client are compatible.
+For Lua gameplay or an overlay, see the [Map Kit walkthrough](custom/scripting/QUICKSTART.md) and [API](custom/scripting/README.md). The matching launcher ships a separate Lua-capable client in `bin/lua`. Build scripts with the matching Map Kit. Never infer permission from a pack or a room invitation. Preserve existing native behavior. Test runtime changes with `cargo test --locked --manifest-path custom/scripting/Cargo.toml` and the relevant local pairs.
 
 For an existing project, follow [the agent checklist](custom/AGENTS.md#share-an-existing-mod-folder) and [the mod guide](custom/MODS.md). Work on copies and keep the original folder intact. For projects that depend on a [separate client](custom/MODS.md#require-a-separate-game-client), preserve the client requirement, keep the binary separate and let each player approve it. See [the Rust example](custom/extensions/README.md) for new gameplay and overlays.
 
 1. For a project with sibling `campaign/` and `assets/`, copy those two folders and the optional `assets.json` checksum list into a clean directory. Select the parent folder. Keep the launcher, DLLs, runtime, profiles and game logs out of it. For a manifest project, copy `mod.json`, its referenced maps or campaign and its declared assets.
 2. Build the tools with `.\windows\build-custom.ps1 -KitOnly` or use the extracted Map Kit. Run `coop-pack.exe check` on the original and clean folders. Compare the full `campaignSha256` digests, asset counts, player slots and warnings. Packing a ZIP is optional. Confirm checksum failures with the author before updating any asset list.
-3. Test with the same mod-capable launcher on both sides. Use **Custom maps → Open folder…** on the shared directory. Verify the displayed pack codes and in-game behavior. From this checkout, [the project audit](windows/README.md#scenario-mod-checks) can run a local pair. For snapshot clients, use the kit's `assets` command to check which files the game opened. Verify legacy directory clients in game. Report any behavior supplied by a separate client that still needs source support.
+3. Test with the same mod-capable launcher on both sides. Use **Open folder…** on the shared directory. Verify the displayed pack codes and in-game behavior. From this checkout, [the project audit](windows/README.md#scenario-mod-checks) can run a local pair. For snapshot clients, use the kit's `assets` command to check which files the game opened. Verify legacy directory clients in game. Report any behavior supplied by a separate client that still needs source support.
 
 For older projects with custom graphics, [preview asset repairs](custom/MODS.md#check-and-repair-classic-art) on the original before stripping any client files. Compare the repaired ZIP with its preview and confirm each source map hash is unchanged. Use [the encounter tools](custom/MODS.md#test-a-two-player-encounter) for controlled pairs, trigger records and offline log comparisons. Keep test recipes and raw logs out of distributed projects.
 
@@ -23,13 +23,13 @@ When the user wants to link existing maps, start with the [two-mission example](
 1. Work with copies of the requested two-player maps. If a map needs conversion, follow [the adaptation steps](custom/MAP-READINESS.md) first.
 2. For a linear campaign, put numbered files such as `01 Signal.scx` and `02 Return.scm` together. Add `01 Signal.easy.scx` if the author supplied an Easy version. For custom order, briefings or branching, write [campaign.json](custom/AGENTS.md#campaign-format-1) in the project folder.
 3. Run the kit's [inspection, packaging and verification commands](custom/AGENTS.md#when-asked-to-package-a-map-or-folder). Report mission order, both player slots, any warnings, the ZIP path and pack code.
-4. Test the same ZIP with **Custom maps** → **Open file…** on both clients. Check defeat, retry, every branch and the saved next mission. Say which paths still need live play.
+4. Test the same ZIP with **Open file…** on both clients. Check defeat, retry, every branch and the saved next mission. Say which paths still need live play.
 
 ## Find the relevant code
 
 | Task | Start here |
 | --- | --- |
-| Desktop UI and launcher | `runtime/Window.cs`, `Home.cs`, `Match.cs` and `Report.cs` implement the Windows UI. Follow `runtime/launcher.mjs` and `runtime/native.mjs` into `native/src/main.rs`. |
+| Desktop UI and launcher | `runtime/Window.cs`, `Start.cs`, `Home.cs`, `Match.cs` and `Report.cs` implement the Windows UI. Follow `runtime/launcher.mjs` and `runtime/native.mjs` into `native/src/main.rs`. |
 | Hosting, joining and reconnecting | `native/src/channel.rs`, `room.rs`, `network.rs` and `preflight.rs` manage the private connection. `runtime/session.mjs` coordinates both players. [relay/](relay/README.md) contains the Rust game relay. |
 | Mods and assets | `custom/pack.mjs`, `mod.mjs` and `rules.mjs` are shared by the player and kit. The game reads snapshots through `coop-session.patch`. Keep all project-specific code out of the launcher. |
 | Mission setup and results | `native/src/maps.rs` and `scenario.rs` verify staged maps and assign slots. `runtime/game.mjs` runs the client. `windows/results.mjs` and `native/src/results.rs` interpret observations. |

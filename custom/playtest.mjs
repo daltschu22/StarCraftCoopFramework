@@ -253,14 +253,24 @@ function startSide(launcher, work, role) {
   }
 }
 
-function approvedClient(pack, options) {
+// The user must explicitly choose either the matching launcher’s Lua
+// client or an independently trusted client file. Packs supply neither.
+export function clientPermission(pack, options, included) {
   const required = pack.mod?.client
+  if (options['--allow-scripts']) {
+    requireTest(!options['--client'] && !options['--trust-sha256'],
+      'Choose either --allow-scripts or a separately approved client.')
+    requireTest(included?.api === 'snapshot-v1' && isDeepStrictEqual(required, included) &&
+      pack.assets?.files.some(f => f.key === 'scmod/script.json'),
+      'Use --allow-scripts only for a Lua pack built with this Map Kit and its matching launcher.')
+    return { bundledLua: true }
+  }
   if (!required && !options['--client'] && !options['--trust-sha256']) return
   requireTest(required && options['--client'] && options['--trust-sha256'] === required.sha256,
-    'For a client mod only, explicitly supply --client and an independently trusted full --trust-sha256.')
+    'For a matching Lua pack, review the script and use --allow-scripts. For a separate client, supply --client and an independently trusted full --trust-sha256.')
   const file = pathOption(options, '--client')
   requireTest(isDeepStrictEqual(inspectClient(file).client, required), 'Different game client.')
-  return file
+  return { file }
 }
 
 async function paired(sides, config, mission, difficulty, slots, frames) {
@@ -354,7 +364,9 @@ export async function testProject(cmd, pack, options, reader, helper, assetRepor
   const install = pathOption(options, '--install')
   requireTest(lstatSync(launcher).isDirectory() && existsSync(join(launcher, 'build.json')) &&
     existsSync(join(launcher, 'runtime', 'launcher.mjs')), 'Choose an extracted, trusted Windows launcher ZIP.')
-  const client = approvedClient(pack, options)
+  const included = options['--allow-scripts']
+    ? (await import('./scripts.mjs')).defaultClient(resolve(import.meta.dirname, '..')).client : undefined
+  const permission = clientPermission(pack, options, included)
   const work = mkdtempSync(join(tmpdir(), 'coop-playtest-'))
   const sides = []
   const testGraphics = options['--graphics']
@@ -381,19 +393,21 @@ export async function testProject(cmd, pack, options, reader, helper, assetRepor
       const selected = await Promise.all(sides.map(async side => {
         const home = await side.wait('home')
         requireTest(!home.custom && !home.campaigns.length, 'Expected an isolated launcher profile.')
-        requireTest(!testGraphics || home.graphicsTest === true, 'Use the matching preview launcher for --graphics.')
+        requireTest(!testGraphics || home.graphicsTest === true, 'Use the matching launcher for --graphics.')
         requireTest(!staged.mod?.campaignValues || home.valuesSupported === true,
-          'Saved values need a matching player preview. The v0.3.0 launcher cannot run this pack.')
+          'Saved values require a newer launcher than v0.3.0.')
         side.send('select', { file: project })
         const choice = await side.wait('home')
         requireTest(choice.custom && choice.solo === solo && choice.packCode === staged.digest.slice(0, 10),
           'Launcher opened a different project.')
         if (solo) requireTest(!choice.interfaces.length && !choice.campaigns.length &&
           isDeepStrictEqual(choice.missions[0].slots, variant.slots), 'Unexpected solo mission or room data.')
-        if (client) {
+        if (permission) {
           requireTest(choice.clientPack === staged.digest && choice.clientHash === staged.mod.client.sha256,
             'Client requirement changed.')
-          side.send('client', { file: client, pack: choice.clientPack })
+          requireTest(!permission.bundledLua || choice.bundledLua === true,
+            'Extract the launcher ZIP from the same release as this Map Kit.')
+          side.send('client', { ...permission, pack: choice.clientPack })
           requireTest((await side.wait('home')).clientApproved, 'Client approval failed.')
         }
         return choice

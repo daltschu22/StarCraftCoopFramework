@@ -1,6 +1,6 @@
 param([string]$ShieldBattery = "$PSScriptRoot\..\..\ShieldBattery-coop-dev",
       [switch]$Offline,
-      [ValidateSet('all','helpers','release-x64')]
+      [ValidateSet('all','helpers','release-x64','lua')]
       [string]$Step = 'all',
       [ValidateSet('all','route','relay','native')][string]$Component = 'all')
 $ErrorActionPreference = 'Stop'
@@ -40,4 +40,18 @@ if ($Step -in 'all','release-x64') {
     if ((Get-FileHash -LiteralPath "$sb\game\target\x86_64-pc-windows-msvc\release\shieldbattery.dll").Hash -ne
         (Get-FileHash -LiteralPath "$dist\shieldbattery_64.dll").Hash) { throw 'Stale x64 game library' }
     if ((Get-Item -LiteralPath "$dist\THIRD_PARTY_NOTICES.txt").Length -lt 1024) { throw 'Incomplete notices' }
+}
+
+if ($Step -in 'all','lua') {
+    # Build once. The player and author kit must agree on this exact DLL.
+    $out = Join-Path $coopTools "lua-build-$([guid]::NewGuid().ToString('N'))"
+    & "$PSScriptRoot\build-client.ps1" -Lua -Output $out
+    Push-Location -LiteralPath "$coopRoot\custom\scripting"
+    try {
+        & "$PSScriptRoot\build-script-code.ps1" -Tools "$out\tools"
+    } finally { Pop-Location }
+    $stage = New-Item -ItemType Directory -Path "$coopTools\lua-release" -Force
+    foreach ($part in 'shieldbattery_64.dll','DEPENDENCIES.txt','tools\scmod-script.exe','tools\SCRIPT-NOTICES.txt','tools\operator.png') {
+        Copy-Item -LiteralPath "$out\$part" -Destination $stage.FullName -Force
+    }
 }

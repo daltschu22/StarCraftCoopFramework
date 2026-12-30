@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { addUnits } from './author.mjs'
 import { sections } from './scenario.mjs'
-import { observations, compareObservations, scriptReport, playtestLimit } from './playtest.mjs'
+import { observations, compareObservations, scriptReport, playtestLimit, clientPermission } from './playtest.mjs'
 
 test('playtest reports script and texture observations without exposing raw lines', () => {
   const log = [
@@ -139,4 +139,23 @@ test('logs distinguish a state difference from an incomplete trigger trace witho
   assert.doesNotMatch(JSON.stringify(result), /players|private|aabbccdd/)
   assert.throws(() => observations('unrelated file'))
   assert.throws(() => observations(common + '[INFO] SC1_COOP_TRIG bad'))
+})
+
+test('playtest permission is explicit and bound to the kit, script entry and API', () => {
+  const client = { api: 'snapshot-v1', sha256: 'a'.repeat(64) }
+  const mod = { client }
+  const pack = { mod, assets: { files: [{ key: 'scmod/script.json' }] } }
+  const allow = { '--allow-scripts': true }
+  assert.equal(clientPermission({}, {}), undefined)
+  assert.throws(() => clientPermission(pack, {}, client), /trust-sha256/)
+  assert.deepEqual(clientPermission(pack, allow, client), { bundledLua: true })
+  for (const extra of ['--client', '--trust-sha256']) {
+    assert.throws(() => clientPermission(pack, { ...allow, [extra]: 'unexpected' }, client), /either/)
+  }
+  for (const bad of [undefined, { ...client, api: 'directory-v1' }, { ...client, sha256: 'b'.repeat(64) }]) {
+    assert.throws(() => clientPermission(pack, allow, bad), /only for a Lua pack/)
+  }
+  for (const bad of [{}, { mod }, { mod, assets: { files: [{ key: 'script.json' }] } }]) {
+    assert.throws(() => clientPermission(bad, allow, client), /only for a Lua pack/)
+  }
 })

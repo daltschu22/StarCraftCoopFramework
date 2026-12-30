@@ -1,12 +1,12 @@
-# Optional Lua scripting preview
+# Lua scripting for StarCraft Mod Framework
 
 Use the [roadmap](ROADMAP.md) to find the acceptance tests and this guide to check the supported calls and limits.
 
 Use a shared script client to try game rules, control [individual units](#work-with-units) and draw your own HUD. Edit the Lua file and rebuild the pack for each change. The same client can run different projects. Ordinary maps, data packs and [native extensions](../extensions/README.md) keep their existing paths.
 
-This branch targets trusted private games on Windows x64, build 13515. For room downloads and saved script values, both PCs need matching preview launchers. The v0.3.0 launcher can run scripted packs that omit `save` when both players already have the files. Only the explicit `-Lua` build interprets `assets/scmod/script.json`. That file contains executable Lua source. Review the script and the native build independently. Restricted Lua is experimental. The native game client has full user permissions. Never use a modified client on Battle.net.
+This build targets trusted private games on Windows x64, StarCraft build 13515. Use the same launcher on both PCs. Its included Lua client interprets `assets/scmod/script.json` only for a matching pack after **Allow scripts**. Review the script and the launcher independently. Restricted Lua is experimental. The native game client has full user permissions. Never use a modified client on Battle.net.
 
-With an extracted Script Kit, follow the [quick start](QUICKSTART.md). It includes examples, `scmod-script.exe` for offline checks and `coop-pack.exe script` for creating a new ZIP. The [Windows guide](../../windows/README.md#build-the-script-kit) covers building and checking the kit. The steps below also work from a checkout with a regular Map Kit.
+**Start with the [Map Kit quick start](QUICKSTART.md).** The matching download includes the examples, `LUA-API.md`, `scmod-script.exe` for offline checks and `coop-pack.exe script` for creating a new ZIP. It pins the included Lua client automatically. The [Windows guide](../../windows/README.md#build-the-script-kit) covers developer builds.
 
 ## Try a script without the game
 
@@ -23,9 +23,19 @@ The offline check starts all counters at zero and calls the script once for each
 
 ## Package an existing project
 
-Build the reviewed client once from this checkout in a new output directory. Keep the same binary on both PCs. Recompiling may change its SHA-256.
+From the matching extracted Map Kit, set your own paths and choose a new ZIP outside the source project.
 
-Use a current preview DLL. Earlier builds without the `unwind=1` marker could terminate the game on a script error. The Lua-only patch selects `panic = "unwind"` for Windows callbacks in debug and release. The runtime rejects an abort profile at compile time.
+```powershell
+.\coop-pack.exe script 'C:\Maps\Signal' 'C:\Share\Signal-v1.zip' --lua .\examples\dispatch.lua
+```
+
+Choose **Open file…** on the launcher home screen, select the ZIP and review the mod before **Allow scripts**. For co-op, either give your friend the verified ZIP or offer it through the private room. Only a separate native client needs **Choose game client…**.
+
+### Build a separate client from source
+
+Use this path for development or a custom build. Build the reviewed client once from this checkout in a new output directory. Keep the same binary on both PCs. Recompiling may change its SHA-256.
+
+Use a current build. Earlier builds without the `unwind=1` marker could terminate the game on a script error. The Lua-only patch selects `panic = "unwind"` for Windows callbacks in debug and release. The runtime rejects an abort profile at compile time.
 
 ```powershell
 .\windows\build-client.ps1 -Lua -Output .\local\lua-client
@@ -37,7 +47,7 @@ $project = 'C:\Maps\Signal'
 
 Use a map, campaign, data-only project or kit ZIP as the starting point. For the example choose an active P1. Leave the Lua source outside the project. The helper makes a copy, pins the client, rehearses through frame 480 by default, builds the ZIP and checks the mission descriptions and map hashes against the original. Use `-LastFrame` for a different end frame up to 14400. It refuses a conflicting declared client, an existing script document or an existing output ZIP. Check legacy projects for undeclared custom code first. A project that already depends on another client needs an explicit integration with its author.
 
-To iterate, edit the Lua, keep the same base project and choose another ZIP name. Share the verified ZIP and exact trusted client separately, together with its notices and full SHA-256. Both players choose **Custom maps → Open file…** then **Choose game client…**. Check both codes. Editing a script changes pack identity, co-op compatibility and the custom save. Preserve earlier packs to continue old campaigns. Follow the [client approval guide](../MODS.md#require-a-separate-game-client).
+To iterate, edit the Lua, keep the same base project and choose another ZIP name. Share the verified ZIP and exact trusted client separately, together with its notices and full SHA-256. If the selected client differs from the included one, both players choose **Open file…** then **Choose game client…**. Check both codes. Editing a script changes pack identity, co-op compatibility and the custom save. Preserve earlier packs to continue old campaigns. Follow the [client approval guide](../MODS.md#require-a-separate-game-client).
 
 ## Write your own behavior
 
@@ -93,7 +103,7 @@ Pass `--config` to `coop-pack script` and `scmod-script check`, or `-Config` to 
 | `sound` | [Game effects, WAV and Ogg cues](#time-audio-and-captions) |
 | `targeting` and `selection` | [Map point buttons and synchronized selections](#choose-a-map-point) |
 | `commands` | [Filter native command cards](#filter-command-cards) by icon |
-| `save` | [Keep choices across missions](#keep-choices-across-missions) on a matching co-op preview |
+| `save` | [Keep choices across missions](#keep-choices-across-missions) on matching launchers |
 
 With `modules`, the total source limit is 256 KiB, encoded document limit 2 MiB and Lua allocation limit 8 MiB. Use up to 64 modules and 64 JSON files. Each JSON file is limited to 128 KiB, with 512 KiB, 16,384 values and 16 levels across the data. Use objects or arrays containing integers, booleans and strings. Keep names flat with up to 64 lowercase ASCII letters, digits, underscores and hyphens before the file extension. No import can read an undeclared file.
 
@@ -149,7 +159,7 @@ The offline check should list `operator.png` as 128 by 32 with 240 visible frame
 
 ## Work with units
 
-Build the latest script client from this branch with `-Lua`. Existing Lua sources still run. Use the new DLL when packaging a new project. Earlier previews lack some of these calls. Retain the original DLL for older packs pinned to its checksum.
+The Map Kit and the launcher must agree on the client hash. Rebuild new projects with the matching kit. Keep the original client and ZIP for older packs pinned to earlier checksums.
 
 ```lua
 return function(frame, game, ui)
@@ -343,7 +353,7 @@ This filters presentation. It does not remove a unit's underlying abilities or a
 
 ## Keep choices across missions
 
-Add `"save"` to `requires` for a two-player campaign. The Script Kit adds `"campaignValues":1` to the outer `mod.json`. Both players need a launcher with that feature and the exact approved client. The original v0.3.0 player reports an unknown mod field. Use the matching preview on both sides and keep the field intact. Solo and ordinary maps keep their original behavior.
+Add `"save"` to `requires` for a two-player campaign. The Map Kit adds `"campaignValues":1` to the outer `mod.json`. Both players need a launcher with that feature and the exact approved client. The original v0.3.0 player reports an unknown mod field. Use matching launchers on both sides and keep the field intact. Solo and ordinary maps keep their original behavior.
 
 ```lua
 return function(frame, game)
@@ -375,11 +385,11 @@ $example = '.\custom\scripting\examples'
 cargo run --locked --manifest-path custom/scripting/Cargo.toml -- check "$example\reserves.lua" 240 --config "$example\reserves.json" --mission C02 --saved "$example\reserves-start.json"
 ```
 
-Use the same options with `coop-pack script` in the Script Kit. The PowerShell helper accepts `-Config`, `-Mission`, `-Difficulty` and `-Saved`. For a live campaign, use [the two-launcher tests](../../windows/README.md#test-saved-campaign-choices). A single `playtest` starts a fresh, disposable campaign. A game log's `script.proposalReady` only reports that the game submitted a proposal. Check the next mission to verify it was kept.
+Use the same options with `coop-pack script` in the Map Kit. The PowerShell helper accepts `-Config`, `-Mission`, `-Difficulty` and `-Saved`. For a live campaign, use [the two-launcher tests](../../windows/README.md#test-saved-campaign-choices). A single `playtest` starts a fresh, disposable campaign. A game log's `script.proposalReady` only reports that the game submitted a proposal. Check the next mission to verify it was kept.
 
 ## Compare graphics modes
 
-Use `--graphics classic` or `--graphics hd` on a Script Kit `playtest` with a matching preview player. These overrides apply only to the local test. They do not edit the pack or saved preferences. The report lists the pack preference in `hdRequested` and the override in `testGraphics`. Check `players[].script.graphics` for the actual mode when the script draws at or after frame 96. A missing observation or unsupported HD installation cannot confirm the mode. The pose exercise accepts `-Classic -Launcher PATH` for the preview or `-HD` to test the pack's own HD request.
+Use `--graphics classic` or `--graphics hd` on a Map Kit `playtest` with the matching launcher. These overrides apply only to the local test. They do not edit the pack or saved preferences. The report lists the pack preference in `hdRequested` and the override in `testGraphics`. Check `players[].script.graphics` for the actual mode when the script draws at or after frame 96. A missing observation or unsupported HD installation cannot confirm the mode. The pose exercise accepts `-Classic -Launcher PATH` for the extracted launcher or `-HD` to test the pack's own HD request.
 
 ## Test a solo script
 
@@ -387,11 +397,13 @@ Run [the solo playtest](../MODS.md#test-a-solo-scenario) with the reviewed clien
 
 ## Test a live pair
 
-Close other games. Use a trusted build and [prepared player and kit downloads](../../windows/README.md#check-an-update-without-starting-a-game). Run the following for the reviewed example only. Confirm the client is the binary you built. Both commands launch real games on isolated profiles.
+Close other games. Use a trusted build and [prepared player and kit downloads](../../windows/README.md#check-an-update-without-starting-a-game). Run the following for the reviewed example only. Verify the downloads against independently trusted checksums first. Both commands launch real games on isolated profiles.
 
 ```powershell
+$player = Get-Content .\local\release-package.json -Raw | ConvertFrom-Json
+$client = Join-Path $player.host 'bin\lua\shieldbattery_64.dll'
 $hash = (Get-FileHash -LiteralPath $client -Algorithm SHA256).Hash.ToLowerInvariant()
-node windows/desktop-audit.mjs release mod --lua --trusted-client $client $hash
+node windows/desktop-audit.mjs release mod --lua --bundled-lua $hash
 node windows/desktop-audit.mjs release mod
 ```
 
@@ -399,12 +411,10 @@ The first exercise checks script loading, rendering calls, snapshot reads, resou
 
 ### Compare a live encounter with and without stun
 
-Use the v0.3.0 player prepared above and a kit with `playtest` and `triggers`. The original v0.3.0 kit predates those commands. To build the kit for this exercise, run the following from the branch after preparing the player. Set the installation path for your PC. Run only with your reviewed unit-capable client.
+Use the same reviewed launcher and Map Kit prepared above. Set the installation path for your PC.
 
 ```powershell
-$player = Get-Content .\local\release-package.json -Raw | ConvertFrom-Json
-.\windows\build-custom.ps1 -KitOnly -Base $player.host
-$kit = (Get-Content .\local\custom.json -Raw | ConvertFrom-Json).kit
+$kit = $player.kit
 .\windows\check-script-units.ps1 -Kit $kit -Client $client -TrustSha256 $hash -Install 'C:\Program Files (x86)\StarCraft'
 ```
 

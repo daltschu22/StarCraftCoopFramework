@@ -374,6 +374,17 @@ function checkAssets(side, enabled, zip, supply = false, scripted = false) {
 
 function trustedClient(args) {
   if (!args.length) return
+  if (args[0] === '--bundled-lua') {
+    assert.equal(args.length, 2)
+    const sha256 = args[1]
+    assert.match(sha256, /^[a-f0-9]{64}$/)
+    const name = 'bin/lua/shieldbattery_64.dll'
+    for (const dir of [pkg.host, pkg.guest]) {
+      assert.equal(JSON.parse(readFileSync(join(dir, 'build.json')))[name], sha256)
+      assert.equal(createHash('sha256').update(readFileSync(join(dir, name))).digest('hex'), sha256)
+    }
+    return { bundled: true, sha256 }
+  }
   const [option, file, sha256] = args
   assert.equal(args.length, 3)
   assert.equal(option, '--trusted-client')
@@ -382,19 +393,33 @@ function trustedClient(args) {
   return { file: resolve(file), sha256 }
 }
 
+function permission(pack, trusted) {
+  assert.equal(pack.clientApproved, false)
+  assert.equal(pack.clientHash, trusted.sha256)
+  if (!trusted.bundled) return { pack: pack.clientPack, file: trusted.file }
+  assert.equal(pack.bundledLua, true)
+  return { pack: pack.clientPack, bundledLua: true }
+}
+
+async function approveDownloaded(guest, selected, offer, trusted) {
+  assert.equal((await guest.wait('packClient')).client, trusted.sha256)
+  assert.equal(selected.clientPack, offer.digest)
+  assert.ok(!guest.events.some(m => m.type === 'briefing'))
+  guest.send('downloadClient', permission(selected, trusted))
+}
+
 async function approve(side, pack, trusted, inputs) {
   if (!pack.clientHash && !trusted) return
   assert.ok(trusted && pack.clientHash === trusted.sha256, 'Supply the separately trusted client and full hash')
-  assert.equal(pack.clientApproved, false)
   side.send('check', inputs)
   assert.match((await side.wait('failure')).message, /approve/)
-  side.send('client', { file: trusted.file, pack: pack.clientPack })
+  side.send('client', permission(pack, trusted))
   const approved = await side.wait('home')
   assert.ok(approved.clientApproved && approved.clientPack === pack.clientPack)
 }
 
 // Smoke-test a trusted, user-provided project in isolated profiles. Do not
-// print its title, filenames, logs or invitation. Never run a bundled client.
+// print its title, filenames, logs or invitation. Never take code from a guest.
 async function checkProject() {
   waitForPlayer()
   assert.ok(process.argv[4], 'Supply a local mod folder or kit ZIP')
@@ -429,10 +454,7 @@ async function checkProject() {
     assert.equal(progress.at(-1).position, offer.size)
     assert.equal(progress.at(-1).percent, 100)
     assert.equal(await fileDigest(received.packFile), offer.archive)
-    if (trusted) {
-      assert.equal((await guest.wait('packClient')).client, trusted.sha256)
-      guest.send('downloadClient', { pack: offer.digest, file: trusted.file })
-    }
+    if (trusted) await approveDownloaded(guest, received, offer, trusted)
     console.log('Verified guest download', offer.size, 'bytes in', Date.now() - start, 'ms')
   }
   assert.equal(packs[0].multiplayer, packs[1].multiplayer)
@@ -473,10 +495,10 @@ async function checkProject() {
 async function download() {
   const folder = join(work, 'campaign')
   const supply = trustedClient(process.argv.slice(4))
-  const opts = { windowsHide: true, env: { ...process.env, COOP_QA_RELEASE: '1' } }
+  const opts = { windowsHide: true }
   execFileSync('python', [resolve(local, '..', 'custom', 'test_maps.py'), folder, '--live'], opts)
   project(folder, false, supply && { api: 'snapshot-v1', sha256: supply.sha256 }, !!supply)
-  writeFileSync(join(folder, 'assets', 'texture.bin'), Buffer.concat([Buffer.alloc(4), randomBytes(900000)]))
+  writeFileSync(join(folder, 'assets', 'texture.bin'), Buffer.concat([Buffer.alloc(4), randomBytes(6000000)]))
   writeFileSync(join(folder, 'private.txt'), 'outside the manifest')
   const inputs = { ...config, archive: '' }
   const start = async (name, sharePack = true) => {
@@ -501,11 +523,20 @@ async function download() {
   aborted.guest.send('leave')
   assert.ok(!(await aborted.guest.home()).custom)
   await aborted.stop()
+  const partial = await start('recipient')
+  const offered = await partial.guest.wait('packOffer')
+  partial.guest.send('download', { pack: offered.digest })
+  await partial.guest.wait('packProgress', m => m.percent >= 20 && m.percent < 100)
+  partial.guest.send('leave')
+  assert.ok(!(await partial.guest.home()).custom)
+  assert.ok(!existsSync(join(partial.guest.profile, 'Downloads')))
+  assert.ok(!readdirSync(join(partial.guest.profile, 'Sessions'), { recursive: true }).some(p => p.endsWith('campaign.zip')))
+  await partial.stop()
   const { host, guest, pack, stop } = await start('recipient')
   const offer = await guest.wait('packOffer')
   assert.equal(offer.script, !!supply)
   assert.equal(offer.client, supply?.sha256 ?? null)
-  assert.ok(offer.size > 900000)
+  assert.ok(offer.size > 6000000)
   guest.send('download', { pack: offer.digest })
   await guest.wait('packProgress', m => m.percent > 0 && m.percent < 100)
   const selected = await guest.wait('downloaded')
@@ -514,12 +545,10 @@ async function download() {
   assert.ok(selected.packFile.startsWith(join(guest.profile, 'Downloads')))
   const check = JSON.parse(execFileSync(join(pkg.kit, 'coop-pack.exe'), ['verify', selected.packFile, '--sha256', offer.archive], opts))
   assert.ok(check.ok && check.campaignSha256 === offer.digest)
-  if (supply) {
-    const request = await guest.wait('packClient')
-    assert.equal(request.client, supply.sha256)
-    assert.equal(selected.clientApproved, false)
-    guest.send('downloadClient', { pack: offer.digest, file: supply.file })
-  }
+  const entries = execFileSync('tar.exe', ['-tf', selected.packFile], { ...opts, encoding: 'utf8' })
+  assert.ok(!/private\.txt|\.(?:dll|exe|sqlite3)$/im.test(entries))
+  assert.ok(entries.includes('texture.bin'))
+  if (supply) await approveDownloaded(guest, selected, offer, supply)
   const briefs = await Promise.all([host.wait('briefing'), guest.wait('briefing')])
   assert.equal(briefs[0].round, briefs[1].round)
   assert.deepEqual(briefs[0].brief, briefs[1].brief)
@@ -528,14 +557,45 @@ async function download() {
   assert.equal(again.current.packFile, selected.packFile)
   await Promise.all([again.host.wait('briefing'), again.guest.wait('briefing')])
   await again.stop()
-  console.log('PASS private download, opt-out, decline, multi-window transfer, verified briefing and cached rejoin')
+  console.log('PASS opt-out, decline, cancel, clean retry, declared assets only, verified briefing and cached rejoin')
+
+  // A changed pack must prompt again. Neither decline nor upgrade can
+  // overwrite a known-good ZIP, even when the author reuses the same path.
+  const manifest = join(folder, 'mod.json')
+  const mod = JSON.parse(readFileSync(manifest))
+  writeFileSync(manifest, JSON.stringify({ ...mod, version: '1.1.0' }))
+  const changed = await start('recipient')
+  const next = await changed.guest.wait('packOffer')
+  assert.notEqual(next.digest, offer.digest)
+  assert.equal(next.digest.slice(0, 10), changed.pack.packCode)
+  changed.guest.send('leave')
+  assert.equal((await changed.guest.wait('home')).packFile, selected.packFile)
+  await changed.stop()
+  const update = await start('recipient')
+  assert.equal(update.current.packFile, selected.packFile)
+  const replacement = await update.guest.wait('packOffer')
+  assert.equal(replacement.digest, next.digest)
+  update.guest.send('download', { pack: replacement.digest })
+  const received = await update.guest.wait('downloaded')
+  assert.equal(received.packCode, update.pack.packCode)
+  assert.notEqual(received.packFile, selected.packFile)
+  assert.equal(await fileDigest(received.packFile), replacement.archive)
+  assert.equal(await fileDigest(selected.packFile), offer.archive)
+  if (supply) await approveDownloaded(update.guest, received, replacement, supply)
+  const pair = await Promise.all([update.host.wait('briefing'), update.guest.wait('briefing')])
+  assert.deepEqual(pair[0].brief, pair[1].brief)
+  await update.stop()
+  const latest = await start('recipient', false)
+  assert.equal(latest.current.packFile, received.packFile)
+  await Promise.all([latest.host.wait('briefing'), latest.guest.wait('briefing')])
+  await latest.stop()
+  console.log('PASS pack change, fresh consent, both ZIPs preserved and new selection restored')
 }
 
 async function solo() {
   waitForPlayer()
   const folder = join(work, 'campaign')
-  const options = { windowsHide: true, encoding: 'utf8',
-    env: { ...process.env, COOP_QA_RELEASE: mode === 'release' ? '1' : '0' } }
+  const options = { windowsHide: true, encoding: 'utf8' }
   execFileSync('python', [resolve(local, '..', 'custom', 'test_maps.py'), folder, '--live'], options)
   project(folder, true)
   const zip = join(work, 'pilot.zip')
@@ -599,8 +659,7 @@ async function custom() {
   const folder = join(work, 'campaign')
   const zip = join(work, 'Live signal.zip')
   assert.ok(pkg.kit, 'Prepare the map kit with the player downloads first')
-  const options = { windowsHide: true, encoding: 'utf8',
-    env: { ...process.env, COOP_QA_RELEASE: mode === 'release' ? '1' : '0' } }
+  const options = { windowsHide: true, encoding: 'utf8' }
   execFileSync('python', [resolve(local, '..', 'custom', 'test_maps.py'), folder, resume ? '--live-left' : '--live'], options)
   const mod = test === 'mod' || valuesTest
   const scripted = valuesTest || mod && process.argv[4] === '--lua'
@@ -653,8 +712,7 @@ async function custom() {
       packs[1] = await guest.wait('downloaded')
       downloaded = packs[1].packFile
       assert.ok(downloaded.startsWith(join(guest.profile, 'Downloads')))
-      assert.equal((await guest.wait('packClient')).client, supply.sha256)
-      guest.send('downloadClient', { pack: offer.digest, file: supply.file })
+      await approveDownloaded(guest, packs[1], offer, supply)
     }
     assert.ok(packs.every(p => p.multiplayer === code))
   }

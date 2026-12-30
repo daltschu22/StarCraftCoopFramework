@@ -19,15 +19,9 @@ if (!$help.ok -or !($help.usage -match 'coop-pack playtest ')) { throw 'Build th
 if (!$Launcher) { $Launcher = (Get-Content -Raw -LiteralPath "$coopTools\release-package.json" | ConvertFrom-Json).host }
 $folder = New-Item -ItemType Directory -Path "$coopTools\desktop-hud-$([guid]::NewGuid().ToString('N'))"
 $project = Join-Path $folder.FullName 'campaign'
-$previous = $env:COOP_QA_RELEASE
-try {
-    $env:COOP_QA_RELEASE = '1'
-    $mode = if ($Actions) { '--live-controls' } else { '--live' }
-    python "$coopRoot\custom\test_maps.py" $project $mode
-    if ($LASTEXITCODE) { throw 'Failed to create the diagnostic maps.' }
-} finally {
-    $env:COOP_QA_RELEASE = $previous
-}
+$mode = if ($Actions) { '--live-controls' } else { '--live' }
+python "$coopRoot\custom\test_maps.py" $project $mode
+if ($LASTEXITCODE) { throw 'Failed to create the diagnostic maps.' }
 $manifest = Join-Path $coopRoot 'custom\scripting\Cargo.toml'
 $example = Join-Path $coopRoot 'custom\scripting\examples\radio.lua'
 $base = Join-Path $folder.FullName 'project'

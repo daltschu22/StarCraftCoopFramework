@@ -290,7 +290,10 @@ async function audit() {
         if (info.every(s => s.playing)) console.log(id, 'both games running')
       }
       if (type === 'state' && data.frame === 240) {
-        assert.ok(data.players?.length === 2 && data.state.allies.every(Boolean))
+        assert.equal(data.players?.length, 2, id + ' client ' + index + ' missing players at frame 240')
+        const { allies, vision, force } = data.state
+        assert.ok(allies.length === 2 && allies.every(Boolean),
+          id + ' client ' + index + ' at frame 240 ' + JSON.stringify({ slots: roles(id), allies, vision, force }))
         const brief = item.brief.brief
         const goal = brief.updates[data.state.objectives[index]]
         const partner = brief.updates[data.state.objectives[1 - index]]

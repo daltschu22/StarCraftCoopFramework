@@ -19,6 +19,7 @@ import { connectionLog } from './diagnostics.mjs'
 const root = resolve(import.meta.dirname, '..')
 const bin = join(root, 'bin')
 const require = createRequire(import.meta.url)
+const luaClient = 'bin/lua/shieldbattery_64.dll'
 const pack = 'CoopCampaign_v1.2.3.35.zip'
 const packHash = '977e0364b308d15e4b213a360f4a59dadd8552799a814d85f75e9d4a921e2953'
 
@@ -45,7 +46,12 @@ const common = [
 export async function verifyPlayerBuild() {
   const bytes = readFileSync(join(root, 'build.json'))
   const manifest = JSON.parse(bytes)
+  // The Lua client is optional on older bases. Its full hash is already
+  // part of the scripted pack code. A change must not split ordinary rooms.
   const entries = Object.entries(manifest)
+  if (Object.hasOwn(manifest, luaClient) && !/^[a-f0-9]{64}$/.test(manifest[luaClient])) {
+    throw Error('Invalid Lua client in the launcher manifest.')
+  }
   if (![...common, 'evidence/identity.json', 'Campaign Co-op.exe', 'runtime/launcher.mjs',
     'bin/coop-map.exe', 'bin/node.exe'].every(name => /^[a-f0-9]{64}$/.test(manifest[name]))) {
     throw Error('Incomplete co-op build')
@@ -195,6 +201,15 @@ export async function runSolo(options, signal, returnSignal) {
   }
 }
 
+// Only the launcher can supply this path. Match the script entry and
+// client identity again after a download, before asking for local consent.
+export function usesBundledLua(source, manifest) {
+  const client = source?.mod?.client
+  return client?.api === 'snapshot-v1' && /^[a-f0-9]{64}$/.test(client.sha256) &&
+    client.sha256 === manifest[luaClient] &&
+    !!source.assets?.files.some(f => f.key === 'scmod/script.json')
+}
+
 async function main() {
   let closing = false
   const send = (type, fields) => {
@@ -236,6 +251,7 @@ async function main() {
       interfaces: solo ? [] : request(runtime.desktop, 'interfaces'), preview, solo,
       modVersion: mod?.version, modId: mod?.id, assetCount: source?.assets?.files.length ?? 0,
       campaignValues: mod?.campaignValues === 1, valuesSupported: true, graphicsTest: true,
+      luaHash: runtime.manifest[luaClient], bundledLua: usesBundledLua(source, runtime.manifest),
       clientApi: mod?.client?.api, clientHash: mod?.client?.sha256, clientApproved: !!approval,
       clientPack: mod?.client ? source.digest : undefined,
       units: mod?.rules?.units.length ?? 0, weapons: mod?.rules?.weapons.length ?? 0,
@@ -259,6 +275,14 @@ async function main() {
     if (!source?.mod) return { muted: Boolean(input.muted), views: input.views !== false }
     return { modAudio: { ...settings.modAudio, [source.digest]: Boolean(input.muted) } }
   }
+  function clientFile(input) {
+    if (input.bundledLua !== true) return input.file
+    if (input.file !== undefined || !usesBundledLua(custom?.pack, runtime.manifest) ||
+        custom.pack.digest !== input.pack) {
+      throw Error('This pack does not match the included Lua client. Reopen it with the matching launcher.')
+    }
+    return join(root, luaClient)
+  }
   async function act(input) {
     const { action, round } = input
     if (action === 'leave') {
@@ -272,10 +296,11 @@ async function main() {
     if (action === 'advance') return room?.advance?.(round)
     if (action === 'return') return room?.returnToRoom()
     if (action === 'download') return room?.download?.(input.pack)
-    if (action === 'downloadClient') return room?.useDownload?.(input.pack, input.file)
+    if (action === 'downloadClient') return room?.useDownload?.(input.pack, clientFile(input))
     if (!room && action === 'preferences') {
       if (typeof input.muted !== 'boolean' || typeof input.views !== 'boolean') throw Error('Invalid game settings.')
       settings = { install: '', archive: '', ...settings, ...preferences(input) }
+      if (typeof input.install === 'string') settings.install = input.install
       writeFileSync(config, JSON.stringify(settings))
       return
     }
@@ -289,7 +314,8 @@ async function main() {
     }
     if (!room && action === 'client') {
       if (!custom?.pack.mod?.client || input.pack !== custom.pack.digest) throw Error('Select a mod requiring a client.')
-      approval = input.file ? approveClient(custom.pack, input.pack, input.file) : undefined
+      const file = clientFile(input)
+      approval = file ? approveClient(custom.pack, input.pack, file) : undefined
       return home()
     }
     if (room || !['host', 'join', 'check', 'solo'].includes(action)) return

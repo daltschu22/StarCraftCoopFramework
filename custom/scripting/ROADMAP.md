@@ -1,6 +1,6 @@
 # Lua scripting roadmap
 
-The shared client should let authors ship their own rules, art, interactions and story without maintaining a game DLL per project. The launcher still approves a separate native client by its full hash. See the [API guide](README.md) for what works in the current preview and the [walkthrough](QUICKSTART.md) for creating a pack.
+The launcher includes a shared Lua client for gameplay, presentation and interaction. The Map Kit pins its full hash in scripted packs. Players approve each mod locally. Separate native clients retain their own approval path. See the [API guide](README.md) and [Map Kit walkthrough](QUICKSTART.md).
 
 ## What each change must preserve
 
@@ -12,11 +12,11 @@ The shared client should let authors ship their own rules, art, interactions and
 
 ## Milestones and acceptance checks
 
-All eleven areas have an implementation in the preview. The [API guide](README.md#choose-capabilities) lists the available calls and limits. Passing a simulation or local pair only covers that exercise. Recheck each project's own behavior in the game.
+All eleven areas have an implementation on this branch. The [API guide](README.md#choose-capabilities) lists the available calls and limits. Passing a simulation or local pair only covers that exercise. Recheck each project's own behavior in the game.
 
 - The checker covers bounded scripts, player-specific rendering, unit actions, poses, audio, damage, targeting, card declarations and saved choices.
 - Controlled local pairs checked P1/P2, a later P3/P8 pairing, and a solo P3 exercise. A test client simulated a P2 selection and ground click. Both games received the same position at frame 114. Repeat with two people for input feel and cancellation.
-- The [campaign checks](../../windows/README.md#test-saved-campaign-choices) cover a fresh guest download, a discarded defeat and a host save reopened on the next map. The older launcher can still play packs without the `save` requirement. Downloads and saved choices need matching new players.
+- The [campaign checks](../../windows/README.md#test-saved-campaign-choices) cover a fresh guest download, a discarded defeat and a host save reopened on the next map. The older launcher can still play packs without the `save` requirement. Downloads and saved choices need matching new launchers.
 - Check separate PCs, actual audio quality, moving camera alignment, art in both graphics modes, hotkeys and queued actions before claiming a complete port.
 
 ### A · Authoring and compatibility

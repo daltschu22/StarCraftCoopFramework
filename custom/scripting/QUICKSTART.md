@@ -1,6 +1,8 @@
-# Make a mod with the Script Kit
+# Make a Lua mod with the Map Kit
 
-This preview is for trusted private games on Windows x64. Extract the complete Script Kit and open PowerShell in its folder. It includes the map tools and a standalone script checker. Players use matching preview launchers and a separate matching **Lua game client**. The v0.3.0 launcher can run packs without saved script values if both players already have the files. Use the current preview client with this kit. Earlier preview DLLs could crash on a script error. Review the client and the Lua before running either. Never use a modified client on Battle.net.
+For trusted private games on Windows x64, extract the full `StarCraftCoopMapKit.zip` and open PowerShell in its folder. The kit includes the checker, examples and `LUA-API.md`. Use the launcher from the same build. Both players already have its Lua client. They need only your verified mod ZIP or a private room invitation with sharing enabled. Review any scripts before running them. Keep modified clients off Battle.net.
+
+Check `.\coop-pack.exe --help`. These instructions use a kit that lists `script` with optional `[--client DLL]` and `playtest` with `--allow-scripts`. If a development kit requires a client path, add `--client PATH_TO_REVIEWED_DLL` to both script commands. The original v0.3.0 kit predates these tools.
 
 ## Try the examples
 
@@ -18,23 +20,22 @@ Start from a compatible map, campaign, editable mod folder or verified kit ZIP. 
 
 ```powershell
 $source = 'C:\Maps\Signal.scx'
-$client = 'C:\Tools\Lua Client\shieldbattery_64.dll'
 $zip = 'C:\Share\Signal.zip'
 $lua = '.\examples\dispatch.lua'
-$plan = .\coop-pack.exe script $source --lua $lua --client $client | ConvertFrom-Json
+$plan = .\coop-pack.exe script $source --lua $lua | ConvertFrom-Json
 if (!$plan.ok -or !$plan.canPackage) { throw 'Inspect the script and art report.' }
 $plan.missions
 $plan.packCode
 $plan.script
 $plan.art.warnings
-$built = .\coop-pack.exe script $source $zip --lua $lua --client $client | ConvertFrom-Json
+$built = .\coop-pack.exe script $source $zip --lua $lua | ConvertFrom-Json
 if (!$built.ok -or $plan.campaignSha256 -ne $built.campaignSha256) { throw 'Review the changed project.' }
 .\coop-pack.exe verify $zip --sha256 $built.archiveSha256
 $built.packCode
 $built.mod.client
 ```
 
-For a different rehearsal, pass `--frames` from 0 to 14400 and optionally `--units` with a fixture path. These options affect only rehearsal. When `canPackage` is false, inspect `art.blockers` and fix the source project before exporting. The kit includes the source in `assets/scmod/script.json` and pins the selected client's full SHA-256. It opens that DLL as data during packaging. It refuses a different declared game client or an existing script. Edit your Lua separately and rebuild from the unscripted base.
+For a different rehearsal, pass `--frames` from 0 to 14400 and optionally `--units` with a fixture path. These options affect only rehearsal. When `canPackage` is false, inspect `art.blockers` and fix the source project before exporting. The kit includes the source in `assets/scmod/script.json` and pins the selected client's full SHA-256. The release kit uses its own client metadata, so you can package without finding a DLL or installing StarCraft. It refuses a different declared game client or an existing script. Edit your Lua separately and rebuild from the unscripted base.
 
 ## Add your own artwork
 
@@ -82,7 +83,7 @@ For a voice line, add `sound` and `hud` to `requires`. Add `"sounds":["line.wav"
 
 The [API reference](https://github.com/daltschu22/StarCraftModFramework/blob/feature/mod-scripting/custom/scripting/README.md) has the capability names, limits, diagnostic fixtures, rules for command cards and engine behavior.
 
-For a graphics check on the matching preview player, run `playtest` with `--graphics classic`, then `--graphics hd`. These test preferences leave the pack unchanged. A script with visible drawing after frame 96 can report the observed mode in `players[].script.graphics`. Check for empty sprites or incorrect click areas on both screens.
+For a graphics check on the matching launcher, run `playtest` with `--graphics classic`, then `--graphics hd`. These test preferences leave the pack unchanged. A script with visible drawing after frame 96 can report the observed mode in `players[].script.graphics`. Check for empty sprites or incorrect click areas on both screens.
 
 ## Carry a choice into the next mission
 
@@ -95,11 +96,23 @@ Use `"requires":["info","save"]` in the config of a co-op campaign. Try the samp
 
 The first report proposes 25 supplies. The second gives both players 25 minerals and proposes an empty depot. `game.saved("stock")` always reads the starting amount. `game.save("stock", 0)` proposes a change. Up to 64 shared names and 4096 bytes of data can carry over. Keep private information out of them.
 
-Build the pack as above using `--lua .\examples\reserves.lua --config .\examples\reserves.json` on a two-player campaign. The kit adds `campaignValues` to `mod.json`. Use the matching preview launcher on both PCs. Older launchers can report an unknown field. The `--saved` test file never becomes part of the ZIP. A fresh campaign starts empty. Both players must agree on a win for changes to persist. Check a defeat, a retry, the next mission and a restart from the host's save.
+Build the pack as above using `--lua .\examples\reserves.lua --config .\examples\reserves.json` on a two-player campaign. The kit adds `campaignValues` to `mod.json`. Use the matching launcher on both PCs. Older launchers can report an unknown field. The `--saved` test file never becomes part of the ZIP. A fresh campaign starts empty. Both players must agree on a win for changes to persist. Check a defeat, a retry, the next mission and a restart from the host's save.
 
 ## Test and share
 
-Use the same pack ZIP and exact reviewed game client on both PCs. Keep the DLL outside the pack with its notices. If both players already have that client, share only the new ZIP. Alternatively the preview host can check **Offer this pack to my guest if missing**. The guest joins, checks the offer, selects **Download and join** and approves the matching local game client. The room never installs a DLL. In **Custom maps**, choose **Open file…**, then **Choose game client…**. Compare the full client hash and both pack and CO-OP codes. A changed pack gets its own save. Keep previous versions for existing campaigns.
+Keep the ZIP compressed. From the launcher’s home screen use **Open file…**. If the matching client is included, select **Allow scripts** only after reviewing the mod. Both players approve separately. A host can check **Offer this pack to my guest if missing**. The guest pastes the invitation under **Join a friend**, checks the name, size and code, and chooses **Download and join**. The room never installs a DLL. Keep previous versions for existing campaigns.
+
+If you expected **Allow scripts** but see **Choose game client…**, compare the launcher and Map Kit builds. Rebuild from the original unscripted project using the matching kit. An alternate native client still requires independent verification on each PC.
+
+For a trusted two-player Lua ZIP, extract the matching `StarCraftCoopLauncher.zip` to its own folder. Close other games. Start a private test on this PC from the Map Kit folder.
+
+```powershell
+$launcher = 'C:\Tools\Launcher'
+$game = 'C:\Program Files (x86)\StarCraft'
+.\coop-pack.exe playtest $zip --launcher $launcher --install $game --allow-scripts --frames 480
+```
+
+For a solo project replace `--frames 480` with `--solo --seconds 30`. Do not combine `--allow-scripts` with `--client` or `--trust-sha256`. The flag grants permission only for the kit’s matching Lua client and this test.
 
 Use `coop-pack.exe playtest` on two-player projects with two isolated profiles to check synchronization before testing on separate PCs. The co-op report shows both players' last checkpoint, asset reads and any script drawing or button events. For a one-human project, use `playtest --solo` with `--seconds` and test both endings in **Play solo**. If a script fails, check `players[].script.stoppedAt` and rehearse through that frame. For an existing launcher session, run `.\coop-pack.exe assets PACK.zip PATH_TO_COOP_LOG` and look for `script.stoppedAt`. Share the summary, keeping raw logs private. A checkpoint alone cannot show that the mission is winnable. Follow the kit's AGENTS.md and MODS.md for the live test commands and manual checks.
 

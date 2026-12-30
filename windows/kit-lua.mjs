@@ -1,0 +1,50 @@
+// Link the authoring kit to this exact player without shipping another DLL.
+// Reading metadata here never authorizes execution of a mod on either PC.
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { scriptClient } from '../custom/scripts.mjs'
+
+const [app, kit, mode] = process.argv.slice(2)
+assert.ok(app && kit && (!mode || mode === '--write'))
+const name = 'bin/lua/shieldbattery_64.dll'
+const manifest = JSON.parse(readFileSync(join(app, 'build.json')))
+const link = scriptClient(resolve(app, name))
+assert.equal(link.client.sha256, manifest[name], 'The player Lua client has changed')
+for (const feature of ['world', 'orders', 'animations', 'targeting', 'commands', 'sound', 'save']) {
+  assert.ok(link.capabilities.includes(feature), 'Missing Lua capability ' + feature)
+}
+const config = join(kit, 'custom', 'lua.json')
+if (mode) writeFileSync(config, JSON.stringify(link, null, 2) + '\n', { flag: 'wx' })
+assert.deepEqual(JSON.parse(readFileSync(config)), link, 'The Map Kit and launcher use different Lua clients')
+// Keep the reference with the exact checker that implements it. Only the
+// optional source-level tests and contributor notes need online links.
+const guide = readFileSync(join(import.meta.dirname, '../custom/scripting/README.md'), 'utf8').replaceAll('\r\n', '\n')
+const start = guide.indexOf('\n## Write your own behavior\n')
+const end = guide.indexOf('\n## Test a solo script\n')
+assert.ok(start > 0 && end > start, 'Missing Lua reference sections')
+const repo = new URL('https://github.com/daltschu22/StarCraftModFramework/blob/feature/mod-scripting/custom/scripting/')
+const api = '# Lua API for the Map Kit\n\nSee [SCRIPTING.md](SCRIPTING.md) to create a pack.\n' +
+  guide.slice(start, end).replace(/\]\(((?:tests\/|\.\.\/)[^)]+)\)/g, (_, path) => '](' + new URL(path, repo).href + ')')
+for (const [, example] of api.matchAll(/\]\((examples\/[^)]+)\)/g)) {
+  assert.ok(readFileSync(join(kit, example)).length, 'Missing example ' + example)
+}
+const reference = join(kit, 'LUA-API.md')
+if (mode) writeFileSync(reference, api, { flag: 'wx' })
+assert.equal(readFileSync(reference, 'utf8'), api, 'Different kit Lua documentation')
+
+const tool = join(kit, 'scmod-script.exe')
+const bytes = readFileSync(tool)
+assert.ok(!/[a-z]:[\\/]users[\\/]/i.test(bytes.toString('latin1')), 'Checker includes a user path')
+assert.equal(readFileSync(join(kit, 'custom', 'script.sha256'), 'ascii'),
+  createHash('sha256').update(bytes).digest('hex'), 'The script checker has changed')
+assert.match(readFileSync(join(kit, 'licenses', 'SCRIPT-NOTICES.txt'), 'utf8'), /mlua/)
+if (mode) {
+  // Run only in the build job, never when inspecting an external kit.
+  const example = join(kit, 'examples')
+  const report = JSON.parse(execFileSync(tool, ['check', join(example, 'radio.lua'), '480',
+    '--images', join(example, 'ui')], { windowsHide: true, encoding: 'utf8' }))
+  assert.equal(report.overlayFrames, 240)
+}

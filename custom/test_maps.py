@@ -17,9 +17,18 @@ cards = sys.argv[2:] == ["--live-cards"]
 controls = cards or sys.argv[2:] == ["--live-controls"]
 live_solo = sys.argv[2:] == ["--live-solo"]
 live_pair = controls or live_solo or sys.argv[2:] in (["--live"], ["--live-left"])
-config = "release-package.json" if os.environ.get("COOP_QA_RELEASE") == "1" else "custom.json"
-kit = Path(json.loads((base / config).read_text("utf8"))["kit"])
-storm = c.WinDLL(str(kit / "bin/StormLib.dll"), use_last_error=True)
+if live_pair:
+    # Every playable fixture needs the verified editor settings below.
+    # Use the same pinned reader as scenario() without assuming a release
+    # kit is installed when testing a preview or a separate Script Kit.
+    sys.path.insert(0, str(root / "windows"))
+    from scenario import DLL, sections, scenario
+    library = DLL
+else:
+    config = "release-package.json" if os.environ.get("COOP_QA_RELEASE") == "1" else "custom.json"
+    kit = Path(json.loads((base / config).read_text("utf8"))["kit"])
+    library = kit / "bin/StormLib.dll"
+storm = c.WinDLL(str(library), use_last_error=True)
 H, U = c.c_void_p, c.c_uint32
 for name, args in {
     "SFileCreateArchive": [c.c_wchar_p, U, U, c.POINTER(H)],
@@ -144,8 +153,6 @@ def make(path, slots=(0, 1), forces=(0, 0), alliance=10, title="Relay", branch=F
         # The map reader accepts a small diagnostic CHK. StarCraft also
         # needs editor settings for a playable map. Use the local editor
         # sections only, keeping our terrain, placements and scripts.
-        sys.path.insert(0, str(root / "windows"))
-        from scenario import sections, scenario
         original = dict(sections(scenario("BP02")))
         data = dict(fields)
         for key in ("IVE2", "VCOD", "PUNI", "PUPx", "PTEx", "UNIx", "UPGx", "TECx"):
