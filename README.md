@@ -38,6 +38,10 @@ For an existing mod with custom graphics or an older launcher
 
 > Follow <https://github.com/daltschu22/StarCraftModFramework/blob/main/custom/AGENTS.md#share-an-existing-mod-folder>. Use a Map Kit that lists `repair` and `playtest` in its help, or build it from main with `.\windows\build-custom.ps1 -KitOnly`. Preview repairs on a copy. Preserve my maps, gameplay and any required game client. Ask me for missing art or trust decisions. Verify a new ZIP for the v0.3.0 player, keep the DLL separate, and report pack and CO-OP codes, warnings, synchronized frames and outstanding gameplay checks.
 
+For a new script or HUD
+
+> Follow <https://github.com/daltschu22/StarCraftModFramework/blob/feature/mod-scripting/custom/scripting/QUICKSTART.md>. Use the matching Script Kit and shared Lua client. Check which mechanics need map triggers, script callbacks or native support first. Preserve my original project and any existing native client. Rehearse the new behavior with representative inputs, preview and verify a new ZIP, then report both hashes, player slots, test outcomes and any missing features. Only run the game with a client I have independently approved.
+
 For a data-only folder
 
 > Prepare my existing co-op mod for StarCraft Mod Framework v0.3.0. Follow the folder checklist at <https://github.com/daltschu22/StarCraftModFramework/blob/v0.3.0/custom/AGENTS.md#share-an-existing-mod-folder>. Work on a copy. Share only `campaign/` with its maps and `campaign.json`, `assets/` and `assets.json` if present. Leave out the old launcher, DLLs, runtime, profiles and logs. Run `coop-pack.exe check` from the v0.3.0 Map Kit on the original and the clean folder. Compare the full pack hashes. Report the folder path, pack code, asset count, player slots, warnings and any features that rely on custom code. Test with the standard launcher using **Custom maps → Open folder…** and say what still needs live play. A ZIP is optional.

@@ -74,11 +74,20 @@ $env:COOP_PACKAGE = 'release'
 node --test windows/game.test.mjs windows/network.test.mjs
 ```
 
-For authors testing a single mission, the [Map Kit playtest guide](../custom/MODS.md#test-a-two-player-encounter) covers the packaged commands for trigger inspection, placing units in a copy, running a live pair and comparing existing game logs. Only `playtest` starts StarCraft.
+For a one-human map, [run one isolated game](../custom/MODS.md#test-a-solo-scenario) with `playtest --solo` and a time limit. For two-player missions, the [Map Kit playtest guide](../custom/MODS.md#test-a-two-player-encounter) covers the packaged commands for trigger inspection, placing units in a copy, running a live pair and comparing existing game logs. Only `playtest` starts StarCraft.
 
 ### Test a native extension
 
-For the opt-in Lua client, use the [script build, packaging and live audit](../custom/scripting/README.md). It uses a different game client and a versioned script asset. The following commands exercise the original native example.
+For the opt-in Lua client, use the [script build, packaging and live audit](../custom/scripting/README.md). It uses a different game client and a versioned script asset. The Rust example has its own commands below.
+
+The [solo check](check-script-solo.ps1) requires the extracted Script Kit, a reviewed Lua client, a prepared player, Python and the same editor fixtures as the co-op checks. It starts four games in sequence. The last game deliberately stops a test script at frame 96 to check the error report.
+
+```powershell
+$kit = (Get-Content -Raw .\local\script-kit.json | ConvertFrom-Json).kit
+$client = '.\local\lua-client\shieldbattery_64.dll'
+$hash = (Get-FileHash -LiteralPath $client -Algorithm SHA256).Hash.ToLowerInvariant()
+.\windows\check-script-solo.ps1 -Kit $kit -Client $client -TrustSha256 $hash -Install $StarCraftFolder
+```
 
 The [unit encounter tests](../custom/scripting/README.md#compare-a-live-encounter-with-and-without-stun) compare two local players' observations of HP, shields, attack delays, movement, weapon hits and recovery after a stun. They require a Map Kit with `playtest` support. The [HUD check](../custom/scripting/README.md#test-a-custom-hud) uses the branch kit to confirm that both clients drew frames from an authored sheet. Add `-Actions` for the [interactive transfer check](../custom/scripting/README.md#test-two-real-clicks).
 

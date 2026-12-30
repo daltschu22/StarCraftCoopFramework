@@ -1,6 +1,6 @@
 # Make a mod with the Script Kit
 
-This preview is for trusted private games on Windows x64. Extract the complete Script Kit and open PowerShell in its folder. It includes the map tools and a standalone script checker. Players use the v0.3.0 launcher and a separate matching **Lua game client**. Review the client and the Lua before running either. Never use a modified client on Battle.net.
+This preview is for trusted private games on Windows x64. Extract the complete Script Kit and open PowerShell in its folder. It includes the map tools and a standalone script checker. Players use the v0.3.0 launcher and a separate matching **Lua game client**. Use the current preview client with this kit. Earlier preview DLLs could crash on a script error. Review the client and the Lua before running either. Never use a modified client on Battle.net.
 
 ## Try the examples
 
@@ -60,6 +60,6 @@ The tool finds image files in the project automatically. Use lowercase filenames
 
 Use the same pack ZIP and exact reviewed game client on both PCs. Keep the DLL outside the pack with its notices. If both players already have that client, share only the new ZIP. In **Custom maps**, choose **Open file…**, then **Choose game client…**. Compare the full client hash and both pack and CO-OP codes. A changed pack gets its own save. Keep previous versions for existing campaigns.
 
-Use `coop-pack.exe playtest` on two-player projects with two isolated profiles to check synchronization before testing on separate PCs. For a one-human map, use **Play solo** and test both endings. The report shows both players' last checkpoint, asset reads, and any script drawing or button events logged by the client. A checkpoint alone cannot show that the mission is winnable. Follow the kit's AGENTS.md and MODS.md for the live test commands and manual checks.
+Use `coop-pack.exe playtest` on two-player projects with two isolated profiles to check synchronization before testing on separate PCs. The co-op report shows both players' last checkpoint, asset reads and any script drawing or button events. For a one-human project, use `playtest --solo` with `--seconds` and test both endings in **Play solo**. If a script fails, check `players[].script.stoppedAt` and rehearse through that frame. For an existing launcher session, run `.\coop-pack.exe assets PACK.zip PATH_TO_COOP_LOG` and look for `script.stoppedAt`. Share the summary, keeping raw logs private. A checkpoint alone cannot show that the mission is winnable. Follow the kit's AGENTS.md and MODS.md for the live test commands and manual checks.
 
-A project already using a different DLL may need that code for its mechanics. Keep it intact. Adding the scripting client will not translate another client's Rust code. Ordinary data packs and native mods can continue using their existing clients.
+The launcher selects one game client per pack. A project already using a different DLL may need that code for its mechanics. Keep it intact. Adding the scripting client will not translate another client's Rust code. Ordinary data packs and native mods can continue using their existing clients.

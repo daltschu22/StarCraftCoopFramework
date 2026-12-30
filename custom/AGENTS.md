@@ -4,7 +4,7 @@ This folder contains the Windows x64 map kit. Work in PowerShell. Run `coop-pack
 
 In a source checkout, start with [Find the tools](MAP-READINESS.md#find-the-tools).
 
-For a solo scenario, gameplay edits or custom assets, start with [Build a scenario mod](MODS.md). Use `coop-pack.exe inspect MyMap.scx --solo` for a one-human map. Use `coop-pack.exe init MyMap.scx MyProject` to make an editable project. Always open the enclosing mod when verifying its rules and assets.
+For a solo scenario, gameplay edits or custom assets, start with [Build a scenario mod](MODS.md). Use `coop-pack.exe inspect MyMap.scx --solo` for a one-human map. For a [live solo test](MODS.md#test-a-solo-scenario) use a kit with `playtest --solo`. Report the human slot and distinguish a time limit from a verified ending. Use `coop-pack.exe init MyMap.scx MyProject` to make an editable project. Always open the enclosing mod when verifying its rules and assets.
 
 ## Share an existing mod folder
 
@@ -19,7 +19,7 @@ Both players install the same mod-capable launcher once. For ordinary projects t
 
 First check whether the project needs a custom client. If it does, use the v0.3.0 or newer launcher and Map Kit. Follow [Require a separate game client](MODS.md#require-a-separate-game-client). For native gameplay or overlays, start with [the Rust example](https://github.com/daltschu22/StarCraftModFramework/blob/v0.3.0/custom/extensions/README.md). Preserve the declaration on export and report the API, full checksum and required launcher version. Keep the DLL outside the mod and leave approval to each player. Never drop a client requirement to make a pack pass validation. Use the data-only steps below only for projects that work with the bundled client.
 
-For new Lua gameplay or overlays, use the optional [Script Kit preview](https://github.com/daltschu22/StarCraftModFramework/blob/feature/mod-scripting/custom/scripting/QUICKSTART.md). If `coop-pack.exe --help` lists `script`, follow `SCRIPTING.md` in the kit. Preview with `.\coop-pack.exe script SOURCE --lua FILE --client DLL`. Review `canPackage`, the rehearsal, artwork and player slots before adding a new ZIP path after SOURCE. Verify that the preview and exported pack codes match. Share the ZIP and the exact reviewed Lua client separately. Reuse that client across projects. An existing native mod still needs its own client unless its author ports the behavior.
+For new gameplay, [choose the implementation](MODS.md#choose-where-to-implement-a-mechanic) before changing any files. For new Lua gameplay or overlays, use the optional [Script Kit preview](https://github.com/daltschu22/StarCraftModFramework/blob/feature/mod-scripting/custom/scripting/QUICKSTART.md). If `coop-pack.exe --help` lists `script`, follow `SCRIPTING.md` in the kit. Preview with `.\coop-pack.exe script SOURCE --lua FILE --client DLL`. Review `canPackage`, the rehearsal, artwork and player slots before adding a new ZIP path after SOURCE. Verify that the preview and exported pack codes match. Share the ZIP and the exact reviewed Lua client separately. Reuse that client across projects. An existing native mod still needs its own client unless its author ports the behavior.
 
 For a legacy project with a launcher beside its data, open PowerShell in this kit and set the two paths below. Use a new destination outside the original project. Copy the optional asset checksum file if present.
 

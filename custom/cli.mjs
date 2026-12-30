@@ -8,7 +8,7 @@ import { adapt, compareWith, details } from './author.mjs'
 import { inspectClient } from './client.mjs'
 import { inspectArt } from './art.mjs'
 import { repair } from './repair.mjs'
-import { compareLogs, testProject } from './playtest.mjs'
+import { compareLogs, scriptReport, testProject } from './playtest.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const reader = createRequire(import.meta.url)(join(root, 'lib/broodmap'))
@@ -23,6 +23,7 @@ const usage = [
   'coop-pack repair <mod-or-zip> [new.zip] [--sd-from mod-or-zip] [--client file | --data-only]',
   'coop-pack triggers <map-or-project> [--mission C01] [--difficulty regular|easy] [--record number]',
   'coop-pack compare-logs <host-coop.0.log> <guest-coop.0.log>',
+  'coop-pack playtest <one-human-map-or-project> --solo --launcher extracted-folder --install game-folder [--seconds 30] [--encounter file.json] [--client file --trust-sha256 hex]',
   'coop-pack playtest <two-player-project> --launcher extracted-folder --install game-folder [--mission C01] [--difficulty regular|easy] [--frames 240] [--encounter file.json] [--client file --trust-sha256 hex]',
   'coop-pack assets <mod-folder-or-zip> <coop.0.log>',
   'coop-pack check <map-or-folder-or-campaign.json-or-mod.json-or-zip> [--title NAME]',
@@ -74,6 +75,7 @@ function assetReport(pack, path) {
   }
   if (!verified) throw Error('Missing the matching asset snapshot. Choose a game log from this mod.')
   return { ok: true, assetSha256: sha256, total: files.length, opened: used.size,
+    script: used.has('scmod/script.json') ? scriptReport(log) : undefined,
     requested: files.filter(f => used.has(f.key)).map(f => f.name),
     unobserved: files.filter(f => !used.has(f.key)).map(f => f.name) }
 }
@@ -106,11 +108,12 @@ async function main(args) {
     script: ['--lua', '--client', '--units', '--frames'],
     repair: ['--client', '--sd-from'],
     triggers: ['--mission', '--difficulty', '--record'],
-    playtest: ['--launcher', '--install', '--mission', '--difficulty', '--frames', '--encounter', '--client', '--trust-sha256'],
+    playtest: ['--launcher', '--install', '--seconds', '--mission', '--difficulty', '--frames', '--encounter', '--client', '--trust-sha256'],
   }
   for (let i = 0; i < args.length; ++i) {
     const a = args[i]
     if (!a.startsWith('--')) pos.push(a)
+    else if (cmd === 'playtest' && a === '--solo' && !options[a]) options[a] = true
     else if (cmd === 'repair' && !Object.hasOwn(options, a) && a === '--data-only') options[a] = true
     else if (Object.hasOwn(valueOptions, cmd) && !Object.hasOwn(options, a) && valueOptions[cmd].includes(a) &&
         args[i + 1] && !args[i + 1].startsWith('--')) options[a] = args[++i]

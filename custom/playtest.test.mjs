@@ -2,11 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { addUnits } from './author.mjs'
 import { sections } from './scenario.mjs'
-import { observations, compareObservations, scriptReport } from './playtest.mjs'
+import { observations, compareObservations, scriptReport, playtestLimit } from './playtest.mjs'
 
 test('playtest reports script and texture observations without exposing raw lines', () => {
   const log = [
-    '[INFO] SCMOD_SCRIPT ready api=1 units=1 hits=1 images=1',
+    '[INFO] SCMOD_SCRIPT ready api=1 units=1 hits=1 images=1 actions=1 unwind=1',
     '[INFO] SCMOD_SCRIPT painted 7 commands',
     '[INFO] SCMOD_SCRIPT texture 96x24 cell=1',
     '[INFO] SCMOD_SCRIPT texture 48x48 cell=0',
@@ -21,7 +21,28 @@ test('playtest reports script and texture observations without exposing raw line
     ready: true, painted: true, textures: 2, animated: 1, stopped: false,
     actionCount: 1, recentActions: [{ slot: 2, id: 103, issued: 25, frame: 28 }],
   })
-  assert.equal(scriptReport('[ERROR] SCMOD_SCRIPT stopped at frame 5. Check code.').stopped, true)
+  const failed = scriptReport('[ERROR] SCMOD_SCRIPT stopped at frame 5. Check code.')
+  assert.equal(failed.stopped, true)
+  assert.equal(failed.stoppedAt, 5)
+  assert.doesNotMatch(JSON.stringify(failed), /Check code/)
+  assert.equal(scriptReport('[ERROR] SCMOD_SCRIPT stopped at frame hidden.').stoppedAt, undefined)
+  assert.equal(scriptReport('[ERROR] SCMOD_SCRIPT stopped at frame 4294967296.').stoppedAt, undefined)
+})
+
+test('solo tests require an explicit choice and keep time limits separate from co-op frames', () => {
+  const solo = { '--solo': true }
+  assert.deepEqual(playtestLimit([3], solo), { requestedSeconds: 30 })
+  assert.deepEqual(playtestLimit([3], { ...solo, '--seconds': '600' }), { requestedSeconds: 600 })
+  assert.deepEqual(playtestLimit([3, 8], {}), { requestedFrames: 240 })
+  assert.deepEqual(playtestLimit([3, 8], { '--frames': '14400' }), { requestedFrames: 14400 })
+  for (const seconds of ['0', '601', '1.5', '60e0', '-1', ' 9']) {
+    assert.throws(() => playtestLimit([3], { ...solo, '--seconds': seconds }))
+  }
+  assert.throws(() => playtestLimit([3], {}))
+  assert.throws(() => playtestLimit([3], { ...solo, '--frames': '240' }))
+  assert.throws(() => playtestLimit([3, 8], solo))
+  assert.throws(() => playtestLimit([3, 8], { '--seconds': '10' }))
+  assert.throws(() => playtestLimit([3, 8], { '--frames': '241' }))
 })
 
 function section(name, bytes) {

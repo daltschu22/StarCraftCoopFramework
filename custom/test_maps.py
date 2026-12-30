@@ -14,7 +14,8 @@ import zipfile
 root = Path(__file__).resolve().parents[1]
 base = root / "local"
 controls = sys.argv[2:] == ["--live-controls"]
-live_pair = controls or sys.argv[2:] in (["--live"], ["--live-left"])
+live_solo = sys.argv[2:] == ["--live-solo"]
+live_pair = controls or live_solo or sys.argv[2:] in (["--live"], ["--live-left"])
 config = "release-package.json" if os.environ.get("COOP_QA_RELEASE") == "1" else "custom.json"
 kit = Path(json.loads((base / config).read_text("utf8"))["kit"])
 storm = c.WinDLL(str(kit / "bin/StormLib.dll"), use_last_error=True)
@@ -198,6 +199,10 @@ if __name__ == "__main__":
         check_asset(directory / "Co-op.scm")
         sys.exit(0)
     directory.mkdir()
+    if live_solo:
+        make(directory / "victory.scx", title="Relay solo", slots=(2,), alliance=0)
+        make(directory / "defeat.scx", title="Relay retreat", slots=(2,), alliance=0, lose_first=True)
+        sys.exit(0)
     if live_pair:
         # The regular loss can be retried on Easy. The second exercise
         # starts on Easy and reaches the other branch before a restart.

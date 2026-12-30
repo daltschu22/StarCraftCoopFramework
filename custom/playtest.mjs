@@ -23,7 +23,11 @@ export function scriptReport(log) {
   for (const match of log.matchAll(/\[(INFO|ERROR)\] SCMOD_SCRIPT ([^\r\n]{1,160})(?=\r?\n|$)/g)) {
     const [, level, line] = match
     if (level === 'ERROR') {
-      if (line.startsWith('stopped at frame ')) report.stopped = true
+      if (line.startsWith('stopped at frame ')) {
+        report.stopped = true
+        const match = /^stopped at frame (\d{1,10})\./.exec(line)
+        if (match && Number(match[1]) <= 0xffffffff) report.stoppedAt = Number(match[1])
+      }
       continue
     }
     if (/^ready api=1( [a-z]+=\d+)*$/.test(line)) report.ready = true
@@ -107,6 +111,9 @@ function selection(pack, options) {
 // Only explicitly selected fields enter the JSON report. No invitation,
 // credentials, game paths, raw logs or map text are included.
 function observe(stats, msg) {
+  if (stats.role === 'solo' && ['relay', 'hosting', 'ready', 'network', 'briefing', 'slots', 'synced'].includes(msg.type)) {
+    throw Error('Unexpected room activity during a solo test.')
+  }
   switch (msg.type) {
     case 'assets': stats.snapshotConfirmed = true; break
     case 'clientData': stats.directoryReports++; break
@@ -226,6 +233,58 @@ async function paired(sides, config, mission, difficulty, slots, frames) {
   return { stop: 'result', frame: ends[0].frame, decision: results[0].kind, next: results[0].next }
 }
 
+// Solo has no remote sync samples. Measure a wall-clock limit only after
+// the launcher confirms the human slot. Do not infer victory from a timeout.
+export function playtestLimit(slots, options) {
+  if (slots.length === 1) {
+    requireTest(options['--solo'] === true && options['--frames'] === undefined,
+      'Choose --solo for a one-human map and use --seconds instead of --frames.')
+    const seconds = options['--seconds'] ?? '30'
+    requireTest(/^[1-9]\d{0,2}$/.test(seconds) && Number(seconds) <= 600,
+      'Choose a solo time limit of 1 to 600 seconds.')
+    return { requestedSeconds: Number(seconds) }
+  }
+  const frames = Number(options['--frames'] ?? 240)
+  requireTest(slots.length === 2 && !options['--solo'] && options['--seconds'] === undefined &&
+    Number.isInteger(frames) && frames >= 240 && frames <= 14400 && frames % 240 === 0,
+    'Choose a two-player mission and 240 to 14400 frames in steps of 240.')
+  return { requestedFrames: frames }
+}
+
+async function single(side, config, slots, seconds) {
+  side.send('solo', config)
+  const playing = await side.wait('playing')
+  requireTest(isDeepStrictEqual(playing.slots, slots), 'Wrong human slot in solo game.')
+  let timedOut = false
+  const limit = setTimeout(() => {
+    timedOut = true
+    side.send('leave')
+  }, seconds * 1000)
+  try {
+    const end = await side.wait('solo game', m => ['home', 'soloResult'].includes(m.type), seconds * 1000 + 45000)
+    clearTimeout(limit)
+    if (end.type === 'home') {
+      requireTest(timedOut && end.solo, 'Solo game stopped before its result or time limit.')
+      return { stop: 'time-limit' }
+    }
+    // A result can cross a cancellation request on the pipe.
+    if (!timedOut) side.send('return')
+    requireTest((await side.wait('home')).solo, 'Solo game did not return to its own profile.')
+    return { stop: 'result', outcome: end.result === 3 ? 'victory' : end.result === 2 ? 'defeat' : 'ended' }
+  } finally { clearTimeout(limit) }
+}
+
+function readEvidence(side, staged, assetReport) {
+  if (!staged.assets || staged.mod.client?.api === 'directory-v1') return
+  requireTest(side.stats.snapshotConfirmed, 'Missing asset receipt.')
+  const { opened, total, requested, script } = assetReport(staged, side.assetLog())
+  side.stats.assets = { opened, total, requested }
+  if (script) {
+    side.stats.script = script
+    requireTest(!script.stopped, 'The mod script stopped. Check the reported frame and rehearse it again.')
+  }
+}
+
 export async function testProject(cmd, pack, options, reader, helper, assetReport) {
   const { mission, difficulty, variant } = selection(pack, options)
   const summary = { mission, difficulty, slots: variant.slots, warnings: variant.warnings }
@@ -233,9 +292,8 @@ export async function testProject(cmd, pack, options, reader, helper, assetRepor
     return { ok: true, ...summary, ...triggerReport(variant, options['--record'], reader, helper) }
   }
   const solo = variant.slots.length === 1
-  const frames = Number(options['--frames'] ?? 240)
-  requireTest(!solo && Number.isInteger(frames) && frames >= 240 && frames <= 14400 && frames % 240 === 0,
-    'Choose a two-player mission and 240 to 14400 frames in steps of 240.')
+  const limit = playtestLimit(variant.slots, options)
+  requireTest(!solo || (mission === 'C01' && difficulty === 'regular'), 'Choose C01 Regular for solo.')
   const launcher = pathOption(options, '--launcher')
   const install = pathOption(options, '--install')
   requireTest(lstatSync(launcher).isDirectory() && existsSync(join(launcher, 'build.json')) &&
@@ -243,7 +301,7 @@ export async function testProject(cmd, pack, options, reader, helper, assetRepor
   const client = approvedClient(pack, options)
   const work = mkdtempSync(join(tmpdir(), 'coop-playtest-'))
   const sides = []
-  const report = { ...summary, requestedFrames: frames, sourcePack: pack.digest, players: [] }
+  const report = { ...summary, ...limit, sourcePack: pack.digest, players: [] }
   try {
     const project = join(work, 'project')
     initMod(pack, project, reader, helper)
@@ -255,8 +313,9 @@ export async function testProject(cmd, pack, options, reader, helper, assetRepor
     const staged = loadPack(project, reader, helper)
     report.testPack = staged.digest
     const config = { install, archive: '', muted: true, width: 736, height: 608 }
+    let completed = false
     try {
-      for (const role of ['host', 'guest']) {
+      for (const role of solo ? ['solo'] : ['host', 'guest']) {
         const side = startSide(launcher, work, role)
         sides.push(side)
         report.players.push(side.stats)
@@ -266,8 +325,10 @@ export async function testProject(cmd, pack, options, reader, helper, assetRepor
         requireTest(!home.custom && !home.campaigns.length, 'Expected an isolated launcher profile.')
         side.send('select', { file: project })
         const choice = await side.wait('home')
-        requireTest(choice.custom && !choice.solo && choice.packCode === staged.digest.slice(0, 10),
+        requireTest(choice.custom && choice.solo === solo && choice.packCode === staged.digest.slice(0, 10),
           'Launcher opened a different project.')
+        if (solo) requireTest(!choice.interfaces.length && !choice.campaigns.length &&
+          isDeepStrictEqual(choice.missions[0].slots, variant.slots), 'Unexpected solo mission or room data.')
         if (client) {
           requireTest(choice.clientPack === staged.digest && choice.clientHash === staged.mod.client.sha256,
             'Client requirement changed.')
@@ -276,27 +337,37 @@ export async function testProject(cmd, pack, options, reader, helper, assetRepor
         }
         return choice
       }))
-      requireTest(selected[0].multiplayer === selected[1].multiplayer, 'Different CO-OP codes.')
+      requireTest(selected.every(s => s.hd === !!staged.mod?.hd), 'Launcher changed the requested graphics preference.')
       report.app = selected[0].version
-      report.coop = selected[0].multiplayer
-      Object.assign(report, await paired(sides, config, mission, difficulty, variant.slots, frames))
+      report.hdRequested = selected[0].hd
+      if (solo) {
+        Object.assign(report, await single(sides[0], config, variant.slots, limit.requestedSeconds))
+      } else {
+        requireTest(selected[0].multiplayer === selected[1].multiplayer, 'Different CO-OP codes.')
+        report.coop = selected[0].multiplayer
+        Object.assign(report, await paired(sides, config, mission, difficulty, variant.slots, limit.requestedFrames))
+      }
+      completed = true
     } finally {
       const closed = await Promise.allSettled(sides.map(s => s.close()))
       if (closed.some(c => c.status === 'rejected')) report.cleanupWarning = 'A launcher stopped unexpectedly.'
-    }
-    if (staged.assets && staged.mod.client?.api !== 'directory-v1') {
+      // A failed script can stop the launcher before a result. Collect
+      // available evidence from each side without hiding the original error.
+      let issue
       for (const side of sides) {
-        requireTest(side.stats.snapshotConfirmed, 'Missing asset receipt.')
-        const log = side.assetLog()
-        const { opened, total, requested } = assetReport(staged, log)
-        side.stats.assets = { opened, total, requested }
-        if (requested.includes('scmod/script.json')) {
-          side.stats.script = scriptReport(readFileSync(log, 'utf8'))
-        }
+        try { readEvidence(side, staged, assetReport) }
+        catch (error) { issue ??= error }
       }
+      if (completed && issue) throw issue
     }
     return { ok: true, ...report }
   } catch (error) {
+    const failure = report.players.find(p => p.script?.stoppedAt !== undefined)
+    if (failure) {
+      const at = failure.script.stoppedAt
+      return { ok: false, ...report, error: 'Mod script stopped on ' + failure.role +
+        ' at frame ' + at + '. Rehearse through this frame with the same inputs.' }
+    }
     return { ok: false, ...report, error: error.message }
   } finally {
     rmSync(work, { recursive: true, force: true, maxRetries: 5 })

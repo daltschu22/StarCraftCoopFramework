@@ -33,12 +33,50 @@ function run(success, ...args) {
 function pack(...args) { return run(true, ...args) }
 function reject(pattern, ...args) { assert.match(run(false, ...args).error, pattern) }
 const flags = ['--client', client, '--lua', join(examples, 'dispatch.lua')]
-assert.ok(pack('--help').usage.some(line => line.startsWith('coop-pack script ')))
+const help = pack('--help').usage
+assert.ok(help.some(line => line.startsWith('coop-pack script ')))
+assert.ok(help.some(line => line.startsWith('coop-pack playtest ') && line.includes('--solo')))
+reject(/--solo/, 'playtest', join(project, 'solo.scx'))
+reject(/1 to 600/, 'playtest', join(project, 'solo.scx'), '--solo', '--seconds', '601')
+reject(/two-player mission/, 'playtest', project, '--solo')
 const trial = JSON.parse(execFileSync(join(kit, 'scmod-script.exe'), [
   'check', join(examples, 'impact.lua'), '40', '--units', join(examples, 'impacts.json'),
 ], options))
 assert.equal(trial.firstUnitWrite, 34)
 assert.equal(trial.weaponHits, 2)
+const invalid = join(work, 'frame error.lua')
+writeFileSync(invalid, 'return function(f, g) if f == 96 then g.set_minerals(3, -1) end end')
+const short = pack('script', project, '--client', client, '--lua', invalid, '--frames', '95')
+assert.equal(short.script.lastFrame, 95)
+const failed = join(work, 'failed.zip')
+reject(/Frame 96 failed.*integer counter/i, 'script', project, failed, '--client', client, '--lua', invalid)
+assert.equal(existsSync(failed), false)
+// Exercise the packaged process itself. Cargo test builds can have
+// different unwinding behavior from the Windows release executable.
+const checker = join(kit, 'scmod-script.exe')
+for (const statement of [
+  'g.set_minerals(1, -1)', 'last(3, 1)', 'while true do end',
+  'g.set_hp(12345, 100)', 'ui.text(12, 40, 0, 0xff00ff44, "bad")',
+  'for i=1,129 do ui.rect(5,5,9,9,0xff00ff44) end',
+  'local t="A" for i=1,24 do t=t..t end', 'local n=1 // 0',
+  'g.hits(12345)', 'ui.button(-1, "Send", 32, 60, 100, 52)',
+]) {
+  const entry = join(work, 'invalid.json')
+  writeFileSync(invalid, `local last
+    return function(f,g,ui)
+      if f == 95 then last = g.set_gas end
+      if f == 96 then g.set_gas(3, 25) ${statement} end
+    end`)
+  const child = spawnSync(checker, ['build', invalid, entry, '110'], options)
+  assert.ifError(child.error)
+  assert.equal(child.status, 1, statement)
+  assert.match(child.stderr, /Frame 96 failed/, statement)
+  assert.equal(existsSync(entry), false)
+}
+const restart = JSON.parse(execFileSync(checker, ['check', join(examples, 'dispatch.lua'), '14400'], options))
+assert.equal(restart.lastFrame, 14400)
+assert.equal(restart.firstWrite, 96)
+console.log('PASS ten controlled failures in the packaged checker and a fresh full-length rehearsal')
 const solo = pack('script', join(project, 'solo.scx'), ...flags)
 assert.equal(solo.mod.mode, 'solo')
 assert.equal(solo.script.firstWrite, 96)
@@ -57,6 +95,22 @@ assert.equal(built.archiveSha256, digest(zip))
 assert.equal(built.mod.client.sha256, digest(client))
 assert.equal(built.assets.count, 1)
 assert.equal(built.script.overlayFrames, 240)
+const gameLog = join(work, 'coop.0.log')
+const header = '[src\\mod_assets.rs:12][INFO] SC1_MOD_'
+writeFileSync(gameLog, [
+  header + 'ASSETS 1 files ' + built.assets.sha256,
+  header + 'READ scmod/script.json ' + built.assets.bytes,
+  '[INFO] SCMOD_SCRIPT ready api=1 units=1 hits=1 images=1 actions=1 unwind=1',
+  '[INFO] SCMOD_SCRIPT painted 4 commands',
+  '[ERROR] SCMOD_SCRIPT stopped at frame 96. Private filename.',
+  'Private invitation and chat.',
+].join('\r\n'))
+const report = pack('assets', zip, gameLog)
+assert.equal(report.script.ready, true)
+assert.equal(report.script.painted, true)
+assert.equal(report.script.stoppedAt, 96)
+assert.doesNotMatch(JSON.stringify(report), /private|invitation|filename/i)
+reject(/asset|snapshot/i, 'assets', baseZip, gameLog)
 const checked = pack('verify', zip, '--sha256', built.archiveSha256)
 assert.deepEqual(checked.missions, base.missions)
 assert.equal(checked.campaignSha256, preview.campaignSha256)

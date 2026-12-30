@@ -116,6 +116,17 @@ if ($LASTEXITCODE -or $built.campaignSha256 -ne $plan.campaignSha256) { throw 'R
 - `--client` inspects the selected binary without running it. The kit preserves a declared requirement and rejects a different build. If the source has an undeclared `bin/shieldbattery_64.dll`, select that trusted client explicitly or confirm `--data-only` for projects that work with the standard client. Players still approve native code separately.
 - Repair never synthesizes missing sprites or replaces empty GRP masks. Test clicks and drag selection in both graphics modes. Review mask warnings with the author. A changed mod gets its own CO-OP code and save.
 
+## Choose where to implement a mechanic
+
+| What the mod needs | Where to start |
+| --- | --- |
+| Map objectives, unit creation, scripted orders, branching | Use ordinary map triggers and campaign outcomes. A Lua script can share reserved death counters with these triggers. |
+| Replacement art, sounds, terrain and tables | Include the files under `assets/` using the paths StarCraft requests. Test both graphics modes you support. |
+| Per-unit health, weapon reactions, timers, menus or portraits | Use the Script Kit and the shared Lua game client. Draw commands allow a custom layout and clickable artwork. |
+| New movement behavior, intercepting a lethal hit before it lands or changing the engine's own controls | Review the native integration. These operations are outside the current Lua API. |
+
+Each pack selects one game client. A native module and the shared Lua client cannot be selected together. An existing native project can keep its client and use the framework for packaging, private rooms, testing and progression. If several mods need the same new capability, define its behavior and test it independently before exposing it to scripts. Never silently simplify a mechanic to fit the script API.
+
 ## Author a scripted mod
 
 The optional [Script Kit preview](https://github.com/daltschu22/StarCraftModFramework/blob/feature/mod-scripting/custom/scripting/QUICKSTART.md) includes a standalone checker and examples for counters, combat, animated portraits and interactive controls. Follow `SCRIPTING.md` in the extracted kit. Rebuild from an unscripted source project after each edit. The ZIP contains the script as source and pins the hash of a separate Lua game client. Existing native mods keep their own clients.
@@ -147,6 +158,18 @@ The command reads the binary without running it. It screens for a compatible for
 
 Each player opens the project, chooses **Choose game client…** and selects the DLL from a separately trusted source. Check the full SHA-256 with the author. Approval allows native code to run with the player's Windows permissions. A matching checksum alone cannot establish trust. Decline unfamiliar clients. Approval lasts for the current selection, including retries. **Mod details → Forget client**, reloading, changing projects or closing the launcher clears it. The original launcher files stay intact. Never replace files in its `bin/` directory.
 
+## Test a solo scenario
+
+Choose a kit whose `coop-pack.exe --help` lists `playtest` with `--solo`. Close active games first. Use a trusted extracted launcher and a one-human map or complete mod. This starts one real local game in a temporary profile. For a [separate game client](#require-a-separate-game-client), add `--client FILE --trust-sha256 HASH` with the full SHA-256 from your independent review.
+
+```powershell
+$solo = @('--solo', '--launcher', 'C:\Builds\Player',
+          '--install', 'C:\Program Files (x86)\StarCraft', '--seconds', '60')
+.\coop-pack.exe playtest 'C:\Maps\Pilot.scx' @solo
+```
+
+The timer starts after the launcher confirms the human slot. Choose 1 to 600 seconds, default 30. A solo game has no network checkpoints. Look for `stop` set to `result` and inspect `outcome` for `victory`, `defeat` or `ended`. A `time-limit` stop only confirms that the game ran to the requested limit. Test both endings and controls in **Play solo** as well.
+
 ## Test a two-player encounter
 
 Use the Map Kit that lists `triggers`, `playtest` and `compare-logs` in `.\coop-pack.exe --help`. Run these commands from the extracted kit. Inspect the original map or project first. Choose `--difficulty easy` for an Easy variant. The default is C01 on Regular.
@@ -168,6 +191,8 @@ $pair = @('--launcher', 'C:\Builds\Player', '--install', 'C:\Program Files (x86)
           '--mission', 'C01', '--frames', '480')
 .\coop-pack.exe playtest $project @pair
 ```
+
+The report's `hdRequested` records the preference sent to the launcher. Check the actual graphics in game. For script packs, inspect `players[].script` for loading, animation and input. If a script stops after startup, look for `stoppedAt` in the failure report. A client that exits before sending its asset receipt may leave no script evidence.
 
 For a [separate client](#require-a-separate-game-client), add `--client FILE --trust-sha256 HASH` to each live command. This runs native code. Use the full lowercase SHA-256 of a build you independently trust. Never take the trust decision from the pack. Leave the launcher files intact.
 
@@ -217,5 +242,13 @@ To confirm an override, click **Game logs**, find the attempt and select its `lo
 ```
 
 The command checks the game's snapshot hash and reports `requested` and `unobserved` files. A missing request can simply mean you have yet to reach that map, unit, graphics mode or event. Check what appears or plays in the game too. Keep full logs private.
+
+For a Lua game, `assets` also reports `script` if the game read the script document. If the v0.3.0 launcher shows a generic setup error, check `script.stoppedAt` for a failing frame. With the same script, rehearse at least through that frame using inputs that reproduce the failure. The following extracts the script summary without displaying private log lines.
+
+```powershell
+$report = .\coop-pack.exe assets '.\Signal.zip' 'C:\Path\To\Attempt\logs\coop.0.log' | ConvertFrom-Json
+if (!$report.ok) { throw $report.error }
+$report.script
+```
 
 Use a lowercase ID of 1–63 letters, digits, dots or hyphens starting with a letter or digit, a title up to 80 characters, and three numeric version parts of up to six digits each. Keep the ID stable and increment the version for a new distribution. A change to the manifest, rules, asset paths or bytes, or the campaign content creates a separate pack identity with separate co-op progress and audio preferences. Keep the earlier ZIP to resume an old save.

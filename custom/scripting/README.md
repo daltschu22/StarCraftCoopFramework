@@ -21,7 +21,9 @@ The offline check starts all counters at zero and calls the script once for each
 
 ## Package an existing project
 
-Build the reviewed client once from this checkout. Use a new output directory. Keep the same binary on both PCs. Recompiling may change its SHA-256.
+Build the reviewed client once from this checkout in a new output directory. Keep the same binary on both PCs. Recompiling may change its SHA-256.
+
+Use a current preview DLL. Earlier builds without the `unwind=1` marker could terminate the game on a script error. The Lua-only patch selects `panic = "unwind"` for Windows callbacks in debug and release. The runtime rejects an abort profile at compile time.
 
 ```powershell
 .\windows\build-client.ps1 -Lua -Output .\local\lua-client
@@ -211,6 +213,10 @@ cargo run --locked --manifest-path custom/scripting/Cargo.toml -- check custom/s
 ```
 
 Expect `actionsAccepted` 2, `actionsIgnored` 2 and final balances of 50 minerals and 25 gas each. A fixture can combine `resources` (one row per slot with initial `minerals` and `gas`), `units`, `changes` and `actions`. Each action includes `frame` (delivery), `issued`, `slot` and `id`. Set `issued` earlier than `frame`. Fixtures stay outside the ZIP.
+
+## Test a solo script
+
+Run [the solo playtest](../MODS.md#test-a-solo-scenario) with the reviewed client and a project that specifies one human. Inspect `outcome` on completion. A script that fails during a live game can report `players[0].script.stoppedAt` even when the launcher stops the game. Rehearse through that frame with matching fixture data. For the [solo regression test](../../windows/check-script-solo.ps1), use the current Script Kit with a newly built client. The test covers a P3 victory with a script, a plain defeat, early cancellation and a deliberate script error at frame 96.
 
 ## Test a live pair
 
