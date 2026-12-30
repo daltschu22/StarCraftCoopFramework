@@ -46,7 +46,7 @@ try {
         $scriptRoot = "$coopRoot\custom\scripting"
         $library = New-Item -ItemType Directory -Path "$stage\scripting\src" -Force
         Copy-Item -LiteralPath "$scriptRoot\Cargo.toml" -Destination "$stage\scripting"
-        Copy-Item -LiteralPath "$scriptRoot\src\lib.rs" -Destination $library.FullName
+        Copy-Item -LiteralPath "$scriptRoot\src\lib.rs","$scriptRoot\src\units.rs" -Destination $library.FullName
         & git.exe apply --no-index --whitespace=error "$scriptRoot\client.patch"
         if ($LASTEXITCODE) { throw 'Could not apply the pinned script client changes.' }
     }

@@ -12,6 +12,9 @@ use std::sync::{
     atomic::{AtomicU32, Ordering},
 };
 
+mod units;
+pub use units::{Handles, UnitEdit, UnitState, Units};
+
 pub const ENTRY: &str = "scmod/script.json";
 pub const MAX_SOURCE: usize = 64 * 1024;
 const MAX_DOCUMENT: usize = 128 * 1024;
@@ -63,6 +66,7 @@ pub enum Draw {
 #[derive(Default, Debug, PartialEq)]
 pub struct Effects {
     pub writes: BTreeMap<Counter, u32>,
+    pub unit_writes: BTreeMap<u32, UnitEdit>,
     pub overlay: Vec<Draw>,
 }
 
@@ -158,6 +162,15 @@ impl Script {
     /// Stage a whole frame. The caller commits only a successful batch.
     /// A failed callback may have changed Lua locals, so never resume it.
     pub fn step(&mut self, frame: u32, read: impl FnMut(Counter) -> u32) -> Result<Effects> {
+        self.step_with_units(frame, read, &Units::new())
+    }
+
+    pub fn step_with_units(
+        &mut self,
+        frame: u32,
+        read: impl FnMut(Counter) -> u32,
+        units: &Units,
+    ) -> Result<Effects> {
         if self.failed || self.last.is_some_and(|last| frame <= last) {
             return Err(Error::runtime(
                 "Expected a healthy script and increasing frames",
@@ -177,6 +190,7 @@ impl Script {
         };
         self.lua.scope(|scope| {
             let game = self.lua.create_table()?;
+            units::bind(scope, &game, units, &effects)?;
             for (name, field) in [
                 ("minerals", Counter::Minerals as fn(u8) -> Counter),
                 ("gas", Counter::Gas as fn(u8) -> Counter),

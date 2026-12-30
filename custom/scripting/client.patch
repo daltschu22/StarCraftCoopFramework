@@ -140,8 +140,21 @@ index 61955ee..97a3753 100644
  atomic_enum = "0.3"
  # Decodes the base64-wrapped rally-point2 credentials (token / client key / relay cert) handed
  # over at launch. Already in the tree transitively; pinned here as a direct dep.
+diff --git a/game/src/bw_scr.rs b/game/src/bw_scr.rs
+index 66bb065..84262bb 100644
+--- a/game/src/bw_scr.rs
++++ b/game/src/bw_scr.rs
+@@ -7136,7 +7136,7 @@ unsafe fn step_game_logic_hook(
+         if !game.is_null() && !crate::rollback_live::logs_confirmed_sync_probes() {
+             let frame = (*game).frame_count;
+             if !game_thread::is_replay() {
+-                crate::extension::step(&mut *game);
++                crate::extension::step(&mut *game, bw.unit_array(), bw.active_units());
+             }
+             static LAST_PROBE_FRAME: AtomicU32 = AtomicU32::new(u32::MAX);
+             if crate::rollback::desync_evidence::is_sync_probe_point(frame)
 diff --git a/game/src/extension.rs b/game/src/extension.rs
-index 230cdf1..7c081b6 100644
+index 230cdf1..4551eb8 100644
 --- a/game/src/extension.rs
 +++ b/game/src/extension.rs
 @@ -3,7 +3,7 @@
@@ -153,6 +166,25 @@ index 230cdf1..7c081b6 100644
  
  pub(crate) fn asset(key: &[u8]) -> Option<&'static [u8]> {
      crate::mod_assets::lookup(key, false)
+@@ -38,12 +38,16 @@ impl Frame<'_> {
+     }
+ }
+ 
+-pub(crate) fn step(game: &mut Game) {
++pub(crate) fn step(
++    game: &mut Game,
++    units: Option<bw_dat::UnitArray>,
++    active: crate::bw::unit::UnitIterator,
++) {
+     // A stalled step can be called more than once. Each mission or retry
+     // starts another process, so there is no cross-game state to clear.
+     static LAST: AtomicU32 = AtomicU32::new(u32::MAX);
+     if LAST.swap(game.frame_count, Ordering::Relaxed) != game.frame_count {
+-        author::step(&mut Frame(game));
++        author::step(&mut Frame(game), units, active);
+     }
+ }
+ 
 diff --git a/game/src/game_state.rs b/game/src/game_state.rs
 index 5e5ff09..fa4de75 100644
 --- a/game/src/game_state.rs

@@ -1,15 +1,23 @@
 //! Only included by build-client.ps1 -Lua. One game per process.
 use super::Frame;
+use crate::bw::unit::UnitIterator;
 use crate::game_thread::{GameThreadMessage, send_game_msg_to_async};
 use egui::{Align2, Color32, Context, FontId, LayerId, Order, Rect, Stroke, pos2, vec2};
 use parking_lot::Mutex;
-use scmod_script::{Counter, Draw, ENTRY, Script};
+use scmod_script::{Counter, Draw, ENTRY, Handles, Script};
+
+mod roster;
+
+struct Mission {
+    script: Script,
+    handles: Handles,
+}
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
 };
 
-static VM: Mutex<Option<Script>> = Mutex::new(None);
+static VM: Mutex<Option<Mission>> = Mutex::new(None);
 static OVERLAY: Mutex<Option<Arc<[Draw]>>> = Mutex::new(None);
 static PAINTED: AtomicBool = AtomicBool::new(false);
 
@@ -20,8 +28,11 @@ pub(crate) fn prepare() -> bool {
     };
     match Script::load(bytes) {
         Ok(script) => {
-            *VM.lock() = Some(script);
-            info!("SCMOD_SCRIPT ready api=1");
+            *VM.lock() = Some(Mission {
+                script,
+                handles: Handles::default(),
+            });
+            info!("SCMOD_SCRIPT ready api=1 units=1");
             true
         }
         Err(_) => {
@@ -39,12 +50,23 @@ fn counter<'a>(game: &'a mut Frame<'_>, key: Counter) -> Option<&'a mut u32> {
     }
 }
 
-pub(super) fn step(game: &mut Frame<'_>) {
+pub(super) fn step(game: &mut Frame<'_>, array: Option<bw_dat::UnitArray>, active: UnitIterator) {
     let mut vm = VM.lock();
-    let Some(script) = vm.as_mut() else { return };
+    let Some(mission) = vm.as_mut() else { return };
     let frame = game.number();
-    let effects = script.step(frame, |key| counter(game, key).map_or(0, |v| *v));
-    let Ok(batch) = effects else {
+    let batch = roster::read(&mut mission.handles, array, active).and_then(|roster| {
+        let batch = mission
+            .script
+            .step_with_units(
+                frame,
+                |key| counter(game, key).map_or(0, |v| *v),
+                &roster.snapshot,
+            )
+            .ok()?;
+        roster.commit(&batch.unit_writes)?;
+        Some(batch)
+    });
+    let Some(batch) = batch else {
         *vm = None;
         *OVERLAY.lock() = None;
         error!("SCMOD_SCRIPT stopped at frame {frame}. Rehearse the script with scmod-script.");

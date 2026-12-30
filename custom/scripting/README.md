@@ -1,6 +1,6 @@
 # Optional Lua scripting preview
 
-Use a shared script client to try game rules and draw your own HUD. Edit the Lua file and rebuild the pack for each change. The same client can run different projects. Ordinary maps, data packs and [native extensions](../extensions/README.md) keep their existing paths.
+Use a shared script client to try game rules, control [individual units](#work-with-units) and draw your own HUD. Edit the Lua file and rebuild the pack for each change. The same client can run different projects. Ordinary maps, data packs and [native extensions](../extensions/README.md) keep their existing paths.
 
 This branch targets trusted private games on Windows x64, build 13515. The launcher and Map Kit from v0.3.0 can open the new packs through their existing separate-client support. Only the explicit `-Lua` build interprets `assets/scmod/script.json`. That file contains executable Lua source. Review the script and the native build independently. Restricted Lua is experimental. The native game client has full user permissions. Never use a modified client on Battle.net.
 
@@ -60,9 +60,53 @@ end
 
 The canvas is 1280 × 720, centered and scaled uniformly in the game window. Use integer positions from −4096 through 4096. Colors are `0xRRGGBBAA` with alpha last. Draw commands run in order and replace the previous display each tick. Send an empty frame to clear it. The renderer consumes a copy and cannot change the simulation.
 
-Lua 5.4 language features include locals, closures, tables, numeric loops and integer arithmetic. Use `//` for integer division. API 1 exposes no standard library, filesystem, networking, code loader, clock, random source or local input. Both PCs must compute the same changes from synchronized game state. Interactive commands, arbitrary unit control, image drawing, cross-mission script storage and replay support are outside this prototype.
+Lua 5.4 language features include locals, closures, tables, numeric loops and integer arithmetic. Use `//` for integer division. API 1 exposes no standard library, filesystem, networking, code loader, clock, random source or local input. Both PCs must compute the same changes from synchronized game state. Interactive commands, unit spawning, movement orders, image drawing, cross-mission script storage and replay support are outside this prototype.
 
 The versioned document contains only `api` (1) and `source` (the UTF-8 Lua text). Use the helper to generate it. Source is limited to 64 KiB and the encoded document to 128 KiB. The VM has a 2 MiB Lua allocation limit and an instruction hook at roughly 50,000 instructions per load or frame. Each frame permits up to 64 distinct counter writes and 128 drawing commands. A failed frame discards its writes, clears the overlay and reports failure to the launcher. Rehearse locally for code diagnostics. Look for `SCMOD_SCRIPT` in the game log.
+
+## Work with units
+
+Build the unit-capable client from this branch with `-Lua`. Existing Lua sources still run. The older preview DLL lacks this API, so use the new DLL when packaging a new project. Retain the original DLL for older packs pinned to its checksum.
+
+```lua
+return function(frame, game, ui)
+    if frame ~= 96 then return end
+    local targets = game.units(6, 37)
+    for i = 1, #targets do
+        local u = game.unit(targets[i])
+        if u.x < 640 and not u.invincible and not u.building then
+            game.stun(u.id, 12)
+        end
+    end
+end
+```
+
+This selects P6 Zerglings in the leftmost 640 pixels. The [damage reaction example](examples/stagger.lua) instead remembers each target's previous health and applies a cooldown per unit. A drop in HP cannot identify the attacker or weapon. Avoid assuming that every hit came from a particular cannon.
+
+| Call | Effect |
+| --- | --- |
+| `game.units()` | Get a list of active unit IDs sorted by ID. Use `game.units(6)` for P6, `game.units(6, 37)` for a specific type on P6 or `game.units(nil, 37)` for that type across players. |
+| `game.unit(id)` | Get a fresh copy of the unit's state, or `nil` after the ID retires. The copy includes pending edits. Changing a field on this table has no effect on the game. |
+| `game.set_hp(id, hp)` | Set 1 through `max_hp` whole hit points. This can heal or reduce HP without invoking the damage or death system. |
+| `game.set_shields(id, points)` | Set 0 through `max_shields` on a shielded unit. |
+| `game.delay_attacks(id, frames)` | Raise ground and air weapon cooldowns to at least 1–255 frames. An attack already in flight can still land. |
+| `game.stun(id, ticks)` | Raise the native Maelstrom timer to at least 1–255 status ticks on a non-building unit. Read `stun_ticks` to see the remaining value. One tick is about eight simulation frames. Existing longer timers remain intact. |
+
+State fields include `id`, `slot`, `type`, map-pixel `x` and `y`, `hp`, `max_hp`, `shields`, `max_shields`, `energy`, the current `order` number, `air`, `building`, `invincible`, `disabled`, `stun_ticks`, `ground_cooldown` and `air_cooldown`. Use absolute player slots 1–8 and type IDs 0–227. Resource and unit edits commit together after the entire callback succeeds.
+
+IDs refer to completed, living units and buildings on the active list. The list omits subunits and units hidden in transports. It covers both teams even outside the camera. A unit that leaves this list loses its ID. Look it up again if it returns. Never carry IDs across missions. Check for `nil` before editing a saved ID. Stale IDs, out-of-range changes and edits to invincible units stop the script. A frame permits at most 32 list queries, 2,048 unit reads and changes to 64 distinct units, subject to the script budget.
+
+### Rehearse damage and recovery
+
+```powershell
+$script = 'custom/scripting/examples/stagger.lua'
+$units = 'custom/scripting/examples/units.json'
+cargo run --locked --manifest-path custom/scripting/Cargo.toml -- check $script 120 --units $units
+```
+
+The [fixture](examples/units.json) gives units IDs in array order starting at 1. Each change sets a unit's HP before the callback. Zero removes it from the fixture. The two hits at frames 24 and 48 should produce one stagger at frame 24 and 64 visible frames. Rehearsal uses fixed positions and a status tick every eight frames. It does not simulate combat, pathfinding, regeneration or the game's exact timer phase.
+
+Pass `-Units $units` to `pack-script.ps1` to rehearse the same case while packaging. The fixture stays out of the ZIP. Without a fixture the offline roster is empty.
 
 ## Test a live pair
 
@@ -75,6 +119,28 @@ node windows/desktop-audit.mjs release mod
 ```
 
 The first exercise checks script loading, rendering calls, snapshot reads, resources at frame 240, a retry, branching, changed player slots and host-only saves. The second checks the ordinary client. A render call alone cannot confirm how the HUD looks on screen. Test the intended resolutions and both PCs before sharing.
+
+### Compare a live encounter with and without stun
+
+Use the v0.3.0 player prepared above and a kit with `playtest` and `triggers`. The original v0.3.0 kit predates those commands. To build the kit for this exercise, run the following from the branch after preparing the player. Set the installation path for your PC. Run only with your reviewed unit-capable client.
+
+```powershell
+$player = Get-Content .\local\release-package.json -Raw | ConvertFrom-Json
+.\windows\build-custom.ps1 -KitOnly -Base $player.host
+$kit = (Get-Content .\local\custom.json -Raw | ConvertFrom-Json).kit
+.\windows\check-script-units.ps1 -Kit $kit -Client $client -TrustSha256 $hash -Install 'C:\Program Files (x86)\StarCraft'
+```
+
+The [encounter script](tests/encounter.lua) runs on a disposable map with a P6 Zergling near a P1 Marine. It changes the Marine's HP twice, delays its attacks, changes a P2 Zealot's shields and checks the values on later frames. The test repeats the encounter with a 12-tick stun. A [third run](tests/reaction.lua) uses `stagger.lua` to respond to actual HP loss during combat. Add `-ReactionOnly` to repeat just that run. The scripts record their observations in the fixture's unused resource counters for both roles to compare. Keep these diagnostics out of playable projects.
+
+On the local pair, both clients reported the following observations at frame 240 and agreed to retry at frame 312. These timings are specific to the encounter. The scripted stun uses a game status timer. It does not animate a kneeling sprite or identify the weapon that hit the unit.
+
+| C01 Regular with P1 and P2 | First active frame observed | First Zergling movement | First damage to Marine |
+| --- | --- | --- | --- |
+| Control | 1 | 6 | 19 |
+| 12-tick stun at start | 94 | 101 | 114 |
+
+In the damage reaction run, the Zergling first hit the Marine at frame 22. The Marine's shot reduced the Zergling's HP at frame 34. The example applied an eight-tick stun, the Zergling recovered at frame 94 and it hit the Marine again at frame 96. Both local players reported these frames. This exercise used a synthetic encounter on build 13515. Separate-PC play and other unit types still need live testing.
 
 ## Prototype results
 

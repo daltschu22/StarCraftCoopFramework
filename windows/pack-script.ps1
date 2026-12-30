@@ -7,6 +7,7 @@ param(
     [Parameter(Mandatory)][string]$Project,
     [Parameter(Mandatory)][string]$Script,
     [Parameter(Mandatory)][string]$Output,
+    [string]$Units,
     [ValidateRange(0,14400)][int]$LastFrame = 480
 )
 $ErrorActionPreference = 'Stop'
@@ -34,9 +35,10 @@ function Invoke-MapKitCommand {
 }
 $requirement = (Invoke-MapKitCommand client $dll).client
 # Detect accidental use of a standard client. This cannot establish trust.
+$marker = 'SCMOD_SCRIPT ready api=1 units=1'
 if ($requirement.api -ne 'snapshot-v1' -or
-    ![Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($dll)).Contains('SCMOD_SCRIPT ready api=1')) {
-    throw 'Choose a reviewed game client built with build-client.ps1 -Lua.'
+    ![Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($dll)).Contains($marker)) {
+    throw 'Choose the unit-capable script client built with this checkout using build-client.ps1 -Lua.'
 }
 $work = [IO.Directory]::CreateTempSubdirectory('scmod-script-').FullName
 try {
@@ -50,7 +52,9 @@ try {
     $asset = Join-Path $copy 'assets\scmod\script.json'
     if (Test-Path -LiteralPath $asset) { throw 'Start from the unscripted source project to avoid overwriting an existing script.' }
     $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $asset))
-    $rehearsal = & cargo.exe run --locked --quiet --manifest-path "$coopRoot\custom\scripting\Cargo.toml" -- build $source $asset $LastFrame | ConvertFrom-Json
+    $extra = @()
+    if ($Units) { $extra = @('--units', (Resolve-Path -LiteralPath $Units).Path) }
+    $rehearsal = & cargo.exe run --locked --quiet --manifest-path "$coopRoot\custom\scripting\Cargo.toml" -- build $source $asset $LastFrame @extra | ConvertFrom-Json
     if ($LASTEXITCODE -or $rehearsal.api -ne 1) { throw 'Script rehearsal failed.' }
     $mod | Add-Member -Force NoteProperty assets $true
     $mod | Add-Member -Force NoteProperty client $requirement
@@ -73,6 +77,7 @@ try {
         art = $verified.art
         checkedThroughFrame = $rehearsal.lastFrame
         simulatedFirstWrite = $rehearsal.firstWrite
+        simulatedFirstUnitWrite = $rehearsal.firstUnitWrite
         simulatedOverlayFrames = $rehearsal.overlayFrames
     } | ConvertTo-Json -Depth 32
 } finally {

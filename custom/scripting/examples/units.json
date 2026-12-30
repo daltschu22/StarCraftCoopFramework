@@ -1,0 +1,11 @@
+{
+  "units": [
+    {"slot":1,"kind":0,"x":256,"y":448,"hp":40,"max_hp":40},
+    {"slot":2,"kind":65,"x":768,"y":448,"hp":100,"max_hp":100,"shields":60,"max_shields":60},
+    {"slot":6,"kind":37,"x":352,"y":448,"hp":35,"max_hp":35}
+  ],
+  "changes": [
+    {"frame":24,"id":3,"hp":29},
+    {"frame":48,"id":3,"hp":23}
+  ]
+}
