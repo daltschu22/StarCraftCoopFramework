@@ -118,15 +118,23 @@ The [separate T03 shortcut check](evidence/shortcut-13515-x86_64.tsv) destroyed 
 
 ### Windows release results
 
+The [v0.1.3 build](https://github.com/daltschu22/StarCraftCoopFramework/actions/runs/52644985495) shows APP `343cb94323` and CO-OP `9d595a95d7` for the reference campaigns. The public EXE, ZIP and map kit matched the original workflow artifacts byte for byte. All 63 entries in the player manifest matched the ZIP contents. Two local profiles preserved their identities and checkpoint choices through the upgrade from v0.1.2.
+
+With the guest's first direct UDP probe sent to a silent socket, both BP01 clients reached frame 240 through the room. In the separate [recovery run](evidence/package-recovery-13515-x86_64.tsv) the runner forced the first probe to fail. Both players stayed on the fallback for a Regular T02 defeat at frame 371, an Easy rescue at frame 2,793 and an Easy T03 opening through frame 240. The slots changed from P1/P2 to P2/P3. Both clients checked connectivity before each briefing and launch. All of these runs used one PC.
+
+The installed v0.1.3 EXE and the ZIP copy also ran T07 through the Windows interface. Both saw defeat at frame 2,076 and recorded 11 trigger changes and 16 army samples. On retry, changing to Easy cleared the pending guest vote and retained both reports. In a separate Wi-Fi adapter test, both T02 clients reached frame 240, and only the original guest could resume the Easy checkpoint after disconnecting.
+
+#### Earlier builds and comparisons
+
 The [v0.1.1 downloads](https://github.com/daltschu22/StarCraftCoopFramework/releases/tag/v0.1.1) use build `10d21a5aee`. All five public files matched the draft checksums. The ZIP and EXE produced identical 62-file installations. The 19-file map kit ran separately. Both native launcher windows received Easy from host setup, then switched to Regular together before either game started.
 
 The [upgrade test](windows/README.md#check-an-update-without-starting-a-game) used v0.1.0 to create a T02 retry and an interrupted T03 attempt in disposable profiles. On v0.1.1, the original pair reopened the T02 briefing on Easy and selected Regular for T03. Backing out preserved both Easy checkpoints, attempt histories, identities and camera preferences.
 
 In a separate live run, both downloaded clients used a host-only virtual Ethernet adapter on one PC. Both synchronized at frame 240 on T02 Easy. Disconnecting the guest left one saved attempt on hold. The host rejected a different guest and reopened the Easy briefing with the original guest. This exercises the private adapter and relay settings without testing traffic between PCs.
 
-Two v0.1.1 player extractions and the separately downloaded authoring kit ran a [custom campaign](evidence/package-custom-13515-x86_64.tsv) in real local games. The host opened a folder and the guest opened the packaged ZIP. Both lost C01 on Regular, retried on Easy and followed trigger 3 to C03. Both players moved from P1/P2 to P3/P8 and the next mission used Regular because it had no Easy variant. Only the host recorded the three attempts and completion.
+The v0.1.1 and v0.1.3 runs used the authoring kit and two player extractions for a [custom campaign](evidence/package-custom-13515-x86_64.tsv) in real local games. The host opened a folder and the guest opened the packaged ZIP. Both lost C01 on Regular, retried on Easy and followed trigger 3 to C03. Both players moved from P1/P2 to P3/P8 and the next mission used Regular because it had no Easy variant. Only the host recorded the three attempts and completion.
 
-The [other branch](evidence/package-custom-resume-13515-x86_64.tsv) started C01 on Easy and used trigger 2 to reach C02. Both launchers closed after C01. On restart they restored their map choices, then the players swapped the folder and ZIP. The host reopened the saved campaign with a new invitation. Both completed C02 on Regular in P1/P2. The host's history contained both attempts and the correct branch. The guest had no attempts.
+The v0.1.1 run of the [other branch](evidence/package-custom-resume-13515-x86_64.tsv) started C01 on Easy and used trigger 2 to reach C02. Both launchers closed after C01. On restart they restored their map choices, then the players swapped the folder and ZIP. The host reopened the saved campaign with a new invitation. Both completed C02 on Regular in P1/P2. The host's history contained both attempts and the correct branch. The guest had no attempts.
 
 Both releases produced the same [78 Regular map pairs](evidence/package-maps-13515-x86_64.tsv), [five extra camera pairs](evidence/package-views-13515-x86_64.tsv) and [83 Easy pairs](evidence/package-easy-13515-x86_64.tsv). The host read the ZIP and the guest used installed maps. A guide-only change allowed the same briefing, while a changed trigger catalog [prevented the room from starting](evidence/package-compatibility.tsv). Both v0.1.1 windows exported matching reports through the recorded T03 victory at frame 29,033, including 121 sync checks, 40 trigger changes and 240 commander samples.
 
