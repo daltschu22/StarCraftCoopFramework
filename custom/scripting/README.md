@@ -1,5 +1,7 @@
 # Optional Lua scripting preview
 
+The [roadmap](ROADMAP.md) describes the planned features and acceptance tests. Use this guide to check what the current client supports.
+
 Use a shared script client to try game rules, control [individual units](#work-with-units) and draw your own HUD. Edit the Lua file and rebuild the pack for each change. The same client can run different projects. Ordinary maps, data packs and [native extensions](../extensions/README.md) keep their existing paths.
 
 This branch targets trusted private games on Windows x64, build 13515. The launcher and Map Kit from v0.3.0 can open the new packs through their existing separate-client support. Only the explicit `-Lua` build interprets `assets/scmod/script.json`. That file contains executable Lua source. Review the script and the native build independently. Restricted Lua is experimental. The native game client has full user permissions. Never use a modified client on Battle.net.
