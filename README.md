@@ -17,7 +17,7 @@ Install [StarCraft through Battle.net](https://us.forums.blizzard.com/en/starcra
 
 ## Share a mod folder
 
-Both players use the standard launcher. For an existing project, send just this folder and keep the file layout intact.
+Both players use the standard launcher. For a data-only project in the older folder layout, send just this folder and keep the layout intact.
 
 ```text
 My Mod/
@@ -32,7 +32,13 @@ For custom gameplay or overlays, see [Build a Rust game extension](custom/extens
 
 ### Copy this request to your coding agent
 
+For a data-only folder on v0.2.0
+
 > Prepare my existing co-op mod for StarCraft Mod Framework v0.2.0. Follow the folder checklist at <https://github.com/daltschu22/StarCraftModFramework/blob/main/custom/AGENTS.md#share-an-existing-mod-folder>. Work on a copy. Share only `campaign/` with its maps and `campaign.json`, `assets/` and `assets.json` if present. Leave out the old launcher, DLLs, runtime, profiles and logs. Run `coop-pack.exe check` from the v0.2.0 Map Kit on the original and the clean folder. Compare the full pack hashes. Report the folder path, pack code, asset count, player slots, warnings and any features that rely on custom code. Test with the standard launcher using **Custom maps → Open folder…** and say what still needs live play. A ZIP is optional.
+
+For an author who needs a native extension
+
+> Follow [the extension guide](custom/extensions/README.md) and [the client checklist](custom/MODS.md#require-a-separate-game-client) from this branch. Keep the gameplay module outside the launcher and build against the pinned framework. Preserve the original project. Send me the verified data pack and the trusted game client separately, with the full SHA-256, required build, pack code and test results. Keep native code out of the map ZIP. Test both roles, a retry and an ordinary mod afterward. Flag any mechanics or graphics that still need a live test.
 
 ## Play with a friend
 
