@@ -1,0 +1,24 @@
+[package]
+name = "coop-desktop"
+version = "0.2.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow = "1"
+rusqlite = { version = "0.44", features = ["bundled"] }
+sc1-coop-route = { path = "../route" }
+serde = { version="1", features=["derive"] }
+serde_json = { version="1", features=["preserve_order"] }
+uuid = { version="1", features=["v4","serde"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+lto = "thin"
+opt-level = "s"
+strip = "debuginfo"
+
+[profile.dev]
+debug = 0
