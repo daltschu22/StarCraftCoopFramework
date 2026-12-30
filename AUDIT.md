@@ -4,6 +4,8 @@ The audit uses two actual StarCraft processes and the campaign ZIP in the ignore
 
 The first [13-case run on build 13515, x64](evidence/core-13515-x86_64.tsv) passed. Eight cases advanced, three retried and two held the current mission as intended. Each `roles` entry counts changes in the first and second commander's original records. Results 3 and 2 are victory and defeat. The two holds reproduce mixed results under controlled timing conditions.
 
+The [80 progression checks](evidence/progression-13515-x86_64.tsv) now cover shared victories on all 78 maps, including both BT04 and BZ09 outcomes. The [21 BZ03 ownership outcomes](evidence/splits-13515-x86_64.tsv) bring the branch total to 25 of 25. Each [Korhal variant](evidence/korhal-13515-x86_64.tsv) continued to BZ05. Those 21 follow-up missions are already in the 80 progression checks. These runs used two local x64 clients and controlled mission setups. They exercise intermediate objectives and endings without measuring human difficulty or connectivity between PCs.
+
 ## Run a case
 
 Follow [the Windows build guide](windows/README.md) for both patches, the game DLLs, the Rust route planner and the loopback relay. Run from PowerShell with StarCraft closed.
