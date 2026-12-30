@@ -5,11 +5,20 @@ edition = "2024"
 publish = false
 
 [dependencies]
+rcgen = "0.14"
 anyhow = "1"
+base64 = "0.22"
+futures-util = { version="0.3", features=["sink"] }
+if-addrs = "0.14"
+ring = "0.17"
+subtle = "2"
 rusqlite = { version = "0.44", features = ["bundled"] }
 sc1-coop-route = { path = "../route" }
 serde = { version="1", features=["derive"] }
 serde_json = { version="1", features=["preserve_order"] }
+tokio = { version="1", features=["rt-multi-thread","net","macros","fs","time","process","sync","io-util","io-std"] }
+tokio-rustls = { version="0.26", default-features=false, features=["ring"] }
+tokio-tungstenite = "0.30"
 uuid = { version="1", features=["v4","serde"] }
 
 [dev-dependencies]
