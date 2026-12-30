@@ -4,6 +4,7 @@ pub mod campaign;
 pub mod custom;
 pub mod maps;
 pub mod network;
+pub mod results;
 pub mod room;
 pub mod scenario;
 pub mod store;
