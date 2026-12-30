@@ -40,6 +40,8 @@ With an extracted player, supply `-Base` as above and run `.\windows\get-runtime
 
 ### Scenario mod checks
 
+After a full player preview build, run `node windows/desktop-audit.mjs preview download` with the test installation configured. It checks a private offer, cancellation, verified transfer and rejoin using two extracted launchers. Add `--trusted-client PATH SHA256` to exercise a scripted pack and separate client approval with a reviewed local Lua client. These checks stop at the briefing. Run `node --test windows/sharing.test.mjs` for malformed transfers and cleanup.
+
 Use Node 24 for source tests. Set the example installation path to your own StarCraft folder. The Node tests use generated data only. The custom check uses the prepared player and kit ZIPs from [the portable release checks](#portable-release). It opens real private rooms with synthetic game outcomes.
 
 ```powershell

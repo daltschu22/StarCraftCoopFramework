@@ -322,6 +322,7 @@ internal sealed partial class CampaignWindow : Form {
         try { m = (Message)json.DeserializeObject(line); }
         catch (Exception) { Failure("Invalid response from the local launcher."); return; }
         switch (Str(m, "type")) {
+            case "downloaded":
             case "home":
                 if (context == null || Yes(m, "changed")) {
                     choosingCustom = false;
@@ -332,8 +333,14 @@ internal sealed partial class CampaignWindow : Form {
                 }
                 context = m;
                 edition.Text = (Solo ? "SOLO " + Str(m, "packCode") : "CO-OP " + Str(m, "multiplayer")) + "   /   APP " + Str(m, "version");
-                Home();
+                if (Str(m, "type") == "home") Home();
+                else Busy("Pack verified", "Joining the room with the downloaded maps.");
                 break;
+            case "packPreparing": Busy("Preparing a pack", "The host is checking the custom maps and assets."); break;
+            case "packWaiting": Busy("Waiting for your guest", "Your guest can accept the " + TransferSize(Num(m, "size")) + " download or leave the room."); break;
+            case "packOffer": PackOffer(m); break;
+            case "packProgress": PackProgress(m); break;
+            case "packClient": DownloadedClient(); break;
             case "checking": Busy("Checking local files", "Reading the selected game and map files."); break;
             case "checked": Home(Mod ? "StarCraft and the selected mod verified." :
                 Custom ? "StarCraft and the selected campaign verified." : "StarCraft and all 78 maps verified."); break;

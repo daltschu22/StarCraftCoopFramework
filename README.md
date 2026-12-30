@@ -52,7 +52,7 @@ For an author who needs a native extension
 
 ## Play with a friend
 
-1. Both players use the same launcher on a private LAN or VPN. Choose the same content and click **Check files**. Compare the pack and **CO-OP** codes. The invitation only connects the room.
+1. Both players use the same launcher on a private LAN or VPN. With v0.3.0, share the custom pack separately, click **Check files** and compare the pack and **CO-OP** codes. The [player preview can transfer missing packs](PLAY.md#download-a-pack-from-the-host).
 2. The host selects **Host campaign**, a mission, difficulty and network. Click **Open private room** then **Copy invitation**. Send the code privately.
 3. The guest selects **Join a friend**, pastes the invitation and clicks **Join private room**. At the briefing both players click **Ready to play**.
 

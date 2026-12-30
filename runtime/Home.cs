@@ -15,6 +15,9 @@ internal sealed partial class CampaignWindow {
     Panel roomForm;
     Label fileStatus;
     Button hostTab, joinTab;
+    CheckBox sharePack;
+    Label transferStatus;
+    ProgressBar transferProgress;
     readonly string[] episodes = {
         "I     Terran", "II    Zerg", "III   Protoss",
         "IV    Brood War   /   Protoss", "V     Brood War   /   Terran", "VI    Brood War   /   Zerg"
@@ -26,7 +29,9 @@ internal sealed partial class CampaignWindow {
     bool ClientRequired { get { return Mod && Str(context, "clientHash") != ""; } }
     bool ClientPending { get { return ClientRequired && !Yes(context, "clientApproved"); } }
 
-    void ChooseClient() {
+    void ChooseClient() { SelectClient(false); }
+
+    void SelectClient(bool downloaded) {
         using (var dialog = new OpenFileDialog {
             Title = "Select a trusted framework client",
             Filter = "ShieldBattery x64 client|shieldbattery_64.dll",
@@ -40,7 +45,7 @@ internal sealed partial class CampaignWindow {
             if (MessageBox.Show(this, warning, "Trust this game client?", MessageBoxButtons.YesNo,
                 MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
             body.Enabled = false;
-            Send(new { action = "client", pack = Str(context, "clientPack"), file = dialog.FileName });
+            Send(new { action = downloaded ? "downloadClient" : "client", pack = Str(context, "clientPack"), file = dialog.FileName });
         }
     }
 
@@ -484,7 +489,12 @@ internal sealed partial class CampaignWindow {
             selectedNetwork = adapters.Length == 0 ? null : Str(adapters[network.SelectedIndex], "ip");
         };
         network.SelectedIndex = Math.Max(0, Array.FindIndex(adapters, m => Str(m, "ip") == selectedNetwork));
-        Caption(roomForm, adapters.Length == 0 ? "Connect to a LAN or private VPN, then refresh." :
+        sharePack = null;
+        if (Custom && adapters.Length > 0) {
+            sharePack = Place(roomForm, new CheckBox { Text = "Offer this pack to my guest if missing", ForeColor = Title,
+                Font = Face(15, true), Cursor = Cursors.Hand }, 1, 282, 474, 34);
+            tips.SetToolTip(sharePack, "Share all maps, rules and declared assets with the invited guest. Game clients and saves stay on this PC.");
+        } else Caption(roomForm, adapters.Length == 0 ? "Connect to a LAN or private VPN, then refresh." :
             "Choose the LAN or VPN you share with your friend.", 1, 282, 474, 34, 14, Dim);
         AcceptButton = adapters.Length > 0 ?
             ActionButton(roomForm, "Open private room", 0, 325, 475, 48, true, () => Request("host", "")) :
@@ -502,7 +512,7 @@ internal sealed partial class CampaignWindow {
             try { invitation.Text = Clipboard.GetText().Trim(); }
             catch { invitation.Focus(); }
         });
-        Caption(roomForm, "Only join a host you trust.", 127, 250, 347, 38, 14, Dim);
+        Caption(roomForm, "A trusted host can offer a missing map pack.", 127, 250, 347, 38, 14, Dim);
         var go = ActionButton(roomForm, "Join private room", 0, 325, 475, 48, true,
             () => Request("join", invitation.Text.Trim()));
         go.Enabled = false;
@@ -524,7 +534,61 @@ internal sealed partial class CampaignWindow {
         body.Enabled = false;
         Send(new { action = op, archive, install, ip = selectedNetwork, invite, campaign = selectedCampaign,
             mission = selectedMission, difficulty = startDifficulty, muted = mute, views = storyViews,
+            sharePack = op == "host" && Custom && sharePack != null && !sharePack.IsDisposed && sharePack.Checked,
             width = area.Width, height = area.Height });
+    }
+
+    static string TransferSize(int bytes) {
+        return bytes < 1048576 ? Math.Ceiling(bytes / 1024.0).ToString("N0") + " KiB" :
+            (bytes / 1048576.0).ToString("N1") + " MiB";
+    }
+
+    void PackOffer(Message m) {
+        Page("download", "PRIVATE ROOM");
+        var card = Box(body, 0, 0, 916, 481, Surface);
+        Caption(card, "Your host shared a pack", 42, 33, 828, 49, 29, Title, true);
+        Caption(card, Str(m, "title"), 44, 105, 816, 65, 21, Title, true);
+        string digest = Str(m, "digest");
+        Caption(card, TransferSize(Num(m, "size")) + "    ·    PACK " + digest.Substring(0, 10),
+            44, 175, 815, 32, 16, Accent, true);
+        Caption(card, "Only download content from someone you trust. The launcher verifies the ZIP and keeps a separate copy in your local profile.",
+            44, 222, 808, 65, 17, Dim);
+        string warning = Yes(m, "script") ? "Includes Lua scripts. " : "";
+        if (Str(m, "client") != "") warning += "You must select and trust a matching game client separately.";
+        Caption(card, warning, 44, 298, 808, 60, 16, Gold);
+        ActionButton(card, "Decline and leave", 44, 391, 220, 48, false, LeaveRoom);
+        ActionButton(card, "Download and join", 614, 391, 258, 48, true, () => {
+            body.Enabled = false;
+            Send(new { action = "download", pack = digest });
+        });
+    }
+
+    void PackProgress(Message m) {
+        bool receiving = Yes(m, "guest");
+        if (screen != "transfer") {
+            Page("transfer", "PRIVATE ROOM");
+            var card = Box(body, 0, 0, 916, 481, Surface);
+            Caption(card, receiving ? "Downloading the pack" : "Sending your pack", 52, 124, 810, 48, 29, Title, true);
+            transferStatus = Caption(card, "", 54, 187, 802, 55, 17, Dim);
+            transferProgress = Place(card, new ProgressBar { Maximum = 100, AccessibleName = "Pack transfer" }, 54, 262, 805, 12);
+            ActionButton(card, "Cancel", 706, 389, 154, 44, false, LeaveRoom);
+        }
+        int percent = Num(m, "percent");
+        transferProgress.Value = percent;
+        transferStatus.Text = percent < 100 ? percent + "%    ·    " + TransferSize(Num(m, "position")) +
+            " of " + TransferSize(Num(m, "size")) : receiving ? "Checking the downloaded pack…" : "Waiting for your guest to verify the pack…";
+    }
+
+    void DownloadedClient() {
+        Page("downloadClient", "CLIENT REQUIRED");
+        var card = Box(body, 0, 0, 916, 481, Surface);
+        Caption(card, "Pack verified", 42, 28, 830, 55, 29, Title, true);
+        Caption(card, "This mod needs a separate game client. Ask the author for the exact build and review it before continuing. The host cannot install it for you.",
+            44, 102, 810, 90, 18, Dim);
+        Caption(card, "Required client SHA-256", 44, 208, 800, 32, 16, Accent, true);
+        CopyText(card, Str(context, "clientHash"), 44, 250, 806, 60, Title, 15);
+        ActionButton(card, "Leave room", 44, 389, 185, 48, false, LeaveRoom);
+        ActionButton(card, "Choose game client…", 595, 389, 274, 48, true, () => SelectClient(true));
     }
 
     void Hosting(string invite) {

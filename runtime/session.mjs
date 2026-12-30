@@ -9,6 +9,7 @@ import { credential, hostRoom, invitation, joinRoom, relayAddress, startRelay } 
 import { NativeRoom } from './native.mjs'
 import { probeRelay, roomRoute } from './network.mjs'
 import { problem } from './diagnostics.mjs'
+import { Download, Upload, validateOffer } from './sharing.mjs'
 
 const uuid = v => typeof v === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(v)
 const validHash = v => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v)
@@ -31,7 +32,8 @@ function consensus(id, attempt, reports, planner) {
 
 export class Session {
   constructor({ store, protocol, relay, planner, multiplayer, work, load, launch, emit, capture, verify,
-    probe = probeRelay, views = true }) {
+    probe = probeRelay, views = true, sharing }) {
+    this.sharing = sharing
     ensure(validHash(multiplayer), 'Missing multiplayer compatibility information')
     Object.assign(this, { store, protocol, relay, planner, multiplayer, work, load, launch, emit, capture, verify, probe })
     this.cancelProbe = new AbortController()
@@ -76,7 +78,7 @@ export class Session {
     if (this.closed) return ws.terminate()
     this.ip = ip
     this.bind(ws)
-    this.send('hello', { installation: this.store.identity, version: this.multiplayer, views: this.wantViews })
+    this.hello()
   }
 
   openNative({ op, ...fields }) {
@@ -85,7 +87,7 @@ export class Session {
       if (data.event === 'hosting') this.emit('hosting', { invite: data.invite })
       else if (data.event === 'connected') {
         this.connected()
-        if (this.role) this.send('hello', { installation: this.store.identity, version: this.multiplayer, views: this.wantViews })
+        if (this.role) this.hello()
       } else if (data.event === 'failure') {
         if (this.phase === 'complete') {
           this.emit('departed', {})
@@ -150,8 +152,112 @@ export class Session {
     this.ws.send(JSON.stringify({ type, round: this.round, ...fields }))
   }
 
+  hello() {
+    this.send('hello', { installation: this.store.identity, version: this.multiplayer,
+      views: this.wantViews, platform: this.sharing?.base })
+  }
+
+  transferPhase(phase) {
+    clearTimeout(this.handshake)
+    this.phase = phase
+    this.handshake = setTimeout(() => this.fail(problem('ROOM_TIMEOUT')), 300000)
+  }
+
+  progress() {
+    const { position, size } = this.transfer
+    const percent = Math.floor(position * 100 / size)
+    if (percent === this.percent) return
+    this.percent = percent
+    this.emit('packProgress', { guest: !!this.role, percent, position, size })
+  }
+
+  download(digest) {
+    return this.queue(() => {
+      ensure(this.role === 1 && this.phase === 'downloadOffer' && this.offered.digest === digest)
+      this.transferPhase('downloading')
+      this.transfer = new Download(this.work, this.offered)
+      this.progress()
+      this.send('packRequest', { digest, offset: 0 })
+    })
+  }
+
+  useDownload(digest, file) {
+    return this.queue(() => {
+      ensure(this.phase === 'downloadClient' && this.role === 1 && this.offered.digest === digest)
+      this.resumeWithPack(file)
+    })
+  }
+
+  resumeWithPack(file) {
+    const opts = this.sharing.activate(this.offered, file)
+    ensure(opts.store.program === this.desktop && validHash(opts.multiplayer))
+    this.store = opts.store
+    this.catalog = opts.store.catalog
+    this.multiplayer = opts.multiplayer
+    this.planner = opts.planner
+    this.load = opts.load
+    this.launch = opts.launch
+    this.capture = opts.capture
+    this.emit = opts.emit
+    this.wantViews = false
+    this.transferPhase('handshake')
+    this.hello()
+  }
+
   async receive(m) {
+    if (this.role === 1 && m.type === 'packPreparing' && this.phase === 'handshake') {
+      ensure(!this.offered && this.sharing && m.platform === this.sharing.base)
+      this.transferPhase('downloadPreparing')
+      return this.emit('packPreparing', { guest: true })
+    }
+    if (this.role === 1 && m.type === 'packOffer' && this.phase === 'downloadPreparing') {
+      this.offered = validateOffer(m)
+      this.transferPhase('downloadOffer')
+      return this.emit('packOffer', this.offered)
+    }
+    if (!this.role && m.type === 'packRequest' && this.phase === 'uploading') {
+      ensure(m.digest === this.offered.digest)
+      this.transferPhase('uploading')
+      this.transfer.sendWindow(m.offset, chunk => this.send('packChunk', chunk))
+      this.progress()
+      if (this.transfer.position === this.transfer.size) {
+        this.transfer.close()
+        this.transfer = undefined
+        this.transferPhase('handshake')
+      }
+      return
+    }
+    if (this.role === 1 && m.type === 'packChunk' && this.phase === 'downloading') {
+      const request = this.transfer.write(m)
+      this.progress()
+      if (this.transfer.position === this.transfer.size) {
+        const path = this.transfer.finish(this.sharing.profile, this.sharing.runtime)
+        this.transfer.close()
+        this.transfer = undefined
+        this.sharing.select(path, this.offered)
+        if (!this.offered.client) return this.resumeWithPack()
+        this.transferPhase('downloadClient')
+        return this.emit('packClient', { digest: this.offered.digest, client: this.offered.client })
+      }
+      if (request) {
+        this.transferPhase('downloading')
+        this.send('packRequest', { digest: this.offered.digest, offset: this.transfer.position })
+      }
+      return
+    }
     if (m.type === 'hello' && this.role === 0 && this.phase === 'handshake') {
+      if (m.version !== this.multiplayer && this.sharing?.pack && !this.offered &&
+          validHash(m.version) && this.sharing.base === m.platform && uuid(m.installation)) {
+        this.transferPhase('preparing')
+        this.emit('packPreparing', { guest: false })
+        this.send('packPreparing', { platform: this.sharing.base })
+        this.transfer = new Upload(this.work)
+        this.offered = await this.transfer.prepare(this.sharing.pack, this.sharing.runtime)
+        if (this.closed) return
+        this.transferPhase('uploading')
+        this.emit('packWaiting', { size: this.offered.size })
+        return this.send('packOffer', this.offered)
+      }
       if (m.version !== this.multiplayer) throw problem('VERSION')
       if (!uuid(m.installation) || m.installation === this.store.identity) throw problem('PROFILE')
       this.guest = m.installation
@@ -487,6 +593,7 @@ export class Session {
   }
 
   release() {
+    this.transfer?.close()
     if (this.channel && !this.closed) this.channel.post('release', { check: this.test.check })
     this.route?.close()
     this.route = null

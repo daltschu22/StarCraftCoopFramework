@@ -34,7 +34,7 @@ async function digest(file) {
 const common = [
   'bin/shieldbattery_64.dll', 'bin/sb_init_64.dll', 'bin/coop-loopback.exe',
   'bin/sc1-coop-route.exe', 'bin/coop-desktop.exe', 'runtime/native.mjs', 'runtime/game.mjs', 'runtime/mission.mjs',
-  'runtime/room.mjs', 'runtime/network.mjs', 'runtime/session.mjs', 'runtime/diagnostics.mjs', 'windows/results.mjs',
+  'runtime/room.mjs', 'runtime/network.mjs', 'runtime/session.mjs', 'runtime/sharing.mjs', 'runtime/diagnostics.mjs', 'windows/results.mjs',
   'bin/coop-inspect.exe', 'custom/player.mjs', 'custom/pack.mjs', 'custom/scenario.mjs', 'custom/mod.mjs', 'custom/rules.mjs',
   'custom/client.mjs',
   'route/maps.tsv', 'route/bridge.tsv', 'route/records.tsv', 'route/events.tsv', 'route/views.tsv', 'route/difficulty.tsv',
@@ -223,7 +223,7 @@ async function main() {
     try { custom = openCampaign(settings.custom, runtime, profile) }
     catch { delete settings.custom }
   }
-  function home(changed = false) {
+  function home(changed = false, event = 'home') {
     const store = custom?.store ?? reference
     const source = custom?.pack
     const mod = source?.mod
@@ -231,7 +231,7 @@ async function main() {
     const catalog = source?.maps ?? store.catalog
     const code = source ? campaignCode(multiplayer, source) : multiplayer
     const warnings = source ? [...source.all.values()].flatMap(v => v.warnings.map(w => v.name + '  ' + w)) : []
-    send('home', { version: version.slice(0, 10), multiplayer: code.slice(0, 10),
+    send(event, { version: version.slice(0, 10), multiplayer: code.slice(0, 10),
       interfaces: solo ? [] : request(runtime.desktop, 'interfaces'), preview, solo,
       modVersion: mod?.version, modId: mod?.id, assetCount: source?.assets?.files.length ?? 0,
       clientApi: mod?.client?.api, clientHash: mod?.client?.sha256, clientApproved: !!approval,
@@ -269,6 +269,8 @@ async function main() {
     if (action === 'ready') return room?.ready?.(round)
     if (action === 'advance') return room?.advance?.(round)
     if (action === 'return') return room?.returnToRoom()
+    if (action === 'download') return room?.download?.(input.pack)
+    if (action === 'downloadClient') return room?.useDownload?.(input.pack, input.file)
     if (!room && action === 'preferences') {
       if (typeof input.muted !== 'boolean' || typeof input.views !== 'boolean') throw Error('Invalid game settings.')
       settings = { install: '', archive: '', ...settings, ...preferences(input) }
@@ -347,7 +349,31 @@ async function main() {
       })
       return
     }
-    room = new Session({ ...logged, verify })
+    const sharing = {
+      base: multiplayer, profile, runtime,
+      pack: action === 'host' && input.sharePack === true ? custom?.pack : undefined,
+      select(path, offer) {
+        const next = openCampaign(path, runtime, profile)
+        if (!next.store || next.pack.digest !== offer.digest) {
+          next.close()
+          throw Error('The downloaded pack changed. Rejoin your friend.')
+        }
+        custom?.close()
+        custom = next
+        approval = undefined
+        requested.custom = next.pack.input
+        Object.assign(requested, preferences(input))
+        home(true, 'downloaded')
+      },
+      activate(offer, file) {
+        if (!custom || custom.pack.digest !== offer.digest) throw Error('Different downloaded pack.')
+        if (file) approval = approveClient(custom.pack, offer.digest, file)
+        checkClient(custom.pack, approval)
+        const opts = customOptions(runtime, { ...selection, store: custom.store, approval }, custom.pack)
+        return withGameLogs(opts, profile, version, log)
+      },
+    }
+    room = new Session({ ...logged, verify, sharing })
     if (action === 'host') await room.host(input.ip, input)
     else await room.join(input.invite)
   }

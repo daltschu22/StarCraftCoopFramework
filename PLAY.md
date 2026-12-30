@@ -31,12 +31,23 @@ Audio preferences are separate for each mod. Switch back with **StarCraft campai
 
 ### Custom map or campaign
 
-Use **Custom maps** on both PCs. The invitation connects you to a room, so share the maps separately.
+With v0.3.0, share maps separately and use **Custom maps** on both PCs. With matching development previews you can also [download a pack from the host](#download-a-pack-from-the-host).
 
 - **One file** — Choose **Open file…** for a trusted `.scm`, `.scx` or custom campaign ZIP.
 - **A campaign folder** — Copy the whole folder, including any `campaign.json` and subfolders. Choose **Open folder…** and select that folder. You can also use **Open file…** to select `campaign.json` inside it.
 
 Compare the pack codes, click **Check files** on both PCs, then [host](#host) or [join](#guest). The host chooses the mission.
+
+### Download a pack from the host
+
+Use the same player preview on both PCs. A private invitation admits one guest. Only share content you have permission to distribute.
+
+1. The host opens a custom co-op map, project or kit ZIP. Under **Host campaign**, check **Offer this pack to my guest if missing** before opening the room. Sharing is off by default.
+2. The guest can start from **StarCraft campaigns** without installing the reference pack. Choose **Join a friend** and paste the invitation. If the selected pack already matches, the room skips the transfer.
+3. Check the title, size and pack code with the host. Only accept a trusted project. **Download and join** receives a verified copy over the private room. The guest can cancel at any time. A partial transfer is discarded.
+4. If the pack needs a separate client, review the scripts and independently verify the required client with the author. Choose its DLL on your own PC. The launcher checks both packs, maps and slots before play. Both players still have to ready up.
+
+The pack includes all its missions, rules and declared assets, which can include Lua source. The launcher keeps the ZIP in its profile under `Downloads` and reopens the selected copy on later launches. The host's save, game client, unrelated project files, the StarCraft installation and the reference campaign are never offered. If you decline or the connection closes, open a new room to try again.
 
 ### StarCraft and Brood War co-op campaigns
 

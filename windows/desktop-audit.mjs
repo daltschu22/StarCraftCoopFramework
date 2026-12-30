@@ -2,7 +2,7 @@
 // this exact stdin/stdout protocol. Never print room invitations or paths.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -14,7 +14,7 @@ import { invitation } from '../runtime/room.mjs'
 
 const [mode, test = 'files'] = process.argv.slice(2)
 const preview = mode === 'preview'
-const customTest = ['custom', 'custom-resume', 'mod', 'solo', 'project'].includes(test)
+const customTest = ['custom', 'custom-resume', 'mod', 'solo', 'project', 'download'].includes(test)
 assert.ok(preview ? test === 'files' || customTest : ['release', 'lab'].includes(mode) &&
   (['files', 'reconnect', 'connection', 'compatibility'].includes(test) || customTest || mode === 'release' && test === 'upgrade'))
 const local = resolve(import.meta.dirname, '..', 'local')
@@ -437,6 +437,68 @@ async function checkProject() {
   console.log('PASS both clients synchronized through frame 240. Check later objectives and custom mechanics manually.')
 }
 
+// Two shipped desktop workers, no game. Only the host starts with the pack.
+async function download() {
+  const folder = join(work, 'campaign')
+  const supply = trustedClient(process.argv.slice(4))
+  const opts = { windowsHide: true, env: { ...process.env, COOP_QA_RELEASE: '1' } }
+  execFileSync('python', [resolve(local, '..', 'custom', 'test_maps.py'), folder, '--live'], opts)
+  project(folder, false, supply && { api: 'snapshot-v1', sha256: supply.sha256 }, !!supply)
+  writeFileSync(join(folder, 'assets', 'texture.bin'), Buffer.concat([Buffer.alloc(4), randomBytes(900000)]))
+  writeFileSync(join(folder, 'private.txt'), 'outside the manifest')
+  const inputs = { ...config, archive: '' }
+  const start = async (name, sharePack = true) => {
+    const host = launch(0, 'sending'), guest = launch(1, name)
+    await host.wait('home')
+    const current = await guest.wait('home')
+    host.send('select', { file: folder })
+    const pack = await host.wait('home')
+    await approve(host, pack, supply, inputs)
+    if (current.custom) await approve(guest, current, supply, inputs)
+    host.send('host', { ...inputs, ip: '127.0.0.1', mission: 'C01', sharePack })
+    guest.send('join', { ...inputs, invite: (await host.wait('hosting')).invite })
+    return { host, guest, pack, current, stop: () => Promise.all([host.close(), guest.close()]) }
+  }
+  const blocked = await start('blocked', false)
+  assert.equal((await blocked.host.wait('failure')).code, 'VERSION')
+  await blocked.stop()
+  const aborted = await start('abort')
+  const declined = await aborted.guest.wait('packOffer')
+  assert.equal(declined.digest.slice(0, 10), aborted.pack.packCode)
+  assert.ok(!existsSync(join(aborted.guest.profile, 'Downloads')))
+  aborted.guest.send('leave')
+  assert.ok(!(await aborted.guest.home()).custom)
+  await aborted.stop()
+  const { host, guest, pack, stop } = await start('recipient')
+  const offer = await guest.wait('packOffer')
+  assert.equal(offer.script, !!supply)
+  assert.equal(offer.client, supply?.sha256 ?? null)
+  assert.ok(offer.size > 900000)
+  guest.send('download', { pack: offer.digest })
+  await guest.wait('packProgress', m => m.percent > 0 && m.percent < 100)
+  const selected = await guest.wait('downloaded')
+  assert.equal(selected.multiplayer, pack.multiplayer)
+  assert.equal(selected.packCode, pack.packCode)
+  assert.ok(selected.packFile.startsWith(join(guest.profile, 'Downloads')))
+  const check = JSON.parse(execFileSync(join(pkg.kit, 'coop-pack.exe'), ['verify', selected.packFile, '--sha256', offer.archive], opts))
+  assert.ok(check.ok && check.campaignSha256 === offer.digest)
+  if (supply) {
+    const request = await guest.wait('packClient')
+    assert.equal(request.client, supply.sha256)
+    assert.equal(selected.clientApproved, false)
+    guest.send('downloadClient', { pack: offer.digest, file: supply.file })
+  }
+  const briefs = await Promise.all([host.wait('briefing'), guest.wait('briefing')])
+  assert.equal(briefs[0].round, briefs[1].round)
+  assert.deepEqual(briefs[0].brief, briefs[1].brief)
+  await stop()
+  const again = await start('recipient', false)
+  assert.equal(again.current.packFile, selected.packFile)
+  await Promise.all([again.host.wait('briefing'), again.guest.wait('briefing')])
+  await again.stop()
+  console.log('PASS private download, opt-out, decline, multi-window transfer, verified briefing and cached rejoin')
+}
+
 async function solo() {
   waitForPlayer()
   const folder = join(work, 'campaign')
@@ -639,6 +701,7 @@ try {
   else if (test === 'connection') await connection()
   else if (test === 'upgrade') await upgrade()
   else if (test === 'solo') await solo()
+  else if (test === 'download') await download()
   else if (test === 'project') await checkProject()
   else if (customTest) await custom()
   else await reconnect()

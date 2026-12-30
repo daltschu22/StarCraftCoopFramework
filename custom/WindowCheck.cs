@@ -116,6 +116,20 @@ static class CustomWindowCheck {
                     count += menu("Starting mission").Items.Count;
                 }
                 if (count != 78) throw new Exception("Missing reference maps");
+                var receive = type.GetMethod("Read", flags);
+                Action<string> show = json => receive.Invoke(window, new object[] { json });
+                show("{\"type\":\"packOffer\",\"digest\":\"0123456789\",\"size\":901120,\"title\":\"Signal\",\"script\":true}");
+                if (button("Decline and leave") == null || button("Download and join") == null || window.AcceptButton != null ||
+                    !Children(window).OfType<Label>().Any(c => c.Text.Contains("Lua scripts")))
+                    throw new Exception("The guest must actively accept a scripted download.");
+                show("{\"type\":\"packProgress\",\"guest\":true,\"percent\":12,\"position\":1200,\"size\":10000}");
+                show("{\"type\":\"packProgress\",\"guest\":true,\"percent\":96,\"position\":9600,\"size\":10000}");
+                if (Children(window).OfType<ProgressBar>().Single().Value != 96 || button("Cancel") == null)
+                    throw new Exception("Missing transfer progress or cancellation.");
+                show("{\"type\":\"packClient\"}");
+                if (button("Choose game client…") == null || button("Leave room") == null)
+                    throw new Exception("Missing downloaded client approval.");
+                Console.WriteLine("PASS transfer prompt, explicit consent, progress, cancel and client approval controls");
                 var process = (Process)type.GetField("worker", flags).GetValue(window);
                 using (var child = Process.GetProcessById(process.Id)) {
                     window.Close();
