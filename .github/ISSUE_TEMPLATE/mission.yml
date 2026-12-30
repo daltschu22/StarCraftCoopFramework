@@ -29,7 +29,7 @@ body:
     id: version
     attributes:
       label: Launcher codes and game build
-      description: Include APP, StarCraft build and any pack codes. For co-op, include both CO-OP codes. For mods, include the mod version and asset count.
+      description: Include APP, StarCraft build and any pack codes. For co-op, include both CO-OP codes. For mods, include the mod version, asset count and whether you used the bundled or a separate game client. Leave DLLs and private files out of reports.
     validations:
       required: true
   - type: dropdown

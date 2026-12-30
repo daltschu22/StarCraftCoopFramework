@@ -6,7 +6,7 @@ This is opt-in native code for trusted private games on build 13515. Anyone who 
 
 ## Try the example
 
-Start from the repository root in x64 developer PowerShell 7 with [the Windows build prerequisites](../../windows/README.md). Use a new output directory.
+Check out the source tag matching your launcher and Map Kit (v0.3.0 or later). Start from the repository root in x64 developer PowerShell 7 with [the Windows build prerequisites](../../windows/README.md). Use a new output directory.
 
 ```powershell
 .\windows\build-client.ps1 -Source .\custom\extensions\example -Output .\local\supply-client

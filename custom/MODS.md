@@ -86,7 +86,7 @@ The launcher prepares one snapshot per mission. The game verifies its hash befor
 
 ## Require a separate game client
 
-This optional feature needs a launcher and Map Kit with `coop-pack client` support. The v0.2.0 release handles data-only mods. Keep using a data-only project unless gameplay or an interface actually depends on custom native code.
+Use the v0.3.0 or newer Map Kit for `coop-pack client` and the same launcher release on both PCs. The v0.2.0 launcher can only open data-only mods. Keep using a data-only project unless gameplay or an interface actually depends on custom native code.
 
 For a trusted framework-compatible x64 ShieldBattery build, specify its exact API and SHA-256. Start with a copy that already has a `mod.json`. Use `init` first if migrating an older project. These commands run in PowerShell 7 from the Map Kit.
 

@@ -20,7 +20,7 @@ Under **Custom maps**, choose **Open file…** for a trusted mod ZIP, `mod.json`
 
 If your friend has a data project with `campaign/` and `assets/` side by side, ask for just those folders and the optional `assets.json` checksum list. Both players select their parent with **Open folder…**.
 
-If the mod asks for a [separate game client](custom/MODS.md#require-a-separate-game-client), both players need the same trusted build and a launcher with **Choose game client…**. Native code can access your Windows files. Confirm the publisher and checksum independently before approving it. Keep the DLL separate from the mod and launcher. Use **Mod details → Forget client** to clear approval. Reloading the mod or exiting also clears approval.
+If the mod asks for a [separate game client](custom/MODS.md#require-a-separate-game-client), both players need the same trusted build. In v0.3.0 or later, open the mod and click **Choose game client…** to select `shieldbattery_64.dll`. Native code can access your Windows files. Confirm the publisher and checksum independently before approving it. Keep the DLL separate from the mod and launcher. Use **Mod details → Forget client** to clear approval. Reloading the mod or exiting also clears approval.
 
 Open **Mod details** to review the version, game build, number of assets, changes to units and weapons, and any per-player bonus. Click **Check files**. Reopen the project after editing it. The launcher verifies the files and stages copies without changing the original map or game installation.
 

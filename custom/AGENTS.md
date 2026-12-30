@@ -10,7 +10,7 @@ For a solo scenario, gameplay edits or custom assets, start with [Build a scenar
 
 Both players install the same mod-capable launcher once. For ordinary projects the author sends only data. The recipient can use **Custom maps → Open folder…** on the parent directory. The map kit is optional for players.
 
-First check whether the project needs a custom client. If it does, follow [Require a separate game client](MODS.md#require-a-separate-game-client). Preserve the declaration on export and report the API, full checksum and required launcher version. Keep the DLL outside the mod and leave approval to each player. The v0.2.0 release supports data-only packs. Never drop a client requirement to make a pack pass validation.
+First check whether the project needs a custom client. If it does, use the v0.3.0 or newer launcher and Map Kit. Follow [Require a separate game client](MODS.md#require-a-separate-game-client). For new gameplay or overlays, start with [the Rust example](https://github.com/daltschu22/StarCraftModFramework/blob/v0.3.0/custom/extensions/README.md). Preserve the declaration on export and report the API, full checksum and required launcher version. Keep the DLL outside the mod and leave approval to each player. Never drop a client requirement to make a pack pass validation. Use the data-only steps below only for projects that work with the bundled client.
 
 For a legacy project with a launcher beside its data, open PowerShell in this kit and set the two paths below. Use a new destination outside the original project. Copy the optional asset checksum file if present.
 
@@ -38,7 +38,7 @@ Review the share directory for unrelated files, links, programs, private materia
 
 For a project already using `mod.json`, use `coop-pack.exe init "C:\Maps\My Project" "C:\Maps\Clean Copy"` to export just the declared content. For either format, a ZIP is optional. Follow [the mod guide](MODS.md#test-and-share) to check the ZIP and actual game reads.
 
-Report the shared folder, pack code, number of assets, each mission's human slots, warnings, the checks performed and outstanding gameplay tests. If the old build relied on a custom DLL for buttons or logic, ask for that feature's source or a behavioral specification. A matching pack alone cannot prove that behavior.
+Report the shared folder, pack code, number of assets, each mission's human slots, warnings, the checks performed and outstanding gameplay tests. Check visibility in each supported graphics mode and flag HD-only assets. If the old build relied on a custom DLL for buttons or logic, ask for that feature's source or a behavioral specification. A matching pack alone cannot prove that behavior.
 
 ## Build a custom campaign
 
