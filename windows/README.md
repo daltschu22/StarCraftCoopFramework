@@ -62,7 +62,7 @@ The first command checks tools and existing checkout revisions. The second prepa
 
 ### GitHub Actions
 
-Run [Build Windows release](https://github.com/daltschu22/StarCraftModdingFramework/actions/workflows/release.yml) manually and leave **version** empty for a candidate from the selected branch or tag. **Campaign-Coop-Windows-x64** contains the EXE, player ZIP and SHA-256 list. The separate **Coop-Map-Kit** artifact contains the authoring ZIP and its checksum. Both artifacts remain available for 14 days.
+Run [Build Windows release](https://github.com/daltschu22/StarCraftModFramework/actions/workflows/release.yml) manually and leave **version** empty for a candidate from the selected branch or tag. **Campaign-Coop-Windows-x64** contains the EXE, player ZIP and SHA-256 list. The separate **Coop-Map-Kit** artifact contains the authoring ZIP and its checksum. Both artifacts remain available for 14 days.
 
 For a draft release, select **main** and enter a new **version** such as `v1.2.0` or `v1.2.0-rc.1`. This builds once, verifies both downloads and creates the tag at the exact commit tested. GitHub can reuse [caches from the default branch](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache) across later versions. The workflow uses its [repository token](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow) to create the tag without triggering another build. An existing tag is never moved.
 

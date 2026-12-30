@@ -1,4 +1,4 @@
-# StarCraft Modding Framework player preview
+# StarCraft Mod Framework player preview
 
 Use a 64-bit Windows PC with StarCraft installed through Battle.net. This preview targets build 1.23.10.13515. Both players should extract the full player ZIP to separate PCs, close StarCraft and open `Campaign Co-op.exe`. This preview keeps separate saves.
 

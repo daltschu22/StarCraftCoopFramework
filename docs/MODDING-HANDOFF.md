@@ -6,9 +6,9 @@ Continue work on `feature/scenario-mods` and open a ready-for-review pull reques
 
 ## Where work stopped
 
-At branch creation, [the base commit](https://github.com/daltschu22/StarCraftModdingFramework/commit/89963e620176aaacd4238ea44bf5f932318e0074) already contained the five Rust milestones in [native/](../native/). [PR #2](https://github.com/daltschu22/StarCraftModdingFramework/pull/2) is a review copy against a separate historical base. Build on the code already in this branch. Merging that review branch would duplicate work.
+At branch creation, [the base commit](https://github.com/daltschu22/StarCraftModFramework/commit/89963e620176aaacd4238ea44bf5f932318e0074) already contained the five Rust milestones in [native/](../native/). [PR #2](https://github.com/daltschu22/StarCraftModFramework/pull/2) is a review copy against a separate historical base. Build on the code already in this branch. Merging that review branch would duplicate work.
 
-The [original plan](MODDING-PLAN.md) proposed waiting for the smaller launcher. The current direction is to connect the Rust backend while adding the first scenario mode. The Windows UI still uses [the Node launcher](../runtime/launcher.mjs). [v0.1.4](https://github.com/daltschu22/StarCraftModdingFramework/releases/tag/v0.1.4) shipped persistent game logs. Preserve them for both modes.
+The [original plan](MODDING-PLAN.md) proposed waiting for the smaller launcher. The current direction is to connect the Rust backend while adding the first scenario mode. The Windows UI still uses [the Node launcher](../runtime/launcher.mjs). [v0.1.4](https://github.com/daltschu22/StarCraftModFramework/releases/tag/v0.1.4) shipped persistent game logs. Preserve them for both modes.
 
 This commit contains documentation only. On the original development PC, two uncommitted prototypes may be available under the ignored `local/mod-pr/custom/` directory. `scenario.mjs` adds an optional solo inspection flag. `mod.mjs` tries manifest checks, asset hashing and a temporary asset snapshot. Both passed Node syntax checks only. Compare them individually with the branch before reusing anything. The remaining scratch files may be stale. No integrated build or live playtest has verified these prototypes.
 

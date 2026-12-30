@@ -1,4 +1,4 @@
-# Working on StarCraft Modding Framework
+# Working on StarCraft Mod Framework
 
 This repository builds a Windows launcher and optional authoring kit for StarCraft and Brood War mods, solo scenarios and two-player campaigns. Both co-op players use the same launcher. The room persists across missions, each PC starts a fresh game process per mission, and the host owns the campaign save.
 

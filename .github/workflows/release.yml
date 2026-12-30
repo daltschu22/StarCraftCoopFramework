@@ -229,6 +229,6 @@ jobs:
               -f "ref=refs/tags/$TAG" -f "sha=$GITHUB_SHA" --silent
           fi
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
-            --title "StarCraft Modding Framework $TAG" \
+            --title "StarCraft Mod Framework $TAG" \
             --notes "$notes" \
             StarCraftCoopLauncher.exe StarCraftCoopLauncher.zip StarCraftCoopMapKit.zip Checksums.txt
