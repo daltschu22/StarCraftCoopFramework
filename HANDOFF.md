@@ -1,4 +1,4 @@
-# StarCraft Modding Framework developer handoff
+# StarCraft Mod Framework developer handoff
 
 Start with the [player guide](PLAY.md) to run a packaged build. For changes to the launcher or mission logic, use the [Windows guide](windows/README.md) and [gameplay audit](AUDIT.md).
 

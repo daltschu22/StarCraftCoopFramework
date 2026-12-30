@@ -57,7 +57,7 @@ internal sealed partial class CampaignWindow : Form {
     Message context;
 
     internal CampaignWindow() {
-        Text = "StarCraft Modding Framework";
+        Text = "StarCraft Mod Framework";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
@@ -73,7 +73,7 @@ internal sealed partial class CampaignWindow : Form {
         var canvas = Box(this, 0, 0, 988, 644, Navy);
         var banner = Box(canvas, 0, 0, 988, 88, Navy);
         banner.Paint += PaintBanner;
-        Caption(banner, "StarCraft Modding Framework", 92, 12, 355, 40, 23, Title, true);
+        Caption(banner, "StarCraft Mod Framework", 92, 12, 355, 40, 23, Title, true);
         Caption(banner, "STARCRAFT   /   BROOD WAR", 94, 49, 350, 20, 13, Dim, true, true);
         gameLogs = ActionButton(banner, "Game logs", 452, 25, 112, 38, false, OpenGameLogs);
         latestLog = ActionButton(banner, "Open latest log", 574, 25, 148, 38, false, OpenConnectionLog);
