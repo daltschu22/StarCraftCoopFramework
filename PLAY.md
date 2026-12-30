@@ -3,14 +3,25 @@
 ## Start on both PCs
 
 1. Install **StarCraft** through the [Battle.net desktop app](https://us.forums.blizzard.com/en/starcraft/t/sc-and-sc-r-installation-guide/27) on 64-bit Windows. The [free edition](https://shieldbattery.net/faq) works. Close the game.
-2. [Download the latest launcher](https://github.com/daltschu22/StarCraftCoopFramework/releases/latest). Under **Assets**, choose the file ending in `.exe` and run it from any folder. The launcher ZIP is an alternative download. You only need one.
+2. [Download StarCraftCoopLauncher.exe](https://github.com/daltschu22/StarCraftCoopFramework/releases/latest/download/StarCraftCoopLauncher.exe) and run it from any folder. You only need one launcher download.
 3. Connect both PCs to the same private network or VPN with IPv4 support.
+
+## If a download is blocked
+
+If Chrome says **Virus detected**, leave the file blocked. Open **Windows Security → Virus & threat protection → [Protection history](https://support.microsoft.com/en-us/windows/security/windows-security/protection-history-in-the-windows-security-app)** or the alert history in your antivirus. Report the detection name, filename and [release version](https://github.com/daltschu22/StarCraftCoopFramework/releases) without sharing personal paths. Keep your antivirus and firewall on.
+
+The launcher is unsigned. The release’s `Checksums.txt` can confirm that a file matches the download. A matching hash alone can’t tell you whether a file is safe.
 
 ## Choose your maps
 
 ### Custom map or campaign
 
-Choose **Custom maps** → **Open file…** and open the same trusted two-player map or campaign as your friend. You can open a `.scm`, `.scx`, `campaign.json` or campaign ZIP. Use **Open folder…** for an unpacked campaign. If the pack codes match, click **Check files** on both PCs. You can now [host](#host) or [join](#guest) a game.
+Use **Custom maps** on both PCs. The invitation connects you to a room, so share the maps separately.
+
+- **One file** — Choose **Open file…** for a trusted `.scm`, `.scx` or custom campaign ZIP.
+- **A campaign folder** — Copy the whole folder, including any `campaign.json` and subfolders. Choose **Open folder…** and select that folder. You can also use **Open file…** to select `campaign.json` inside it.
+
+Compare the pack codes, click **Check files** on both PCs, then [host](#host) or [join](#guest). The host chooses the mission.
 
 ### StarCraft and Brood War co-op campaigns
 
