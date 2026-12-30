@@ -51,6 +51,9 @@ function Write-ScriptSummary($verified, $rehearsal) {
         simulatedFirstUnitWrite = $rehearsal.firstUnitWrite
         simulatedOverlayFrames = $rehearsal.overlayFrames
         images = $rehearsal.images
+        commands = $rehearsal.commands
+        soundFrames = $rehearsal.soundFrames
+        simulatedSoundEvents = $rehearsal.soundCount
         simulatedActionsAccepted = $rehearsal.actionsAccepted
         simulatedActionsIgnored = $rehearsal.actionsIgnored
     } | ConvertTo-Json -Depth 32

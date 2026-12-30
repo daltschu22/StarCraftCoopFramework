@@ -20,6 +20,7 @@ fn impact() -> Hit {
         target: Some(1),
         target_slot: 6,
         target_type: 37,
+        raw_hp256: 1500,
         hp256: 1500,
         shields256: 0,
         fatal: false,

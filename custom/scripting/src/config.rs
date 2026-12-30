@@ -11,6 +11,8 @@ struct Config {
     requires: Vec<String>,
     sources: BTreeMap<String, String>,
     data: Vec<String>,
+    sounds: Vec<String>,
+    commands: scmod_script::Cards,
 }
 
 pub fn read(path: &Path, limit: usize) -> Result<Vec<u8>> {
@@ -50,6 +52,8 @@ pub fn document(source: &Path, config: Option<&Path>) -> Result<Document> {
         }
         doc.requires = cfg.requires;
         doc.data = cfg.data;
+        doc.sounds = cfg.sounds;
+        doc.commands = cfg.commands;
     }
     Ok(doc)
 }

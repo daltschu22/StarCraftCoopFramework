@@ -39,6 +39,35 @@ test('script diagnostics accept one bounded record without chat, tags or continu
   assert.equal(scriptReport('[INFO] SCMOD_SCRIPT detail hello').error, undefined)
 })
 
+test('script reports accept only bounded command counts and targeted points', () => {
+  const report = scriptReport([
+    '[INFO] SCMOD_SCRIPT card type=106 original=10 kept=4 icons=3',
+    '[INFO] SCMOD_SCRIPT card type=228 original=5 kept=3 icons=3',
+    '[INFO] SCMOD_SCRIPT card type=107 original=4 kept=5 icons=3',
+    '[INFO] SCMOD_SCRIPT card type=108 original=5 kept=3 icons=4',
+    '[INFO] SCMOD_SCRIPT action slot=2 id=54 issued=24 frame=28 x=351 y=489',
+    '[INFO] SCMOD_SCRIPT action slot=2 id=54 issued=24 frame=28 x=8192 y=489',
+  ].join('\n'))
+  assert.deepEqual(report.cards, { 106: { original: 10, kept: 4, icons: 3 } })
+  assert.deepEqual(report.recentActions, [{ slot: 2, id: 54, issued: 24, frame: 28, x: 351, y: 489 }])
+})
+
+test('script reports distinguish local audio and graphics from engine kill statistics', () => {
+  const summary = scriptReport([
+    '[INFO] SCMOD_SCRIPT cue play',
+    '[INFO] SCMOD_SCRIPT cue stop',
+    '[INFO] SCMOD_SCRIPT cue game',
+    '[INFO] SCMOD_SCRIPT cue output',
+    '[INFO] SCMOD_SCRIPT cue play private filename',
+    '[INFO] SCMOD_SCRIPT graphics hd',
+    '[INFO] SCMOD_SCRIPT credit frame=166 slot=1 type=37 kills=1 points=25',
+    '[INFO] SCMOD_SCRIPT credit frame=166 slot=1 type=37 kills=1 points=4294967296',
+  ].join('\n'))
+  assert.equal(summary.graphics, 'hd')
+  assert.deepEqual(summary.audio, { play: 1, stop: 1, game: true, output: true })
+  assert.deepEqual(summary.credit, { frame: 166, slot: 1, type: 37, kills: 1, points: 25 })
+})
+
 test('solo tests require an explicit choice and keep time limits separate from co-op frames', () => {
   const solo = { '--solo': true }
   assert.deepEqual(playtestLimit([3], solo), { requestedSeconds: 30 })

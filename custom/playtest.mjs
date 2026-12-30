@@ -2,7 +2,7 @@
 // with separate disposable profiles. Never start a program from a map.
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
@@ -10,10 +10,35 @@ import { createInterface } from 'node:readline'
 import { isDeepStrictEqual } from 'node:util'
 import { encounter, triggerReport } from './author.mjs'
 import { inspectClient } from './client.mjs'
-import { initMod, loadPack } from './pack.mjs'
+import { initMod, loadPack, stageCustom } from './pack.mjs'
 
 function requireTest(ok, message) {
   if (!ok) throw Error(message)
+}
+
+export function scriptStageHash(map, difficulty, work) {
+  const scratch = mkdtempSync(join(work, 'variant-'))
+  try {
+    const { file } = stageCustom(map, scratch, difficulty)
+    return createHash('sha256').update(extname(file).slice(1).toLowerCase())
+      .update(readFileSync(file)).digest('hex')
+  } finally { rmSync(scratch, { recursive: true, force: true, maxRetries: 4 }) }
+}
+
+// An encounter changes staged map bytes. Update only the tested variant
+// in this disposable copy, after verifying its source against the original.
+function adaptEncounter(pack, project, work, mission, difficulty, reader, helper) {
+  const entry = join(project, 'assets', 'scmod', 'script.json')
+  if (!pack.mod?.client || !existsSync(entry)) return
+  requireTest(lstatSync(entry).size <= 2 * 1024 * 1024, 'Oversized script document.')
+  const doc = JSON.parse(readFileSync(entry, 'utf8'))
+  if (doc?.api !== 1 || !Array.isArray(doc.variants) || !doc.variants.length) return
+  const rows = doc.variants.filter(v => v.mission === mission && v.difficulty === difficulty)
+  requireTest(rows.length === 1 && rows[0].hash === scriptStageHash(pack.maps.get(mission), difficulty, work),
+    'The original script variant does not match the selected map.')
+  const edited = loadPack(project, reader, helper)
+  rows[0].hash = scriptStageHash(edited.maps.get(mission), difficulty, work)
+  writeFileSync(entry, JSON.stringify(doc))
 }
 
 // Keep only fixed observations and one bounded author diagnostic. Render observations are local
@@ -34,13 +59,36 @@ export function scriptReport(log) {
     }
     if (/^ready api=1( [a-z]+=\d+)*$/.test(line)) report.ready = true
     if (/^painted [1-9]\d{0,2} commands$/.test(line)) report.painted = true
+    const card = /^card type=(\d{1,3}) original=(\d{1,2}) kept=(\d{1,2}) icons=(\d{1,2})$/.exec(line)
+    if (card) {
+      const [type, original, kept, icons] = card.slice(1).map(Number)
+      if (type < 228 && original > 0 && original <= 64 && kept <= original && icons <= kept) {
+        report.cards ??= {}
+        report.cards[type] = { original, kept, icons }
+      }
+    }
     if (/^texture \d+x\d+ cell=\d+$/.test(line)) report.textures++
     if (/^animated cell=\d+$/.test(line)) report.animated++
-    const action = /^action slot=([1-8]) id=(\d{1,5}) issued=(\d{1,10}) frame=(\d{1,10})$/.exec(line)
+    if (/^graphics (classic|hd)$/.test(line)) report.graphics = line.slice(9)
+    const credit = /^credit frame=(\d{1,10}) slot=([1-8]) type=(\d{1,3}) kills=(\d{1,10}) points=(\d{1,10})$/.exec(line)
+    if (credit) {
+      const [frame, slot, type, kills, points] = credit.slice(1).map(Number)
+      if (type < 228 && Math.max(frame, kills, points) <= 0xffffffff) {
+        report.credit ??= { frame, slot, type, kills, points }
+      }
+    }
+    const cue = /^cue (play|stop|game|output)$/.exec(line)
+    if (cue) {
+      report.audio ??= { play: 0, stop: 0, game: false, output: false }
+      if (cue[1] === 'game' || cue[1] === 'output') report.audio[cue[1]] = true
+      else if (report.audio.play + report.audio.stop < 64) report.audio[cue[1]]++
+    }
+    const action = /^action slot=([1-8]) id=(\d{1,5}) issued=(\d{1,10}) frame=(\d{1,10})(?: x=(\d{1,4}) y=(\d{1,4}))?$/.exec(line)
     if (action) {
-      const [slot, id, issued, frame] = action.slice(1).map(Number)
+      const [slot, id, issued, frame, x, y] = action.slice(1).map(Number)
+      if (id < 1 || id > 65535 || x >= 8192 || y >= 8192) continue
       report.actionCount++
-      report.recentActions.push({ slot, id, issued, frame })
+      report.recentActions.push({ slot, id, issued, frame, ...(Number.isInteger(x) ? { x, y } : {}) })
       if (report.recentActions.length > 8) report.recentActions.shift()
     }
   }
@@ -311,6 +359,7 @@ export async function testProject(cmd, pack, options, reader, helper, assetRepor
       const copy = join(work, 'encounter' + extname(variant.name))
       report.encounter = encounter(variant, pathOption(options, '--encounter'), copy, reader, helper)
       copyFileSync(copy, join(project, variant.name))
+      adaptEncounter(pack, project, work, mission, difficulty, reader, helper)
     }
     const staged = loadPack(project, reader, helper)
     report.testPack = staged.digest

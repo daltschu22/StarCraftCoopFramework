@@ -71,7 +71,7 @@ end
 
 The canvas is 1280 × 720, centered and scaled uniformly in the game window. Use integer positions from −4096 through 4096. Colors are `0xRRGGBBAA` with alpha last. Draw commands run in order and replace the previous display each tick. Send an empty frame to clear it. The renderer consumes a copy. Only synchronized turn commands can pass requests back to the simulation.
 
-Lua 5.4 language features include locals, closures, tables, numeric loops and integer arithmetic. Use `//` for integer division. API 1 exposes no standard library, filesystem, networking, code loader, clock, random source or local input. Both PCs must compute the same changes from synchronized game state. Unit spawning, movement orders, cross-mission script storage and replay support are outside this prototype.
+Lua 5.4 language features include locals, closures, tables, numeric loops and integer arithmetic. Use `//` for integer division. API 1 exposes no standard library, filesystem, networking, code loader, clock, random source or local input. Both PCs must compute the same changes from synchronized game state. Use named capabilities for orders and spawning. Replay playback is outside this preview.
 
 The versioned document contains `api` (1), `source` (the UTF-8 Lua text) and an optional `images` list of filenames. Generate it with the kit. Legacy scripts have a 64 KiB source limit, 128 KiB document limit, 2 MiB Lua allocation limit and 128 drawing commands per frame. The instruction hook allows roughly 50,000 instructions per load or frame. Up to 64 distinct counter writes are allowed per frame. A failed frame discards its writes, clears the overlay and reports failure to the launcher. The game log includes a bounded `SCMOD_SCRIPT detail` record with the source and line where available. Check `script.error` and `script.stoppedAt` in a playtest report.
 
@@ -87,6 +87,12 @@ Pass `--config` to `coop-pack script` and `scmod-script check`, or `-Config` to 
 | `modules` | Declare `sources` as a dictionary of names and neighboring Lua filenames. Use `import("palette")` to get the module's return value once per mission. Declare `data` as a list of filenames under `assets/scmod/data/` and call `game.data("dispatch.json")`. The returned table persists locally within the script. |
 | `info` | `game.info()` returns a fresh table with `mission` (`C01` etc.), `difficulty` (`regular` or `easy`), `humans` (physical slots, starting at 1) and `solo`. An older launcher can use the kit's embedded table of staged map hashes. |
 | `hud` and `world` | Either enables 512 drawing commands per frame, including scope changes. Combined text stays under 64 KiB per frame. See below for the calls each enables. |
+| `orders` | [Map queries, orders, movement, creation and removal](#direct-units) |
+| `appearance` and `animations` | [Facing, lift and layer](#change-a-pose) with the first, `game.play` with the second |
+| `damage` | [Weapon damage scaling and per-unit survival](#protect-a-unit-before-the-next-hit) |
+| `sound` | [Game effects, WAV and Ogg cues](#time-audio-and-captions) |
+| `targeting` and `selection` | [Map point buttons and synchronized selections](#choose-a-map-point) |
+| `commands` | [Filter native command cards](#filter-command-cards) by icon |
 
 With `modules`, the total source limit is 256 KiB, encoded document limit 2 MiB and Lua allocation limit 8 MiB. Use up to 64 modules and 64 JSON files. Each JSON file is limited to 128 KiB, with 512 KiB, 16,384 values and 16 levels across the data. Use objects or arrays containing integers, booleans and strings. Keep names flat with up to 64 lowercase ASCII letters, digits, underscores and hyphens before the file extension. No import can read an undeclared file.
 
@@ -168,9 +174,36 @@ This selects P6 Zerglings in the leftmost 640 pixels. The [damage reaction examp
 | `game.delay_attacks(id, frames)` | Raise ground and air weapon cooldowns to at least 1–255 frames. An attack already in flight can still land. |
 | `game.stun(id, ticks)` | Raise the native Maelstrom timer to at least 1–255 status ticks on a non-building unit. Read `stun_ticks` to see the remaining value. One tick is about eight simulation frames. Existing longer timers remain intact. |
 
-State fields include `id`, `slot`, `type`, map-pixel `x` and `y`, `hp`, `max_hp`, `shields`, `max_shields`, `energy`, the current `order` number, `air`, `building`, `invincible`, `disabled`, `stun_ticks`, `ground_cooldown` and `air_cooldown`. Use absolute player slots 1–8 and type IDs 0–227. Resource and unit edits commit together after the entire callback succeeds.
+Exact state includes `hp256` in 1/256 HP, `facing` clockwise from north, `target` (unit ID or `nil`), `target_x`, `target_y`, `animation`, `lift`, `layer` and `kills`. Other fields include `id`, `slot`, `type`, map-pixel `x` and `y`, `hp`, `max_hp`, `shields`, `max_shields`, `energy`, the current `order` number, `air`, `building`, `invincible`, `disabled`, `stun_ticks`, `ground_cooldown` and `air_cooldown`. Use absolute player slots 1–8 and type IDs 0–227. Resource and unit edits commit together after the entire callback succeeds.
 
 IDs refer to completed, living units and buildings on the active list. The list omits subunits and units hidden in transports. It covers both teams even outside the camera. A unit that leaves this list loses its ID. Look it up again if it returns. Never carry IDs across missions. Check for `nil` before editing a saved ID. By default, stale IDs, out-of-range changes and edits to invincible units stop the script. See `soft-edits` above. A frame permits at most 32 list queries, 2,048 unit reads and changes to 64 distinct units, subject to the script budget.
+
+### Direct units
+
+With `orders`, `game.map()` returns pixel `width` and `height`. Coordinates start at zero. `game.walkable(x,y)` queries terrain at the minitile, independent of unit collisions. `game.allied(a,b)` checks how slot A treats B. Edits return true for an accepted request and false when the unit cannot be used. Read a new snapshot on a later frame to check what the engine did.
+
+| Call | Behavior |
+| --- | --- |
+| `game.order(id, name, ...)` | Use `"stop"` or `"hold"` alone, `"attack"` with a unit ID, or `"move"`, `"attack_move"` and `"patrol"` with x and y or another unit's ID. For those last three, a unit supplies its current position. The engine can defer or reject a request. |
+| `game.set_energy(id, points)` | Set 0–255 whole points. The engine can apply its normal caps on later ticks. |
+| `game.move_to(id,x,y)` | Reposition a mobile unit directly. Keep the full footprint on the map. Check terrain and clearance yourself. |
+| `game.create(slot,type,x,y)` | Request creation of one supported mobile unit. Look for a new ID on subsequent ticks. Space, the unit limit and type restrictions still apply. |
+| `game.remove(id)` | Remove without normal death credit. Overlapping units of the same type and owner can make a removal ambiguous, in which case the request returns false. |
+| `game.kill(id[,by])` | Use normal game death processing. Supply an active attacker for kill credit. An explicit kill bypasses weapon rules. |
+
+Stage up to 64 distinct orders, 64 moves, 16 deaths or removals together and 8 spawn requests per tick. The last order or move for each handle wins. A pending ending retires the handle and cancels its pending edits. Commit order is unit edits, removals, direct moves, orders, kills, spawns, then counter writes. Keep trigger counters used for credit separate from explicit counter writes.
+
+The checker records `unitEventCount` and up to 256 `unitEvents`. It simulates new handles, order targets, direct moves, edits and scripted deaths. It uses the first fixture unit of the requested type as a spawn template or 1 HP if none exists. It skips pathfinding, collisions and real engine animations. In a fixture, `blocked` is a list of map points whose 8-pixel minitiles are blocked, `allies` is a list of directed slot pairs and `selected` maps slot numbers to unit ID lists.
+
+For larger battles, read a sorted roster once and rotate through a bounded number of neighbors. The [100-unit exercise](tests/operations.rs) uses 400 distance checks and 100 world markers per tick for 120 frames in two VMs. Both dense and sparse arrangements fit the budget. A full all-pairs loop exceeded it.
+
+### Change a pose
+
+Use `appearance` for `game.set_facing(id,0..255)`, `game.set_lift(id,0..127)` and `game.set_layer(id,0..31)`. Lift moves the main image upward in pixels and leaves separate shadow images alone. Drawing changes do not turn a ground unit into an air unit.
+
+Enable `animations` for `game.play(id,animation[,script])`. Omit the script number to return to the image's own script. A missing entry, empty animation or shorter replacement table returns false. Use animation indices 0–27. A current action can start a new animation, so check `game.unit(id).animation` on the next frame. Use `game.kill` for deaths. Select animations appropriate to the unit and its art. Animation code can affect attacks, motion and synchronization.
+
+The live client checks the installed animation table or the pack's `assets/scripts/iscript.bin`. If present, `assets/sd/scripts/iscript.bin` must match it. The checker validates the directory and start offsets. This does not validate every possible script instruction or sprite frame. For offline pose tests, give each relevant fixture unit its original numeric `script` and pass `--iscript PATH`. The kit picks up a pack's tables automatically. Without a table, use a separate fixture for the other checks and test stock animations in the game.
 
 ### Rehearse damage and recovery
 
@@ -210,15 +243,56 @@ end
 | `source_slot`, `target_slot` | Player credited for the attack (0 if unknown) and target owner at impact. Targets are P1 through P8. |
 | `source_type`, `target_type` | Unit types at impact. The attacking unit may be unavailable. For a turret the client looks up its parent. |
 | `hp256`, `shields256` | Health and shield loss during weapon resolution, in 1/256 points. A shield-only hit has zero `hp256`. |
+| `raw_hp256` | HP loss offered to the engine after shields and armor, before script rules. Can exceed remaining HP. |
 | `fatal` | The target died during the impact. A later impact in the same frame could also have removed the target before the callback. |
 
-This feed covers damage passing through the engine's weapon resolver. Misses, hits without health or shield loss, direct script health edits and map-trigger deletions produce no impact. Other damage paths can change HP without producing a hit. Per frame the client accepts 512 impacts and scripts can make 32 queries and copy up to 1,024 records in total. Exceeding a limit stops the script.
+This feed covers damage passing through the engine's weapon resolver. A scaled or protected hit can have positive raw damage and zero final loss. Misses, direct script health edits and map-trigger deletions produce no impact. Other damage paths can change HP without producing a hit. Per frame the client accepts 512 impacts and scripts can make 32 queries and copy up to 1,024 records in total. Exceeding a limit stops the script.
 
 ```powershell
 cargo run --locked --manifest-path custom/scripting/Cargo.toml -- check custom/scripting/examples/impact.lua 40 --units custom/scripting/examples/impacts.json
 ```
 
 The [fixture](examples/impacts.json) has an ordinary HP change at frame 3, a hit from weapon 2 at 8 and one from weapon 0 at 34. Expect `weaponHits` 2 and `firstUnitWrite` 34. Add both `source` (a fixture unit ID) and `weapon` to a change to simulate a hit. Set the resulting whole `hp` or `shields`. Hits must reduce at least one and cannot heal. The tool applies changes in file order within each frame.
+
+### Protect a unit before the next hit
+
+With `damage`, define rules during a tick. They start after it commits. The weapon resolver uses these rules without calling Lua during combat.
+
+```lua
+game.damage_rule(37, nil, 100)
+game.damage_rule(37, 0, 12)
+game.min_hp(target, 20)
+```
+
+This keeps ordinary damage to type 37, scales damage from weapon 0 to 12 percent and protects a particular active unit down to 20 HP. A specific weapon overrides the `nil` fallback. Types are 0–227, weapons 0–129 and percentages 0–1,000. The game applies armor and shields first. Multiply the remaining HP damage by the percentage, round down in 1/256 HP units, then apply the survival floor. A floor never heals. Use `game.min_hp(id,0)` to clear it. The call returns false for an unavailable or invincible target or a floor above the unit's maximum. Retired IDs lose their rules.
+
+Limit the script to 256 type and weapon combinations and 64 distinct changes per tick across percentages and floors. The rules apply to the nested HP change for the tracked weapon and target. Direct edits, explicit kills, trigger deaths, self-destruction and effects outside that resolver can bypass them. Use `game.hits()` to check what happened.
+
+To rehearse overkill, give a fixture change `raw_hp256` instead of `hp`. This is the unscaled loss, in 1/256 HP. Use `shields` for the remaining whole shield points. The [combat example](tests/combat.lua) uses the [combat fixture](tests/combat-field.json). The two live clients recorded 1,536 raw and 184 effective damage for a 12 percent hit. Repeated lethal hits left the target alive. One scripted kill gave the attacker credit.
+
+## Time audio and captions
+
+Enable `sound`. For a built-in effect use `game.sound(id)` or `game.sound(id,x,y)`. IDs 1–1143 refer to the original table in build 13515. The client verifies the table before playing a cue. Replacing the underlying effect file preserves the table. A changed `rez/sfx.json` needs separate compatibility work.
+
+For authored voice clips, put files under `assets/scmod/sound/`. List them in your configuration, for example `{"requires":["hud","sound"],"sounds":["all-clear.ogg"]}`. The kit reads the pack folder automatically. For a standalone check pass `--sounds PATH_TO_SOUND_FOLDER`.
+
+```lua
+local until_frame = 0
+return function(f,g,ui)
+    ui.only(2)
+    if f==24 then
+        ui.sound("all-clear.ogg",80)
+        until_frame=f+ui.sound_frames("all-clear.ogg")
+    end
+    if f<until_frame then
+        ui.text_box(42,110,360,18,0xffffffff,"The road is clear.")
+    end
+end
+```
+
+`ui.sound(name[,volume])` starts or restarts a clip at 0–100 percent. `ui.stop_sound(name)` interrupts it. Both respect `ui.only`, which resets each frame. The local mixer follows the game's sound settings. `ui.sound_frames(name)` divides the decoded duration by 42 ms per simulation frame and rounds up. Timing is fixed even on a muted PC. Slower game speeds and pauses can change perceived timing. Local playback cannot advance the mission. See the [three-caption exercise](tests/voices.lua).
+
+Use PCM WAV or Ogg Vorbis with one or two channels at 8–48 kHz. Use at most 128 files with lowercase names, 16 MiB and 120 seconds per file, 128 MiB total encoded and 128 MiB total decoded as signed 16-bit samples. Limit starts and stops together to 16 per frame. The mixer keeps eight simultaneous clips and replaces the oldest when full. The checker reports `soundFrames`, `soundCount` and up to 256 `soundEvents`. The playtest reports local starts and stops for up to 64 events, a game cue and whether the device accepted an output buffer. Muted playtests use silence.
 
 ## Connect buttons to gameplay
 
@@ -249,6 +323,22 @@ cargo run --locked --manifest-path custom/scripting/Cargo.toml -- check custom/s
 ```
 
 Expect `actionsAccepted` 2, `actionsIgnored` 2 and final balances of 50 minerals and 25 gas each. A fixture can combine `resources` (one row per slot with initial `minerals` and `gas`), `units`, `changes` and `actions`. Each action includes `frame` (delivery), `issued`, `slot` and `id`. Set `issued` earlier than `frame`. Fixtures stay outside the ZIP.
+
+### Choose a map point
+
+Enable `targeting` for `ui.target_button(id,label,x,y,w,h[,slot])`. Click the button and then the playfield. Right-click, Escape or focus loss cancels. A validated request includes `action.x` and `action.y` in map pixels. The turn sends a point, so the script can resolve a nearby unit at delivery. Reject invalid targets and unaffordable actions again at that time. A fixture supplies both `x` and `y`. Ordinary buttons keep their original format.
+
+Enable `selection` to use `game.selected(slot)`. It returns up to 12 active handles in simulation selection order. An unsent local highlight is unavailable. The [beacon](examples/beacon.lua) orders the selected player's units, draws a shared marker and exposes the point and frame as test counters. Remove those counter writes in your own mission.
+
+```powershell
+cargo run --locked --manifest-path custom/scripting/Cargo.toml -- check custom/scripting/examples/beacon.lua 48 --config custom/scripting/examples/beacon.json --units custom/scripting/examples/beacon-field.json
+```
+
+### Filter command cards
+
+Enable `commands` and supply a fixed list per type. For example, `{"requires":["commands"],"commands":{"106":{"keep":[7,286,236]}}}` keeps three icons on the Command Center. IDs are decimal unit types 0–227. Up to 64 distinct icon numbers are allowed per type. An empty list hides the entire card. The game checks every requested card and icon before applying the filter once. The test report gives original rows, kept rows and distinct retained icons. Several conditional rows can use one icon. Their ordering and behavior stay native.
+
+This filters presentation. It does not remove a unit's underlying abilities or authorize commands. Test keyboard shortcuts, queued actions and any alternate cards separately. Use map technology and availability settings for gameplay restrictions.
 
 ## Test a solo script
 
@@ -299,6 +389,16 @@ With the same settings and the branch's updated Map Kit, run the [HUD check](../
 ```
 
 Both local clients opened the script and PNG, drew a texture, changed cells, agreed at frame 240 and retried at 312. The operator, both lines and the progress bar were visible in a 640 by 480 game window. The test checks log evidence. Inspect your own art at the intended display sizes. The `playtest` report includes a `script` section per player with readiness, drawing, texture and animation observations. A texture is counted as animated when the renderer sees a second cell on it.
+
+### Check gameplay and presentation together
+
+The [system exercises](../../windows/check-script-systems.ps1) use original scenarios and isolated profiles. Run `operations`, `combat`, `poses`, `cards` and `voices` individually. Add `-Offline` for checker and packaging only. `-Case targeting` is interactive. Select P2's unit, click **Mark point** and choose a ground position. The tool compares the action and selection on the two sides. Use `-Case poses -HD` to require HD rendering.
+
+```powershell
+.\windows\check-script-systems.ps1 -Case combat -Kit $kit -Client $client -TrustSha256 $hash -Install 'C:\Program Files (x86)\StarCraft'
+```
+
+The local pair checks C01 Regular, P1 and P2, at frame 480. Inspect the actual appearance and audio separately. The first credited finishing move also has a diagnostic `credit` record 64 frames later. It measures changes in the attacker's kill and score totals over that window, so use an isolated encounter.
 
 ### Test two real clicks
 

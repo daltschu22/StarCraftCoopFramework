@@ -1,7 +1,6 @@
 // Included only in the optional author kit. Read the selected client as
 // data. Only the kit's own, checked rehearsal executable may run here.
 import { spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
 import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync,
   readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -10,7 +9,8 @@ import { isDeepStrictEqual } from 'node:util'
 import { inspectArt } from './art.mjs'
 import { inspectClient } from './client.mjs'
 import { checkProjectFiles } from './repair.mjs'
-import { exportPack, fileDigest, initMod, loadPack, openPack, stageCustom } from './pack.mjs'
+import { exportPack, fileDigest, initMod, loadPack, openPack } from './pack.mjs'
+import { scriptStageHash } from './playtest.mjs'
 
 const clientMarker = 'SCMOD_SCRIPT ready api=1 units=1 hits=1 images=1 actions=1 unwind=1'
 
@@ -51,16 +51,11 @@ function variants(pack, work) {
   for (const map of pack.maps.values()) {
     for (const difficulty of ['regular', 'easy']) {
       if (!map[difficulty]) continue
-      const scratch = mkdtempSync(join(work, 'variant-'))
-      try {
-        const { file } = stageCustom(map, scratch, difficulty)
-        const hash = createHash('sha256').update(extname(file).slice(1).toLowerCase())
-          .update(readFileSync(file)).digest('hex')
-        if (result.some(row => row.mission === map.id && row.hash === hash)) {
-          throw Error('Easy and regular stage the same mission. Use distinct variants.')
-        }
-        result.push({ mission: map.id, difficulty, hash })
-      } finally { rmSync(scratch, { recursive: true, force: true, maxRetries: 4 }) }
+      const hash = scriptStageHash(map, difficulty, work)
+      if (result.some(row => row.mission === map.id && row.hash === hash)) {
+        throw Error('Easy and regular stage the same mission. Use distinct variants.')
+      }
+      result.push({ mission: map.id, difficulty, hash })
     }
   }
   return result
@@ -84,6 +79,12 @@ function rehearse(tool, source, project, options, pack, supported) {
   if (!variant) throw Error('Select a mission and difficulty available in this pack.')
   args.push('--mission', mission, '--difficulty', difficulty, '--humans', variant.slots.join(','),
     '--width', String(variant.width), '--height', String(variant.height))
+  const iscript = join(project, 'assets', 'scripts', 'iscript.bin')
+  const sdScript = join(project, 'assets', 'sd', 'scripts', 'iscript.bin')
+  if (existsSync(iscript)) args.push('--iscript', iscript)
+  if (existsSync(sdScript)) args.push('--sd-iscript', sdScript)
+  const sound = join(assets, 'sound')
+  if (existsSync(sound)) args.push('--sounds', sound)
   const data = join(assets, 'data')
   if (existsSync(data)) args.push('--data', data)
   const ui = join(assets, 'ui')
@@ -105,6 +106,7 @@ function rehearse(tool, source, project, options, pack, supported) {
     writeFileSync(entry, JSON.stringify(doc))
   }
   return { api: r.api, requires: r.requires, info: r.info, notes: r.notes.slice(-8),
+    soundFrames: r.soundFrames, soundCount: r.soundCount, commands: r.commands,
     lastFrame: r.lastFrame, images: r.images, firstWrite: r.firstWrite,
     firstUnitWrite: r.firstUnitWrite, overlayFrames: r.overlayFrames, weaponHits: r.weaponHits,
     actionsAccepted: r.actionsAccepted, actionsIgnored: r.actionsIgnored }

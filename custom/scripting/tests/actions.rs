@@ -11,7 +11,12 @@ fn script(source: &str) -> Script {
 }
 
 fn click(slot: u8, id: u16, issued: u32) -> Action {
-    Action { slot, id, issued }
+    Action {
+        slot,
+        id,
+        issued,
+        point: None,
+    }
 }
 
 #[test]

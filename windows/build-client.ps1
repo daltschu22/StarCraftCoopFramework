@@ -46,7 +46,7 @@ try {
         $scriptRoot = "$coopRoot\custom\scripting"
         $library = New-Item -ItemType Directory -Path "$stage\scripting\src" -Force
         Copy-Item -LiteralPath "$scriptRoot\Cargo.toml" -Destination "$stage\scripting"
-        foreach ($module in 'lib', 'units', 'events', 'images', 'actions', 'helpers', 'program', 'context', 'drawing', 'render') {
+        foreach ($module in 'lib', 'units', 'events', 'images', 'actions', 'helpers', 'program', 'context', 'drawing', 'render', 'orders', 'damage', 'animations', 'cards', 'sound', 'mixer') {
             Copy-Item -LiteralPath "$scriptRoot\src\$module.rs" -Destination $library.FullName
         }
         & git.exe apply --no-index --whitespace=error "$scriptRoot\client.patch"
@@ -70,6 +70,13 @@ try {
     Copy-Item -LiteralPath "$stage\LICENSE" -Destination "$output\ShieldBattery-LICENSE.txt"
     if ($Lua) {
         Copy-Item -LiteralPath "$scriptRoot\NOTICES.txt" -Destination "$output\Lua-NOTICES.txt"
+        $about = "$coopTools\about\cargo-about-0.9.3-x86_64-pc-windows-msvc\cargo-about.exe"
+        if (Test-Path -LiteralPath $about) {
+            & $about generate --locked --offline --fail -o "$output\DEPENDENCIES.txt" about.hbs
+            if ($LASTEXITCODE) { throw 'Missing notices for this Lua client build.' }
+        } else {
+            Write-Warning 'Local build only. Run windows\get-runtime.ps1 and rebuild to include dependency notices before sharing.'
+        }
     }
     $hash = (Get-FileHash -LiteralPath "$output\shieldbattery_64.dll" -Algorithm SHA256).Hash.ToLowerInvariant()
     @{client = @{api = 'snapshot-v1'; sha256 = $hash}} | ConvertTo-Json

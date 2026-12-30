@@ -31,6 +31,7 @@ pub struct Hit {
     pub target: Option<u32>,
     pub target_slot: u8,
     pub target_type: u16,
+    pub raw_hp256: u32,
     pub hp256: u32,
     pub shields256: u32,
     pub fatal: bool,
@@ -64,7 +65,7 @@ pub(super) fn bind<'s, 'e: 's>(
                     return Err(Error::runtime("Hit copy limit reached"));
                 }
                 copies.set(copies.get() + 1);
-                let row = lua.create_table_with_capacity(0, 10)?;
+                let row = lua.create_table_with_capacity(0, 11)?;
                 row.raw_set("weapon", h.weapon)?;
                 row.raw_set("source", h.source)?;
                 row.raw_set("source_slot", h.source_slot)?;
@@ -72,6 +73,7 @@ pub(super) fn bind<'s, 'e: 's>(
                 row.raw_set("target", h.target)?;
                 row.raw_set("target_slot", h.target_slot)?;
                 row.raw_set("target_type", h.target_type)?;
+                row.raw_set("raw_hp256", h.raw_hp256)?;
                 row.raw_set("hp256", h.hp256)?;
                 row.raw_set("shields256", h.shields256)?;
                 row.raw_set("fatal", h.fatal)?;

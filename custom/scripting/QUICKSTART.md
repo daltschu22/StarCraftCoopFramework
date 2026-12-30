@@ -66,6 +66,22 @@ Try a new filename and `--slot 2`. Only the first human sees the portrait. Both 
 
 For this example, put `operator.png` in `assets\scmod\ui` and `dispatch.json` in `assets\scmod\data`. Keep `palette.lua` next to `briefing.json` outside the project. Use `--lua .\examples\briefing.lua --config .\examples\briefing.json` on the script command. The kit resolves named modules and packages the data. Use `--mission C01 --difficulty easy` to rehearse an Easy map if the project has one. A missing capability requires a compatible reviewed client.
 
+## Direct units and play sound
+
+Run the point-target example using the files included with this kit.
+
+```powershell
+.\scmod-script.exe check .\examples\beacon.lua 48 --config .\examples\beacon.json --units .\examples\beacon-field.json
+```
+
+The P2 order arrives at frame 30 and sets a target of (520,360). P1's request is ignored. Change the actor and mission rules in a copy. The example writes its test results into resources. Remove those writes for your campaign.
+
+Use a JSON config alongside the source to opt in. For example, `{"requires":["orders","damage","appearance","soft-edits"]}` lets you direct units, filter damage and control their facing and elevation. For game animations also add `animations`. Keep matching animation data in `assets/scripts/iscript.bin` and any SD override. A bad table or incompatible unit can break a game. Check live results on both clients.
+
+For a voice line, add `sound` and `hud` to `requires`. Add `"sounds":["line.wav"]` at the top level of the config. Put the file in `assets/scmod/sound/`. Use `ui.only(2)`, `ui.sound("line.wav",80)` and `ui.sound_frames("line.wav")` to play a timed line for P2. A standalone check needs `--sounds PATH_TO_SOUND_FOLDER`. The kit reads the folder while building a ZIP. `ui.stop_sound("line.wav")` ends a line early.
+
+The [API reference](https://github.com/daltschu22/StarCraftModFramework/blob/feature/mod-scripting/custom/scripting/README.md) has the capability names, limits, diagnostic fixtures, rules for command cards and engine behavior.
+
 ## Test and share
 
 Use the same pack ZIP and exact reviewed game client on both PCs. Keep the DLL outside the pack with its notices. If both players already have that client, share only the new ZIP. In **Custom maps**, choose **Open file…**, then **Choose game client…**. Compare the full client hash and both pack and CO-OP codes. A changed pack gets its own save. Keep previous versions for existing campaigns.

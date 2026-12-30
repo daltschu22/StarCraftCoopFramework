@@ -6,6 +6,7 @@ use egui::{Context, Rect};
 use parking_lot::Mutex;
 use scmod_script::{Counter, Draw, ENTRY, Handles, Inputs, Script};
 
+mod audio;
 pub(crate) mod buttons;
 mod impacts;
 mod pictures;
@@ -14,7 +15,20 @@ pub(crate) use impacts::Impact;
 
 struct Mission {
     script: Script,
+    player: Option<audio::Player>,
+    sfx_ready: bool,
+    sfx_reported: bool,
+    credit: Option<Credit>,
     handles: Handles,
+}
+// A bounded observation for a playtest, never an input to mission logic.
+// Other combat can affect these totals. Test one isolated kill at a time.
+struct Credit {
+    at: u32,
+    slot: u8,
+    kind: u16,
+    kills: u32,
+    score: u32,
 }
 use std::sync::{
     Arc,
@@ -29,6 +43,7 @@ struct Display {
 }
 static OVERLAY: Mutex<Option<Display>> = Mutex::new(None);
 static PAINTED: AtomicBool = AtomicBool::new(false);
+static GRAPHICS: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn prepare(setup: &crate::app_messages::GameSetupInfo) -> bool {
     let Some(bytes) = super::asset(ENTRY.as_bytes()) else {
@@ -58,8 +73,16 @@ pub(crate) fn prepare(setup: &crate::app_messages::GameSetupInfo) -> bool {
         },
     ) {
         Ok((script, images)) => {
+            if script.needs("damage") && !crate::bw::get_bw().script_damage() {
+                error!("SCMOD_SCRIPT detail Weapon rules unavailable on this game build");
+                return false;
+            }
             pictures::prepare(images);
             *VM.lock() = Some(Mission {
+                player: (!script.sounds.is_empty()).then(audio::Player::new),
+                sfx_ready: false,
+                sfx_reported: false,
+                credit: None,
                 script,
                 handles: Handles::default(),
             });
@@ -75,7 +98,7 @@ pub(crate) fn prepare(setup: &crate::app_messages::GameSetupInfo) -> bool {
     }
 }
 
-fn counter<'a>(game: &'a mut Frame<'_>, key: Counter) -> Option<&'a mut u32> {
+fn counter(game: &mut Frame, key: Counter) -> Option<&mut u32> {
     match key {
         Counter::Minerals(p) => game.minerals(p),
         Counter::Gas(p) => game.gas(p),
@@ -83,18 +106,64 @@ fn counter<'a>(game: &'a mut Frame<'_>, key: Counter) -> Option<&'a mut u32> {
     }
 }
 
-pub(super) fn step(game: &mut Frame<'_>, array: Option<bw_dat::UnitArray>, active: UnitIterator) {
+pub(super) fn step(game: &mut Frame, array: Option<bw_dat::UnitArray>, active: UnitIterator) {
     let mut vm = VM.lock();
     let Some(mission) = vm.as_mut() else { return };
     let frame = game.number();
+    if let Some(row) = &mission.credit
+        && frame == row.at.saturating_add(64)
+        && let Some((kills, score)) = game.credit(row.slot, row.kind)
+    {
+        info!(
+            "SCMOD_SCRIPT credit frame={frame} slot={} type={} kills={} points={}",
+            row.slot,
+            row.kind,
+            kills.wrapping_sub(row.kills),
+            score.wrapping_sub(row.score)
+        );
+    }
     let events = impacts::drain(&mission.handles);
     let incoming = buttons::drain();
     let mut failure = None;
-    let batch = roster::read(&mut mission.handles, array, active).and_then(|roster| {
+    if !mission.script.commands.is_empty() {
+        let requested = std::mem::take(&mut mission.script.commands);
+        if unsafe { crate::bw::get_bw().script_cards(&requested) }.is_none() {
+            failure =
+                Some("Command card or requested icon unavailable on this game build".to_owned());
+        }
+    }
+    if mission.script.needs("animations") && mission.script.animations.is_none() {
+        mission.script.animations = unsafe { crate::bw::get_bw().script_animations() };
+        if mission.script.animations.is_none() {
+            failure = Some("Animation table unavailable on this game build".to_owned());
+        }
+    }
+    let batch = roster::read(
+        &mut mission.handles,
+        array,
+        active,
+        mission.script.animations.as_ref(),
+    )
+    .and_then(|roster| {
+        if failure.is_some() {
+            return None;
+        }
         let hits = impacts::resolved(events, &mission.handles);
+        let removable = |id| roster.removable(id);
+        let map = scmod_script::Battlefield {
+            walkable: &|x, y| unsafe { crate::bw::get_bw().script_walkable(x, y) },
+            fits: &|id, x, y| roster.fits(id, x, y),
+            removable: &removable,
+            alliances: game.alliances(),
+            selected: if mission.script.needs("selection") {
+                roster.selections()?
+            } else {
+                Default::default()
+            },
+        };
         let batch = mission
             .script
-            .step_with_inputs(
+            .step_on_map(
                 frame,
                 |key| counter(game, key).map_or(0, |v| *v),
                 Inputs {
@@ -102,15 +171,50 @@ pub(super) fn step(game: &mut Frame<'_>, array: Option<bw_dat::UnitArray>, activ
                     hits: &hits,
                     actions: &incoming,
                 },
+                &map,
             )
             .map_err(|e| {
                 failure = Some(scmod_script::diagnostic(&e));
             })
             .ok()?;
-        roster.commit(&batch.unit_writes)?;
+        if !mission.sfx_ready
+            && batch
+                .cues
+                .iter()
+                .any(|c| matches!(c, scmod_script::Cue::Game { .. }))
+        {
+            if !unsafe { crate::bw::get_bw().script_sfx_valid() } {
+                failure =
+                    Some("Game cues require the original sound table from build 13515".to_owned());
+                return None;
+            }
+            mission.sfx_ready = true;
+        }
+        if mission.credit.is_none() {
+            for (id, end) in &batch.endings {
+                if let scmod_script::Ending::Kill(Some(by)) = end {
+                    let slot = roster.snapshot.get(by)?.slot;
+                    let kind = roster.snapshot.get(id)?.kind;
+                    let (kills, score) = game.credit(slot, kind)?;
+                    mission.credit = Some(Credit {
+                        at: frame,
+                        slot,
+                        kind,
+                        kills,
+                        score,
+                    });
+                    break;
+                }
+            }
+        }
+        roster.commit(&batch)?;
+        if mission.script.needs("damage") {
+            impacts::publish(roster.rules(mission.script.damage()));
+        }
         Some(batch)
     });
     let Some(batch) = batch else {
+        impacts::publish(Default::default());
         *vm = None;
         *OVERLAY.lock() = None;
         error!("SCMOD_SCRIPT stopped at frame {frame}. Rehearse the script with scmod-script.");
@@ -128,12 +232,37 @@ pub(super) fn step(game: &mut Frame<'_>, array: Option<bw_dat::UnitArray>, activ
             *cell = value;
         }
     }
+    for cue in &batch.cues {
+        if let scmod_script::Cue::Game { id, point } = cue {
+            // SAFETY: Numeric ID checked by the shared VM. The game
+            // table was verified before any part of this tick committed.
+            unsafe {
+                crate::bw::get_bw().rollback_play_sound(
+                    u32::from(*id),
+                    1.0,
+                    point.map(|[x, y]| (x, y)),
+                    None,
+                );
+            }
+            if !mission.sfx_reported {
+                info!("SCMOD_SCRIPT cue game");
+                mission.sfx_reported = true;
+            }
+        }
+    }
+    if let Some(player) = &mut mission.player {
+        player.publish(&mission.script.sounds, &batch.cues);
+    }
     for line in batch.notes {
         info!("SCMOD_NOTE frame={frame} {line}");
     }
     for action in batch.accepted {
+        let point = action
+            .point
+            .map(|[x, y]| format!(" x={x} y={y}"))
+            .unwrap_or_default();
         info!(
-            "SCMOD_SCRIPT action slot={} id={} issued={} frame={frame}",
+            "SCMOD_SCRIPT action slot={} id={} issued={} frame={frame}{point}",
             action.slot, action.id, action.issued
         );
     }
@@ -147,6 +276,7 @@ pub(super) fn step(game: &mut Frame<'_>, array: Option<bw_dat::UnitArray>, activ
 pub(crate) fn draw(
     ctx: &Context,
     slot: u8,
+    hd: bool,
     view: scmod_script::render::View,
     visible: impl Fn(i32, i32) -> bool,
     available: impl Fn(Rect) -> bool,
@@ -161,12 +291,17 @@ pub(crate) fn draw(
         slot,
         view,
         visible,
-        available,
+        &available,
         pictures::texture,
     );
     if !PAINTED.swap(true, Ordering::Relaxed) {
         info!("SCMOD_SCRIPT painted {} commands", commands.len());
     }
-    let click = buttons::click(ctx, slot, frame, &targets);
-    (targets.into_iter().map(|(_, r)| r).collect(), click)
+    if frame >= 96 && !GRAPHICS.swap(true, Ordering::Relaxed) {
+        info!(
+            "SCMOD_SCRIPT graphics {}",
+            if hd { "hd" } else { "classic" }
+        );
+    }
+    buttons::click(ctx, slot, frame, &targets, view, available)
 }

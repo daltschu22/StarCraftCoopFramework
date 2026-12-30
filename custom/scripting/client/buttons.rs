@@ -3,13 +3,16 @@
 //! the multiplayer turn receiver, never an overlay or a local chat message,
 //! can put a request in PENDING.
 use crate::bw::commands;
-use egui::{Context, Event, PointerButton, Rect};
+use egui::{Context, Rect};
 use parking_lot::Mutex;
-use scmod_script::{ACTION_PREFIX, Action};
+use scmod_script::{
+    ACTION_PREFIX, Action, POINT_PREFIX,
+    render::{Button, Pointer, View},
+};
 use std::{borrow::Cow, cell::Cell, mem::take};
 
 static PENDING: Mutex<Vec<Action>> = Mutex::new(Vec::new());
-static PRESSED: Mutex<Option<Action>> = Mutex::new(None);
+static POINTER: Mutex<Pointer> = Mutex::new(Pointer::new());
 thread_local! {
     static LOCAL_MESSAGE: Cell<bool> = const { Cell::new(false) };
 }
@@ -37,7 +40,8 @@ pub(crate) fn receive<'a>(data: &'a [u8], lengths: &[u32], player: u32) -> Cow<'
         let pos = end;
         end += record.len();
         if let [commands::id::CHAT, sender, field @ ..] = record
-            && field.starts_with(ACTION_PREFIX.as_bytes())
+            && (field.starts_with(ACTION_PREFIX.as_bytes())
+                || field.starts_with(POINT_PREFIX.as_bytes()))
         {
             output.extend_from_slice(&data[start..pos]);
             start = end;
@@ -63,54 +67,44 @@ pub(super) fn drain() -> Vec<Action> {
     take(&mut *PENDING.lock())
 }
 
-/// Only registered button rectangles capture mouse presses. The most
-/// recently drawn button wins where two buttons overlap.
+// While choosing a point, capture the next click before it becomes a
+// normal map command. Resolve its position using the current frame's view.
 pub(super) fn click(
     ctx: &Context,
     slot: u8,
     frame: u32,
-    buttons: &[(u16, Rect)],
-) -> Option<String> {
-    let mut down = PRESSED.lock();
-    if down.is_some_and(|a| a.slot != slot || !buttons.iter().any(|b| b.0 == a.id)) {
-        *down = None;
-    }
-    ctx.input(|input| {
-        let mut request = None;
-        for event in &input.events {
-            match *event {
-                Event::PointerButton {
-                    pos,
-                    button: PointerButton::Primary,
-                    pressed,
-                    ..
-                } => {
-                    let button = buttons
-                        .iter()
-                        .rev()
-                        .find(|(_, rect)| rect.contains(pos))
-                        .map(|b| b.0);
-                    if pressed {
-                        *down = button.map(|id| Action {
-                            id,
-                            slot,
-                            issued: frame,
-                        });
-                    } else if let Some(action) = down.take()
-                        && button == Some(action.id)
-                        && request.is_none()
-                    {
-                        request = Some(action.message());
-                    }
-                }
-                Event::WindowFocused(false) | Event::PointerGone => *down = None,
-                _ => {}
-            }
+    buttons: &[Button],
+    view: View,
+    available: impl Fn(Rect) -> bool,
+) -> (Vec<Rect>, Option<String>) {
+    let mut pointer = POINTER.lock();
+    let request =
+        ctx.input(|input| pointer.update(slot, frame, buttons, view, &input.events, available));
+    let mut rects: Vec<_> = buttons.iter().map(|b| b.rect).collect();
+    if pointer.targeting() {
+        rects.push(view.screen);
+        if let Some(p) = ctx.input(|i| i.pointer.hover_pos()) {
+            let paint = ctx.layer_painter(egui::LayerId::new(
+                egui::Order::Foreground,
+                "scmod-target".into(),
+            ));
+            let color = if view.ground(p).is_some() {
+                egui::Color32::from_rgb(103, 235, 206)
+            } else {
+                egui::Color32::from_rgb(255, 127, 102)
+            };
+            paint.circle_stroke(p, 12., egui::Stroke::new(2., color));
+            paint.circle_filled(p, 2., color);
         }
-        request
-    })
+    }
+    (rects, request.map(|a| a.message()))
 }
-
+pub(crate) fn escape() -> bool {
+    let mut pointer = POINTER.lock();
+    let active = pointer.targeting();
+    pointer.cancel();
+    active
+}
 pub(crate) fn cancel_click() {
-    *PRESSED.lock() = None;
+    POINTER.lock().cancel()
 }

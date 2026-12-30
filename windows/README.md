@@ -27,6 +27,8 @@ The [map kit guide](../custom/AGENTS.md) ships beside `coop-pack.exe`. The [prev
 
 ### Build the Script Kit
 
+Use `windows\get-runtime.ps1` to prepare the pinned notice generator before sharing an optional client. `build-client.ps1 -Lua` includes `DEPENDENCIES.txt` when the generator is installed. Keep it with the framework, ShieldBattery and Lua notices. The [system exercises](check-script-systems.ps1) cover unit orders, damage, poses, command cards, audio and targeted orders in the [API guide](../custom/scripting/README.md#check-gameplay-and-presentation-together).
+
 For the optional [Lua preview](../custom/scripting/README.md), install the Rust and C++ build tools listed below. Use PowerShell 7.3 or later. The build includes a standalone rehearsal tool, scripts, a sample portrait and notices. It leaves the normal Map Kit and launcher unchanged. The offline check uses Node 24 and Python 3 to drive the extracted kit. The kit itself provides its own runtime. Select a Lua DLL built with `build-client.ps1 -Lua`. This check reads the DLL without starting it. The scripting builds remap Rust source paths. The check also flags Windows user profile paths embedded in the client or script checker.
 
 ```powershell

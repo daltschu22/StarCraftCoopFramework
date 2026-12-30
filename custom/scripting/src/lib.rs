@@ -17,23 +17,35 @@ use std::sync::{
     atomic::{AtomicU32, Ordering},
 };
 
+mod cards;
+pub use cards::{Card, Cards};
 mod actions;
+mod animations;
+pub use animations::{Animations, ISCRIPT, ISCRIPT_SD, Pose};
 mod context;
+mod damage;
+pub use damage::DamageRules;
 mod drawing;
 pub mod render;
 pub use context::{Context, Variant};
 pub use drawing::{Align, Anchor, Mark, Point};
 mod helpers;
 mod program;
-pub use actions::{ACTION_PREFIX, Action};
+pub use actions::{ACTION_PREFIX, Action, POINT_PREFIX};
 pub use program::{
     CAPABILITIES, DATA_PREFIX, MAX_FILE, MAX_PROGRAM, asset_name, clean_line, diagnostic,
 };
 mod events;
 mod images;
 pub use images::{IMAGE_PREFIX, Images, MAX_IMAGE_BYTES, MAX_IMAGES, Pixels, image_name};
+mod mixer;
+mod orders;
+pub use mixer::{MIX_RATE, Mixer};
+mod sound;
+pub use sound::{Clip, Cue, MAX_SOUND_BYTES, SOUND_PREFIX, Sounds};
 mod units;
 pub use events::{Hit, Inputs, MAX_HITS};
+pub use orders::{Battlefield, Command, Ending, Order, Spawn, creatable};
 pub use units::{Handles, UnitEdit, UnitState, Units};
 
 pub const ENTRY: &str = "scmod/script.json";
@@ -58,7 +70,11 @@ pub struct Document {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub data: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sounds: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub variants: Vec<Variant>,
+    #[serde(default, skip_serializing_if = "Cards::is_empty")]
+    pub commands: Cards,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
@@ -88,6 +104,7 @@ pub enum Draw {
     },
     Button {
         id: u16,
+        target: bool,
         label: String,
         x: i32,
         y: i32,
@@ -132,6 +149,12 @@ pub enum Draw {
 
 #[derive(Default, Debug, PartialEq)]
 pub struct Effects {
+    pub cues: Vec<Cue>,
+    damage: DamageRules,
+    pub orders: BTreeMap<u32, Command>,
+    pub moves: BTreeMap<u32, (i16, i16)>,
+    pub spawns: Vec<Spawn>,
+    pub endings: BTreeMap<u32, Ending>,
     expanded: bool,
     text_bytes: usize,
     owner: Option<u8>,
@@ -196,6 +219,10 @@ impl Effects {
 }
 
 pub struct Script {
+    pub sounds: Sounds,
+    pub commands: Cards,
+    pub animations: Option<Animations>,
+    damage: DamageRules,
     info: Context,
     variants: Vec<Variant>,
     requires: Vec<String>,
@@ -225,8 +252,28 @@ impl Script {
         }
         let doc: Document = serde_json::from_slice(bytes).map_err(Error::external)?;
         doc.validate(bytes.len())?;
+        let animations = if doc.needs("animations") {
+            let hd = lookup(ISCRIPT);
+            let sd = lookup(ISCRIPT_SD);
+            if let Some(sd) = sd
+                && hd.as_ref().map(|b| b.as_ref()) != Some(sd.as_ref())
+            {
+                return Err(Error::runtime(
+                    "Use matching scripts/iscript.bin and sd/scripts/iscript.bin",
+                ));
+            }
+            hd.as_ref()
+                .map(|b| Animations::parse(b.as_ref()))
+                .transpose()?
+        } else {
+            None
+        };
+        if !doc.needs("sound") && !doc.sounds.is_empty() {
+            return Err(Error::runtime("Enable sound to declare audio files"));
+        }
         let modules = doc.needs("modules");
         let basic = doc.needs("helpers");
+        let sounds = sound::load(doc.sounds, &mut lookup)?;
         let data = program::data(doc.data, &mut lookup)?;
         let images = images::load(doc.images, lookup)?;
         let sizes = images.iter().map(|(k, v)| (k.clone(), v.size)).collect();
@@ -262,11 +309,15 @@ impl Script {
             .eval()?;
         Ok((
             Self {
+                damage: DamageRules::default(),
+                animations,
                 info: Context::default(),
+                commands: doc.commands,
                 variants: doc.variants,
                 requires: doc.requires,
                 logs: std::cell::Cell::new(0),
                 data,
+                sounds,
                 work,
                 sizes,
                 controls: actions::Controls::default(),
@@ -301,6 +352,15 @@ impl Script {
         read: impl FnMut(Counter) -> u32,
         inputs: Inputs<'_>,
     ) -> Result<Effects> {
+        self.step_on_map(frame, read, inputs, &Battlefield::default())
+    }
+    pub fn step_on_map(
+        &mut self,
+        frame: u32,
+        read: impl FnMut(Counter) -> u32,
+        inputs: Inputs<'_>,
+        map: &Battlefield<'_>,
+    ) -> Result<Effects> {
         if self.failed || self.last.is_some_and(|last| frame <= last) {
             return Err(Error::runtime(
                 "Expected a healthy script and increasing frames",
@@ -309,7 +369,7 @@ impl Script {
         self.failed = true;
         self.work.reset();
         self.budget.store(BUDGET, Ordering::Relaxed);
-        let accepted = self.controls.accept(frame, inputs.actions);
+        let accepted = self.controls.accept(frame, inputs.actions, &self.info);
         let effects = RefCell::new(Effects {
             expanded: self.needs("hud") || self.needs("world"),
             ..Default::default()
@@ -334,6 +394,27 @@ impl Script {
             }
             program::bind(scope, &game, &self.data, &self.logs, &effects)?;
             units::bind(scope, &game, inputs.units, &effects, needs("soft-edits"))?;
+            if needs("orders") || needs("selection") {
+                orders::reads(scope, &game, &self.info, map, needs("selection"))?;
+            }
+            if needs("orders") {
+                orders::bind(scope, &game, &self.info, map, inputs.units, &effects)?
+            }
+            if needs("appearance") {
+                orders::looks(scope, &game, inputs.units, &effects)?
+            }
+            if needs("animations") {
+                animations::bind(
+                    scope,
+                    &game,
+                    inputs.units,
+                    self.animations.as_ref(),
+                    &effects,
+                )?
+            }
+            if needs("damage") {
+                damage::bind(scope, &game, inputs.units, &effects)?
+            }
             events::bind(scope, &game, inputs.hits)?;
             for (name, field) in [
                 ("minerals", Counter::Minerals as fn(u8) -> Counter),
@@ -366,6 +447,9 @@ impl Script {
             )?;
 
             let ui = self.lua.create_table()?;
+            if needs("sound") {
+                sound::bind(scope, &game, &ui, &self.info, &self.sounds, &effects)?
+            }
             if needs("hud") {
                 drawing::hud(scope, &ui, &effects)?
             }
@@ -373,7 +457,7 @@ impl Script {
                 drawing::world(&self.lua, scope, &ui, &self.sizes, &effects)?
             }
             images::bind(scope, &ui, &self.sizes, &effects, needs("hud"))?;
-            actions::bind(scope, &game, &ui, &accepted, &effects)?;
+            actions::bind(scope, &game, &ui, &accepted, &effects, needs("targeting"))?;
             ui.set(
                 "rect",
                 scope.create_function(|_, (x, y, w, h, c)| {
@@ -423,9 +507,10 @@ impl Script {
             )?;
             self.tick.call::<()>((frame, game, ui))
         })?;
+        let mut result = effects.into_inner();
+        self.damage.commit(&result.damage, inputs.units)?;
         self.last = Some(frame);
         self.failed = false;
-        let mut result = effects.into_inner();
         result.accepted = accepted;
         self.controls.publish(frame, &result.overlay);
         Ok(result)

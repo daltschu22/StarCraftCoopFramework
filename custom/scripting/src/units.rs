@@ -50,6 +50,26 @@ pub struct UnitState {
     pub hp: u32,
     pub max_hp: u32,
     #[serde(default)]
+    pub hp256: u32,
+    #[serde(default)]
+    pub facing: u8,
+    #[serde(default)]
+    pub target: Option<u32>,
+    #[serde(default)]
+    pub target_x: i16,
+    #[serde(default)]
+    pub target_y: i16,
+    #[serde(default)]
+    pub animation: u8,
+    #[serde(default)]
+    pub script: Option<u16>,
+    #[serde(default)]
+    pub lift: i8,
+    #[serde(default)]
+    pub layer: u8,
+    #[serde(default)]
+    pub kills: u8,
+    #[serde(default)]
     pub shields: u32,
     #[serde(default)]
     pub max_shields: u32,
@@ -75,6 +95,11 @@ pub struct UnitState {
 
 #[derive(Default, Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct UnitEdit {
+    pub pose: Option<super::Pose>,
+    pub energy: Option<u16>,
+    pub facing: Option<u8>,
+    pub lift: Option<u8>,
+    pub layer: Option<u8>,
     pub hp: Option<u32>,
     pub shields: Option<u32>,
     pub stun_ticks: u8,
@@ -83,7 +108,23 @@ pub struct UnitEdit {
 
 impl UnitEdit {
     pub fn apply(self, u: &mut UnitState) {
+        if let Some(pose) = self.pose {
+            u.animation = pose.animation
+        }
+        if let Some(v) = self.energy {
+            u.energy = v
+        }
+        if let Some(v) = self.facing {
+            u.facing = v
+        }
+        if let Some(v) = self.lift {
+            u.lift = v as i8
+        }
+        if let Some(v) = self.layer {
+            u.layer = v
+        }
         if let Some(hp) = self.hp {
+            u.hp256 = hp * 256;
             u.hp = hp
         }
         if let Some(shields) = self.shields {
@@ -95,7 +136,7 @@ impl UnitEdit {
     }
 }
 
-fn id(v: Value) -> Result<u32> {
+pub(super) fn id(v: Value) -> Result<u32> {
     Ok(number(v, 1, u32::MAX.into(), "unit handle")? as u32)
 }
 
@@ -122,9 +163,12 @@ pub(super) fn bind<'s, 'e: 's>(
             } else {
                 Some(number(kind, 0, 227, "unit type")? as u16)
             };
+            let effects = effects.borrow();
             lua.create_sequence_from(units.iter().filter_map(|(id, u)| {
-                (player.is_none_or(|p| p == u.slot) && kind.is_none_or(|t| t == u.kind))
-                    .then_some(*id)
+                (player.is_none_or(|p| p == u.slot)
+                    && kind.is_none_or(|t| t == u.kind)
+                    && !effects.endings.contains_key(id))
+                .then_some(*id)
             }))
         })?,
     )?;
@@ -140,10 +184,30 @@ pub(super) fn bind<'s, 'e: 's>(
             let Some(mut u) = units.get(&handle).copied() else {
                 return Ok(None);
             };
-            if let Some(edit) = effects.borrow().unit_writes.get(&handle) {
+            let effects = effects.borrow();
+            if effects.endings.contains_key(&handle) {
+                return Ok(None);
+            }
+            if let Some(edit) = effects.unit_writes.get(&handle) {
                 edit.apply(&mut u)
             }
-            let t = lua.create_table_with_capacity(0, 17)?;
+            let t = lua.create_table_with_capacity(0, 27)?;
+            t.set(
+                "hp256",
+                if u.hp256 == 0 {
+                    u.hp.saturating_mul(256)
+                } else {
+                    u.hp256
+                },
+            )?;
+            t.set("target", u.target)?;
+            t.set("target_x", u.target_x)?;
+            t.set("target_y", u.target_y)?;
+            t.set("facing", u.facing)?;
+            t.set("lift", u.lift)?;
+            t.set("layer", u.layer)?;
+            t.set("animation", u.animation)?;
+            t.set("kills", u.kills)?;
             t.set("id", handle)?;
             t.set("slot", u.slot)?;
             t.set("type", u.kind)?;
@@ -177,11 +241,13 @@ pub(super) fn bind<'s, 'e: 's>(
                         _ => (1, 255),
                     };
                     number(v.clone(), lo, hi, "unit edit")?;
-                    if units.get(&handle).is_none_or(|unit| {
-                        unit.invincible
-                            || (name == "set_shields" && unit.max_shields == 0)
-                            || (name == "stun" && unit.building)
-                    }) {
+                    if effects.borrow().endings.contains_key(&handle)
+                        || units.get(&handle).is_none_or(|unit| {
+                            unit.invincible
+                                || (name == "set_shields" && unit.max_shields == 0)
+                                || (name == "stun" && unit.building)
+                        })
+                    {
                         return Ok(mlua::MultiValue::from_vec(vec![Value::Boolean(false)]));
                     }
                 }
@@ -192,6 +258,9 @@ pub(super) fn bind<'s, 'e: 's>(
                     return Err(Error::runtime("Cannot change an invincible unit"));
                 }
                 let mut pending = effects.borrow_mut();
+                if pending.endings.contains_key(&handle) {
+                    return Err(Error::runtime("Inactive unit handle"));
+                }
                 let writes = &mut pending.unit_writes;
                 if writes.len() >= MAX_WRITES && !writes.contains_key(&handle) {
                     return Err(Error::runtime("Too many unit changes in one frame"));

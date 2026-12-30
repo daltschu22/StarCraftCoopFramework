@@ -1,6 +1,7 @@
 //! Offline script rehearsal. No game, remote service or native client needed.
 mod config;
 mod preview;
+mod simulation;
 use scmod_script::{
     Action, Context, Counter, DATA_PREFIX, Hit, IMAGE_PREFIX, Inputs, MAX_FILE, MAX_IMAGE_BYTES,
     MAX_IMAGES, Script, UnitState, Units, diagnostic, image_name,
@@ -14,6 +15,12 @@ use std::path::Path;
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Fixture {
+    #[serde(default)]
+    blocked: Vec<[i16; 2]>,
+    #[serde(default)]
+    allies: Vec<[u8; 2]>,
+    #[serde(default)]
+    selected: BTreeMap<u8, Vec<u32>>,
     #[serde(default)]
     units: Vec<UnitState>,
     #[serde(default)]
@@ -41,10 +48,15 @@ struct Delivery {
     slot: u8,
     id: u16,
     issued: u32,
+    x: Option<u16>,
+    y: Option<u16>,
 }
 
 #[derive(Default)]
 struct Rehearsal {
+    blocked: std::collections::BTreeSet<(i16, i16)>,
+    allies: Vec<[u8; 2]>,
+    selected: BTreeMap<u8, Vec<u32>>,
     counters: BTreeMap<Counter, u32>,
     units: Units,
     changes: Vec<Change>,
@@ -57,25 +69,38 @@ struct Change {
     frame: u32,
     id: u32,
     hp: Option<u32>,
+    raw_hp256: Option<u32>,
     shields: Option<u32>,
     weapon: Option<u8>,
     source: Option<u32>,
 }
 
 impl Change {
-    fn apply(&self, units: &mut Units, hits: &mut Vec<Hit>) -> Result<(), &'static str> {
+    fn apply(
+        &self,
+        units: &mut Units,
+        hits: &mut Vec<Hit>,
+        rules: &scmod_script::DamageRules,
+    ) -> Result<(), &'static str> {
         let u = *units
             .get(&self.id)
             .ok_or("A fixture change targets a removed unit")?;
-        let hp = self.hp.unwrap_or(u.hp);
+        let mut hp256 = self.hp.map_or(u.hp256, |v| v * 256);
         let shields = self.shields.unwrap_or(u.shields);
         if let (Some(weapon), Some(id)) = (self.weapon, self.source) {
             let attacker = units
                 .get(&id)
                 .ok_or("A fixture hit uses a removed attacker")?;
-            if hp > u.hp || shields > u.shields || (hp == u.hp && shields == u.shields) {
+            let raw = self
+                .raw_hp256
+                .unwrap_or_else(|| u.hp256.saturating_sub(hp256));
+            if hp256 > u.hp256 || shields > u.shields || (raw == 0 && shields == u.shields) {
                 return Err("Fixture hits must reduce HP or shields without healing");
             }
+            let loss = rules
+                .adjust(u.kind, weapon, self.id, u.hp256, raw)
+                .min(u.hp256);
+            hp256 = u.hp256 - loss;
             hits.push(Hit {
                 weapon,
                 source: Some(id),
@@ -84,15 +109,24 @@ impl Change {
                 target: Some(self.id),
                 target_slot: u.slot,
                 target_type: u.kind,
-                hp256: (u.hp - hp) * 256,
+                raw_hp256: raw,
+                hp256: loss,
                 shields256: (u.shields - shields) * 256,
-                fatal: hp == 0,
+                fatal: hp256 == 0,
             });
         }
-        if hp == 0 {
+        if hp256 == 0 {
             units.remove(&self.id);
         } else {
-            units.insert(self.id, UnitState { hp, shields, ..u });
+            units.insert(
+                self.id,
+                UnitState {
+                    hp: hp256.div_ceil(256),
+                    hp256,
+                    shields,
+                    ..u
+                },
+            );
         }
         Ok(())
     }
@@ -105,6 +139,9 @@ fn read_units(path: &str) -> Result<Rehearsal, Box<dyn std::error::Error>> {
         return Err("Unit fixture exceeds 256 KiB".into());
     }
     let Fixture {
+        blocked,
+        allies,
+        selected,
         units,
         mut changes,
         mut actions,
@@ -121,16 +158,27 @@ fn read_units(path: &str) -> Result<Rehearsal, Box<dyn std::error::Error>> {
         }
         counters.insert(Counter::Gas(row.slot), row.gas);
     }
-    if (units.is_empty() && actions.is_empty() && counters.is_empty()) || units.len() > 1700 {
+    if (units.is_empty()
+        && actions.is_empty()
+        && counters.is_empty()
+        && blocked.is_empty()
+        && allies.is_empty())
+        || units.len() > 1700
+    {
         return Err("Provide initial resources, actions or 1 to 1700 units".into());
     }
     let mut result = Units::new();
-    for (i, u) in units.into_iter().enumerate() {
+    for (i, mut u) in units.into_iter().enumerate() {
+        if u.hp256 == 0 {
+            u.hp256 = u.hp.saturating_mul(256)
+        }
         if !(1..=8).contains(&u.slot)
             || u.kind > 227
             || u.hp == 0
             || u.hp > u.max_hp
             || u.max_hp > 8_388_607
+            || u.hp256.div_ceil(256) != u.hp
+            || u.animation > 27
             || u.shields > u.max_shields
             || u.max_shields > 65535
             || u.energy > 255
@@ -144,7 +192,9 @@ fn read_units(path: &str) -> Result<Rehearsal, Box<dyn std::error::Error>> {
             || result.get(&c.id).is_none_or(|u| {
                 c.hp.is_some_and(|v| v > u.max_hp) || c.shields.is_some_and(|v| v > u.max_shields)
             })
-            || (c.hp.is_none() && c.shields.is_none())
+            || (c.hp.is_none() && c.shields.is_none() && c.raw_hp256.is_none())
+            || c.raw_hp256
+                .is_some_and(|v| v > i32::MAX as u32 || c.hp.is_some() || c.weapon.is_none())
             || c.source.is_some() != c.weapon.is_some()
             || c.source.is_some_and(|id| !result.contains_key(&id))
             || c.weapon.is_some_and(|id| id >= 130)
@@ -153,14 +203,31 @@ fn read_units(path: &str) -> Result<Rehearsal, Box<dyn std::error::Error>> {
         }
     }
     changes.sort_by_key(|c| c.frame);
-    if actions
-        .iter()
-        .any(|a| a.frame > 14400 || a.id == 0 || !(1..=8).contains(&a.slot) || a.issued >= a.frame)
-    {
+    if actions.iter().any(|a| {
+        a.frame > 14400
+            || a.id == 0
+            || !(1..=8).contains(&a.slot)
+            || a.issued >= a.frame
+            || a.x.is_some() != a.y.is_some()
+    }) {
         return Err("Use a valid slot, button ID and issue frame before delivery".into());
     }
     actions.sort_by_key(|a| a.frame);
+    if blocked.iter().flatten().any(|v| !(0..8192).contains(v))
+        || allies.iter().flatten().any(|v| !(1..=8).contains(v))
+        || selected.iter().any(|(p, ids)| {
+            !(1..=8).contains(p) || ids.len() > 12 || ids.iter().any(|v| !result.contains_key(v))
+        })
+        || result
+            .values()
+            .any(|u| u.target.is_some_and(|k| !result.contains_key(&k)))
+    {
+        return Err("Invalid fixture terrain, alliance, selection or target".into());
+    }
     Ok(Rehearsal {
+        blocked: blocked.into_iter().map(|[x, y]| (x / 8, y / 8)).collect(),
+        allies,
+        selected,
         counters,
         units: result,
         changes,
@@ -196,6 +263,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = args.as_slice();
     let (mut fixture, mut folder) = (None, None);
     let (mut config, mut data) = (None, None);
+    let mut sounds = None;
+    let (mut iscript, mut sd_iscript) = (None, None);
     let mut info = Context::default();
     let mut preview = preview::Preview::default();
     let mut seen = std::collections::BTreeSet::new();
@@ -211,6 +280,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "--images" if folder.is_none() => folder = Some(Path::new(value)),
             "--config" => config = Some(Path::new(value)),
             "--data" => data = Some(Path::new(value)),
+            "--sounds" => sounds = Some(Path::new(value)),
+            "--iscript" => iscript = Some(config::read(Path::new(value), 65536)?),
+            "--sd-iscript" => sd_iscript = Some(config::read(Path::new(value), 65536)?),
             "--mission" => info.mission = value.clone(),
             "--difficulty" => info.difficulty = value.clone(),
             "--humans" => {
@@ -230,6 +302,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         args = rest;
     }
     let Rehearsal {
+        blocked,
+        allies,
+        selected,
         mut counters,
         mut units,
         changes,
@@ -251,8 +326,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     doc.images = folder.map(image_files).transpose()?.unwrap_or_default();
     let bytes = serde_json::to_vec(&doc)?;
     let (mut script, images) = Script::load_with_assets(&bytes, |key| {
+        if key == scmod_script::ISCRIPT {
+            return iscript.take();
+        }
+        if key == scmod_script::ISCRIPT_SD {
+            return sd_iscript.take();
+        }
         let (base, name, limit) = if let Some(name) = key.strip_prefix(IMAGE_PREFIX) {
             (folder?, name, MAX_IMAGE_BYTES)
+        } else if let Some(name) = key.strip_prefix(scmod_script::SOUND_PREFIX) {
+            (sounds?, name, scmod_script::MAX_SOUND_BYTES)
         } else {
             (data?, key.strip_prefix(DATA_PREFIX)?, MAX_FILE)
         };
@@ -278,10 +361,33 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let mut drawn = 0;
     let mut first_write = None;
-    let mut first_unit_write = None;
+    let mut simulation = simulation::Simulation::new(&units);
+    let walkable = |x: i16, y: i16| !blocked.contains(&(x / 8, y / 8));
+    let mut map = scmod_script::Battlefield {
+        walkable: &walkable,
+        ..Default::default()
+    };
+    for a in &info.humans {
+        for b in &info.humans {
+            map.alliances[(a - 1) as usize][(b - 1) as usize] = 1;
+        }
+    }
+    for [a, b] in allies {
+        map.alliances[(a - 1) as usize][(b - 1) as usize] = 1
+    }
+    for (p, ids) in selected {
+        map.selected[(p - 1) as usize] = ids
+    }
     let mut first_overlay = None;
     let mut hit_count = 0;
     let mut notes = Vec::new();
+    let durations = script
+        .sounds
+        .iter()
+        .map(|(k, clip)| (k.clone(), clip.frames))
+        .collect::<BTreeMap<_, _>>();
+    let mut cues = Vec::new();
+    let mut cue_count = 0;
     let mut changes = changes.into_iter().peekable();
     for frame in 0..=stop {
         // Fixtures hold positions fixed. Approximate status ticks from
@@ -297,7 +403,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         let mut hits = vec![];
         while let Some(c) = changes.next_if(|c| c.frame == frame) {
-            c.apply(&mut units, &mut hits)
+            c.apply(&mut units, &mut hits, script.damage())
                 .map_err(|e| format!("Frame {frame} failed: {e}"))?;
         }
         hit_count += hits.len();
@@ -307,11 +413,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 slot: a.slot,
                 id: a.id,
                 issued: a.issued,
+                point: a.x.zip(a.y).map(|(x, y)| [x, y]),
             });
         }
         submitted += incoming.len();
+        for row in &mut map.selected {
+            row.retain(|id| units.contains_key(id))
+        }
         let effects = script
-            .step_with_inputs(
+            .step_on_map(
                 frame,
                 |key| *counters.get(&key).unwrap_or(&0),
                 Inputs {
@@ -319,18 +429,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     hits: &hits,
                     actions: &incoming,
                 },
+                &map,
             )
             .map_err(|e| format!("Frame {frame} failed: {}", diagnostic(&e)))?;
         accepted += effects.accepted.len();
+        simulation.apply(frame, &effects, &mut units, &mut counters)?;
         if frame == stop {
             preview.render(&info, &images, &effects.overlay)?
         }
+        cue_count += effects.cues.len();
+        for cue in effects.cues.into_iter().take(256 - cues.len()) {
+            cues.push(json!({"frame":frame,"cue":cue}));
+        }
         for line in effects.notes {
             notes.push(json!({"frame":frame,"text":line}))
-        }
-        for (id, change) in effects.unit_writes {
-            first_unit_write.get_or_insert(frame);
-            change.apply(units.get_mut(&id).ok_or("Invalid unit handle")?);
         }
         if !effects.writes.is_empty() {
             first_write.get_or_insert(frame);
@@ -359,9 +471,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "{}",
         json!({
             "api": 1, "lastFrame": stop, "initialCounters": initial, "images": sizes,
-            "requires":doc.requires,"notes":notes,"info":info,"draw":preview.path,
-            "firstWrite": first_write, "counters": values, "firstUnitWrite": first_unit_write,
+            "requires":doc.requires,"commands":doc.commands,"notes":notes,"info":info,"draw":preview.path,
+            "firstWrite": first_write, "counters": values, "firstUnitWrite": simulation.first,
+            "unitEvents":simulation.events,"unitEventCount":simulation.count,
             "units": units, "overlayFrames": drawn, "firstOverlay": first_overlay,
+            "soundFrames":durations,"soundEvents":cues,"soundCount":cue_count,
             "weaponHits": hit_count, "actionsAccepted": accepted,
             "actionsIgnored": submitted - accepted, "output": output
         })

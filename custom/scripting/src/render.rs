@@ -85,7 +85,7 @@ pub fn paint(
     visible: impl Fn(i32, i32) -> bool,
     available: impl Fn(Rect) -> bool,
     mut texture: impl FnMut(&Context, &str, u32, u32, u32) -> Option<(TextureId, Rect)>,
-) -> Vec<(u16, Rect)> {
+) -> Vec<Button> {
     let mut targets = vec![];
     let screen = view.screen;
     let hover = ctx.input(|i| i.pointer.hover_pos());
@@ -218,6 +218,7 @@ pub fn paint(
             }
             Draw::Button {
                 id,
+                target,
                 ref label,
                 x,
                 y,
@@ -254,7 +255,7 @@ pub fn paint(
                         egui::StrokeKind::Inside,
                     );
                 }
-                targets.push((id, rect));
+                targets.push(Button { id, rect, target });
             }
             Draw::Image {
                 ref name,
@@ -314,4 +315,120 @@ pub fn paint(
         }
     }
     targets
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Button {
+    pub id: u16,
+    pub rect: Rect,
+    pub target: bool,
+}
+
+/// Local input mode. A cancelled click emits no turn command. The receiver
+/// still checks ownership, age, coordinates and the last committed buttons.
+#[derive(Default)]
+pub struct Pointer {
+    down: Option<(crate::Action, bool)>,
+    aiming: Option<crate::Action>,
+}
+impl Pointer {
+    pub const fn new() -> Self {
+        Self {
+            down: None,
+            aiming: None,
+        }
+    }
+    pub fn targeting(&self) -> bool {
+        self.aiming.is_some()
+    }
+    pub fn cancel(&mut self) {
+        *self = Self::new()
+    }
+    pub fn update(
+        &mut self,
+        slot: u8,
+        frame: u32,
+        buttons: &[Button],
+        view: View,
+        events: &[egui::Event],
+        available: impl Fn(Rect) -> bool,
+    ) -> Option<crate::Action> {
+        let active = |a: crate::Action, target: bool| {
+            a.slot == slot
+                && frame.saturating_sub(a.issued) <= 240
+                && buttons.iter().any(|b| b.id == a.id && b.target == target)
+        };
+        if self.down.is_some_and(|(a, t)| !active(a, t))
+            || self.aiming.is_some_and(|a| !active(a, true))
+        {
+            self.cancel();
+        }
+        for event in events {
+            use egui::{Event, PointerButton};
+            match *event {
+                Event::PointerButton {
+                    pos,
+                    button: PointerButton::Primary,
+                    pressed,
+                    ..
+                } => {
+                    let button = buttons.iter().rev().find(|b| b.rect.contains(pos));
+                    if pressed {
+                        if let Some(b) = button {
+                            self.aiming = None;
+                            self.down = Some((
+                                crate::Action {
+                                    id: b.id,
+                                    slot,
+                                    issued: frame,
+                                    point: None,
+                                },
+                                b.target,
+                            ));
+                        } else if let Some(mut a) = self.aiming {
+                            if let Some(point) = view.ground(pos)
+                                && available(Rect::from_center_size(pos, vec2(1., 1.)))
+                            {
+                                a.point = Some(point);
+                                a.issued = frame;
+                                self.down = Some((a, true));
+                            } else {
+                                self.cancel()
+                            }
+                        }
+                    } else if let Some((a, target)) = self.down.take() {
+                        if a.point.is_some() {
+                            self.aiming = None;
+                            if button.is_none()
+                                && view.ground(pos).is_some()
+                                && available(Rect::from_center_size(pos, vec2(1., 1.)))
+                            {
+                                return Some(a);
+                            }
+                        } else if button.is_some_and(|b| b.id == a.id && b.target == target) {
+                            if target {
+                                self.aiming = Some(a)
+                            } else {
+                                return Some(a);
+                            }
+                        }
+                    }
+                }
+                Event::PointerButton {
+                    button: PointerButton::Secondary,
+                    pressed: true,
+                    ..
+                }
+                | Event::Key {
+                    key: egui::Key::Escape,
+                    pressed: true,
+                    ..
+                }
+                | Event::WindowFocused(false)
+                | Event::PointerGone => self.cancel(),
+                _ => {}
+            }
+        }
+        None
+    }
 }

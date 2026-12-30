@@ -13,7 +13,8 @@ import zipfile
 
 root = Path(__file__).resolve().parents[1]
 base = root / "local"
-controls = sys.argv[2:] == ["--live-controls"]
+cards = sys.argv[2:] == ["--live-cards"]
+controls = cards or sys.argv[2:] == ["--live-controls"]
 live_solo = sys.argv[2:] == ["--live-solo"]
 live_pair = controls or live_solo or sys.argv[2:] in (["--live"], ["--live-left"])
 config = "release-package.json" if os.environ.get("COOP_QA_RELEASE") == "1" else "custom.json"
@@ -91,6 +92,11 @@ def make(path, slots=(0, 1), forces=(0, 0), alliance=10, title="Relay", branch=F
             struct.pack_into("<IHHH", u, 0, 1 + len(units) // 36, 256 + 512 * i, 448, unit)
             u[16] = p
             units += u
+    if cards:
+        center = bytearray(36)
+        struct.pack_into("<IHHH", center, 0, 1 + len(units) // 36, 448, 272, 106)
+        center[16] = slots[0]
+        units += center
     if split:
         extra = units[-36:]
         struct.pack_into("<IHH", extra, 0, 3, 480, 448)

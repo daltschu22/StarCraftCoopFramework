@@ -16,6 +16,7 @@ fn owner_and_budget_apply_to_the_whole_display() {
     let units = Units::new();
     let mut input = Inputs::new(&units);
     let actions = [1, 2].map(|slot| Action {
+        point: None,
         slot,
         id: 19,
         issued: 0,
