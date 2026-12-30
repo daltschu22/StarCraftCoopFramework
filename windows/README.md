@@ -1,6 +1,11 @@
 # Building and testing on Windows
 
-Players can open a packaged launcher directly. See [the player guide](../PLAY.md) for setup. This guide covers building the Windows application, preparing a [portable release](#portable-release), and checking both commanders in the installed game.
+[Players](../PLAY.md) and [mod authors](../custom/AGENTS.md#share-an-existing-mod-folder) can use the packaged downloads directly. Both include Node.js. The build and test commands below run from the repository root in PowerShell.
+
+- [Build the launcher and release packages](#build-player-downloads)
+- [Verify the downloads](#check-an-update-without-starting-a-game)
+- [Test solo, a mod folder or a co-op campaign](#scenario-mod-checks)
+- [Review the Windows, Rust and Node.js components](../HANDOFF.md#how-the-game-runs)
 
 ## Build the map kit and player preview
 
@@ -22,9 +27,10 @@ The [map kit guide](../custom/AGENTS.md) ships beside `coop-pack.exe`. The [prev
 
 ### Scenario mod checks
 
-Run these from the repository root with Node 24. The first command uses generated data only. The second uses the prepared player and kit ZIPs from [the portable release checks](#portable-release). It opens real private rooms with synthetic game outcomes.
+Use Node 24 for source tests. Set the example installation path to your own StarCraft folder. The Node tests use generated data only. The custom check uses the prepared player and kit ZIPs from [the portable release checks](#portable-release). It opens real private rooms with synthetic game outcomes.
 
 ```powershell
+$StarCraftFolder = 'C:\Program Files (x86)\StarCraft'
 node --test custom/mod.test.mjs windows/diagnostics.test.mjs
 .\windows\check-custom.ps1 -Release -Install $StarCraftFolder
 ```
@@ -43,11 +49,17 @@ The solo test runs P3 against a computer, checks a real resource lookup, then op
 To test a trusted author's data with both packaged clients, set `$project` to the parent of `campaign/` and `assets/`, a mod folder or a kit ZIP. Optionally append a second source to test folder and ZIP equivalence. The audit plays C01 on Regular until both clients synchronize at frame 240. It checks the game's asset report before closing the disposable profiles. Play through the mission separately to check the objectives, commands and custom mechanics.
 
 ```powershell
+$project = 'C:\Maps\My Mod'
 node windows/desktop-audit.mjs release project $project
-node --test windows/game.test.mjs
 ```
 
-The bridge tests use a simulated game client with the installed game fingerprint and dependencies from the prepared player.
+To check the packaged game bridge and private room without running a game, use the commands below. The bridge checks the installed game fingerprint and uses a simulated game client. The network suite also needs the [locally compiled helpers](#two-isolated-development-copies). The version check uses two packaged Rust processes and verifies both sides receive the same rejection before probing the network.
+
+```powershell
+$env:COOP_TEST_INSTALL = $StarCraftFolder
+$env:COOP_PACKAGE = 'release'
+node --test windows/game.test.mjs windows/network.test.mjs
+```
 
 ## Build player downloads
 
@@ -68,7 +80,7 @@ For a draft release, select **main** and enter a new **version** such as `v1.2.0
 
 Pushing a version tag directly still builds a draft. Use one method per version. Only the draft job can write to Releases. The Windows job has read-only repository access. Add player-facing Markdown in **changes** for the release highlights. Each draft contains `StarCraftCoopLauncher.exe`, `StarCraftCoopLauncher.zip`, `StarCraftCoopMapKit.zip` and `Checksums.txt`. Download all four into a clean directory for `.\windows\prepare-downloads.ps1 -Directory PATH`. The workflow leaves publication to the maintainer.
 
-After source checkout, the workflow looks for separate caches of the x64 game library and the two network helpers. The keys include the Rust toolchain, build scripts and each component's inputs. A launcher change can reuse both. A game patch rebuilds the library. A route or relay code change rebuilds the helpers. Every run verifies dependencies, compiles the launcher and map tool, creates fresh downloads and checks the extractions and checksums.
+After source checkout, the workflow looks for separate caches of the x64 game library and the Rust desktop backend, relay and mission planner. The keys include the Rust toolchain, build scripts and each component's inputs. A launcher change can reuse both. A game patch rebuilds the library. A backend, route or relay change rebuilds the helpers. Every run verifies dependencies, compiles the launcher and map tool, creates fresh downloads and checks the extractions and checksums.
 
 When editing ShieldBattery game code, run `.\windows\build.ps1 -FullChecks` with the development prerequisites below. This runs the upstream Rust checks and builds both debug targets for local gameplay testing.
 
@@ -81,15 +93,22 @@ Before publishing, exercise the actual GitHub downloads locally. The hosted runn
 
 ### Check an update without starting a game
 
-Before preparing a new version, save a copy of the previous `local/release-package.json` in `local/previous-package.json` and keep its extracted files. After preparing the new version, use the commands below. The last check runs both trusted builds in disposable profiles. It checks the original pair's settings, reopens a retry and an interrupted mission, then backs out of both briefings and compares the saved attempts.
+For a draft or published release, download all four files into one clean folder. Use the checkout for that release. `prepare-downloads.ps1` verifies the three SHA-256 checksums, compares the extracted files with the matching source and exercises the EXE unpacker and repair behavior. The player ZIP and EXE supply independent copies for the UI checks. The map kit is unpacked separately.
+
+Run the desktop checks one at a time with StarCraft closed. The launcher checks for a running game before opening a room, including tests that stop at the briefing. If Windows flags a file, follow [the reporting steps](../CONTRIBUTING.md#if-windows-blocks-a-download).
+
+Before preparing a new version, save a copy of the previous `local/release-package.json` in `local/previous-package.json` and keep its extracted files. Set `$Downloads` to the directory containing those four files. For separate Actions artifacts use the two-directory command above in place of the first command. The last check runs both trusted builds in disposable profiles. It checks the original pair's settings, reopens a retry and an interrupted mission, then backs out of both briefings and compares the saved attempts.
 
 ```powershell
-.\windows\check-custom.ps1 -Release -Install 'C:\Program Files (x86)\StarCraft'
-.\windows\audit-ui.ps1 -Mode release -Installed -Briefing
+$Downloads = 'C:\Builds\Release'
+$env:COOP_TEST_INSTALL = 'C:\Program Files (x86)\StarCraft'
+.\windows\prepare-downloads.ps1 -Directory $Downloads
+.\windows\check-custom.ps1 -Release -Install $env:COOP_TEST_INSTALL
+.\windows\audit-ui.ps1 -Mode release -Installed -Briefing -Install $env:COOP_TEST_INSTALL
 node windows/desktop-audit.mjs release upgrade .\local\previous-package.json
 ```
 
-The first check needs the map kit. The second pairs a ZIP extraction with the EXE's installed copy and exercises difficulty selection from setup through the shared briefing. The third needs both releases.
+The custom check needs the map kit. The UI check pairs a ZIP extraction with the EXE's installed copy and exercises difficulty selection from setup through the shared briefing. The upgrade check needs both releases.
 
 ### Retry a failed room check
 
@@ -161,13 +180,13 @@ The live window check loads the application in each independent extraction, clic
 
 The connection check rejects an invalid invitation, then starts BP01 with P3 and P7. It requires both clients to reach frame 240 and verifies that both connection logs survive room cleanup without including the invitation or address. Run `node --test windows/diagnostics.test.mjs` for error classification and log rotation.
 
-With the helpers and a lab package built, run `node --test windows/network.test.mjs`. It tests real TLS rooms, pinned QUIC handshakes, an unresponsive UDP socket, a failed second check and credential renewal. The game launch is simulated. For the installed game, run `node windows/network-play.mjs release` with the prepared downloads. This sends the guest’s first probe to a silent loopback socket. It requires both game clients to play BP01 through the private room without changing any firewall rules. The `recovery` room plan also uses the fallback through a defeat, difficulty change, retry and transfer to T03.
+With the helpers and a lab package built, set `$env:COOP_PACKAGE = 'lab'` and run `node --test windows/network.test.mjs`. It tests real TLS rooms, pinned QUIC handshakes, an unresponsive UDP socket, a failed second check and credential renewal. The game launch is simulated. For the installed game, run `node windows/network-play.mjs release` with the prepared downloads. This controlled test uses the JavaScript room path to send the guest’s first probe to a silent loopback socket. It requires both game clients to play BP01 through the private room without changing any firewall rules. The `recovery` room plan also uses the fallback through a defeat, difficulty change, retry and transfer to T03.
 
 The reconnect and connection checks use loopback by default. To exercise the launcher's private-network settings on one computer, append the exact adapter name, for example `node windows/desktop-audit.mjs release reconnect "VirtualBox Host-Only Network"`. Choose an isolated adapter on your machine. The test requires one matching private IPv4 address, binds the room and relay to it and keeps the invitation inside the test. A pass still leaves the [two-PC check](../AUDIT.md#remaining-two-pc-check) open.
 
 ### Portable release
 
-After fetching the runtime and building the reader and desktop application, use `.\windows\build-release.ps1` to build the x64 release DLL, statically link the relay and planner C runtimes and generate notices. Both the build script and the package command accept a different pinned ShieldBattery checkout.
+After fetching the runtime and building the reader and desktop application, use `.\windows\build-release.ps1` to build the x64 release DLL, statically link the desktop, relay and planner C runtimes and generate notices. Both the build script and the package command accept a different pinned ShieldBattery checkout.
 
 ```powershell
 .\windows\build-release.ps1
