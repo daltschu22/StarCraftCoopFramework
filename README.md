@@ -1,51 +1,52 @@
 # StarCraft Mod Framework
 
-Build and play StarCraft and Brood War scenarios. Open a solo mission, mod a two-player campaign with custom art, audio and gameplay rules, or play the six community co-op campaigns.
+Play a solo scenario, share a mod with a friend or run the six community co-op campaigns for StarCraft and Brood War.
 
-## Make or play a mod
+**[Download the Windows launcher](https://github.com/daltschu22/StarCraftModFramework/releases/latest/download/StarCraftCoopLauncher.exe)** · [Optional Map Kit](https://github.com/daltschu22/StarCraftModFramework/releases/latest/download/StarCraftCoopMapKit.zip) · [Setup and troubleshooting](PLAY.md) · [Release notes](https://github.com/daltschu22/StarCraftModFramework/releases/latest)
 
-Use the [Windows launcher](https://github.com/daltschu22/StarCraftModFramework/releases/latest/download/StarCraftCoopLauncher.exe) from v0.2.0 or later. The free edition of StarCraft works for standard graphics. HD assets require access to Remastered.
+## Start playing
 
-- Choose **Custom maps → Open file…** for a map, `mod.json` or mod ZIP. **Mod details** shows the version, asset count and rule changes. A one-human map offers **Play solo**.
-- **Share just the mod folder.** If it contains `campaign/` and `assets/`, include `assets.json` when present. Both players choose **Custom maps → Open folder…** on the parent folder. [Instructions for authors and agents](custom/AGENTS.md#share-an-existing-mod-folder).
-- Run `coop-pack.exe init MyMap.scx MyProject` in the kit to get an editable project. The [mod guide](custom/MODS.md) walks through gameplay rules, asset overrides, packaging and playtesting.
-- Mods are data for build 13515. The launcher stages disposable copies and keeps private game logs. Only open files from authors you trust.
+Install [StarCraft through Battle.net](https://us.forums.blizzard.com/en/starcraft/t/sc-and-sc-r-installation-guide/27) on 64-bit Windows. Close the game and run `StarCraftCoopLauncher.exe`. Use v0.2.0 or later for mods and solo play. The launcher supports game build 13515. Standard graphics work with the free edition. HD assets require access to Remastered.
+
+| What you have | What to open |
+| --- | --- |
+| A map with one human slot | **Custom maps → Open file…**. Select the map and click **Play solo**. The map keeps its computer opponents. Solo leaves co-op saves alone. |
+| A mod folder | **Custom maps → Open folder…**. Select the parent containing `campaign/` and `assets/`, or the folder with `mod.json`. **Mod details** shows the version, rules and asset count. |
+| A two-player map, `campaign.json`, `mod.json` or a kit ZIP | **Custom maps → Open file…**. Use matching copies on both PCs for co-op. |
+| The six community campaigns | **StarCraft campaigns → Choose map ZIP…**. Select [the original ModDB download](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update) without extracting it. One archive covers [all 78 missions](SINGLE-PLAYER.md#what-the-launcher-fixes) on Regular and Easy. |
+
+## Share a mod folder
+
+Both players use the standard launcher. For an existing project, send just this folder and keep the file layout intact.
+
+```text
+My Mod/
+  campaign/       campaign.json and its maps
+  assets/         custom game resources
+  assets.json     include if present
+```
+
+Open **My Mod** on both PCs. Selecting only `campaign/` skips the assets. Only load trusted content. Features implemented in a custom client may need additional support.
+
+### Copy this request to your coding agent
+
+> Prepare my existing co-op mod for StarCraft Mod Framework v0.2.0. Follow the folder checklist at <https://github.com/daltschu22/StarCraftModFramework/blob/main/custom/AGENTS.md#share-an-existing-mod-folder>. Work on a copy. Share only `campaign/` with its maps and `campaign.json`, `assets/` and `assets.json` if present. Leave out the old launcher, DLLs, runtime, profiles and logs. Run `coop-pack.exe check` from the v0.2.0 Map Kit on the original and the clean folder. Compare the full pack hashes. Report the folder path, pack code, asset count, player slots, warnings and any features that rely on custom code. Test with the standard launcher using **Custom maps → Open folder…** and say what still needs live play. A ZIP is optional.
 
 ## Play with a friend
 
-Both players need **64-bit Windows** and the same home network or private VPN.
+1. Both players use the same launcher on a private LAN or VPN. Choose the same content and click **Check files**. Compare the pack and **CO-OP** codes. The invitation only connects the room.
+2. The host selects **Host campaign**, a mission, difficulty and network. Click **Open private room** then **Copy invitation**. Send the code privately.
+3. The guest selects **Join a friend**, pastes the invitation and clicks **Join private room**. At the briefing both players click **Ready to play**.
 
-1. **Install [StarCraft through Battle.net](https://us.forums.blizzard.com/en/starcraft/t/sc-and-sc-r-installation-guide/27).** The free edition works. Close the game before you start.
-2. **[Download StarCraftCoopLauncher.exe](https://github.com/daltschu22/StarCraftModFramework/releases/latest/download/StarCraftCoopLauncher.exe)** and run it on both PCs. This is the only launcher download you need.
-3. **Get the same maps on both PCs** and click **Check files**. The invitation connects you to the room. It doesn’t transfer maps.
+The room stays open between missions. The host owns the save. Changing difficulty clears both ready votes. The launcher checks the connection before the briefing and again before launch, with a fallback through the private room if direct UDP fails. For connection issues, select **Open latest log** on both PCs and follow [connection help](PLAY.md#if-a-connection-fails).
 
-| What you want to play | What each player does |
-| --- | --- |
-| A custom map or campaign | Choose **Custom maps** → **Open file…**. Select the same file as your friend. |
-| The StarCraft and Brood War co-op campaigns | Download [v1.2.3 (Bug Fix Update) from ModDB](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update). Under **StarCraft campaigns → Choose map ZIP…**, select `CoopCampaign_v1.2.3.35.zip` without extracting it. This one pack covers Regular and Easy. |
+## Make a mod or campaign
 
-## Play together
+- **Start a mod** — Run `.\coop-pack.exe init MyMap.scx MyProject` in the extracted Map Kit. The [mod guide](custom/MODS.md) covers unit stats, weapon damage, starting resources, assets and testing.
+- **Link maps** — Follow the [two-mission example](custom/AGENTS.md#build-a-custom-campaign) to set mission order, briefings, branches and Easy variants.
+- **Adapt a map** — Check the [map readiness guide](custom/MAP-READINESS.md) for player slots, shared objectives and compatible endings.
 
-- **Host** — Choose **Host campaign**, pick a mission, difficulty and network. Click **Open private room**, then **Copy invitation**. Send it privately to your friend.
-- **Guest** — Choose **Join a friend**, paste the invitation and select **Join private room**.
-
-The launcher checks the game connection before the briefing. If direct UDP fails, it automatically tries the private room. The host can change difficulty at each briefing, including retries. When both players click **Ready to play**, the launcher rechecks the connection and starts StarCraft. The host keeps the save.
-
-If you get stuck, select **Open latest log** on both PCs and compare the last few lines. See [connection help](PLAY.md#if-a-connection-fails).
-
-## Make a campaign
-
-Create a **Use Map Settings** mission with two allied human players, fixed races, starting locations and objectives both players can complete. You can share one compatible map directly. For a campaign, number the maps in play order or use a `campaign.json` to set briefings, alternate routes and Easy variants.
-
-The optional [StarCraftCoopMapKit.zip](https://github.com/daltschu22/StarCraftModFramework/releases/latest/download/StarCraftCoopMapKit.zip) lets authors inspect maps, compare changes and package a campaign for friends. Follow the [two-mission example](custom/AGENTS.md#build-a-custom-campaign) to get started.
-
-To use a coding agent, open this repository and ask it to follow the [conversion playbook](custom/MAP-READINESS.md). For example, “Convert the maps in `C:\Maps\My Project` for two players. Keep the originals and show me what still needs playtesting.”
-
-## Reference campaigns
-
-The six community campaigns include 78 co-op maps, branching routes, [mission fixes](SINGLE-PLAYER.md#what-the-launcher-fixes) and optional story camera moves.
-
-[Setup and troubleshooting](PLAY.md) · [Report an issue](CONTRIBUTING.md) · [Build from source](windows/README.md#build-player-downloads)
+[Build from source](windows/README.md#build-player-downloads) · [Architecture](HANDOFF.md) · [Test coverage](AUDIT.md) · [Report an issue](CONTRIBUTING.md)
 
 ## Thanks to the campaign creators
 
