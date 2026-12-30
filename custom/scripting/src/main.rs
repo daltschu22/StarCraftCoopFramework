@@ -1,7 +1,7 @@
 //! Offline script rehearsal. No game, remote service or native client needed.
 use scmod_script::{
-    Document, Hit, IMAGE_PREFIX, Inputs, MAX_IMAGE_BYTES, MAX_IMAGES, MAX_SOURCE, Script,
-    UnitState, Units, image_name,
+    Action, Counter, Document, Hit, IMAGE_PREFIX, Inputs, MAX_IMAGE_BYTES, MAX_IMAGES, MAX_SOURCE,
+    Script, UnitState, Units, image_name,
 };
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -12,9 +12,41 @@ use std::path::Path;
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Fixture {
+    #[serde(default)]
     units: Vec<UnitState>,
     #[serde(default)]
     changes: Vec<Change>,
+    #[serde(default)]
+    actions: Vec<Delivery>,
+    #[serde(default)]
+    resources: Vec<Resources>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Resources {
+    slot: u8,
+    #[serde(default)]
+    minerals: u32,
+    #[serde(default)]
+    gas: u32,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Delivery {
+    frame: u32,
+    slot: u8,
+    id: u16,
+    issued: u32,
+}
+
+#[derive(Default)]
+struct Rehearsal {
+    counters: BTreeMap<Counter, u32>,
+    units: Units,
+    changes: Vec<Change>,
+    actions: Vec<Delivery>,
 }
 
 #[derive(serde::Deserialize)]
@@ -64,15 +96,31 @@ impl Change {
     }
 }
 
-fn read_units(path: &str) -> Result<(Units, Vec<Change>), Box<dyn std::error::Error>> {
+fn read_units(path: &str) -> Result<Rehearsal, Box<dyn std::error::Error>> {
     let mut data = Vec::new();
     File::open(path)?.take(262145).read_to_end(&mut data)?;
     if data.len() > 262144 {
         return Err("Unit fixture exceeds 256 KiB".into());
     }
-    let Fixture { units, mut changes } = serde_json::from_slice(&data)?;
-    if units.is_empty() || units.len() > 1700 {
-        return Err("Use 1 to 1700 units".into());
+    let Fixture {
+        units,
+        mut changes,
+        mut actions,
+        resources,
+    } = serde_json::from_slice(&data)?;
+    let mut counters = BTreeMap::new();
+    for row in resources {
+        if !(1..=8).contains(&row.slot)
+            || counters
+                .insert(Counter::Minerals(row.slot), row.minerals)
+                .is_some()
+        {
+            return Err("Use one resource row per player slot from 1 to 8".into());
+        }
+        counters.insert(Counter::Gas(row.slot), row.gas);
+    }
+    if (units.is_empty() && actions.is_empty() && counters.is_empty()) || units.len() > 1700 {
+        return Err("Provide initial resources, actions or 1 to 1700 units".into());
     }
     let mut result = Units::new();
     for (i, u) in units.into_iter().enumerate() {
@@ -103,7 +151,19 @@ fn read_units(path: &str) -> Result<(Units, Vec<Change>), Box<dyn std::error::Er
         }
     }
     changes.sort_by_key(|c| c.frame);
-    Ok((result, changes))
+    if actions
+        .iter()
+        .any(|a| a.frame > 14400 || a.id == 0 || !(1..=8).contains(&a.slot) || a.issued >= a.frame)
+    {
+        return Err("Use a valid slot, button ID and issue frame before delivery".into());
+    }
+    actions.sort_by_key(|a| a.frame);
+    Ok(Rehearsal {
+        counters,
+        units: result,
+        changes,
+        actions,
+    })
 }
 
 fn image_files(path: &Path) -> Result<Vec<String>, Box<dyn std::error::Error>> {
@@ -141,7 +201,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         args = rest;
     }
-    let (mut units, changes) = fixture.unwrap_or_default();
+    let Rehearsal {
+        mut counters,
+        mut units,
+        changes,
+        actions,
+    } = fixture.unwrap_or_default();
+    let mut actions = actions.into_iter().peekable();
+    let mut accepted = 0;
+    let mut submitted = 0;
     let (source, output, stop) = match args {
         [cmd, source, frames] if cmd == "check" => (source, None, frames),
         [cmd, source, output, frames] if cmd == "build" => (source, Some(output), frames),
@@ -174,7 +242,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .into_iter()
         .map(|(name, p)| (name, p.size))
         .collect::<BTreeMap<_, _>>();
-    let mut counters = BTreeMap::new();
+    let initial = if counters.is_empty() {
+        json!(0)
+    } else {
+        json!(
+            counters
+                .iter()
+                .map(|(k, v)| (format!("{k:?}"), v))
+                .collect::<BTreeMap<_, _>>()
+        )
+    };
     let mut drawn = 0;
     let mut first_write = None;
     let mut first_unit_write = None;
@@ -199,6 +276,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .map_err(|e| format!("Frame {frame} failed: {e}"))?;
         }
         hit_count += hits.len();
+        let mut incoming = vec![];
+        while let Some(a) = actions.next_if(|a| a.frame == frame) {
+            incoming.push(Action {
+                slot: a.slot,
+                id: a.id,
+                issued: a.issued,
+            });
+        }
+        submitted += incoming.len();
         let effects = script
             .step_with_inputs(
                 frame,
@@ -206,9 +292,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Inputs {
                     units: &units,
                     hits: &hits,
+                    actions: &incoming,
                 },
             )
             .map_err(|e| format!("Frame {frame} failed: {e}"))?;
+        accepted += effects.accepted.len();
         for (id, change) in effects.unit_writes {
             first_unit_write.get_or_insert(frame);
             change.apply(units.get_mut(&id).ok_or("Invalid unit handle")?);
@@ -238,9 +326,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .collect();
     println!(
         "{}",
-        json!({"api":1, "lastFrame":stop, "initialCounters":0,"images":sizes,
-        "firstWrite":first_write, "counters":values, "firstUnitWrite":first_unit_write, "units":units,
-        "overlayFrames":drawn, "firstOverlay":first_overlay, "weaponHits":hit_count, "output":output})
+        json!({
+            "api": 1, "lastFrame": stop, "initialCounters": initial, "images": sizes,
+            "firstWrite": first_write, "counters": values, "firstUnitWrite": first_unit_write,
+            "units": units, "overlayFrames": drawn, "firstOverlay": first_overlay,
+            "weaponHits": hit_count, "actionsAccepted": accepted,
+            "actionsIgnored": submitted - accepted, "output": output
+        })
     );
     Ok(())
 }

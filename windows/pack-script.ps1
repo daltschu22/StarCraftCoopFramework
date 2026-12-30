@@ -35,7 +35,7 @@ function Invoke-MapKitCommand {
 }
 $requirement = (Invoke-MapKitCommand client $dll).client
 # Detect accidental use of a standard client. This cannot establish trust.
-$marker = 'SCMOD_SCRIPT ready api=1 units=1 hits=1 images=1'
+$marker = 'SCMOD_SCRIPT ready api=1 units=1 hits=1 images=1 actions=1'
 if ($requirement.api -ne 'snapshot-v1' -or
     ![Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($dll)).Contains($marker)) {
     throw 'Choose the script client built with this checkout using build-client.ps1 -Lua.'
@@ -82,6 +82,8 @@ try {
         simulatedFirstUnitWrite = $rehearsal.firstUnitWrite
         simulatedOverlayFrames = $rehearsal.overlayFrames
         images = $rehearsal.images
+        simulatedActionsAccepted = $rehearsal.actionsAccepted
+        simulatedActionsIgnored = $rehearsal.actionsIgnored
     } | ConvertTo-Json -Depth 32
 } finally {
     $resolved = [IO.Path]::GetFullPath($work)

@@ -1,0 +1,12 @@
+{
+  "resources": [
+    {"slot": 1, "minerals": 100},
+    {"slot": 2, "minerals": 100}
+  ],
+  "actions": [
+    {"slot": 2, "id": 101, "issued": 2, "frame": 6},
+    {"slot": 1, "id": 101, "issued": 3, "frame": 7},
+    {"slot": 1, "id": 101, "issued": 3, "frame": 8},
+    {"slot": 2, "id": 102, "issued": 10, "frame": 13}
+  ]
+}

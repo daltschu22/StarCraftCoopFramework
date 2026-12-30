@@ -157,7 +157,7 @@ index 2dbe931..c5db622 100644
          self.0.process_commands()
      }
 diff --git a/game/src/bw_scr.rs b/game/src/bw_scr.rs
-index 66bb065..217bbcb 100644
+index 66bb065..e1bb86e 100644
 --- a/game/src/bw_scr.rs
 +++ b/game/src/bw_scr.rs
 @@ -393,6 +393,7 @@ pub struct BwScr {
@@ -168,7 +168,18 @@ index 66bb065..217bbcb 100644
      update_unit_visibility: Option<VirtualAddress>,
      replay_skins: Option<replay_skins::ReplaySkins>,
      step_network_addr: VirtualAddress,
-@@ -6785,6 +6786,8 @@ mod hooks {
+@@ -1923,7 +1924,9 @@ impl BwScr {
+             let game_player = self.command_game_player(unique_player);
+             self.command_user.write(game_player as u32);
+             self.unique_command_user.write(unique_player as u32);
+-            (self.process_game_commands)(commands.as_ptr(), commands.len(), 0);
++            crate::extension::author::buttons::local_message(|| {
++                (self.process_game_commands)(commands.as_ptr(), commands.len(), 0);
++            });
+             self.command_user.write(self.local_player_id.resolve());
+             self.unique_command_user
+                 .write(self.local_unique_player_id.resolve());
+@@ -6785,6 +6788,8 @@ mod hooks {
          !0 => InitObsUi();
          !0 => InitUnitData();
          !0 => StepGame();
@@ -177,7 +188,7 @@ index 66bb065..217bbcb 100644
          !0 => StepGameLoop();
          // Takes an array of callbacks to run before drawing the layers, and its length; the
          // in-game loop passes its per-frame HUD update alone.
-@@ -7136,7 +7139,7 @@ unsafe fn step_game_logic_hook(
+@@ -7136,7 +7141,7 @@ unsafe fn step_game_logic_hook(
          if !game.is_null() && !crate::rollback_live::logs_confirmed_sync_probes() {
              let frame = (*game).frame_count;
              if !game_thread::is_replay() {
@@ -186,6 +197,51 @@ index 66bb065..217bbcb 100644
              }
              static LAST_PROBE_FRAME: AtomicU32 = AtomicU32::new(u32::MAX);
              if crate::rollback::desync_evidence::is_sync_probe_point(frame)
+diff --git a/game/src/bw_scr/draw_overlay.rs b/game/src/bw_scr/draw_overlay.rs
+index c73a9db..86f277b 100644
+--- a/game/src/bw_scr/draw_overlay.rs
++++ b/game/src/bw_scr/draw_overlay.rs
+@@ -1021,6 +1021,7 @@ impl OverlayState {
+         // Left at its default on a frame the shell doesn't draw, which is a frame that takes none
+         // of the player's input and asks nothing of the game.
+         let mut frame_output = FrameOutput::default();
++        let mut script_command = None;
+         // Floating windows and areas attach to the context (`&ctx`); only the loading screen's
+         // `CentralPanel` needs the root `Ui` that `run_ui` hands over.
+         let mut output = ctx.run_ui(input, |ui| {
+@@ -1038,7 +1039,21 @@ impl OverlayState {
+                 // steal a click from a modal of ours.
+                 self.shell.update_held_keys(letter_key_is_down);
+                 frame_output = self.shell.frame(&ctx, &host_frame, &mut views);
+-                crate::extension::draw(&ctx);
++                if !bw.is_replay_or_obs && bw.local_player_id < 8
++                    && !frame_output.capture.blocks_game_pointer()
++                {
++                    let (rects, click) = crate::extension::draw(&ctx, bw.local_player_id + 1, |area| {
++                        !frame_output.hit_rects.iter().any(|hit| hit.rect.intersects(area))
++                    });
++                    for area in rects {
++                        self.ui_rects.push(UiRect { area, capture_mouse_scroll: false });
++                    }
++                    if let Some(message) = click {
++                        script_command = Some(super::build_chat_record(bw.local_player_id, &message));
++                    }
++                } else {
++                    crate::extension::author::buttons::cancel_click();
++                }
+                 for hit in &frame_output.hit_rects {
+                     self.ui_rects.push(UiRect {
+                         area: hit.rect,
+@@ -1078,6 +1093,9 @@ impl OverlayState {
+         let mut replay_commands = Vec::new();
+         let mut setting_changes = Vec::new();
+         let mut game_commands = Vec::new();
++        if let Some(record) = script_command {
++            game_commands.push(record.to_vec());
++        }
+         let health_bars = std::mem::take(&mut frame_output.health_bars);
+         let highlighted_units = std::mem::take(&mut frame_output.highlighted_units);
+         for intent in frame_output.intents {
 diff --git a/game/src/bw_scr/init.rs b/game/src/bw_scr/init.rs
 index 4dac1b2..c6a698e 100644
 --- a/game/src/bw_scr/init.rs
@@ -207,10 +263,28 @@ index 4dac1b2..c6a698e 100644
              replay_skins,
              step_io,
 diff --git a/game/src/bw_scr/patching.rs b/game/src/bw_scr/patching.rs
-index efec10a..7fdffdb 100644
+index efec10a..08e4347 100644
 --- a/game/src/bw_scr/patching.rs
 +++ b/game/src/bw_scr/patching.rs
-@@ -435,6 +435,26 @@ impl BwScr {
+@@ -127,6 +127,17 @@ impl BwScr {
+                         self.unit_array().map(|units| units.len()),
+                         &self.game_command_lengths,
+                     );
++                    // Only real live turns may carry an action for this player. Local
++                    // notifications, replay records and observers never send actions.
++                    let slice = if !is_replay && !is_observer && are_recorded_replay_commands == 0
++                        && !rollback_resimulating()
++                    {
++                        crate::extension::author::buttons::receive(
++                            &slice, &self.game_command_lengths, unique_command_user,
++                        )
++                    } else {
++                        Cow::Borrowed(slice.as_ref())
++                    };
+                     let strip_sync = native_sync_disabled() && !is_replay;
+                     let slice: Cow<'_, [u8]> = match strip_sync {
+                         true => Cow::Owned(
+@@ -435,6 +446,26 @@ impl BwScr {
                  },
                  address,
              );
@@ -238,7 +312,7 @@ index efec10a..7fdffdb 100644
              exe.hook_closure_address(
                  StepGame,
 diff --git a/game/src/extension.rs b/game/src/extension.rs
-index 230cdf1..4551eb8 100644
+index 230cdf1..5b19e07 100644
 --- a/game/src/extension.rs
 +++ b/game/src/extension.rs
 @@ -3,7 +3,7 @@
@@ -250,7 +324,7 @@ index 230cdf1..4551eb8 100644
  
  pub(crate) fn asset(key: &[u8]) -> Option<&'static [u8]> {
      crate::mod_assets::lookup(key, false)
-@@ -38,12 +38,16 @@ impl Frame<'_> {
+@@ -38,15 +38,17 @@ impl Frame<'_> {
      }
  }
  
@@ -269,6 +343,10 @@ index 230cdf1..4551eb8 100644
      }
  }
  
+-pub(crate) fn draw(ctx: &egui::Context) {
+-    author::draw(ctx);
+-}
++pub(crate) use author::draw;
 diff --git a/game/src/game_state.rs b/game/src/game_state.rs
 index 5e5ff09..fa4de75 100644
 --- a/game/src/game_state.rs

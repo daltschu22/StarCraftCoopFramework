@@ -13,7 +13,8 @@ import zipfile
 
 root = Path(__file__).resolve().parents[1]
 base = root / "local"
-live_pair = sys.argv[2:] in (["--live"], ["--live-left"])
+controls = sys.argv[2:] == ["--live-controls"]
+live_pair = controls or sys.argv[2:] in (["--live"], ["--live-left"])
 config = "release-package.json" if os.environ.get("COOP_QA_RELEASE") == "1" else "custom.json"
 kit = Path(json.loads((base / config).read_text("utf8"))["kit"])
 storm = c.WinDLL(str(kit / "bin/StormLib.dll"), use_last_error=True)
@@ -62,6 +63,9 @@ def chunk(key, data):
 
 
 def trigger(kind, text=0, when=18, owner=18):
+    if controls and kind in (1, 2):
+        # Allow both operators to click before the test checkpoint.
+        when += 180
     record = bytearray(2400)
     struct.pack_into("<IIIHBBBBH", record, 0, 0, 0, when, 0, 0, 12, 0, 0, 0)
     struct.pack_into("<I", record, 324, text)

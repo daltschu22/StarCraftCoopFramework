@@ -12,6 +12,8 @@ use std::sync::{
     atomic::{AtomicU32, Ordering},
 };
 
+mod actions;
+pub use actions::{ACTION_PREFIX, Action};
 mod events;
 mod images;
 pub use images::{IMAGE_PREFIX, Images, MAX_IMAGE_BYTES, MAX_IMAGES, Pixels, image_name};
@@ -45,6 +47,15 @@ pub enum Counter {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub enum Draw {
+    Button {
+        id: u16,
+        label: String,
+        x: i32,
+        y: i32,
+        w: i32,
+        h: i32,
+        owner: Option<u8>,
+    },
     Image {
         name: String,
         x: i32,
@@ -81,6 +92,7 @@ pub enum Draw {
 
 #[derive(Default, Debug, PartialEq)]
 pub struct Effects {
+    pub accepted: Vec<Action>,
     pub writes: BTreeMap<Counter, u32>,
     pub unit_writes: BTreeMap<u32, UnitEdit>,
     pub overlay: Vec<Draw>,
@@ -133,6 +145,7 @@ pub struct Script {
     last: Option<u32>,
     failed: bool,
     sizes: images::Sizes,
+    controls: actions::Controls,
 }
 
 impl Script {
@@ -179,6 +192,7 @@ impl Script {
         Ok((
             Self {
                 sizes,
+                controls: actions::Controls::default(),
                 lua,
                 tick,
                 budget,
@@ -217,6 +231,7 @@ impl Script {
         }
         self.failed = true;
         self.budget.store(BUDGET, Ordering::Relaxed);
+        let accepted = self.controls.accept(frame, inputs.actions);
         let effects = RefCell::new(Effects::default());
         let read = RefCell::new(read);
         let get = |k| {
@@ -263,6 +278,7 @@ impl Script {
 
             let ui = self.lua.create_table()?;
             images::bind(scope, &ui, &self.sizes, &effects)?;
+            actions::bind(scope, &game, &ui, &accepted, &effects)?;
             ui.set(
                 "rect",
                 scope.create_function(|_, (x, y, w, h, c)| {
@@ -314,6 +330,9 @@ impl Script {
         })?;
         self.last = Some(frame);
         self.failed = false;
-        Ok(effects.into_inner())
+        let mut result = effects.into_inner();
+        result.accepted = accepted;
+        self.controls.publish(frame, &result.overlay);
+        Ok(result)
     }
 }

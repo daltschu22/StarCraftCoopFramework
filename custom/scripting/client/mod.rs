@@ -6,6 +6,7 @@ use egui::{Align2, Color32, Context, FontId, LayerId, Order, Rect, Stroke, pos2,
 use parking_lot::Mutex;
 use scmod_script::{Counter, Draw, ENTRY, Handles, Inputs, Script};
 
+pub(crate) mod buttons;
 mod impacts;
 mod pictures;
 mod roster;
@@ -21,7 +22,12 @@ use std::sync::{
 };
 
 static VM: Mutex<Option<Mission>> = Mutex::new(None);
-static OVERLAY: Mutex<Option<Arc<[Draw]>>> = Mutex::new(None);
+#[derive(Clone)]
+struct Display {
+    frame: u32,
+    commands: Arc<[Draw]>,
+}
+static OVERLAY: Mutex<Option<Display>> = Mutex::new(None);
 static PAINTED: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn prepare() -> bool {
@@ -36,7 +42,7 @@ pub(crate) fn prepare() -> bool {
                 script,
                 handles: Handles::default(),
             });
-            info!("SCMOD_SCRIPT ready api=1 units=1 hits=1 images=1");
+            info!("SCMOD_SCRIPT ready api=1 units=1 hits=1 images=1 actions=1");
             true
         }
         Err(_) => {
@@ -59,6 +65,7 @@ pub(super) fn step(game: &mut Frame<'_>, array: Option<bw_dat::UnitArray>, activ
     let Some(mission) = vm.as_mut() else { return };
     let frame = game.number();
     let events = impacts::drain(&mission.handles);
+    let incoming = buttons::drain();
     let batch = roster::read(&mut mission.handles, array, active).and_then(|roster| {
         let hits = impacts::resolved(events, &mission.handles);
         let batch = mission
@@ -69,6 +76,7 @@ pub(super) fn step(game: &mut Frame<'_>, array: Option<bw_dat::UnitArray>, activ
                 Inputs {
                     units: &roster.snapshot,
                     hits: &hits,
+                    actions: &incoming,
                 },
             )
             .ok()?;
@@ -87,19 +95,36 @@ pub(super) fn step(game: &mut Frame<'_>, array: Option<bw_dat::UnitArray>, activ
             *cell = value;
         }
     }
-    *OVERLAY.lock() = (!batch.overlay.is_empty()).then(|| batch.overlay.into());
+    for action in batch.accepted {
+        info!(
+            "SCMOD_SCRIPT action slot={} id={} issued={} frame={frame}",
+            action.slot, action.id, action.issued
+        );
+    }
+    *OVERLAY.lock() = (!batch.overlay.is_empty()).then(|| Display {
+        frame,
+        commands: batch.overlay.into(),
+    });
 }
 
 // No Lua or game access on the render thread. Center a 1280 x 720 canvas
 // and preserve its aspect ratio even in a narrow game window.
-pub(super) fn draw(ctx: &Context) {
-    let Some(commands) = OVERLAY.lock().clone() else {
-        return;
+pub(crate) fn draw(
+    ctx: &Context,
+    slot: u8,
+    available: impl Fn(Rect) -> bool,
+) -> (Vec<Rect>, Option<String>) {
+    let Some(Display { frame, commands }) = OVERLAY.lock().clone() else {
+        buttons::cancel_click();
+        return (vec![], None);
     };
+    let mut targets = Vec::new();
+    let hover = ctx.input(|i| i.pointer.hover_pos());
     let screen = ctx.viewport_rect();
     let scale = (screen.width() / 1280.0).min(screen.height() / 720.0);
     if !(scale.is_finite() && scale > 0.0) {
-        return;
+        buttons::cancel_click();
+        return (vec![], None);
     }
     let origin = screen.center() - vec2(640., 360.) * scale;
     let point = |x: i32, y: i32| pos2(origin.x + x as f32 * scale, origin.y + y as f32 * scale);
@@ -110,6 +135,46 @@ pub(super) fn draw(ctx: &Context) {
     let paint = ctx.layer_painter(LayerId::new(Order::Foreground, "scmod-script".into()));
     for command in commands.iter() {
         match *command {
+            Draw::Button {
+                id,
+                ref label,
+                x,
+                y,
+                w,
+                h,
+                owner,
+            } => {
+                let rect = Rect::from_min_max(point(x, y), point(x + w, y + h));
+                if owner.is_some_and(|p| p != slot) || !available(rect) {
+                    continue;
+                }
+                let over = hover.is_some_and(|p| rect.contains(p));
+                if !label.is_empty() {
+                    let border = if over { 0xfbd186ff } else { 0x67ebceff };
+                    paint.rect_filled(rect, 3., color(if over { 0x334a56ff } else { 0x102b39fa }));
+                    paint.rect_stroke(
+                        rect,
+                        3.,
+                        Stroke::new(1.0, color(border)),
+                        egui::StrokeKind::Inside,
+                    );
+                    paint.with_clip_rect(rect.shrink(1.)).text(
+                        rect.center(),
+                        Align2::CENTER_CENTER,
+                        label,
+                        FontId::proportional((h as f32 * 0.46).clamp(8., 22.) * scale),
+                        color(0xf6fafaff),
+                    );
+                } else if over {
+                    paint.rect_stroke(
+                        rect,
+                        1.,
+                        Stroke::new(1., color(0xfbd186ff)),
+                        egui::StrokeKind::Inside,
+                    );
+                }
+                targets.push((id, rect));
+            }
             Draw::Image {
                 ref name,
                 x,
@@ -169,4 +234,6 @@ pub(super) fn draw(ctx: &Context) {
     if !PAINTED.swap(true, Ordering::Relaxed) {
         info!("SCMOD_SCRIPT painted {} commands", commands.len());
     }
+    let click = buttons::click(ctx, slot, frame, &targets);
+    (targets.into_iter().map(|(_, r)| r).collect(), click)
 }

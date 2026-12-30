@@ -54,6 +54,8 @@ end
 | `game.minerals(slot)`, `game.gas(slot)` | Read an absolute map slot from 1 through 8. Host and guest slots can change between missions. |
 | `game.set_minerals(slot, value)`, `game.set_gas(slot, value)` | Stage an unsigned 32-bit integer. Subsequent reads see the staged value. |
 | `game.deaths(slot, unit)`, `game.set_deaths(slot, unit, value)` | Read or change a death counter for unit ID 0–227. Coordinate reserved counters with the map author. |
+| `game.actions()` | Read this tick's [synchronized player actions](#connect-buttons-to-gameplay). |
+| `ui.button(id, label, x, y, w, h[, slot])` | Draw a clickable button. A blank label gives custom art a hit area. |
 | `ui.rect(x, y, w, h, rgba)` | Draw a filled rectangle from its top-left corner. Width and height are 1–4096. |
 | `ui.line(x, y, x2, y2, width, rgba)` | Draw a line with thickness 1–32. |
 | `ui.image(name, x, y, w, h)` | Draw a declared PNG by filename, including `.png`. See [portraits and animation](#portraits-and-animation). |
@@ -61,9 +63,9 @@ end
 | `ui.image_size(name)` | Return the full PNG width and height in pixels. |
 | `ui.text(x, y, size, rgba, text)` | Draw one UTF-8 line up to 512 bytes. Use size 6–96. |
 
-The canvas is 1280 × 720, centered and scaled uniformly in the game window. Use integer positions from −4096 through 4096. Colors are `0xRRGGBBAA` with alpha last. Draw commands run in order and replace the previous display each tick. Send an empty frame to clear it. The renderer consumes a copy and cannot change the simulation.
+The canvas is 1280 × 720, centered and scaled uniformly in the game window. Use integer positions from −4096 through 4096. Colors are `0xRRGGBBAA` with alpha last. Draw commands run in order and replace the previous display each tick. Send an empty frame to clear it. The renderer consumes a copy. Only synchronized turn commands can pass requests back to the simulation.
 
-Lua 5.4 language features include locals, closures, tables, numeric loops and integer arithmetic. Use `//` for integer division. API 1 exposes no standard library, filesystem, networking, code loader, clock, random source or local input. Both PCs must compute the same changes from synchronized game state. Interactive commands, unit spawning, movement orders, cross-mission script storage and replay support are outside this prototype.
+Lua 5.4 language features include locals, closures, tables, numeric loops and integer arithmetic. Use `//` for integer division. API 1 exposes no standard library, filesystem, networking, code loader, clock, random source or local input. Both PCs must compute the same changes from synchronized game state. Unit spawning, movement orders, cross-mission script storage and replay support are outside this prototype.
 
 The versioned document contains `api` (1), `source` (the UTF-8 Lua text) and an optional `images` list of filenames. Use the helper to generate it. Source is limited to 64 KiB and the encoded document to 128 KiB. The VM has a 2 MiB Lua allocation limit and an instruction hook at roughly 50,000 instructions per load or frame. Each frame permits up to 64 distinct counter writes and 128 drawing commands. A failed frame discards its writes, clears the overlay and reports failure to the launcher. Rehearse locally for code diagnostics. Look for `SCMOD_SCRIPT` in the game log.
 
@@ -178,6 +180,36 @@ cargo run --locked --manifest-path custom/scripting/Cargo.toml -- check custom/s
 
 The [fixture](examples/impacts.json) has an ordinary HP change at frame 3, a hit from weapon 2 at 8 and one from weapon 0 at 34. Expect `weaponHits` 2 and `firstUnitWrite` 34. Add both `source` (a fixture unit ID) and `weapon` to a change to simulate a hit. Set the resulting whole `hp` or `shields`. Hits must reduce at least one and cannot heal. The tool applies changes in file order within each frame.
 
+## Connect buttons to gameplay
+
+`ui.button(id, label, x, y, w, h)` offers a button to both players. Add a final map slot to show it only to that player. Use a distinct ID from 1 to 65535, a single line up to 128 UTF-8 bytes and a rectangle inside the canvas. An empty string creates a click area over your own drawing. The button drawn last wins on overlap. Use at most 32 buttons per frame. Buttons count toward the drawing limit.
+
+```lua
+return function(frame, game, ui)
+    local actions = game.actions()
+    for i = 1, #actions do
+        local a = actions[i]
+        if a.id == 7 and game.minerals(a.slot) >= 50 then
+            game.set_minerals(a.slot, game.minerals(a.slot) - 50)
+            game.set_gas(a.slot, game.gas(a.slot) + 25)
+        end
+    end
+    ui.button(7, "Convert 50 minerals", 48, 286, 260, 48)
+end
+```
+
+Only the game client handles mouse input. A press and release on the same button submits a request through the ordinary synchronized turn queue. It takes a few frames to arrive. `game.actions()` returns copies of this tick's accepted requests, ordered by sender slot. Each has `id`, `slot` and `issued` (the frame shown when pressed). The current script frame is the delivery frame. No local pointer position, clock or raw chat reaches Lua.
+
+The client takes the sender from the turn owner. It checks that the button was available to that slot when pressed and has stayed open through the previous tick. It ignores stale, repeated and wrong-slot requests. The limit is one accepted action per slot per frame, up to 240 frames after the press. Use a different ID when repurposing an existing control. Read `game.actions()` at most 32 times in a frame. Recheck costs, targets and cooldowns when acting. The player may have spent the resources while the request was in transit.
+
+The [supply transfer](examples/transfer.lua) lets each player spend 50 minerals once to give the other player 25 gas. The [rehearsal](examples/actions.json) sets initial balances, then delivers two legitimate clicks, one wrong-player request and a duplicate.
+
+```powershell
+cargo run --locked --manifest-path custom/scripting/Cargo.toml -- check custom/scripting/examples/transfer.lua 48 --units custom/scripting/examples/actions.json
+```
+
+Expect `actionsAccepted` 2, `actionsIgnored` 2 and final balances of 50 minerals and 25 gas each. A fixture can combine `resources` (one row per slot with initial `minerals` and `gas`), `units`, `changes` and `actions`. Each action includes `frame` (delivery), `issued`, `slot` and `id`. Set `issued` earlier than `frame`. Fixtures stay outside the ZIP.
+
 ## Test a live pair
 
 Close other games. Use a trusted build and [prepared player and kit downloads](../../windows/README.md#check-an-update-without-starting-a-game). Run the following for the reviewed example only. Confirm the client is the binary you built. Both commands launch real games on isolated profiles.
@@ -223,6 +255,14 @@ With the same settings and the branch's updated Map Kit, run the [HUD check](../
 ```
 
 Both local clients opened the script and PNG, drew a texture, changed cells, agreed at frame 240 and retried at 312. The operator, both lines and the progress bar were visible in a 640 by 480 game window. The test checks log evidence. Inspect your own art at the intended display sizes. The `playtest` report includes a `script` section per player with readiness, drawing, texture and animation observations. A texture is counted as animated when the renderer sees a second cell on it.
+
+### Test two real clicks
+
+```powershell
+.\windows\check-script-hud.ps1 -Actions -Kit $kit -Client $client -TrustSha256 $hash -Install 'C:\Program Files (x86)\StarCraft'
+```
+
+This interactive variant gives both players 100 minerals. Click **Send** once in each game window during the first minute. The test checks the action records on both clients and the synchronized balances at frame 1440. The kit reports `actionCount` and up to eight `recentActions`. The local pair accepted P2's click from frame 163 at frame 167, then P1's from frame 416 at 421. Both displayed and reported 50 minerals and 25 gas each. Those arrival times depend on when the players click.
 
 ## Prototype results
 

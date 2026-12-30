@@ -19,7 +19,7 @@ function requireTest(ok, message) {
 // Expose only fixed counters and booleans. Render observations are local
 // to each PC and must never participate in co-op state comparisons.
 export function scriptReport(log) {
-  const report = { ready: false, painted: false, textures: 0, animated: 0, stopped: false }
+  const report = { ready: false, painted: false, textures: 0, animated: 0, stopped: false, actionCount: 0, recentActions: [] }
   for (const match of log.matchAll(/\[(INFO|ERROR)\] SCMOD_SCRIPT ([^\r\n]{1,160})(?=\r?\n|$)/g)) {
     const [, level, line] = match
     if (level === 'ERROR') {
@@ -30,6 +30,13 @@ export function scriptReport(log) {
     if (/^painted [1-9]\d{0,2} commands$/.test(line)) report.painted = true
     if (/^texture \d+x\d+ cell=\d+$/.test(line)) report.textures++
     if (/^animated cell=\d+$/.test(line)) report.animated++
+    const action = /^action slot=([1-8]) id=(\d{1,5}) issued=(\d{1,10}) frame=(\d{1,10})$/.exec(line)
+    if (action) {
+      const [slot, id, issued, frame] = action.slice(1).map(Number)
+      report.actionCount++
+      report.recentActions.push({ slot, id, issued, frame })
+      if (report.recentActions.length > 8) report.recentActions.shift()
+    }
   }
   return report
 }

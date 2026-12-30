@@ -9,11 +9,16 @@ pub const MAX_HITS: usize = 512;
 pub struct Inputs<'a> {
     pub units: &'a Units,
     pub hits: &'a [Hit],
+    pub actions: &'a [super::Action],
 }
 
 impl<'a> Inputs<'a> {
     pub fn new(units: &'a Units) -> Self {
-        Self { units, hits: &[] }
+        Self {
+            units,
+            hits: &[],
+            actions: &[],
+        }
     }
 }
 

@@ -11,12 +11,15 @@ test('playtest reports script and texture observations without exposing raw line
     '[INFO] SCMOD_SCRIPT texture 96x24 cell=1',
     '[INFO] SCMOD_SCRIPT texture 48x48 cell=0',
     '[INFO] SCMOD_SCRIPT animated cell=3',
+    '[INFO] SCMOD_SCRIPT action slot=2 id=103 issued=25 frame=28',
+    '[INFO] SCMOD_SCRIPT action slot=2 id=103 issued=25 frame=28 ignored',
     '[DEBUG] SCMOD_SCRIPT animated cell=4',
     '[INFO] SCMOD_SCRIPT animated cell=4 ignored game text',
     '[INFO] SCMOD_SCRIPT stopped at frame 5.',
   ].join('\r\n')
   assert.deepEqual(scriptReport(log), {
     ready: true, painted: true, textures: 2, animated: 1, stopped: false,
+    actionCount: 1, recentActions: [{ slot: 2, id: 103, issued: 25, frame: 28 }],
   })
   assert.equal(scriptReport('[ERROR] SCMOD_SCRIPT stopped at frame 5. Check code.').stopped, true)
 })
