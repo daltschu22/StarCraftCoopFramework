@@ -126,6 +126,8 @@ The live window check loads the application in each independent extraction, clic
 
 The connection check rejects an invalid invitation, then starts BP01 with P3 and P7. It requires both clients to reach frame 240 and verifies that both connection logs survive room cleanup without including the invitation or address. Run `node --test windows/diagnostics.test.mjs` for error classification and log rotation.
 
+With the helpers and a lab package built, run `node --test windows/network.test.mjs`. It tests real TLS rooms, pinned QUIC handshakes, an unresponsive UDP socket, a failed second check and credential renewal. The game launch is simulated. For the installed game, run `node windows/network-play.mjs release` with the prepared downloads. This sends the guest’s first probe to a silent loopback socket. It requires both game clients to play BP01 through the private room without changing any firewall rules. The `recovery` room plan also uses the fallback through a defeat, difficulty change, retry and transfer to T03.
+
 The reconnect and connection checks use loopback by default. To exercise the launcher's private-network settings on one computer, append the exact adapter name, for example `node windows/desktop-audit.mjs release reconnect "VirtualBox Host-Only Network"`. Choose an isolated adapter on your machine. The test requires one matching private IPv4 address, binds the room and relay to it and keeps the invitation inside the test. A pass still leaves the [two-PC check](../AUDIT.md#remaining-two-pc-check) open.
 
 ### Portable release

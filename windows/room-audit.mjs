@@ -104,6 +104,7 @@ async function side(index) {
   const { Session } = await load('session')
   const { gameSetup, roles, sha256, playableDigest } = await load('mission')
   const { play } = await load('game')
+  const { probeRelay } = await load('network')
   const archive = join(local, 'CoopCampaign_v1.2.3.35.zip')
   await verifyInputs(install, archive)
   let runtime, version, multiplayer
@@ -124,7 +125,7 @@ async function side(index) {
       relay: join(root, 'relay', 'target', 'x86_64-pc-windows-msvc', 'release', 'coop-loopback.exe'),
       helper: join(local, 'runtime', 'bin', 'coop-map.exe') }
   }
-  return { runtime, version, multiplayer, Session, CampaignStore, gameSetup, roles, play, sessionOptions, archive, playableDigest }
+  return { runtime, version, multiplayer, Session, CampaignStore, gameSetup, roles, play, sessionOptions, archive, playableDigest, probeRelay }
 }
 
 async function audit() {
@@ -135,7 +136,7 @@ async function audit() {
   const dir = mkdtempSync(join(local, 'room-'))
   const rows = []
   const fresh = () => ({ brief: null, playing: false, synced: -1, sample: null, result: null, decision: null,
-    triggers: [] })
+    triggers: [], checks: [] })
   let current = 0, info = [fresh(), fresh()], fixtures
   const peers = [], stores = [], work = [], links = []
   const levels = ['regular', 'easy', 'regular', 'easy']
@@ -211,6 +212,11 @@ async function audit() {
       const { roles } = sides[index]
       if (type === 'failure') throw Error('Client ' + index + ' ' + data.message)
       if (type === 'hosting') peers[1].join(data.invite).catch(fail)
+      if (type === 'verified') {
+        assert.equal(data.room, name === 'recovery', 'Unexpected game path')
+        item.checks.push(data.start)
+      }
+      if (type === 'starting') assert.deepEqual(item.checks, [false, true], 'Both relay checks must precede launch')
       if (name === 'difficulty') return checkDifficulty(index, type, data)
       if (type === 'difficulty') {
         assert.equal(current, changeAt)
@@ -220,6 +226,7 @@ async function audit() {
         if (!info.every(i => i.revision === data.round)) return
       }
       if (type === 'briefing') {
+        assert.deepEqual(item.checks, [false], 'Network check must finish before the briefing')
         assert.equal(data.id, id)
         assert.equal(data.difficulty, current ? plannedLevel(current - 1) : 'regular')
         assert.equal(data.views, ['Z04', 'P01', 'P10', 'BP01', 'BP04'].includes(id) &&
@@ -355,6 +362,15 @@ async function audit() {
       const opt = app.sessionOptions(app.runtime, { install, archive: app.archive, preferences,
         multiplayer: app.multiplayer, store, work: profile, emit: (type, data) => observe(index, type, data) })
       const regular = opt.launch
+      if (name === 'recovery' && index === 1) {
+        // Fail only the first direct probe. The two real clients must then
+        // stay on the private room path through retry and mission change.
+        let first = true
+        opt.probe = (...args) => {
+          if (first) { first = false; return false }
+          return app.probeRelay(...args)
+        }
+      }
       const launch = args => {
         assert.ok(!briefingOnly, 'Launched without two current votes')
         if (!plan[current][1] && arch === 'x86_64') return regular(args)
