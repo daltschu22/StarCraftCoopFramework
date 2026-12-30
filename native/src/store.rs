@@ -29,6 +29,8 @@ pub struct Saved {
     #[serde(skip_serializing)]
     pub digest: String,
     pub completed: bool,
+    #[serde(skip_serializing)]
+    pub values: Option<String>,
 }
 fn now() -> Result<i64> {
     Ok(SystemTime::now()
@@ -58,10 +60,11 @@ fn read(row: &rusqlite::Row<'_>) -> rusqlite::Result<Saved> {
         active: row.get(6)?,
         digest: row.get(7)?,
         completed: row.get(8)?,
+        values: None,
     })
 }
 fn current(db: &Connection, catalog: &Catalog, id: &str) -> Result<Saved> {
-    let row = db
+    let mut row = db
         .query_row(&format!("{SELECT} WHERE id=?"), [id], read)
         .optional()?
         .context("Unknown campaign checkpoint")?;
@@ -70,6 +73,18 @@ fn current(db: &Connection, catalog: &Catalog, id: &str) -> Result<Saved> {
         catalog.get(&row.mission)?.digest == row.digest,
         "Invalid campaign checkpoint"
     );
+    if catalog.values {
+        let raw: String = db
+            .query_row(
+                "SELECT snapshot FROM campaign_values WHERE campaign=?",
+                [id],
+                |r| r.get(0),
+            )
+            .optional()?
+            .unwrap_or_else(|| "{}".to_owned());
+        crate::values::Values::parse(&raw).map_err(anyhow::Error::msg)?;
+        row.values = Some(raw);
+    }
     Ok(row)
 }
 
@@ -86,7 +101,9 @@ impl Store {
             CREATE TABLE IF NOT EXISTS history(
                 game TEXT PRIMARY KEY,campaign TEXT NOT NULL REFERENCES campaigns(id),
                 attempt INTEGER NOT NULL,mission TEXT NOT NULL,decision TEXT,destination TEXT,
-                frames INTEGER,branch INTEGER,UNIQUE(campaign,attempt));")?;
+                frames INTEGER,branch INTEGER,UNIQUE(campaign,attempt));
+            CREATE TABLE IF NOT EXISTS campaign_values(
+                campaign TEXT PRIMARY KEY REFERENCES campaigns(id),snapshot TEXT NOT NULL);")?;
         for table in ["campaigns", "history"] {
             let missing = tx.query_row(
                 "SELECT count(*)=0 FROM pragma_table_info(?) WHERE name='difficulty'",
@@ -217,6 +234,23 @@ impl Store {
             _ => mission,
         };
         let finished = result == Decision::End;
+        if let Some(proposal) = evidence.and_then(|report| report.proposal.as_ref()) {
+            let initial = row
+                .values
+                .as_deref()
+                .context("Unexpected campaign values")?;
+            ensure!(
+                crate::maps::sha(initial) == proposal.from,
+                "Campaign values changed before settlement"
+            );
+            if matches!(result, Decision::Next(_) | Decision::End) {
+                tx.execute(
+                    "INSERT INTO campaign_values(campaign,snapshot) VALUES(?,?)
+                    ON CONFLICT(campaign) DO UPDATE SET snapshot=excluded.snapshot",
+                    params![row.id, proposal.values],
+                )?;
+            }
+        }
         tx.execute(
             "UPDATE campaigns SET active=NULL,mission=?,digest=?,completed=?,updated=? WHERE id=?",
             params![next.id, next.digest, finished, now()?, row.id],

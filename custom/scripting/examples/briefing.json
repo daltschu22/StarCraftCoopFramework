@@ -1,0 +1,5 @@
+{
+  "requires": ["info", "helpers", "modules", "diagnostics", "hud", "world"],
+  "sources": { "palette": "palette.lua" },
+  "data": ["dispatch.json"]
+}

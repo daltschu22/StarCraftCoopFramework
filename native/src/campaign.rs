@@ -56,6 +56,7 @@ impl Mission {
 pub struct Catalog {
     missions: Vec<Mission>,
     custom: bool,
+    pub(crate) values: bool,
 }
 impl Catalog {
     pub fn reference() -> Self {
@@ -85,9 +86,13 @@ impl Catalog {
         Self {
             missions,
             custom: false,
+            values: false,
         }
     }
     pub fn custom(missions: Vec<Mission>) -> Result<Self> {
+        Self::custom_with_values(missions, false)
+    }
+    pub fn custom_with_values(missions: Vec<Mission>, values: bool) -> Result<Self> {
         ensure!((1..=99).contains(&missions.len()), "Choose one to 99 maps.");
         for (i, m) in missions.iter().enumerate() {
             let later = |id: &str| missions[i + 1..].iter().any(|other| other.id == id);
@@ -123,6 +128,7 @@ impl Catalog {
         Ok(Self {
             missions,
             custom: true,
+            values,
         })
     }
     pub fn iter(&self) -> impl Iterator<Item = &Mission> {
@@ -140,6 +146,12 @@ impl Catalog {
         let Ok(map) = self.get(id) else { return Hold };
         if attempt == 0 || a != b || !valid_hash(&a.digest) || a.samples != a.frame / 240 + 1 {
             return Hold;
+        }
+        match (&a.proposal, self.values) {
+            (Some(p), true)
+                if valid_hash(&p.from) && crate::values::Values::parse(&p.values).is_ok() => {}
+            (None, false) => {}
+            _ => return Hold,
         }
         let win = if let Some(record) = a.record {
             if map.next != "branch"
@@ -207,7 +219,15 @@ pub fn valid_hash(v: &str) -> bool {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Proposal {
+    pub from: String,
+    pub values: String,
+}
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct Report {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub proposal: Option<Proposal>,
     pub trace: String,
     pub frame: u32,
     pub samples: u32,

@@ -1,0 +1,267 @@
+// Exercise an extracted Script Kit without Rust, Python or Node on the
+// child processes' search path. The client is inspected only as data.
+import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { basename, join, resolve } from 'node:path'
+
+const [, , folder, dll] = process.argv
+if (!folder || !dll) throw Error('Pass an extracted Script Kit folder and a reviewed Lua client file.')
+const kit = resolve(folder)
+const client = resolve(dll)
+const root = resolve(import.meta.dirname, '..')
+const checker = join(kit, 'scmod-script.exe')
+// Check Rust diagnostic paths even when testing a build from another PC.
+for (const file of [checker, client]) {
+  const bytes = readFileSync(file).toString('latin1')
+  assert.ok(!/[a-z]:[\\/]users[\\/]/i.test(bytes),
+    basename(file) + ' contains a Windows profile path. Rebuild with the scripting build scripts.')
+}
+const work = mkdtempSync(join(root, 'local', 'desktop-script-kit-'))
+const project = join(work, 'campaign')
+const examples = join(kit, 'examples')
+let exe = join(kit, 'coop-pack.exe')
+const digest = file => createHash('sha256').update(readFileSync(file)).digest('hex')
+const parse = file => JSON.parse(readFileSync(file, 'utf8'))
+const options = { cwd: work, windowsHide: true, encoding: 'utf8', timeout: 120000 }
+execFileSync('python', [join(root, 'custom/test_maps.py'), project, '--live'],
+  options)
+options.env = { SystemRoot: process.env.SystemRoot, TEMP: process.env.TEMP,
+  TMP: process.env.TMP, Path: join(process.env.SystemRoot, 'System32') }
+function run(success, ...args) {
+  const child = spawnSync(exe, args, options)
+  assert.ifError(child.error)
+  const r = JSON.parse(child.stdout)
+  assert.equal(r.ok, success, r.error ?? args[0])
+  assert.equal(child.status, success ? 0 : 1)
+  return r
+}
+function pack(...args) { return run(true, ...args) }
+function reject(pattern, ...args) { assert.match(run(false, ...args).error, pattern) }
+const flags = ['--client', client, '--lua', join(examples, 'dispatch.lua')]
+const help = pack('--help').usage
+assert.ok(help.some(line => line.startsWith('coop-pack script ')))
+assert.ok(help.some(line => line.startsWith('coop-pack playtest ') && line.includes('--solo')))
+if (existsSync(join(kit, 'custom', 'lua.json'))) {
+  assert.match(readFileSync(join(kit, 'LUA-API.md'), 'utf8'), /## Keep choices across missions/)
+  assert.ok(help.filter(line => line.startsWith('coop-pack playtest ')).every(line => line.includes('--allow-scripts')))
+  reject(/Invalid option/, 'playtest', project, '--allow-scripts', '--allow-scripts')
+}
+reject(/--solo/, 'playtest', join(project, 'solo.scx'))
+reject(/1 to 600/, 'playtest', join(project, 'solo.scx'), '--solo', '--seconds', '601')
+reject(/two-player mission/, 'playtest', project, '--solo')
+const trial = JSON.parse(execFileSync(checker, [
+  'check', join(examples, 'impact.lua'), '40', '--units', join(examples, 'impacts.json'),
+], options))
+assert.equal(trial.firstUnitWrite, 34)
+assert.equal(trial.weaponHits, 2)
+const beacon = JSON.parse(execFileSync(checker, [
+  'check', join(examples, 'beacon.lua'), '48', '--config', join(examples, 'beacon.json'),
+  '--units', join(examples, 'beacon-field.json'), '--width', '2048', '--height', '2048',
+], options))
+assert.deepEqual([beacon.actionsAccepted, beacon.actionsIgnored, beacon.counters['Gas(2)']], [1, 1, 1])
+assert.deepEqual([beacon.units['1'].target_x, beacon.units['1'].target_y], [520, 360])
+const invalid = join(work, 'frame error.lua')
+writeFileSync(invalid, 'return function(f, g) if f == 96 then g.set_minerals(3, -1) end end')
+const short = pack('script', project, '--client', client, '--lua', invalid, '--frames', '95')
+assert.equal(short.script.lastFrame, 95)
+const failed = join(work, 'failed.zip')
+reject(/Frame 96 failed.*integer counter/i, 'script', project, failed, '--client', client, '--lua', invalid)
+assert.equal(existsSync(failed), false)
+// Exercise the packaged process itself. Cargo test builds can have
+// different unwinding behavior from the Windows release executable.
+for (const statement of [
+  'g.set_minerals(1, -1)', 'last(3, 1)', 'while true do end',
+  'g.set_hp(12345, 100)', 'ui.text(12, 40, 0, 0xff00ff44, "bad")',
+  'for i=1,129 do ui.rect(5,5,9,9,0xff00ff44) end',
+  'local t="A" for i=1,24 do t=t..t end', 'local n=1 // 0',
+  'g.hits(12345)', 'ui.button(-1, "Send", 32, 60, 100, 52)',
+]) {
+  const entry = join(work, 'invalid.json')
+  writeFileSync(invalid, `local last
+    return function(f,g,ui)
+      if f == 95 then last = g.set_gas end
+      if f == 96 then g.set_gas(3, 25) ${statement} end
+    end`)
+  const child = spawnSync(checker, ['build', invalid, entry, '110'], options)
+  assert.ifError(child.error)
+  assert.equal(child.status, 1, statement)
+  assert.match(child.stderr, /Frame 96 failed/, statement)
+  assert.equal(existsSync(entry), false)
+}
+const restart = JSON.parse(execFileSync(checker, ['check', join(examples, 'dispatch.lua'), '14400'], options))
+assert.equal(restart.lastFrame, 14400)
+assert.equal(restart.firstWrite, 96)
+console.log('PASS ten controlled failures in the packaged checker and a fresh full-length rehearsal')
+const solo = pack('script', join(project, 'solo.scx'), ...flags)
+assert.equal(solo.mod.mode, 'solo')
+assert.equal(solo.script.firstWrite, 96)
+const base = pack('check', project)
+const reserveFlags = ['--client', client, '--lua', join(examples, 'reserves.lua'), '--config', join(examples, 'reserves.json')]
+const reserveZip = join(work, 'Reserves.zip')
+const reserves = pack('script', project, reserveZip, ...reserveFlags, '--difficulty', 'easy')
+assert.equal(reserves.mod.campaignValues, 1)
+assert.deepEqual(reserves.script.saved, {})
+assert.deepEqual(reserves.script.proposal, { depot: 'North', open: true, stock: 25 })
+const carried = pack('script', project, ...reserveFlags, '--mission', 'C03', '--saved', join(examples, 'reserves-start.json'))
+assert.deepEqual(carried.script.saved, reserves.script.proposal)
+assert.deepEqual(carried.script.proposal, { depot: 'North', open: false, stock: 0 })
+assert.equal(carried.campaignSha256, reserves.campaignSha256, 'Offline snapshots must never be packed')
+assert.equal(pack('verify', reserveZip, '--sha256', reserves.archiveSha256).mod.campaignValues, 1)
+reject(/co-op campaign/, 'script', join(project, 'solo.scx'), ...reserveFlags)
+reject(/save capability/, 'script', project, ...flags, '--saved', join(examples, 'reserves-start.json'))
+console.log('PASS saved-value rehearsal, opt-in, solo rejection and pack identity independent of test values')
+const zip = join(work, 'New script.zip')
+const preview = pack('script', project, ...flags)
+assert.equal(preview.preview, true)
+assert.equal(preview.canPackage, true)
+assert.equal(pack('script', project, ...flags, '--frames', '0').campaignSha256, preview.campaignSha256)
+const baseZip = join(work, 'base.zip')
+pack('pack', project, baseZip)
+assert.equal(pack('script', baseZip, ...flags).campaignSha256, preview.campaignSha256)
+const built = pack('script', project, zip, ...flags)
+assert.equal(built.campaignSha256, preview.campaignSha256)
+assert.equal(built.archiveSha256, digest(zip))
+assert.equal(built.mod.client.sha256, digest(client))
+assert.equal(built.assets.count, 1)
+assert.equal(built.script.overlayFrames, 240)
+const gameLog = join(work, 'coop.0.log')
+const header = '[src\\mod_assets.rs:12][INFO] SC1_MOD_'
+writeFileSync(gameLog, [
+  header + 'ASSETS 1 files ' + built.assets.sha256,
+  header + 'READ scmod/script.json ' + built.assets.bytes,
+  '[INFO] SCMOD_SCRIPT ready api=1 units=1 hits=1 images=1 actions=1 unwind=1',
+  '[INFO] SCMOD_SCRIPT painted 4 commands',
+  '[ERROR] SCMOD_SCRIPT stopped at frame 96. Private filename.',
+  'Private invitation and chat.',
+].join('\r\n'))
+const report = pack('assets', zip, gameLog)
+assert.equal(report.script.ready, true)
+assert.equal(report.script.painted, true)
+assert.equal(report.script.stoppedAt, 96)
+assert.doesNotMatch(JSON.stringify(report), /private|invitation|filename/i)
+reject(/asset|snapshot/i, 'assets', baseZip, gameLog)
+const checked = pack('verify', zip, '--sha256', built.archiveSha256)
+assert.deepEqual(checked.missions, base.missions)
+assert.equal(checked.campaignSha256, preview.campaignSha256)
+reject(/already|new local ZIP/i, 'script', project, zip, ...flags)
+assert.equal(digest(zip), built.archiveSha256)
+reject(/outside/i, 'script', project, join(project, 'copy.zip'), ...flags)
+reject(/existing script/i, 'script', zip, ...flags)
+if (existsSync(join(kit, 'custom', 'lua.json'))) {
+  const inferred = pack('script', project, '--lua', join(examples, 'dispatch.lua'))
+  assert.equal(inferred.campaignSha256, preview.campaignSha256)
+  assert.equal(inferred.mod.client.sha256, digest(client))
+  assert.equal(pack('script', project, ...reserveFlags.slice(2), '--difficulty', 'easy').campaignSha256,
+    reserves.campaignSha256)
+  console.log('PASS Map Kit default targets the identical launcher client, including saved campaigns')
+} else reject(/--client/, 'script', project, '--lua', join(examples, 'dispatch.lua'))
+reject(/--frames/, 'script', project, ...flags, '--frames', '14401')
+reject(/rehearsal failed/i, 'script', project, '--client', client, '--lua', join(examples, 'radio.lua'))
+assert.equal(pack('check', project).campaignSha256, base.campaignSha256)
+assert.equal(existsSync(join(project, 'assets')), false)
+
+const edit = join(work, 'HUD project')
+pack('init', project, edit)
+const config = join(edit, 'mod.json')
+const mod = { ...parse(config), assets: true }
+const ui = join(edit, 'assets', 'scmod', 'ui')
+mkdirSync(ui, { recursive: true })
+copyFileSync(join(examples, 'ui', 'operator.png'), join(ui, 'operator.png'))
+writeFileSync(config, JSON.stringify(mod))
+const radio = join(work, 'Radio.zip')
+const hud = pack('script', edit, radio, '--client', client, '--lua', join(examples, 'radio.lua'))
+assert.deepEqual(hud.script.images, { 'operator.png': [128, 32] })
+assert.equal(hud.assets.count, 2)
+assert.equal(hud.script.overlayFrames, 240)
+assert.equal(pack('verify', radio).campaignSha256, hud.campaignSha256)
+const data = join(edit, 'assets', 'scmod', 'data')
+mkdirSync(data)
+const cards = join(data, 'dispatch.json')
+copyFileSync(join(examples, 'dispatch.json'), cards)
+const briefing = ['--client', client, '--lua', join(examples, 'briefing.lua'), '--config', join(examples, 'briefing.json')]
+const trialZip = join(work, 'Briefing.zip')
+const regular = pack('script', edit, trialZip, ...briefing)
+assert.deepEqual(regular.script.info.humans, [1, 2])
+assert.equal(regular.script.notes[0].text, 'C01 regular P1/P2')
+assert.equal(regular.assets.count, 3)
+assert.equal(pack('verify', trialZip).campaignSha256, regular.campaignSha256)
+const easy = pack('script', edit, ...briefing, '--difficulty', 'easy')
+assert.equal(easy.script.notes[0].text, 'C01 easy P1/P2')
+const third = pack('script', edit, ...briefing, '--mission', 'C03')
+assert.equal(third.script.notes[0].text, 'C03 regular P3/P8')
+for (const r of [easy, third]) assert.equal(regular.campaignSha256, r.campaignSha256)
+reject(/mission and difficulty/, 'script', edit, ...briefing, '--mission', 'C03', '--difficulty', 'easy')
+const png = join(work, 'Preview.png')
+const draw = ['check', join(examples, 'briefing.lua'), '48', '--images', ui, '--data', data,
+  '--config', join(examples, 'briefing.json'), '--draw', png, '--slot', '1', '--view', '1680x720']
+execFileSync(checker, draw, options)
+const pixels = readFileSync(png)
+assert.equal(pixels.readUInt32BE(16), 1680)
+assert.equal(pixels.readUInt32BE(20), 720)
+assert.equal(spawnSync(checker, draw, options).status, 1)
+writeFileSync(cards, '{"regular":"New orders"}')
+assert.notEqual(pack('script', edit, ...briefing).campaignSha256, regular.campaignSha256)
+writeFileSync(cards, '{"regular":null}')
+reject(/JSON values/, 'script', edit, ...briefing)
+unlinkSync(cards)
+reject(/Missing declared JSON/, 'script', edit, ...briefing)
+const missing = join(work, 'unknown.json')
+writeFileSync(missing, JSON.stringify({ requires: ['unsupported'] }))
+reject(/capability/, 'script', edit, ...flags, '--config', missing)
+writeFileSync(missing, JSON.stringify({ requires: ['modules'], sources: { 'outside': '../other.lua' } }))
+reject(/filenames alongside/, 'script', edit, ...flags, '--config', missing)
+console.log('PASS modules, data, capability checks, offline image and three campaign variants')
+const controls = pack('script', edit, '--client', client, '--lua', join(examples, 'transfer.lua'),
+  '--units', join(examples, 'actions.json'), '--frames', '48')
+assert.equal(controls.script.actionsAccepted, 2)
+assert.equal(controls.script.actionsIgnored, 2)
+assert.notEqual(controls.campaignSha256, hud.campaignSha256)
+const bad = join(work, 'should not exist.zip')
+writeFileSync(config, JSON.stringify({ ...mod, client: { api: 'snapshot-v1', sha256: '0'.repeat(64) } }))
+reject(/different game client/, 'script', edit, bad, ...flags)
+assert.equal(existsSync(bad), false)
+writeFileSync(config, JSON.stringify(mod))
+reject(/enclosing mod/, 'script', join(edit, 'campaign.json'), bad, ...flags)
+const standalone = join(work, 'solo project')
+pack('init', join(project, 'solo.scx'), standalone)
+reject(/enclosing mod/, 'script', join(standalone, 'solo.scx'), bad, ...flags)
+assert.equal(pack('script', standalone, ...flags).mod.mode, 'solo')
+const index = join(edit, 'assets.json')
+writeFileSync(index, '{}')
+reject(/assets\.json/, 'script', edit, bad, ...flags)
+unlinkSync(index)
+const bin = join(edit, 'bin')
+mkdirSync(bin)
+const legacy = join(bin, 'shieldbattery_64.dll')
+writeFileSync(legacy, 'legacy')
+reject(/bundled client/, 'script', edit, bad, ...flags)
+unlinkSync(legacy)
+const anim = join(edit, 'assets', 'anim')
+mkdirSync(anim)
+const sprite = join(anim, 'main_001.anim')
+writeFileSync(sprite, 'sample')
+const blocked = pack('script', edit, ...flags)
+assert.equal(blocked.canPackage, false)
+assert.equal(blocked.art.hdAnimations, 1)
+reject(/mainsd\.anim/, 'script', edit, bad, ...flags)
+unlinkSync(sprite)
+assert.equal(existsSync(bad), false)
+writeFileSync(join(ui, 'damaged.png'), 'incomplete')
+reject(/rehearsal failed/i, 'script', edit, bad, ...flags)
+assert.equal(existsSync(bad), false)
+assert.equal(existsSync(join(edit, 'assets', 'scmod', 'script.json')), false)
+unlinkSync(join(ui, 'damaged.png'))
+const broken = join(work, 'damaged kit')
+mkdirSync(broken)
+for (const name of ['bin', 'custom', 'lib', 'coop-pack.exe']) {
+  cpSync(join(kit, name), join(broken, name), { recursive: true })
+}
+writeFileSync(join(broken, 'scmod-script.exe'), 'changed')
+exe = join(broken, 'coop-pack.exe')
+reject(/rehearsal tool has changed/, 'script', project, bad, ...flags)
+assert.equal(existsSync(bad), false)
+console.log('PASS offline examples, solo, campaign, preview, pack, hashes, animation and actions')
+console.log('PASS refused overwrites, nested output, client swaps, stale indexes, broken art and changed tool')
+console.log('Verified package codes', built.packCode, hud.packCode)

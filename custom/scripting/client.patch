@@ -1,0 +1,780 @@
+diff --git a/game/Cargo.lock b/game/Cargo.lock
+index 4372d9b..86396da 100644
+--- a/game/Cargo.lock
++++ b/game/Cargo.lock
+@@ -714,6 +714,16 @@ dependencies = [
+  "piper",
+ ]
+ 
++[[package]]
++name = "bstr"
++version = "1.14.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a680398c10c7bc0488067c4612226ea905a85f607134b69f3068d505d58c4214"
++dependencies = [
++ "memchr",
++ "serde_core",
++]
++
+ [[package]]
+ name = "built"
+ version = "0.8.1"
+@@ -1015,6 +1025,12 @@ dependencies = [
+  "libc",
+ ]
+ 
++[[package]]
++name = "core_detect"
++version = "1.0.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48"
++
+ [[package]]
+ name = "cpufeatures"
+ version = "0.2.17"
+@@ -1428,6 +1444,20 @@ dependencies = [
+  "bytemuck",
+ ]
+ 
++[[package]]
++name = "encoding_rs"
++version = "0.8.44"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "89253175e704ab869b04f9db224d38630e0211a53841a79181deae0889e169f5"
++dependencies = [
++ "cfg-if",
++ "core_detect",
++ "multiversion_no_op",
++ "rustversion",
++ "scopeguard",
++ "simdutf8",
++]
++
+ [[package]]
+ name = "endi"
+ version = "1.1.1"
+@@ -1605,6 +1635,12 @@ dependencies = [
+  "zune-inflate",
+ ]
+ 
++[[package]]
++name = "extended"
++version = "0.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "af9673d8203fcb076b19dfd17e38b3d4ae9f44959416ea532ce72415a6020365"
++
+ [[package]]
+ name = "fastrand"
+ version = "2.5.0"
+@@ -2739,6 +2775,31 @@ version = "0.1.3"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "4050469837a6ff301cd14c1f8f24f88549e6d548f24f64e2148eb0f72cebc51f"
+ 
++[[package]]
++name = "lua-src"
++version = "551.1.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "fc850974ab58b3b4bb65ac2415a077861a1c16b087629ee01cd04ccb9c82be61"
++dependencies = [
++ "cc",
++]
++
++[[package]]
++name = "luajit-src"
++version = "210.7.5+63c8f1a"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a98fb6f037124098f4c2283286a0431a4bb0b1d243b90ca1a4d34dd268ea5b96"
++dependencies = [
++ "cc",
++ "which",
++]
++
++[[package]]
++name = "maybe-dangling"
++version = "0.1.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "59dbb09ed53f8e4f314e353dc6c1853ae5b4c480a668a422657804a544ea9f65"
++
+ [[package]]
+ name = "maybe-rayon"
+ version = "0.1.1"
+@@ -2850,6 +2911,36 @@ dependencies = [
+  "windows-sys 0.61.2",
+ ]
+ 
++[[package]]
++name = "mlua"
++version = "0.12.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b9d9ed6deb2d17dbd89b71140f7fb8c6a3e5d897cd1bbc82ffaec1658bed6983"
++dependencies = [
++ "bstr",
++ "either",
++ "libc",
++ "maybe-dangling",
++ "mlua-sys",
++ "num-traits",
++ "parking_lot",
++ "rustc-hash 2.1.4",
++]
++
++[[package]]
++name = "mlua-sys"
++version = "0.14.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8db86de232224cf3909104dd1a2b46eaf94f0f31e137dd15f1ff185a1e54a31f"
++dependencies = [
++ "cc",
++ "cfg-if",
++ "libc",
++ "lua-src",
++ "luajit-src",
++ "pkg-config",
++]
++
+ [[package]]
+ name = "moxcms"
+ version = "0.8.1"
+@@ -2866,6 +2957,12 @@ version = "0.10.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "1d87ecb2933e8aeadb3e3a02b828fed80a7528047e68b4f424523a0981a3a084"
+ 
++[[package]]
++name = "multiversion_no_op"
++version = "1.0.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
++
+ [[package]]
+ name = "naga"
+ version = "30.0.1"
+@@ -4558,6 +4655,18 @@ dependencies = [
+  "typed-arena",
+ ]
+ 
++[[package]]
++name = "scmod-script"
++version = "0.1.0"
++dependencies = [
++ "egui",
++ "mlua",
++ "png 0.18.1",
++ "serde",
++ "serde_json",
++ "symphonia",
++]
++
+ [[package]]
+ name = "scoped-tls"
+ version = "1.0.1"
+@@ -4716,6 +4825,7 @@ dependencies = [
+  "rally-point-client",
+  "rcgen",
+  "ring",
++ "scmod-script",
+  "scopeguard",
+  "scr-analysis",
+  "serde",
+@@ -4956,6 +5066,101 @@ dependencies = [
+  "siphasher",
+ ]
+ 
++[[package]]
++name = "symphonia"
++version = "0.5.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "5773a4c030a19d9bfaa090f49746ff35c75dfddfa700df7a5939d5e076a57039"
++dependencies = [
++ "lazy_static",
++ "symphonia-codec-pcm",
++ "symphonia-codec-vorbis",
++ "symphonia-core",
++ "symphonia-format-ogg",
++ "symphonia-format-riff",
++ "symphonia-metadata",
++]
++
++[[package]]
++name = "symphonia-codec-pcm"
++version = "0.5.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4e89d716c01541ad3ebe7c91ce4c8d38a7cf266a3f7b2f090b108fb0cb031d95"
++dependencies = [
++ "log",
++ "symphonia-core",
++]
++
++[[package]]
++name = "symphonia-codec-vorbis"
++version = "0.5.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f025837c309cd69ffef572750b4a2257b59552c5399a5e49707cc5b1b85d1c73"
++dependencies = [
++ "log",
++ "symphonia-core",
++ "symphonia-utils-xiph",
++]
++
++[[package]]
++name = "symphonia-core"
++version = "0.5.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ea00cc4f79b7f6bb7ff87eddc065a1066f3a43fe1875979056672c9ef948c2af"
++dependencies = [
++ "arrayvec",
++ "bitflags 1.3.2",
++ "bytemuck",
++ "lazy_static",
++ "log",
++]
++
++[[package]]
++name = "symphonia-format-ogg"
++version = "0.5.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2b4955c67c1ed3aa8ae8428d04ca8397fbef6a19b2b051e73b5da8b1435639cb"
++dependencies = [
++ "log",
++ "symphonia-core",
++ "symphonia-metadata",
++ "symphonia-utils-xiph",
++]
++
++[[package]]
++name = "symphonia-format-riff"
++version = "0.5.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c2d7c3df0e7d94efb68401d81906eae73c02b40d5ec1a141962c592d0f11a96f"
++dependencies = [
++ "extended",
++ "log",
++ "symphonia-core",
++ "symphonia-metadata",
++]
++
++[[package]]
++name = "symphonia-metadata"
++version = "0.5.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "36306ff42b9ffe6e5afc99d49e121e0bd62fe79b9db7b9681d48e29fa19e6b16"
++dependencies = [
++ "encoding_rs",
++ "lazy_static",
++ "log",
++ "symphonia-core",
++]
++
++[[package]]
++name = "symphonia-utils-xiph"
++version = "0.5.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ee27c85ab799a338446b68eec77abf42e1a6f1bb490656e121c6e27bfbab9f16"
++dependencies = [
++ "symphonia-core",
++ "symphonia-metadata",
++]
++
+ [[package]]
+ name = "syn"
+ version = "2.0.119"
+@@ -5007,7 +5212,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
+ dependencies = [
+  "fastrand",
+- "getrandom 0.3.4",
++ "getrandom 0.4.4",
+  "once_cell",
+  "rustix 1.1.5",
+  "windows-sys 0.52.0",
+@@ -6017,6 +6222,15 @@ dependencies = [
+  "windows-sys 0.61.2",
+ ]
+ 
++[[package]]
++name = "which"
++version = "8.0.7"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "02dcfab1bfc27ac683a5d3575510a6790986484b7ff56ccfc0aece0ec490f7db"
++dependencies = [
++ "libc",
++]
++
+ [[package]]
+ name = "winapi"
+ version = "0.3.9"
+diff --git a/game/Cargo.toml b/game/Cargo.toml
+index 61955ee..a9b7a03 100644
+--- a/game/Cargo.toml
++++ b/game/Cargo.toml
+@@ -14,11 +14,13 @@ crate-type = ["cdylib"]
+ # opt-level 1 should enable basic optimizations but not heavy inlining that makes
+ # debugging / compiling rougher.
+ opt-level = 1
+-panic = "abort"
++# Lua reports callback errors through a protected call. On Windows MSVC
++# that path crosses C-unwind frames, even without a Rust panic.
++panic = "unwind"
+ 
+ [profile.release]
+ debug = 1
+-panic = "abort"
++panic = "unwind"
+ lto = "fat"
+ codegen-units = 1
+ 
+@@ -32,6 +34,7 @@ codegen-units = 256
+ incremental = true
+ 
+ [dependencies]
++scmod-script = { path = "../scripting" }
+ atomic_enum = "0.3"
+ # Decodes the base64-wrapped rally-point2 credentials (token / client key / relay cert) handed
+ # over at launch. Already in the tree transitively; pinned here as a direct dep.
+@@ -104,6 +107,7 @@ zstd = "0.14"
+ [dependencies.winapi]
+ version = "0.3"
+ features = [
++  "mmeapi",
+   "combaseapi",
+   "dsound",
+   "d3d11",
+diff --git a/game/scr-analysis/src/lib.rs b/game/scr-analysis/src/lib.rs
+index 2dbe931..26e3964 100644
+--- a/game/scr-analysis/src/lib.rs
++++ b/game/scr-analysis/src/lib.rs
+@@ -48,6 +48,19 @@ pub struct Analysis<'e>(
+ );
+ 
+ impl<'e> Analysis<'e> {
++    /// Existing typed analyses for the optional scenario client. The
++    /// ordinary client and the standalone locator probe remain independent.
++    pub fn scenario_functions(&mut self) -> [Option<VirtualAddress>; 3] {
++        [self.0.damage_unit(), self.0.kill_unit(), self.0.trigger_actions()]
++    }
++
++    pub fn scenario_cards(&mut self) -> Option<VirtualAddress> {
++        match self.0.firegraft_addresses().buttonsets.as_slice() {
++            [sets] => Some(*sets),
++            _ => None,
++        }
++    }
++
+     pub fn new(binary: &'e BinaryFile<VirtualAddress>, ctx: OperandCtx<'e>) -> Analysis<'e> {
+         Analysis(samase_scarf::Analysis::new(binary, ctx), binary, ctx)
+     }
+@@ -386,6 +399,10 @@ impl<'e> Analysis<'e> {
+         self.0.create_game_dialog_vtbl_on_multiplayer_create()
+     }
+ 
++    pub fn do_weapon_damage(&mut self) -> Option<VirtualAddress> {
++        self.0.do_weapon_damage()
++    }
++
+     pub fn process_commands(&mut self) -> Option<VirtualAddress> {
+         self.0.process_commands()
+     }
+diff --git a/game/src/app_messages.rs b/game/src/app_messages.rs
+index d2c5098..a1962aa 100644
+--- a/game/src/app_messages.rs
++++ b/game/src/app_messages.rs
+@@ -522,6 +522,10 @@ pub enum GameType {
+ #[derive(Clone, Debug, Deserialize)]
+ #[serde(rename_all = "camelCase")]
+ pub struct GameSetupInfo {
++    #[serde(default)]
++    pub scenario_difficulty: Option<String>,
++    #[serde(default)]
++    pub scenario_saved: Option<String>,
+     pub name: String,
+     pub map: MapInfo,
+     pub map_path: String,
+diff --git a/game/src/app_socket.rs b/game/src/app_socket.rs
+index 0d334a6..bed7ff3 100644
+--- a/game/src/app_socket.rs
++++ b/game/src/app_socket.rs
+@@ -87,7 +87,11 @@ async fn app_websocket_connection(
+         match message {
+             MessageResult::WebSocket(ws) => {
+                 // The app pings every few seconds for as long as the game runs.
+-                if !matches!(ws, WsMessage::Pong(_)) {
++                // The launcher stores campaign values in its checkpoint.
++                // Avoid copying the final proposal into diagnostic logs.
++                if matches!(&ws, WsMessage::Text(s) if s.contains("SCRIPT_SAVED")) {
++                    debug!("Sending campaign values ({REDACTED})");
++                } else if !matches!(ws, WsMessage::Pong(_)) {
+                     debug!("Sending message: {ws:?}");
+                 }
+                 if let Err(e) = ws_sink.send(ws).await {
+@@ -157,7 +161,7 @@ enum MessageResult {
+ /// For these, neither the raw message text nor serde's own error output (which can embed
+ /// mistyped field *values*) may reach a log line or error string. Add any new secret-bearing
+ /// command here and redaction applies everywhere in `handle_app_message` automatically.
+-const SENSITIVE_COMMANDS: &[&str] = &["netcodeV2Setup"];
++const SENSITIVE_COMMANDS: &[&str] = &["netcodeV2Setup", "setupGame"];
+ 
+ const REDACTED: &str = "<payload redacted>";
+ 
+diff --git a/game/src/bw_scr.rs b/game/src/bw_scr.rs
+index 66bb065..40ba9b1 100644
+--- a/game/src/bw_scr.rs
++++ b/game/src/bw_scr.rs
+@@ -81,6 +81,8 @@ mod file_hook;
+ mod first_person;
+ mod fog_style;
+ mod game;
++#[path = "extension/author/engine.rs"]
++mod script_engine;
+ mod game_files;
+ mod game_locale;
+ mod game_settings;
+@@ -134,6 +136,7 @@ unsafe fn is_minimap_mask_draw(cmd: &scr::DrawCommand, vertex_buf: *mut scr::Ver
+ }
+ 
+ pub struct BwScr {
++    script_api: script_engine::Api,
+     game: Value<*mut bw::Game>,
+     game_data: Value<*mut bw::BwGameData>,
+     players: Value<*mut bw::Player>,
+@@ -393,6 +396,7 @@ pub struct BwScr {
+     init_game_data: VirtualAddress,
+     init_unit_data: VirtualAddress,
+     step_game: VirtualAddress,
++    weapon_damage: VirtualAddress,
+     update_unit_visibility: Option<VirtualAddress>,
+     replay_skins: Option<replay_skins::ReplaySkins>,
+     step_network_addr: VirtualAddress,
+@@ -1923,7 +1927,9 @@ impl BwScr {
+             let game_player = self.command_game_player(unique_player);
+             self.command_user.write(game_player as u32);
+             self.unique_command_user.write(unique_player as u32);
+-            (self.process_game_commands)(commands.as_ptr(), commands.len(), 0);
++            crate::extension::author::buttons::local_message(|| {
++                (self.process_game_commands)(commands.as_ptr(), commands.len(), 0);
++            });
+             self.command_user.write(self.local_player_id.resolve());
+             self.unique_command_user
+                 .write(self.local_unique_player_id.resolve());
+@@ -6785,6 +6791,9 @@ mod hooks {
+         !0 => InitObsUi();
+         !0 => InitUnitData();
+         !0 => StepGame();
++        // Pinned x64 do_weapon_damage, as described by samase_scarf::bullets.
++        !0 => ScriptWeaponDamage(*mut bw::Unit, usize, usize, usize, usize, *mut bw::Unit, usize) -> usize;
++        !0 => ScriptHpDamage(*mut bw::Unit, usize, *mut bw::Unit, usize, usize) -> usize;
+         !0 => StepGameLoop();
+         // Takes an array of callbacks to run before drawing the layers, and its length; the
+         // in-game loop passes its per-frame HUD update alone.
+@@ -7136,7 +7145,7 @@ unsafe fn step_game_logic_hook(
+         if !game.is_null() && !crate::rollback_live::logs_confirmed_sync_probes() {
+             let frame = (*game).frame_count;
+             if !game_thread::is_replay() {
+-                crate::extension::step(&mut *game);
++                crate::extension::step(game, bw.unit_array(), bw.active_units());
+             }
+             static LAST_PROBE_FRAME: AtomicU32 = AtomicU32::new(u32::MAX);
+             if crate::rollback::desync_evidence::is_sync_probe_point(frame)
+diff --git a/game/src/bw_scr/draw_overlay.rs b/game/src/bw_scr/draw_overlay.rs
+index c73a9db..a1a3c84 100644
+--- a/game/src/bw_scr/draw_overlay.rs
++++ b/game/src/bw_scr/draw_overlay.rs
+@@ -1021,6 +1021,7 @@ impl OverlayState {
+         // Left at its default on a frame the shell doesn't draw, which is a frame that takes none
+         // of the player's input and asks nothing of the game.
+         let mut frame_output = FrameOutput::default();
++        let mut script_command = None;
+         // Floating windows and areas attach to the context (`&ctx`); only the loading screen's
+         // `CentralPanel` needs the root `Ui` that `run_ui` hands over.
+         let mut output = ctx.run_ui(input, |ui| {
+@@ -1038,7 +1039,37 @@ impl OverlayState {
+                 // steal a click from a modal of ours.
+                 self.shell.update_held_keys(letter_key_is_down);
+                 frame_output = self.shell.frame(&ctx, &host_frame, &mut views);
+-                crate::extension::draw(&ctx);
++                if !bw.is_replay_or_obs && bw.local_player_id < 8
++                    && !frame_output.capture.blocks_game_pointer()
++                {
++                    let camera = bw.map_view;
++                    let view = scmod_script::render::View::camera(
++                        ctx.viewport_rect(), [camera.left, camera.top, camera.width, camera.height],
++                        bw.map_size, host_frame.minimap_rect.map(|r| r.top()),
++                    );
++                    let visible = |x: i32, y: i32| {
++                        if x < 0 || y < 0 || x as u32 >= bw.map_size.0 || y as u32 >= bw.map_size.1 {
++                            return false;
++                        }
++                        let area = crate::remembered_buildings::TileArea {
++                            left: x / 32, top: y / 32, width: 1, height: 1,
++                        };
++                        // The active game owns these tiles throughout this render callback.
++                        let mask = unsafe { crate::bw::get_bw().players_seeing_tiles(area) };
++                        mask & (1 << bw.local_player_id) != 0
++                    };
++                    let (rects, click) = crate::extension::draw(&ctx, bw.local_player_id + 1, bw.is_hd, view, visible, |area| {
++                        !frame_output.hit_rects.iter().any(|hit| hit.rect.intersects(area))
++                    });
++                    for area in rects {
++                        self.ui_rects.push(UiRect { area, capture_mouse_scroll: false });
++                    }
++                    if let Some(message) = click {
++                        script_command = Some(super::build_chat_record(bw.local_player_id, &message));
++                    }
++                } else {
++                    crate::extension::author::buttons::cancel_click();
++                }
+                 for hit in &frame_output.hit_rects {
+                     self.ui_rects.push(UiRect {
+                         area: hit.rect,
+@@ -1078,6 +1109,9 @@ impl OverlayState {
+         let mut replay_commands = Vec::new();
+         let mut setting_changes = Vec::new();
+         let mut game_commands = Vec::new();
++        if let Some(record) = script_command {
++            game_commands.push(record.to_vec());
++        }
+         let health_bars = std::mem::take(&mut frame_output.health_bars);
+         let highlighted_units = std::mem::take(&mut frame_output.highlighted_units);
+         for intent in frame_output.intents {
+@@ -1825,6 +1859,9 @@ impl OverlayState {
+                     None
+                 }
+                 WM_ACTIVATEAPP => {
++                    if wparam == 0 {
++                        crate::extension::author::buttons::cancel_click();
++                    }
+                     crate::first_person::record_focus(wparam != 0);
+                     None
+                 }
+@@ -1940,6 +1977,9 @@ impl OverlayState {
+                     let is_syskey = matches!(msg, WM_SYSKEYDOWN | WM_SYSKEYUP);
+                     let pressed = matches!(msg, WM_KEYDOWN | WM_SYSKEYDOWN);
+                     let vkey = wparam as i32;
++                    if vkey == VK_ESCAPE && pressed && crate::extension::author::buttons::escape() {
++                        return Some(0);
++                    }
+                     // Windows sends an Alt chord as a system key, and F10 too, Alt or not: it is the
+                     // key that opens a window's menu bar.
+                     modifiers.alt |= is_syskey && vkey != VK_F10;
+diff --git a/game/src/bw_scr/init.rs b/game/src/bw_scr/init.rs
+index 4dac1b2..00a2b92 100644
+--- a/game/src/bw_scr/init.rs
++++ b/game/src/bw_scr/init.rs
+@@ -180,6 +180,7 @@ impl BwScr {
+         let do_next_queued_order = analysis
+             .do_next_queued_order()
+             .ok_or("do_next_queued_order")?;
++        let script_api = super::script_engine::Api::new(&mut analysis);
+         let order_attack_unit = analysis.order_attack_unit().ok_or("order_attack_unit")?;
+         let check_unit_resources_and_supply = analysis
+             .check_unit_resources_and_supply()
+@@ -232,6 +233,7 @@ impl BwScr {
+             .sprites_by_y_tile_end()
+             .ok_or("sprites_by_y_tile_end")?;
+         let step_game = analysis.step_game().ok_or("step_game")?;
++        let weapon_damage = analysis.do_weapon_damage().ok_or("script weapon events")?;
+         let update_unit_visibility = analysis.update_unit_visibility();
+         let replay_skins = super::replay_skins::ReplaySkins::new(&mut analysis, ctx);
+         let free_sprites = LinkedList {
+@@ -745,6 +747,7 @@ impl BwScr {
+ 
+         let sdf_cache = Arc::new(InitSdfCache::new());
+         Ok(BwScr {
++            script_api,
+             game: Value::new(ctx, game),
+             game_data: Value::new(ctx, game_data),
+             players: Value::new(ctx, players),
+@@ -967,6 +970,7 @@ impl BwScr {
+             next_command_selected_unit,
+             unit_cost_cache,
+             step_game,
++            weapon_damage,
+             update_unit_visibility,
+             replay_skins,
+             step_io,
+diff --git a/game/src/bw_scr/patching.rs b/game/src/bw_scr/patching.rs
+index efec10a..c326757 100644
+--- a/game/src/bw_scr/patching.rs
++++ b/game/src/bw_scr/patching.rs
+@@ -127,6 +127,17 @@ impl BwScr {
+                         self.unit_array().map(|units| units.len()),
+                         &self.game_command_lengths,
+                     );
++                    // Only real live turns may carry an action for this player. Local
++                    // notifications, replay records and observers never send actions.
++                    let slice = if !is_replay && !is_observer && are_recorded_replay_commands == 0
++                        && !rollback_resimulating()
++                    {
++                        crate::extension::author::buttons::receive(
++                            &slice, &self.game_command_lengths, unique_command_user,
++                        )
++                    } else {
++                        Cow::Borrowed(slice.as_ref())
++                    };
+                     let strip_sync = native_sync_disabled() && !is_replay;
+                     let slice: Cow<'_, [u8]> = match strip_sync {
+                         true => Cow::Owned(
+@@ -435,6 +446,36 @@ impl BwScr {
+                 },
+                 address,
+             );
++            if let Some(hp) = self.script_api.damage {
++                exe.hook_closure_address(
++                    ScriptHpDamage,
++                    move |target, damage, attacker, player, notify, orig| {
++                        let loss = crate::extension::author::Impact::adjust(
++                            self.unit_array(), target, damage,
++                        );
++                        orig(target, loss, attacker, player, notify)
++                    },
++                    hp.0 as usize - base,
++                );
++            }
++            let address = self.weapon_damage.0 as usize - base;
++            exe.hook_closure_address(
++                ScriptWeaponDamage,
++                move |target, damage, weapon, divisor, facing, attacker, player, orig| {
++                    // Leave shields, armor, deaths, credit and hit reactions to BW.
++                    let before = if !game_thread::is_replay() && !rollback_resimulating() {
++                        crate::extension::author::Impact::begin(
++                            self.unit_array(), target, attacker, player as u8, weapon as u8,
++                        )
++                    } else {
++                        None
++                    };
++                    crate::extension::author::Impact::resolve_weapon(self.unit_array(), before, || {
++                        orig(target, damage, weapon, divisor, facing, attacker, player)
++                    })
++                },
++                address,
++            );
+             let address = self.step_game.0 as usize - base;
+             exe.hook_closure_address(
+                 StepGame,
+diff --git a/game/src/extension.rs b/game/src/extension.rs
+index 230cdf1..522ae38 100644
+--- a/game/src/extension.rs
++++ b/game/src/extension.rs
+@@ -3,18 +3,32 @@
+ use crate::bw::Game;
+ use std::sync::atomic::{AtomicU32, Ordering};
+ 
+-mod author;
++pub(crate) mod author;
+ 
+ pub(crate) fn asset(key: &[u8]) -> Option<&'static [u8]> {
+     crate::mod_assets::lookup(key, false)
+ }
+ 
+-pub(crate) struct Frame<'a>(&'a mut Game);
++// The simulation can invoke BW order handlers between counter accesses.
++// Borrow fields only for the duration of each access.
++pub(crate) struct Frame(*mut Game);
+ 
+ #[allow(dead_code)]
+-impl Frame<'_> {
++impl Frame {
++    pub fn alliances(&self) -> [[u8; 12]; 12] {
++        unsafe { (*self.0).alliances }
++    }
++
++    // BW's game statistics use score 6 for kills and 13 for razings.
++    pub fn credit(&self, player: u8, unit: u16) -> Option<(u32, u32)> {
++        let p = Self::slot(player)?;
++        let game = unsafe { &*self.0 };
++        let count = game.unit_kills.get(usize::from(unit))?[p];
++        Some((count, game.scores[6][p].wrapping_add(game.scores[13][p])))
++    }
++
+     pub fn number(&self) -> u32 {
+-        self.0.frame_count
++        unsafe { (*self.0).frame_count }
+     }
+ 
+     // Match map editor notation for players (P1..P8) and unit ids (0..227).
+@@ -23,30 +37,32 @@ impl Frame<'_> {
+     }
+ 
+     pub fn minerals(&mut self, player: u8) -> Option<&mut u32> {
+-        self.0.minerals.get_mut(Self::slot(player)?)
++        unsafe { &mut (*self.0).minerals }.get_mut(Self::slot(player)?)
+     }
+ 
+     pub fn gas(&mut self, player: u8) -> Option<&mut u32> {
+-        self.0.gas.get_mut(Self::slot(player)?)
++        unsafe { &mut (*self.0).gas }.get_mut(Self::slot(player)?)
+     }
+ 
+     pub fn deaths(&mut self, player: u8, unit: u16) -> Option<&mut u32> {
+-        self.0
+-            .deaths
++        unsafe { &mut (*self.0).deaths }
+             .get_mut(usize::from(unit))?
+             .get_mut(Self::slot(player)?)
+     }
+ }
+ 
+-pub(crate) fn step(game: &mut Game) {
++pub(crate) unsafe fn step(
++    game: *mut Game,
++    units: Option<bw_dat::UnitArray>,
++    active: crate::bw::unit::UnitIterator,
++) {
+     // A stalled step can be called more than once. Each mission or retry
+     // starts another process, so there is no cross-game state to clear.
+     static LAST: AtomicU32 = AtomicU32::new(u32::MAX);
+-    if LAST.swap(game.frame_count, Ordering::Relaxed) != game.frame_count {
+-        author::step(&mut Frame(game));
++    let frame = unsafe { (*game).frame_count };
++    if LAST.swap(frame, Ordering::Relaxed) != frame {
++        author::step(&mut Frame(game), units, active);
+     }
+ }
+ 
+-pub(crate) fn draw(ctx: &egui::Context) {
+-    author::draw(ctx);
+-}
++pub(crate) use author::draw;
+diff --git a/game/src/game_state.rs b/game/src/game_state.rs
+index 5e5ff09..0e8b7fa 100644
+--- a/game/src/game_state.rs
++++ b/game/src/game_state.rs
+@@ -262,6 +262,9 @@ impl GameState {
+             Ok(assets) => assets,
+             Err(()) => return future::err(GameInitError::InvalidScenarioAssets).boxed(),
+         };
++        if !crate::extension::author::prepare(&info) {
++            return future::err(GameInitError::InvalidScenarioAssets).boxed();
++        }
+         let game_type = match info.bw_game_type() {
+             Some(s) => s,
+             None => {
+@@ -1215,6 +1218,17 @@ impl GameState {
+         use crate::game_thread::GameThreadMessage::*;
+         match message {
+             WindowMove(..) | WindowShown => (),
++            Campaign("SCRIPT_ERROR", _) => {
++                let message = SetupProgress {
++                    status: crate::app_messages::SetupProgressInfo {
++                        state: GAME_STATUS_ERROR,
++                        extra: Some("The mod script failed. Check the game log.".into()),
++                    },
++                };
++                return app_socket::send_message(&self.ws_send, "/game/setupProgress", message)
++                    .map(|_| ())
++                    .boxed();
++            }
+             Campaign(kind, data) => {
+                 return app_socket::send_message(&self.ws_send, "/game/coop", (kind, data))
+                     .map(|_| ())
+diff --git a/game/src/game_thread.rs b/game/src/game_thread.rs
+index 0a2e194..d66a09e 100644
+--- a/game/src/game_thread.rs
++++ b/game/src/game_thread.rs
+@@ -426,6 +426,8 @@ pub fn send_game_results() {
+         // live v2 session.
+         crate::netcode_v2::with_turn_state(|s| s.expect_result_report());
+         let results = unsafe { game_results() };
++        // This ordered channel reaches the launcher before /game/result.
++        crate::extension::author::report_values();
+         send_game_msg_to_async(GameThreadMessage::Results(results));
+     }
+ }

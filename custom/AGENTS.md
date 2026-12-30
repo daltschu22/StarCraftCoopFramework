@@ -4,20 +4,28 @@ This folder contains the Windows x64 map kit. Work in PowerShell. Run `coop-pack
 
 In a source checkout, start with [Find the tools](MAP-READINESS.md#find-the-tools).
 
-For a solo scenario, gameplay edits or custom assets, start with [Build a scenario mod](MODS.md). Use `coop-pack.exe inspect MyMap.scx --solo` for a one-human map. Use `coop-pack.exe init MyMap.scx MyProject` to make an editable project. Always open the enclosing mod when verifying its rules and assets.
+For a solo scenario, gameplay edits or custom assets, start with [Build a scenario mod](MODS.md). Use `coop-pack.exe inspect MyMap.scx --solo` for a one-human map. For a [live solo test](MODS.md#test-a-solo-scenario) use a kit with `playtest --solo`. Report the human slot and distinguish a time limit from a verified ending. Use `coop-pack.exe init MyMap.scx MyProject` to make an editable project. Always open the enclosing mod when verifying its rules and assets.
 
 ## Share an existing mod folder
 
-For custom graphics or an older standalone project, start with [Check and repair Classic art](MODS.md#check-and-repair-classic-art). Use a Map Kit whose `coop-pack.exe --help` lists `repair`, `triggers` and `playtest`. The v0.3.0 player can open the resulting ZIP. Its original Map Kit predates these commands.
+For custom graphics or an older standalone project, start with [Check and repair Classic art](MODS.md#check-and-repair-classic-art). Use a Map Kit whose `coop-pack.exe --help` lists `repair`, `triggers` and `playtest`. The original v0.3.0 Map Kit predates these commands. Its launcher cannot load packs that use saved script choices.
 
 1. Run `coop-pack.exe repair SOURCE` for a preview. Check `art.blockers`, `art.warnings`, `art.masks` and `canPackage`. Use `--sd-from OTHER` only with a matching version of the same author's art. Missing art cannot be generated from a checksum.
 2. If native behavior is required, supply `--client FILE` explicitly. Preserve the original game client and keep it separate from the ZIP. Never infer player consent from the project. Use `--data-only` only when the bundled launcher client provides all required behavior.
 3. With the same inputs, supply a new ZIP path after SOURCE. Compare the preview and final `campaignSha256`. Verify the output with `coop-pack.exe verify OUTPUT --sha256 ARCHIVE_HASH`. Report files added, assets repaired, remaining warnings, required client and any unverified features.
 4. [Inspect triggers and playtest](MODS.md#test-a-two-player-encounter) on isolated profiles. Report mission, slots, difficulty, last synchronized frame and outcome. Distinguish a checkpoint from a win. Test both graphics modes where available, selection, attacks, portraits and objectives. Keep DLLs, game logs and test recipes out of the ZIP.
 
-Both players install the same mod-capable launcher once. For ordinary projects the author sends only data. The recipient can use **Custom maps → Open folder…** on the parent directory. The map kit is optional for players.
+Both players install the same mod-capable launcher once. For ordinary projects the author sends only data. The recipient can use **Open folder…** on the parent directory. The map kit is optional for players.
 
-First check whether the project needs a custom client. If it does, use the v0.3.0 or newer launcher and Map Kit. Follow [Require a separate game client](MODS.md#require-a-separate-game-client). For new gameplay or overlays, start with [the Rust example](https://github.com/daltschu22/StarCraftModFramework/blob/v0.3.0/custom/extensions/README.md). Preserve the declaration on export and report the API, full checksum and required launcher version. Keep the DLL outside the mod and leave approval to each player. Never drop a client requirement to make a pack pass validation. Use the data-only steps below only for projects that work with the bundled client.
+First check whether the project needs a separate native client. If it does, use the v0.3.0 or newer launcher and Map Kit. Follow [Require a separate game client](MODS.md#require-a-separate-game-client). For mechanics that require native integration, start with [the Rust example](https://github.com/daltschu22/StarCraftModFramework/blob/v0.3.0/custom/extensions/README.md). Preserve the declaration on export and report the API, full checksum and required launcher version. Keep the DLL outside the mod and leave approval to each player. Never drop a client requirement to make a pack pass validation. Use the data-only steps below only for projects that work with the bundled client.
+
+For new gameplay, [choose the implementation](MODS.md#choose-where-to-implement-a-mechanic) first. For Lua, use the Map Kit from the same build as the launcher. Look for `script` and `--allow-scripts` in `.\coop-pack.exe --help`. Read the included `SCRIPTING.md` and `LUA-API.md` or the [online quick start](https://github.com/daltschu22/StarCraftModFramework/blob/feature/mod-scripting/custom/scripting/QUICKSTART.md).
+
+1. Keep editable scripts and config outside the base mod. Rehearse with `.\coop-pack.exe script SOURCE --lua FILE`. Add `--config FILE` for capabilities and modules. Inspect `canPackage`, art, warnings, slots and the rehearsal.
+2. Repeat with a new ZIP path after SOURCE. Compare the two `campaignSha256` values and run `.\coop-pack.exe verify OUTPUT --sha256 ARCHIVE_HASH`. The kit pins the included Lua client automatically. Report its full hash and the pack code.
+3. For an approved Lua project, use `playtest` with the matching extracted launcher and `--allow-scripts`. Keep the ZIP separate from the launcher. Each player selects **Allow scripts** on their own PC. The host may offer the ZIP through the private room. No game client travels with the pack.
+
+When porting a mod, list each native behavior and its equivalent in the [Lua API](https://github.com/daltschu22/StarCraftModFramework/blob/feature/mod-scripting/custom/scripting/README.md#choose-capabilities). Keep the original. Work in a new data project, declare the needed capabilities in `--config`, and test the shortest encounter that demonstrates each change. Rehearse real unit types and positions with `--units`. Test a lethal hit, delayed actions, a missing unit, canceled targeting, command hotkeys and both graphics modes when applicable. Keep trigger-based victory and branch decisions intact. Report unsupported mechanics and live test gaps. A passing checker cannot establish gameplay parity.
 
 For a legacy project with a launcher beside its data, open PowerShell in this kit and set the two paths below. Use a new destination outside the original project. Copy the optional asset checksum file if present.
 
@@ -47,6 +55,8 @@ For a project already using `mod.json`, use `coop-pack.exe init "C:\Maps\My Proj
 
 Report the shared folder, pack code, number of assets, each mission's human slots, warnings, the checks performed and outstanding gameplay tests. Check visibility in each supported graphics mode and flag HD-only assets. If the old build relied on a custom DLL for buttons or logic, ask for that feature's source or a behavioral specification. A matching pack alone cannot prove that behavior.
 
+For choices that carry across co-op missions, use the [saved-values example](https://github.com/daltschu22/StarCraftModFramework/blob/feature/mod-scripting/custom/scripting/README.md#keep-choices-across-missions). Require `save` and use matching launchers. Rehearse each mission with `--mission`, `--difficulty` and a disposable `--saved` JSON object. Report the expected changes on a win and retry. Never seed the released pack with test values. Verify a real host restart before claiming persistence. The guest may download the pack through the room. Both players still approve scripts locally.
+
 ## Build a custom campaign
 
 Start with two playable co-op maps. For example, put copies of your maps in one folder like this.
@@ -60,8 +70,8 @@ Last Signal/
 
 1. **Set the order.** The launcher sorts numbered filenames. Winning `01 Signal.scx` advances both players to `02 Return.scm`. A loss retries the current mission.
 2. **Add difficulty if you want it.** The optional `.easy` file is an alternate version of the first map. The second mission has only Regular. Omit the Easy file if you have only the two regular maps.
-3. **Try the folder.** Both players can choose **Custom maps** → **Open folder…** and open matching copies of `Last Signal`. Compare pack codes and click **Check files**. Host a private room and test both the retry and the transition.
-4. **Make one file to share.** Extract the map kit. From its folder run the [PowerShell example](#when-asked-to-package-a-map-or-folder) below with your project path. Give both players the same verified ZIP to open with **Custom maps** → **Open file…**. Only the author needs the kit.
+3. **Try the folder.** Both players can choose **Open folder…** and open matching copies of `Last Signal`. Compare pack codes and click **Check files**. Host a private room and test both the retry and the transition.
+4. **Make one file to share.** Extract the map kit. From its folder run the [PowerShell example](#when-asked-to-package-a-map-or-folder) below with your project path. Give both players the same verified ZIP to open with **Open file…**. Only the author needs the kit.
 
 For briefings, named missions or branching paths, add [campaign.json](#campaign-format-1) to the folder. A linear campaign like this example works without it.
 

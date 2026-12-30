@@ -30,7 +30,10 @@ static partial class WindowAudit {
     public static int Main(string[] args) {
         try {
             string root = AppDomain.CurrentDomain.BaseDirectory;
-            string profile = Path.Combine(root, "QA profile " + Guid.NewGuid().ToString("N"));
+            // The portable audit already nests the EXE under a cache and a build ID.
+            // A profile inside it can exceed .NET Framework's path limit staging T07.
+            string profile = Path.Combine(Path.GetTempPath(), "Coop UI " + Guid.NewGuid().ToString("N"));
+            Environment.SetEnvironmentVariable("COOP_TEST_PROFILE", null);
             Environment.SetEnvironmentVariable("LOCALAPPDATA", profile);
             // The outer EXE passes its own directory to the unpacked app.
             var campaign = Path.GetFullPath(args[0]);
@@ -53,8 +56,18 @@ static partial class WindowAudit {
                     type.GetMethod("StartLauncher", flags).Invoke(view, null);
                     Func<string, Button> button = text => All(view).OfType<Button>().FirstOrDefault(b => b.Text == text);
                     Func<string, TextBox> box = name => All(view).OfType<TextBox>().First(b => b.AccessibleName == name);
-                    WaitFor(() => button("Check files") != null, "home");
+                    WaitFor(() => button("StarCraft campaigns") != null || button("Check files") != null, "home");
                     var log = button("Open latest log");
+                    if (button("StarCraft campaigns") != null && button("Check files") == null) {
+                        if (button("Open file…") == null || button("Open folder…") == null ||
+                            button("Join private room").Enabled || button("Home").Visible)
+                            throw new Exception("Missing first-run actions");
+                        var menu = (ContextMenuStrip)type.GetField("logsMenu", flags).GetValue(view);
+                        if (!menu.Items.Cast<ToolStripItem>().Select(i => i.Text).SequenceEqual(new[] { "Game logs", "Open latest log" }))
+                            throw new Exception("Missing log commands");
+                        log = button("Logs  ▾");
+                        button("StarCraft campaigns").PerformClick();
+                    }
                     if (log == null || !log.Visible || !log.Enabled) throw new Exception("Missing home log button");
                     var logFile = (string)type.GetMethod("ConnectionLogPath", flags).Invoke(view, null);
                     if (!File.Exists(logFile) || !File.ReadAllText(logFile).Contains("setup opened"))
@@ -135,7 +148,7 @@ static partial class WindowAudit {
                     WaitFor(() => !File.Exists(Path.Combine(profile, appName, "campaigns.sqlite3-wal")), "worker exit");
                 }
             } finally {
-                // A private folder created above in the disposable QA copy.
+                // Only this window’s disposable profile.
                 Directory.Delete(profile, true);
             }
             if (args.Length == 2)

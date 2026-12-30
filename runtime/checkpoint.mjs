@@ -5,11 +5,14 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { maps, table } from '../windows/results.mjs'
+import { proposalsAgree, validateValues } from './values.mjs'
 
 const branches = table('events')
 
 export class CampaignStore {
-  constructor(dir, catalog = maps) {
+  constructor(dir, catalog = maps, values = false) {
+    if (values && catalog === maps) throw Error('Campaign values require a custom pack.')
+    this.values = values
     this.catalog = catalog
     mkdirSync(dir, { recursive: true })
     const db = this.db = new DatabaseSync(join(dir, 'campaigns.sqlite3'))
@@ -22,7 +25,9 @@ export class CampaignStore {
       'CREATE TABLE IF NOT EXISTS history (' +
       'game TEXT PRIMARY KEY, campaign TEXT NOT NULL REFERENCES campaigns(id), ' +
       'attempt INTEGER NOT NULL, mission TEXT NOT NULL, decision TEXT, destination TEXT, ' +
-      'frames INTEGER, branch INTEGER, UNIQUE(campaign,attempt));')
+      'frames INTEGER, branch INTEGER, UNIQUE(campaign,attempt));' +
+      'CREATE TABLE IF NOT EXISTS campaign_values (' +
+      'campaign TEXT PRIMARY KEY REFERENCES campaigns(id), snapshot TEXT NOT NULL);')
     this.identity = this.transaction(() => {
       // Old campaigns and every attempt played before the selector existed
       // used the regular map. Upgrade them without changing the checkpoint.
@@ -69,13 +74,18 @@ export class CampaignStore {
     const saved = this.db.prepare('SELECT * FROM campaigns WHERE id=?').get(id)
     if (!saved || this.catalog.get(saved.mission)?.map_sha256 !== saved.digest) throw Error('Invalid campaign checkpoint')
     if (saved.completed) throw Error('This episode is already complete')
+    if (this.values) {
+      const row = this.db.prepare('SELECT snapshot FROM campaign_values WHERE campaign=?').get(id)
+      saved.values = validateValues(row?.snapshot ?? '{}')
+    }
     return saved
   }
 
   start(saved, guest, difficulty = saved.difficulty) {
     return this.transaction(() => {
       const row = this.current(saved.id)
-      if (row.attempt !== saved.attempt || row.mission !== saved.mission || row.active !== saved.active) {
+      if (row.attempt !== saved.attempt || row.mission !== saved.mission || row.active !== saved.active ||
+          row.values !== saved.values) {
         throw Error('The checkpoint changed. Reopen this campaign.')
       }
       if (!guest || guest === this.identity || (row.guest && row.guest !== guest)) {
@@ -95,10 +105,11 @@ export class CampaignStore {
     })
   }
 
-  settle(active, decision, report = {}) {
+  settle(active, decision, report = {}, reports) {
     return this.transaction(() => {
       const row = this.current(active.id)
-      if (!row.active || row.active !== active.active || row.mission !== active.mission || row.attempt !== active.attempt) {
+      if (!row.active || row.active !== active.active || row.mission !== active.mission || row.attempt !== active.attempt ||
+          row.values !== active.values) {
         throw Error('Expired or duplicate campaign decision')
       }
       if (!['NEXT', 'END', 'HOLD', 'RETRY'].includes(decision.kind)) throw Error('Unknown outcome')
@@ -114,6 +125,19 @@ export class CampaignStore {
       const next = decision.kind === 'NEXT' ? this.catalog.get(decision.next) : mission
       if (!next) throw Error('Missing next mission')
       const finished = Number(decision.kind === 'END')
+      if (this.values && (decision.kind === 'NEXT' || finished)) {
+        if (!proposalsAgree(row.values, reports) || !proposalsAgree(row.values, [reports[0], report]) ||
+            !Number.isSafeInteger(report.frame) || report.frame < 0 || report.samples !== Math.floor(report.frame / 240) + 1 ||
+            !Number.isSafeInteger(report.events) || report.events < 0 || !/^[a-f0-9]{64}$/.test(report.digest) ||
+            (expected === 'branch' ? report.destination !== decision.next : report.record != null || report.destination != null) ||
+            !reports.every(r => r.trace === (expected === 'branch' ? 'win,record:' + report.record : 'win') && r.trace === report.trace &&
+              r.frame === report.frame && r.digest === report.digest && r.record === report.record &&
+              r.destination === report.destination && r.samples === report.samples && r.events === report.events)) {
+          throw Error('Missing or different campaign values or game results.')
+        }
+        this.db.prepare('INSERT INTO campaign_values(campaign,snapshot) VALUES(?,?) ' +
+          'ON CONFLICT(campaign) DO UPDATE SET snapshot=excluded.snapshot').run(row.id, report.proposal.values)
+      }
       this.db.prepare('UPDATE campaigns SET active=NULL, mission=?, digest=?, completed=?, updated=? WHERE id=?')
         .run(next.id, next.map_sha256, finished, Date.now(), row.id)
       const updated = this.db.prepare('UPDATE history SET decision=?, destination=?, frames=?, branch=? ' +

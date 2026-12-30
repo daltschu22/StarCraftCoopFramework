@@ -51,6 +51,8 @@ enum Request {
     },
     Campaign {
         missions: Option<Vec<Mission>>,
+        #[serde(default)]
+        values: bool,
         dir: PathBuf,
         action: Action,
     },
@@ -87,9 +89,13 @@ enum Action {
 // The transaction token stays in the local launcher. Only list() is used
 // for the home screen, which omits guest identity and active match IDs.
 fn token(saved: Saved) -> Value {
-    json!({"id":saved.id,"attempt":saved.attempt,"mission":saved.mission,
+    let mut token = json!({"id":saved.id,"attempt":saved.attempt,"mission":saved.mission,
         "updated":saved.updated,"difficulty":saved.difficulty,"completed":saved.completed,
-        "guest":saved.guest,"active":saved.active,"digest":saved.digest})
+        "guest":saved.guest,"active":saved.active,"digest":saved.digest});
+    if let Some(raw) = saved.values {
+        token["values"] = Value::String(raw);
+    }
+    token
 }
 
 fn pair(values: [Value; 2]) -> Option<[Report; 2]> {
@@ -209,11 +215,13 @@ fn run(root: &Path, request: Request) -> Result<Value> {
         Request::Campaign {
             dir,
             missions,
+            values,
             action,
         } => {
             let catalog = match missions {
-                Some(m) => Catalog::custom(m)?,
-                None => Catalog::reference(),
+                Some(m) => Catalog::custom_with_values(m, values)?,
+                None if !values => Catalog::reference(),
+                None => anyhow::bail!("Campaign values require a custom pack"),
             };
             campaign(&dir, catalog, action)
         }

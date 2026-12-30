@@ -1,9 +1,11 @@
 # StarCraft Mod Framework for Windows
 
+These steps apply to the launcher with **Play a map or mod** on its home screen. If you have v0.3.0, follow [its guide](https://github.com/daltschu22/StarCraftModFramework/blob/v0.3.0/PLAY.md) and share the map files yourself.
+
 ## Start on both PCs
 
 1. Install **StarCraft** through the [Battle.net desktop app](https://us.forums.blizzard.com/en/starcraft/t/sc-and-sc-r-installation-guide/27) on 64-bit Windows. The [free edition](https://shieldbattery.net/faq) works. Close the game.
-2. [Download StarCraftCoopLauncher.exe](https://github.com/daltschu22/StarCraftModFramework/releases/latest/download/StarCraftCoopLauncher.exe) and run it from any folder. You only need one launcher download.
+2. Run the same version of `StarCraftCoopLauncher.exe` on both PCs. You only need one launcher download. If the previous pack reopens, click **Home** to choose another game or join a friend.
 3. Connect both PCs to the same private network or VPN with IPv4 support.
 
 ## If a download is blocked
@@ -16,40 +18,55 @@ The launcher is unsigned. The release’s `Checksums.txt` can confirm that a fil
 
 ### Mods and solo scenarios
 
-Under **Custom maps**, choose **Open file…** for a trusted mod ZIP, `mod.json` or a single map. **Open folder…** also accepts a project containing `mod.json`. Select the outer mod to include its assets and gameplay rules. Opening the inner map or `campaign.json` directly skips them.
+On the home screen choose **Open file…** for a trusted mod ZIP, `mod.json` or a single map. **Open folder…** also accepts a project containing `mod.json`. Select the outer mod to include its assets and gameplay rules. Opening the inner map or `campaign.json` directly skips them.
 
 If your friend has a data project with `campaign/` and `assets/` side by side, ask for just those folders and the optional `assets.json` checksum list. Both players select their parent with **Open folder…**.
 
-If the mod asks for a [separate game client](custom/MODS.md#require-a-separate-game-client), both players need the same trusted build. In v0.3.0 or later, open the mod and click **Choose game client…** to select `shieldbattery_64.dll`. Native code can access your Windows files. Confirm the publisher and checksum independently before approving it. Keep the DLL separate from the mod and launcher. Use **Mod details → Forget client** to clear approval. Reloading the mod or exiting also clears approval.
+For a matching Lua pack, the launcher already includes the game client. Choose **Allow scripts** only for a mod you trust. Scripts can change gameplay, draw controls and play sounds. Each player gives permission separately. **Mod details → Revoke access**, switching packs, reloading or closing the launcher clears that permission.
+
+If the mod asks for a [separate game client](custom/MODS.md#require-a-separate-game-client), both players need the same trusted build. Open the mod and click **Choose game client…** to select `shieldbattery_64.dll`. Native code can access your Windows files. Confirm the publisher and checksum independently before approving it. Keep the DLL separate from the mod and launcher. Use **Mod details → Forget client** to clear approval. Reloading the mod or exiting also clears approval.
 
 Open **Mod details** to review the version, game build, number of assets, changes to units and weapons, and any per-player bonus. Click **Check files**. Reopen the project after editing it. The launcher verifies the files and stages copies without changing the original map or game installation.
 
 - **One human** — Choose **Play solo**. You need only one PC and a supported StarCraft installation. Finish the game or use **End solo game**. No room or co-op checkpoint is required.
 - **Two humans** — Compare pack and CO-OP codes with your friend and follow the host and guest instructions below. Changes to a mod create a separate save. Reopen the earlier version to resume its campaign.
 
-Audio preferences are separate for each mod. Switch back with **StarCraft campaigns**, or reopen your earlier custom campaign. Private game logs remain available after you leave. A mod cannot add an executable plugin or replace the launcher.
+Audio preferences are separate for each mod. Switch back with **Home → StarCraft campaigns**, or reopen your earlier custom campaign. Private game logs remain available after you leave. A mod cannot add an executable plugin or replace the launcher.
 
 ### Custom map or campaign
 
-Use **Custom maps** on both PCs. The invitation connects you to a room, so share the maps separately.
+Open the same files on both PCs or [download a pack from the host](#download-a-pack-from-the-host). You can also drop a file or folder on **Play a map or mod**.
 
 - **One file** — Choose **Open file…** for a trusted `.scm`, `.scx` or custom campaign ZIP.
 - **A campaign folder** — Copy the whole folder, including any `campaign.json` and subfolders. Choose **Open folder…** and select that folder. You can also use **Open file…** to select `campaign.json` inside it.
 
 Compare the pack codes, click **Check files** on both PCs, then [host](#host) or [join](#guest). The host chooses the mission.
 
+**Mod details** shows **Host saves shared choices** for campaigns that remember decisions across maps. Only the host keeps the campaign database. Both players receive the shared choices when the mission starts. A loss, disconnect before agreement or disputed result leaves the previous choices intact. These packs require a launcher with saved script choices on both PCs.
+
+### Download a pack from the host
+
+Use the same launcher build on both PCs. A private invitation admits one guest. Only share content you have permission to distribute.
+
+1. The host opens a custom co-op map, project or kit ZIP. Under **Host campaign**, check **Offer this pack to my guest if missing** before opening the room. Sharing is off by default.
+2. The guest pastes the invitation under **Join a friend** on the home screen and clicks **Join private room**. No map selection is needed first. If the selected pack already matches, the room skips the transfer.
+3. Check the title, size and pack code with the host. Only accept a trusted project. **Download and join** receives a verified copy over the private room. The guest can cancel at any time. A partial transfer is discarded.
+4. If you trust the downloaded Lua mod, choose **Allow scripts**. A separate native client always requires independent verification and local selection. The launcher checks both packs, maps and slots before play. Both players still have to ready up.
+
+The pack includes all its missions, rules and declared assets, which can include Lua source. The launcher keeps the ZIP in its profile under `Downloads` and reopens the selected copy on later launches. The host's save, game client, unrelated project files, the StarCraft installation and the reference campaign are never offered. If the host updates the pack, the guest gets another prompt. A new download keeps the old copy. If you decline or the connection closes, open a new room to try again.
+
 ### StarCraft and Brood War co-op campaigns
 
 For these six campaigns, both players need [StarCraft Cooperative Campaign v1.2.3 (Bug Fix Update) from ModDB](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update). **Do not extract** `CoopCampaign_v1.2.3.35.zip`. The launcher applies the mission fixes and offers Regular and Easy from this one pack. You can skip the separate difficulty add-ons.
 
-1. If you have a custom map open, select **StarCraft campaigns**.
+1. Select **StarCraft campaigns** on the home screen. If a mod is open, click **Home** first.
 2. Click **Choose map ZIP…** and select the downloaded file. You can also put the ZIP beside the EXE and click **Find files**.
 3. Click **Check files**. Once both PCs show **StarCraft and all 78 maps verified**, one player can [host](#host) and the other can [join](#guest).
 
 ## Other setup options
 
-- **StarCraft wasn't found.** Click **Browse…** and select the StarCraft folder that contains `x86_64`. A common location is `C:\Program Files (x86)\StarCraft`.
-- **The maps are already installed.** Select **StarCraft campaigns** if a custom campaign is open. Click **Installed maps…** and select the parent folder containing both `CoopCampaign` and `CoopCampaignbw`. You can skip the map ZIP if the files match.
+- **StarCraft wasn't found.** Click **Game settings → Browse…** and select the StarCraft folder that contains `x86_64`. A common location is `C:\Program Files (x86)\StarCraft`.
+- **The maps are already installed.** Choose **Home → StarCraft campaigns** if a custom campaign is open. Click **Installed maps…** and select the parent folder containing both `CoopCampaign` and `CoopCampaignbw`. You can skip the map ZIP if the files match.
 - **You downloaded the launcher ZIP.** Use **Extract All** on `StarCraftCoopLauncher.zip` from [GitHub Releases](https://github.com/daltschu22/StarCraftModFramework/releases/latest). Keep the extracted files together. Open `Campaign Co-op.exe` in the extracted folder.
 
 After changing a path, choose **Check files** again.
@@ -58,7 +75,7 @@ In **Game settings**, **Move the camera to story scenes** is on by default for t
 
 ## Host
 
-Choose **Host campaign**, then select an episode and a starting mission or resume your saved campaign. Choose **Difficulty** before opening the room. Select the network you share with your friend. Use **Open private room**, then **Copy invitation**. Send the code privately to your friend. Keep the waiting room open. **Show invitation** reveals the code if you need to copy it manually.
+Choose **Host campaign**, then select a starting mission or resume your saved campaign. Community campaigns also have an episode picker. Choose **Difficulty** before opening the room. Select the network you share with your friend. Use **Open private room**, then **Copy invitation**. Send the code privately to your friend. Keep the waiting room open. **Show invitation** reveals the code if you need to copy it manually.
 
 ## Guest
 
@@ -97,11 +114,11 @@ The report tracks progress through mission scripts. It cannot restore a game. Wh
 
 ## If a connection fails
 
-On **both PCs**, select **Open latest log** at the top of the launcher or **Open connection log** on the error screen. You can also press **Win + R** and paste `%LOCALAPPDATA%\StarCraft Co-op\connection.log`. The log stays there after the room closes. Look for the last `failure` line on each PC. A line marked `peer` came from your friend’s launcher. If one side says `ROOM_CLOSED`, check the other side for the first error.
+On **both PCs**, select **Logs → Open latest log** or **Open connection log** on the error screen. You can also press **Win + R** and paste `%LOCALAPPDATA%\StarCraft Co-op\connection.log`. The log stays there after the room closes. Look for the last `failure` line on each PC. A line marked `peer` came from your friend’s launcher. If one side says `ROOM_CLOSED`, check the other side for the first error.
 
 The connection log uses UTC and records the launcher build, host or guest role, startup steps and known errors. It omits invitations, addresses and credentials. Once the file reaches 256 KB, the launcher keeps one older copy as `connection.previous.log`.
 
-For the original error, choose **Game logs** or **Open game logs** on the error screen. Each attempt has a folder under `%LOCALAPPDATA%\StarCraft Co-op\GameLogs` named by UTC time, role and mission. Check `launcher.log` for the launcher error and `logs\coop.0.log` for the game client’s full messages. The preview uses `StarCraft Co-op Preview` instead.
+For the original error, choose **Logs → Game logs** or **Open game logs** on the error screen. Each attempt has a folder under `%LOCALAPPDATA%\StarCraft Co-op\GameLogs` named by UTC time, role and mission. Check `launcher.log` for the launcher error and `logs\coop.0.log` for the game client’s full messages.
 
 **Keep full logs private.** They can contain chat, paths, network addresses and credentials. Nothing is uploaded. Share only the relevant lines after reviewing them. Closing the room or retrying keeps earlier logs. You can delete old attempt folders from GameLogs after closing the launcher.
 
@@ -117,7 +134,7 @@ Keep the rest of `%LOCALAPPDATA%\StarCraft Co-op` to preserve your settings, pla
 
 ## About this build
 
-This is a free unofficial fork of [ShieldBattery](https://github.com/ShieldBattery/ShieldBattery) for private co-op. It uses a modified ShieldBattery game DLL with the original startup helper. Keep the distribution and all notices together. Never use it with Battle.net.
+This is a free unofficial fork of [ShieldBattery](https://github.com/ShieldBattery/ShieldBattery) for private co-op. It includes the original startup helper and separate ShieldBattery game clients for ordinary games and Lua packs. Keep the distribution and all notices together. Never use it with Battle.net.
 
 The launcher contains no StarCraft installation, campaign maps or dialogue recordings. Both PCs read their own local files. The framework applies [six mission fixes](SINGLE-PLAYER.md#what-the-launcher-fixes) to verified temporary copies of the community maps. The originals stay intact.
 

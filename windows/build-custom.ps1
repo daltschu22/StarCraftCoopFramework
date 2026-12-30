@@ -1,11 +1,16 @@
 # Build a standalone map kit, or a kit and a preview from an extracted launcher.
 [CmdletBinding()]
-param([string]$Base = "$PSScriptRoot\..\local\base", [switch]$KitOnly)
+param([string]$Base = "$PSScriptRoot\..\local\base", [switch]$KitOnly, [switch]$Scripts, [switch]$ReleaseKit)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+if ($ReleaseKit) {
+    if (!$KitOnly -or !$PSBoundParameters.ContainsKey('Base')) { throw 'Use -ReleaseKit with -KitOnly and the release player -Base.' }
+    $Scripts = $true
+}
+if ($Scripts -and !$KitOnly) { throw 'Use -KitOnly -Scripts to build the optional author kit.' }
 $standalone = $KitOnly -and !$PSBoundParameters.ContainsKey('Base')
 if ($standalone) {
-    & "$PSScriptRoot\get-runtime.ps1" -MapKitOnly
+    & "$PSScriptRoot\get-runtime.ps1" -MapKitOnly -WithCargoAbout:$Scripts
 } else {
     $base = (Resolve-Path -LiteralPath $Base).Path
     $manifest = Get-Content -Raw -LiteralPath "$base\build.json" -Encoding UTF8 | ConvertFrom-Json
@@ -73,17 +78,51 @@ Copy-Item -LiteralPath "$root\custom\MAP-READINESS.md" -Destination "$kit\MAP-RE
 if ($LASTEXITCODE) {throw 'Inspector build failed'}
 & $compiler /nologo /optimize+ /platform:x64 /codepage:65001 /warnaserror+ /main:EditCopy /reference:System.IO.Compression.dll,System.Web.Extensions.dll "/out:$kit\bin\coop-edit-copy.exe" "$root\runtime\MapTool.cs" "$root\runtime\Difficulty.cs" "$root\custom\EditCopy.cs"
 if ($LASTEXITCODE) {throw 'Map copy helper build failed'}
+if ($Scripts) {
+    . "$PSScriptRoot\env.ps1"
+    $scriptRoot = "$root\custom\scripting"
+    if ($ReleaseKit) {
+        $tools = "$local\lua-release"
+    } else {
+        $tools = "$stage\tools"
+        Push-Location -LiteralPath $scriptRoot
+        try { & "$PSScriptRoot\build-script-code.ps1" -Tools $tools }
+        finally { Pop-Location }
+    }
+    Copy-Item -LiteralPath "$tools\scmod-script.exe" -Destination $kit
+    Copy-Item -LiteralPath "$tools\SCRIPT-NOTICES.txt" -Destination "$kit\licenses"
+    Copy-Item -LiteralPath "$scriptRoot\NOTICES.txt" -Destination "$kit\licenses\Lua-NOTICES.txt"
+    Copy-Item -LiteralPath "$scriptRoot\QUICKSTART.md" -Destination "$kit\SCRIPTING.md"
+    Copy-CoopPart $root 'custom/scripts.mjs' $kit
+    $digest = (Get-FileHash -LiteralPath "$kit\scmod-script.exe").Hash.ToLowerInvariant()
+    [IO.File]::WriteAllText("$kit\custom\script.sha256", $digest, $encoding)
+    $examples = New-Item -ItemType Directory -Path "$kit\examples"
+    foreach ($example in (& "$PSScriptRoot\script-examples.ps1")) {
+        Copy-Item -LiteralPath "$scriptRoot\examples\$example" -Destination $examples.FullName
+    }
+    $null = New-Item -ItemType Directory -Path "$examples\ui"
+    Copy-Item -LiteralPath "$tools\operator.png" -Destination "$examples\ui"
+    if ($ReleaseKit) {
+        & "$kit\bin\node.exe" --no-warnings "$PSScriptRoot\kit-lua.mjs" $Base $kit --write
+        if ($LASTEXITCODE) { throw 'Unable to match the Map Kit to the included Lua client.' }
+    }
+}
 & $compiler /nologo /optimize+ /platform:x64 /codepage:65001 /warnaserror+ "/out:$kit\coop-pack.exe" "$root\custom\PackCommand.cs"
 if ($LASTEXITCODE) {throw 'CLI build failed'}
 $help = & "$kit\coop-pack.exe" --help | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0 -or !$help.ok) {throw 'Packager could not start'}
-Export-CoopDirectory $kit 'Coop-Map-Kit'
+if ($Scripts) {
+    if (!($help.usage -match 'coop-pack script ')) { throw 'Missing script command.' }
+    Export-CoopDirectory $kit $(if ($ReleaseKit) { 'Coop-Map-Kit' } else { 'Coop-Script-Kit' })
+} else {
+    Export-CoopDirectory $kit 'Coop-Map-Kit'
+}
 if (!$KitOnly) {
     & "$PSScriptRoot\build-ui.ps1"
     Copy-Item -LiteralPath "$local\runtime\Campaign Co-op.exe" -Destination $app
     & $compiler /nologo /optimize+ /platform:x64 /codepage:65001 /warnaserror+ /reference:System.IO.Compression.dll,System.Web.Extensions.dll "/out:$app\bin\coop-map.exe" "$root\runtime\MapTool.cs" "$root\runtime\Difficulty.cs"
     if ($LASTEXITCODE) {throw 'Reference map helper build failed'}
-    foreach ($name in @('runtime/mission.mjs','runtime/checkpoint.mjs','runtime/session.mjs','runtime/game.mjs','runtime/native.mjs',
+    foreach ($name in @('runtime/mission.mjs','runtime/checkpoint.mjs','runtime/session.mjs','runtime/sharing.mjs','runtime/values.mjs','runtime/game.mjs','runtime/native.mjs',
         'runtime/launcher.mjs','runtime/room.mjs','runtime/diagnostics.mjs','runtime/network.mjs','windows/results.mjs','custom/pack.mjs','custom/scenario.mjs','custom/mod.mjs','custom/client.mjs','custom/rules.mjs','custom/player.mjs')) {
         Copy-CoopPart $root $name $app
     }
@@ -95,6 +134,17 @@ if (!$KitOnly) {
     } elseif (!(Test-Path -LiteralPath "$app\bin\coop-desktop.exe")) {
         throw 'Use a current player ZIP or build the desktop backend with windows\player-build.ps1 -Step helpers.'
     }
+    # A base ZIP can contain the older store. Check the actual helper in
+    # this preview before advertising support for shared campaign values.
+    $previousDesktop = $env:COOP_TEST_DESKTOP
+    try {
+        $env:COOP_TEST_DESKTOP = "$app\bin\coop-desktop.exe"
+        $checks = & "$app\bin\node.exe" --no-warnings --test "$root\windows\values.test.mjs"
+        if ($LASTEXITCODE) {
+            $checks | Write-Host
+            throw 'Campaign save checks failed. Rebuild the Rust desktop with windows\player-build.ps1 -Step helpers -Component native.'
+        }
+    } finally { $env:COOP_TEST_DESKTOP = $previousDesktop }
     [IO.File]::WriteAllText("$app\custom\preview.txt", 'This preview uses a separate local save profile.', $encoding)
     Copy-Item -LiteralPath "$root\custom\PLAY.md" -Destination "$app\START HERE.txt"
     $updated = [ordered]@{}
@@ -108,5 +158,6 @@ if (!$KitOnly) {
     $info.app = $app
     Export-CoopDirectory $app 'Coop-Player-Preview'
 }
-[IO.File]::WriteAllText("$local\custom.json", ($info | ConvertTo-Json), $encoding)
+$summary = if ($ReleaseKit) { 'release-kit.json' } elseif ($Scripts) { 'script-kit.json' } else { 'custom.json' }
+[IO.File]::WriteAllText((Join-Path $local $summary), ($info | ConvertTo-Json), $encoding)
 $info | ConvertTo-Json

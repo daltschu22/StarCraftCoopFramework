@@ -1,5 +1,7 @@
 # Build a Rust game extension
 
+If your idea needs counters or a custom HUD, the [Lua preview](../scripting/README.md) lets multiple projects use a single opt-in client. Use the Rust path below for native logic. The ordinary player and the Rust example do not interpret Lua.
+
 Use this when a map needs a simulation rule or an overlay that the [data format](../MODS.md) cannot express. The stock launcher, private rooms, native saves and map tools stay the same. The author maintains a Rust module. The build script compiles it into a separate x64 ShieldBattery client with the framework's pinned game integration. The launcher never compiles code or loads libraries from a map.
 
 This is opt-in native code for trusted private games on build 13515. Anyone who runs the client gives its author the same access as a Windows program. Review the source, its origin and the intended game behavior before building or playing. There is no sandbox. Never use a modified client on Battle.net.

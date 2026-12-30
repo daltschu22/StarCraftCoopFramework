@@ -7,6 +7,7 @@ use tempfile::tempdir;
 
 fn win() -> Report {
     Report {
+        proposal: None,
         trace: "win".into(),
         frame: 481,
         samples: 3,

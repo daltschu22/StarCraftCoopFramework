@@ -2,7 +2,91 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { addUnits } from './author.mjs'
 import { sections } from './scenario.mjs'
-import { observations, compareObservations } from './playtest.mjs'
+import { observations, compareObservations, scriptReport, playtestLimit, clientPermission } from './playtest.mjs'
+
+test('playtest reports script and texture observations without exposing raw lines', () => {
+  const log = [
+    '[INFO] SCMOD_SCRIPT ready api=1 units=1 hits=1 images=1 actions=1 unwind=1',
+    '[INFO] SCMOD_SCRIPT painted 7 commands',
+    '[INFO] SCMOD_SCRIPT texture 96x24 cell=1',
+    '[INFO] SCMOD_SCRIPT texture 48x48 cell=0',
+    '[INFO] SCMOD_SCRIPT animated cell=3',
+    '[INFO] SCMOD_SCRIPT action slot=2 id=103 issued=25 frame=28',
+    '[INFO] SCMOD_SCRIPT action slot=2 id=103 issued=25 frame=28 ignored',
+    '[DEBUG] SCMOD_SCRIPT animated cell=4',
+    '[INFO] SCMOD_SCRIPT animated cell=4 ignored game text',
+    '[INFO] SCMOD_SCRIPT stopped at frame 5.',
+  ].join('\r\n')
+  assert.deepEqual(scriptReport(log), {
+    ready: true, painted: true, textures: 2, animated: 1, stopped: false,
+    actionCount: 1, recentActions: [{ slot: 2, id: 103, issued: 25, frame: 28 }],
+  })
+  const failed = scriptReport('[ERROR] SCMOD_SCRIPT stopped at frame 5. Check code.')
+  assert.equal(failed.stopped, true)
+  assert.equal(failed.stoppedAt, 5)
+  assert.doesNotMatch(JSON.stringify(failed), /Check code/)
+  assert.equal(scriptReport('[ERROR] SCMOD_SCRIPT stopped at frame hidden.').stoppedAt, undefined)
+  assert.equal(scriptReport('[ERROR] SCMOD_SCRIPT stopped at frame 4294967296.').stoppedAt, undefined)
+})
+
+test('script diagnostics accept one bounded record without chat, tags or continuations', () => {
+  const prefix = '[ERROR] SCMOD_SCRIPT detail '
+  const error = 'scenario.lua:12 | Invalid unit'
+  assert.equal(scriptReport(prefix + error + '\r\nprivate note').error, error)
+  for (const bad of ['a'.repeat(513), 'bad\tline', '[INFO] fake', 'hidden\u202efile']) {
+    assert.equal(scriptReport(prefix + bad).error, undefined)
+  }
+  assert.equal(scriptReport('[INFO] SCMOD_SCRIPT detail hello').error, undefined)
+})
+
+test('script reports accept only bounded command counts and targeted points', () => {
+  const report = scriptReport([
+    '[INFO] SCMOD_SCRIPT card type=106 original=10 kept=4 icons=3',
+    '[INFO] SCMOD_SCRIPT card type=228 original=5 kept=3 icons=3',
+    '[INFO] SCMOD_SCRIPT card type=107 original=4 kept=5 icons=3',
+    '[INFO] SCMOD_SCRIPT card type=108 original=5 kept=3 icons=4',
+    '[INFO] SCMOD_SCRIPT action slot=2 id=54 issued=24 frame=28 x=351 y=489',
+    '[INFO] SCMOD_SCRIPT action slot=2 id=54 issued=24 frame=28 x=8192 y=489',
+  ].join('\n'))
+  assert.deepEqual(report.cards, { 106: { original: 10, kept: 4, icons: 3 } })
+  assert.deepEqual(report.recentActions, [{ slot: 2, id: 54, issued: 24, frame: 28, x: 351, y: 489 }])
+})
+
+test('script reports distinguish local audio and graphics from engine kill statistics', () => {
+  const summary = scriptReport([
+    '[INFO] SCMOD_SCRIPT cue play',
+    '[INFO] SCMOD_SCRIPT cue stop',
+    '[INFO] SCMOD_SCRIPT cue game',
+    '[INFO] SCMOD_SCRIPT cue output',
+    '[INFO] SCMOD_SCRIPT cue play private filename',
+    '[INFO] SCMOD_SCRIPT graphics hd',
+    '[INFO] SCMOD_SCRIPT proposal ready',
+    '[INFO] SCMOD_SCRIPT credit frame=166 slot=1 type=37 kills=1 points=25',
+    '[INFO] SCMOD_SCRIPT credit frame=166 slot=1 type=37 kills=1 points=4294967296',
+  ].join('\n'))
+  assert.equal(summary.graphics, 'hd')
+  assert.equal(summary.proposalReady, true)
+  assert.deepEqual(summary.audio, { play: 1, stop: 1, game: true, output: true })
+  assert.deepEqual(summary.credit, { frame: 166, slot: 1, type: 37, kills: 1, points: 25 })
+})
+
+test('solo tests require an explicit choice and keep time limits separate from co-op frames', () => {
+  const solo = { '--solo': true }
+  assert.deepEqual(playtestLimit([3], solo), { requestedSeconds: 30 })
+  assert.deepEqual(playtestLimit([3], { ...solo, '--seconds': '600' }), { requestedSeconds: 600 })
+  assert.deepEqual(playtestLimit([3, 8], {}), { requestedFrames: 240 })
+  assert.deepEqual(playtestLimit([3, 8], { '--graphics': 'classic' }), { requestedFrames: 240 })
+  assert.throws(() => playtestLimit([3, 8], { '--graphics': 'native' }), /graphics/)
+  assert.deepEqual(playtestLimit([3, 8], { '--frames': '14400' }), { requestedFrames: 14400 })
+  for (const seconds of ['0', '601', '1.5', '60e0', '-1', ' 9']) {
+    assert.throws(() => playtestLimit([3], { ...solo, '--seconds': seconds }))
+  }
+  assert.throws(() => playtestLimit([3], {}))
+  assert.throws(() => playtestLimit([3], { ...solo, '--frames': '240' }))
+  assert.throws(() => playtestLimit([3, 8], solo))
+  assert.throws(() => playtestLimit([3, 8], { '--seconds': '10' }))
+  assert.throws(() => playtestLimit([3, 8], { '--frames': '241' }))
+})
 
 function section(name, bytes) {
   const header = Buffer.alloc(8)
@@ -55,4 +139,23 @@ test('logs distinguish a state difference from an incomplete trigger trace witho
   assert.doesNotMatch(JSON.stringify(result), /players|private|aabbccdd/)
   assert.throws(() => observations('unrelated file'))
   assert.throws(() => observations(common + '[INFO] SC1_COOP_TRIG bad'))
+})
+
+test('playtest permission is explicit and bound to the kit, script entry and API', () => {
+  const client = { api: 'snapshot-v1', sha256: 'a'.repeat(64) }
+  const mod = { client }
+  const pack = { mod, assets: { files: [{ key: 'scmod/script.json' }] } }
+  const allow = { '--allow-scripts': true }
+  assert.equal(clientPermission({}, {}), undefined)
+  assert.throws(() => clientPermission(pack, {}, client), /trust-sha256/)
+  assert.deepEqual(clientPermission(pack, allow, client), { bundledLua: true })
+  for (const extra of ['--client', '--trust-sha256']) {
+    assert.throws(() => clientPermission(pack, { ...allow, [extra]: 'unexpected' }, client), /either/)
+  }
+  for (const bad of [undefined, { ...client, api: 'directory-v1' }, { ...client, sha256: 'b'.repeat(64) }]) {
+    assert.throws(() => clientPermission(pack, allow, bad), /only for a Lua pack/)
+  }
+  for (const bad of [{}, { mod }, { mod, assets: { files: [{ key: 'script.json' }] } }]) {
+    assert.throws(() => clientPermission(bad, allow, client), /only for a Lua pack/)
+  }
 })

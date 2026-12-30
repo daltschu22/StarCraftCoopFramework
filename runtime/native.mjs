@@ -21,15 +21,17 @@ function mission(m) {
 }
 
 export class NativeStore {
-  constructor(program, dir, catalog = maps) {
+  constructor(program, dir, catalog = maps, values = false) {
     this.program = program
+    this.values = values
     this.dir = dir
     this.catalog = catalog
     if (catalog !== maps) this.missions = [...catalog.values()].map(mission)
     this.identity = this.call('identity')
   }
   call(op, fields) {
-    return request(this.program, 'campaign', { dir: this.dir, missions: this.missions, action: { op, ...fields } })
+    return request(this.program, 'campaign', { dir: this.dir, missions: this.missions,
+      values: this.values || undefined, action: { op, ...fields } })
   }
   list() { return this.call('list') }
   current(id) { return this.call('current', { id }) }

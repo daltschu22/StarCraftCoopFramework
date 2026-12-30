@@ -19,6 +19,7 @@ import { connectionLog } from './diagnostics.mjs'
 const root = resolve(import.meta.dirname, '..')
 const bin = join(root, 'bin')
 const require = createRequire(import.meta.url)
+const luaClient = 'bin/lua/shieldbattery_64.dll'
 const pack = 'CoopCampaign_v1.2.3.35.zip'
 const packHash = '977e0364b308d15e4b213a360f4a59dadd8552799a814d85f75e9d4a921e2953'
 
@@ -34,7 +35,8 @@ async function digest(file) {
 const common = [
   'bin/shieldbattery_64.dll', 'bin/sb_init_64.dll', 'bin/coop-loopback.exe',
   'bin/sc1-coop-route.exe', 'bin/coop-desktop.exe', 'runtime/native.mjs', 'runtime/game.mjs', 'runtime/mission.mjs',
-  'runtime/room.mjs', 'runtime/network.mjs', 'runtime/session.mjs', 'runtime/diagnostics.mjs', 'windows/results.mjs',
+  'runtime/room.mjs', 'runtime/network.mjs', 'runtime/session.mjs', 'runtime/sharing.mjs', 'runtime/values.mjs',
+  'runtime/diagnostics.mjs', 'windows/results.mjs',
   'bin/coop-inspect.exe', 'custom/player.mjs', 'custom/pack.mjs', 'custom/scenario.mjs', 'custom/mod.mjs', 'custom/rules.mjs',
   'custom/client.mjs',
   'route/maps.tsv', 'route/bridge.tsv', 'route/records.tsv', 'route/events.tsv', 'route/views.tsv', 'route/difficulty.tsv',
@@ -44,7 +46,12 @@ const common = [
 export async function verifyPlayerBuild() {
   const bytes = readFileSync(join(root, 'build.json'))
   const manifest = JSON.parse(bytes)
+  // The Lua client is optional on older bases. Its full hash is already
+  // part of the scripted pack code. A change must not split ordinary rooms.
   const entries = Object.entries(manifest)
+  if (Object.hasOwn(manifest, luaClient) && !/^[a-f0-9]{64}$/.test(manifest[luaClient])) {
+    throw Error('Invalid Lua client in the launcher manifest.')
+  }
   if (![...common, 'evidence/identity.json', 'Campaign Co-op.exe', 'runtime/launcher.mjs',
     'bin/coop-map.exe', 'bin/node.exe'].every(name => /^[a-f0-9]{64}$/.test(manifest[name]))) {
     throw Error('Incomplete co-op build')
@@ -194,6 +201,15 @@ export async function runSolo(options, signal, returnSignal) {
   }
 }
 
+// Only the launcher can supply this path. Match the script entry and
+// client identity again after a download, before asking for local consent.
+export function usesBundledLua(source, manifest) {
+  const client = source?.mod?.client
+  return client?.api === 'snapshot-v1' && /^[a-f0-9]{64}$/.test(client.sha256) &&
+    client.sha256 === manifest[luaClient] &&
+    !!source.assets?.files.some(f => f.key === 'scmod/script.json')
+}
+
 async function main() {
   let closing = false
   const send = (type, fields) => {
@@ -223,7 +239,7 @@ async function main() {
     try { custom = openCampaign(settings.custom, runtime, profile) }
     catch { delete settings.custom }
   }
-  function home(changed = false) {
+  function home(changed = false, event = 'home') {
     const store = custom?.store ?? reference
     const source = custom?.pack
     const mod = source?.mod
@@ -231,9 +247,11 @@ async function main() {
     const catalog = source?.maps ?? store.catalog
     const code = source ? campaignCode(multiplayer, source) : multiplayer
     const warnings = source ? [...source.all.values()].flatMap(v => v.warnings.map(w => v.name + '  ' + w)) : []
-    send('home', { version: version.slice(0, 10), multiplayer: code.slice(0, 10),
+    send(event, { version: version.slice(0, 10), multiplayer: code.slice(0, 10),
       interfaces: solo ? [] : request(runtime.desktop, 'interfaces'), preview, solo,
       modVersion: mod?.version, modId: mod?.id, assetCount: source?.assets?.files.length ?? 0,
+      campaignValues: mod?.campaignValues === 1, valuesSupported: true, graphicsTest: true,
+      luaHash: runtime.manifest[luaClient], bundledLua: usesBundledLua(source, runtime.manifest),
       clientApi: mod?.client?.api, clientHash: mod?.client?.sha256, clientApproved: !!approval,
       clientPack: mod?.client ? source.digest : undefined,
       units: mod?.rules?.units.length ?? 0, weapons: mod?.rules?.weapons.length ?? 0,
@@ -257,6 +275,14 @@ async function main() {
     if (!source?.mod) return { muted: Boolean(input.muted), views: input.views !== false }
     return { modAudio: { ...settings.modAudio, [source.digest]: Boolean(input.muted) } }
   }
+  function clientFile(input) {
+    if (input.bundledLua !== true) return input.file
+    if (input.file !== undefined || !usesBundledLua(custom?.pack, runtime.manifest) ||
+        custom.pack.digest !== input.pack) {
+      throw Error('This pack does not match the included Lua client. Reopen it with the matching launcher.')
+    }
+    return join(root, luaClient)
+  }
   async function act(input) {
     const { action, round } = input
     if (action === 'leave') {
@@ -269,9 +295,12 @@ async function main() {
     if (action === 'ready') return room?.ready?.(round)
     if (action === 'advance') return room?.advance?.(round)
     if (action === 'return') return room?.returnToRoom()
+    if (action === 'download') return room?.download?.(input.pack)
+    if (action === 'downloadClient') return room?.useDownload?.(input.pack, clientFile(input))
     if (!room && action === 'preferences') {
       if (typeof input.muted !== 'boolean' || typeof input.views !== 'boolean') throw Error('Invalid game settings.')
       settings = { install: '', archive: '', ...settings, ...preferences(input) }
+      if (typeof input.install === 'string') settings.install = input.install
       writeFileSync(config, JSON.stringify(settings))
       return
     }
@@ -285,7 +314,8 @@ async function main() {
     }
     if (!room && action === 'client') {
       if (!custom?.pack.mod?.client || input.pack !== custom.pack.digest) throw Error('Select a mod requiring a client.')
-      approval = input.file ? approveClient(custom.pack, input.pack, input.file) : undefined
+      const file = clientFile(input)
+      approval = file ? approveClient(custom.pack, input.pack, file) : undefined
       return home()
     }
     if (room || !['host', 'join', 'check', 'solo'].includes(action)) return
@@ -321,6 +351,9 @@ async function main() {
     // Respect ShieldBattery's local background-launch setting when running
     // paired desktop checks. A remote guest cannot change focus preferences.
     const prefs = { muted: Boolean(input.muted), views: requested.views, background: process.env.SB_GAME_BACKGROUND === '1' }
+    // Only a local playtest requests a graphics mode. Keep this outside
+    // persisted settings, pack identity and all room messages.
+    if (custom && ['classic', 'hd'].includes(input.testGraphics)) prefs.testHd = input.testGraphics === 'hd'
     if (Number.isInteger(input.width)) prefs.width = Math.max(640, Math.min(input.width - 96, 1600))
     if (Number.isInteger(input.height)) prefs.height = Math.max(480, Math.min(input.height - 128, 1000))
     const selection = { install, archive, preferences: prefs, multiplayer, store, work, emit: send, approval }
@@ -347,7 +380,31 @@ async function main() {
       })
       return
     }
-    room = new Session({ ...logged, verify })
+    const sharing = {
+      base: multiplayer, profile, runtime,
+      pack: action === 'host' && input.sharePack === true ? custom?.pack : undefined,
+      select(path, offer) {
+        const next = openCampaign(path, runtime, profile)
+        if (!next.store || next.pack.digest !== offer.digest) {
+          next.close()
+          throw Error('The downloaded pack changed. Rejoin your friend.')
+        }
+        custom?.close()
+        custom = next
+        approval = undefined
+        requested.custom = next.pack.input
+        Object.assign(requested, preferences(input))
+        home(true, 'downloaded')
+      },
+      activate(offer, file) {
+        if (!custom || custom.pack.digest !== offer.digest) throw Error('Different downloaded pack.')
+        if (file) approval = approveClient(custom.pack, offer.digest, file)
+        checkClient(custom.pack, approval)
+        const opts = customOptions(runtime, { ...selection, store: custom.store, approval }, custom.pack)
+        return withGameLogs(opts, profile, version, log)
+      },
+    }
+    room = new Session({ ...logged, verify, sharing })
     if (action === 'host') await room.host(input.ip, input)
     else await room.join(input.invite)
   }
@@ -357,7 +414,13 @@ async function main() {
   // Let the session stop its own game and hold any unfinished checkpoint.
   process.stdout.on('error', () => ui.close())
   process.stdin.on('error', () => ui.close())
+  // The .NET Framework's redirected StandardInput can emit a UTF-8
+  // preamble before the window installs its own writer. Accept it once,
+  // only at the start of this local pipe. Other JSON stays strict.
+  let firstLine = true
   ui.on('line', line => {
+    if (firstLine && line.charCodeAt(0) === 0xfeff) line = line.slice(1)
+    firstLine = false
     sequence = sequence.then(() => { if (!closing) return act(JSON.parse(line)) }).catch(async error => {
       await release()
       send('failure', { message: error.message, code: error.code })

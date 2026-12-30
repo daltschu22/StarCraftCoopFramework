@@ -9,6 +9,8 @@ import { credential, hostRoom, invitation, joinRoom, relayAddress, startRelay } 
 import { NativeRoom } from './native.mjs'
 import { probeRelay, roomRoute } from './network.mjs'
 import { problem } from './diagnostics.mjs'
+import { Download, Upload, validateOffer } from './sharing.mjs'
+import { proposalsAgree, validateValues, valuesHash } from './values.mjs'
 
 const uuid = v => typeof v === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(v)
 const validHash = v => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v)
@@ -17,7 +19,7 @@ function ensure(ok, why = 'The two launchers disagree on the current mission') {
   if (!ok) throw Error(why)
 }
 
-function consensus(id, attempt, reports, planner) {
+function consensus(id, attempt, reports, planner, values) {
   const [a, b] = reports
   if (reports.every(r => r.trace === 'unknown' && r.reason === 'draw') && a.frame === b.frame) {
     return { kind: 'HOLD', reason: 'StarCraft recorded a draw. Check which slots receive Victory.' }
@@ -26,12 +28,16 @@ function consensus(id, attempt, reports, planner) {
       a.samples !== b.samples || a.events !== b.events || a.trace !== b.trace) {
     return { kind: 'HOLD', reason: 'The two results or simulation histories differ' }
   }
+  if (!proposalsAgree(values, reports)) {
+    return { kind: 'HOLD', reason: 'Campaign values are missing or different. Retry the mission.' }
+  }
   return typeof planner === 'function' ? planner(id, attempt, reports) : decide(id, attempt, reports, planner)
 }
 
 export class Session {
   constructor({ store, protocol, relay, planner, multiplayer, work, load, launch, emit, capture, verify,
-    probe = probeRelay, views = true }) {
+    probe = probeRelay, views = true, sharing }) {
+    this.sharing = sharing
     ensure(validHash(multiplayer), 'Missing multiplayer compatibility information')
     Object.assign(this, { store, protocol, relay, planner, multiplayer, work, load, launch, emit, capture, verify, probe })
     this.cancelProbe = new AbortController()
@@ -76,7 +82,7 @@ export class Session {
     if (this.closed) return ws.terminate()
     this.ip = ip
     this.bind(ws)
-    this.send('hello', { installation: this.store.identity, version: this.multiplayer, views: this.wantViews })
+    this.hello()
   }
 
   openNative({ op, ...fields }) {
@@ -85,7 +91,7 @@ export class Session {
       if (data.event === 'hosting') this.emit('hosting', { invite: data.invite })
       else if (data.event === 'connected') {
         this.connected()
-        if (this.role) this.send('hello', { installation: this.store.identity, version: this.multiplayer, views: this.wantViews })
+        if (this.role) this.hello()
       } else if (data.event === 'failure') {
         if (this.phase === 'complete') {
           this.emit('departed', {})
@@ -150,8 +156,112 @@ export class Session {
     this.ws.send(JSON.stringify({ type, round: this.round, ...fields }))
   }
 
+  hello() {
+    this.send('hello', { installation: this.store.identity, version: this.multiplayer,
+      views: this.wantViews, platform: this.sharing?.base })
+  }
+
+  transferPhase(phase) {
+    clearTimeout(this.handshake)
+    this.phase = phase
+    this.handshake = setTimeout(() => this.fail(problem('ROOM_TIMEOUT')), 300000)
+  }
+
+  progress() {
+    const { position, size } = this.transfer
+    const percent = Math.floor(position * 100 / size)
+    if (percent === this.percent) return
+    this.percent = percent
+    this.emit('packProgress', { guest: !!this.role, percent, position, size })
+  }
+
+  download(digest) {
+    return this.queue(() => {
+      ensure(this.role === 1 && this.phase === 'downloadOffer' && this.offered.digest === digest)
+      this.transferPhase('downloading')
+      this.transfer = new Download(this.work, this.offered)
+      this.progress()
+      this.send('packRequest', { digest, offset: 0 })
+    })
+  }
+
+  useDownload(digest, file) {
+    return this.queue(() => {
+      ensure(this.phase === 'downloadClient' && this.role === 1 && this.offered.digest === digest)
+      this.resumeWithPack(file)
+    })
+  }
+
+  resumeWithPack(file) {
+    const opts = this.sharing.activate(this.offered, file)
+    ensure(opts.store.program === this.desktop && validHash(opts.multiplayer))
+    this.store = opts.store
+    this.catalog = opts.store.catalog
+    this.multiplayer = opts.multiplayer
+    this.planner = opts.planner
+    this.load = opts.load
+    this.launch = opts.launch
+    this.capture = opts.capture
+    this.emit = opts.emit
+    this.wantViews = false
+    this.transferPhase('handshake')
+    this.hello()
+  }
+
   async receive(m) {
+    if (this.role === 1 && m.type === 'packPreparing' && this.phase === 'handshake') {
+      ensure(!this.offered && this.sharing && m.platform === this.sharing.base)
+      this.transferPhase('downloadPreparing')
+      return this.emit('packPreparing', { guest: true })
+    }
+    if (this.role === 1 && m.type === 'packOffer' && this.phase === 'downloadPreparing') {
+      this.offered = validateOffer(m)
+      this.transferPhase('downloadOffer')
+      return this.emit('packOffer', this.offered)
+    }
+    if (!this.role && m.type === 'packRequest' && this.phase === 'uploading') {
+      ensure(m.digest === this.offered.digest)
+      this.transferPhase('uploading')
+      this.transfer.sendWindow(m.offset, chunk => this.send('packChunk', chunk))
+      this.progress()
+      if (this.transfer.position === this.transfer.size) {
+        this.transfer.close()
+        this.transfer = undefined
+        this.transferPhase('handshake')
+      }
+      return
+    }
+    if (this.role === 1 && m.type === 'packChunk' && this.phase === 'downloading') {
+      const request = this.transfer.write(m)
+      this.progress()
+      if (this.transfer.position === this.transfer.size) {
+        const path = this.transfer.finish(this.sharing.profile, this.sharing.runtime)
+        this.transfer.close()
+        this.transfer = undefined
+        this.sharing.select(path, this.offered)
+        if (!this.offered.client) return this.resumeWithPack()
+        this.transferPhase('downloadClient')
+        return this.emit('packClient', { digest: this.offered.digest, client: this.offered.client })
+      }
+      if (request) {
+        this.transferPhase('downloading')
+        this.send('packRequest', { digest: this.offered.digest, offset: this.transfer.position })
+      }
+      return
+    }
     if (m.type === 'hello' && this.role === 0 && this.phase === 'handshake') {
+      if (m.version !== this.multiplayer && this.sharing?.pack && !this.offered &&
+          validHash(m.version) && this.sharing.base === m.platform && uuid(m.installation)) {
+        this.transferPhase('preparing')
+        this.emit('packPreparing', { guest: false })
+        this.send('packPreparing', { platform: this.sharing.base })
+        this.transfer = new Upload(this.work)
+        this.offered = await this.transfer.prepare(this.sharing.pack, this.sharing.runtime)
+        if (this.closed) return
+        this.transferPhase('uploading')
+        this.emit('packWaiting', { size: this.offered.size })
+        return this.send('packOffer', this.offered)
+      }
       if (m.version !== this.multiplayer) throw problem('VERSION')
       if (!uuid(m.installation) || m.installation === this.store.identity) throw problem('PROFILE')
       this.guest = m.installation
@@ -209,6 +319,7 @@ export class Session {
       return this.replaceBriefing(m.replacement, m.difficulty)
     }
     if (m.type === 'ready' && this.phase === 'briefing') {
+      ensure(m.valuesHash === this.valuesHash, 'The campaign values differ. Rejoin the room.')
       if (this.otherReady || m.difficulty !== this.difficulty || m.brief !== this.loaded.briefHash ||
           m.map !== this.loaded.digest || JSON.stringify(m.slots) !== JSON.stringify(roles(this.id, this.catalog))) {
         throw problem('MAP_MISMATCH')
@@ -241,16 +352,17 @@ export class Session {
     if (m.type === 'confirm') {
       ensure(this.decision && this.decision.kind === m.kind && this.decision.next === m.next,
         'The two route planners disagree')
+      ensure(this.confirmHash === m.valuesHash, 'The two players confirmed different campaign values.')
       if (this.role === 0) {
         this.saved = this.store.settle(this.saved, this.decision, this.reports[0], this.reports)
         this.active = false
-        this.send('saved', { game: this.game, kind: m.kind, next: m.next })
+        this.send('saved', { game: this.game, kind: m.kind, next: m.next, valuesHash: this.confirmHash })
         this.complete()
       } else this.confirmed = true
       return
     }
     if (m.type === 'saved' && this.role === 1 && this.confirmed) {
-      ensure(m.kind === this.decision.kind && m.next === this.decision.next)
+      ensure(m.kind === this.decision.kind && m.next === this.decision.next && m.valuesHash === this.confirmHash)
       return this.complete()
     }
     throw Error('Unexpected campaign message')
@@ -266,11 +378,23 @@ export class Session {
     const requested = initialDifficulty ?? this.saved.difficulty
     const difficulty = this.allows(id, requested) ? requested : 'regular'
     const data = { id, digest, round: randomUUID(), attempt: attempt + 1, version: this.multiplayer, views: this.views, difficulty }
+    if (this.store.values) data.values = validateValues(this.saved.values)
     this.send('offer', { ...data, check: this.test.check })
     return this.prepare(data)
   }
 
-  async prepare({ id, round, attempt, difficulty }) {
+  async prepare({ id, round, attempt, difficulty, values }) {
+    // The store changes when a guest accepts a download. Always use the
+    // selected pack's contract, never a flag supplied by the other PC.
+    if (this.store.values) {
+      this.valuesHash = valuesHash(values)
+      if (this.round) ensure(this.confirmHash === this.valuesHash, 'Campaign values changed between missions.')
+    } else {
+      ensure(values === undefined, 'Unexpected campaign values.')
+      this.valuesHash = undefined
+    }
+    this.values = values
+    this.confirmHash = undefined
     Object.assign(this, { id, round, attempt, difficulty, phase: 'loading', otherReady: false,
       isReady: false, decision: undefined, confirmed: false, reports: [null, null], game: null })
     this.retired = new Set()
@@ -324,7 +448,7 @@ export class Session {
       if (this.phase !== 'briefing' || round !== this.round || this.isReady) return
       this.isReady = true
       this.send('ready', { brief: this.loaded.briefHash, map: this.loaded.digest, slots: roles(this.id, this.catalog),
-        difficulty: this.difficulty })
+        difficulty: this.difficulty, valuesHash: this.valuesHash })
       return this.maybeStart()
     })
   }
@@ -411,6 +535,7 @@ export class Session {
     const link = this.link
     this.saved = this.store.start(this.saved, this.guest, this.difficulty)
     this.active = true
+    ensure(this.saved.values === this.values, 'Campaign values changed after the briefing.')
     const game = this.saved.active
     const seed = randomInt(2147483647)
     this.send('start', { game, seed, slot: link?.credentials[1], check })
@@ -438,7 +563,7 @@ export class Session {
       } else this.emit(type, data)
     }
     const job = this.launch({ role: this.role, folder: this.folder, id: this.id, loaded: this.loaded,
-      game, seed, credentials, notify, signal: this.cancelGame.signal, returnSignal: this.exitGame.signal })
+      game, seed, credentials, values: this.values, notify, signal: this.cancelGame.signal, returnSignal: this.exitGame.signal })
     this.job = job
     job.then(report => this.queue(() => {
       this.reports[this.role] = report
@@ -467,17 +592,20 @@ export class Session {
   reconcile() {
     if (!this.reports.every(Boolean)) return
     this.decision = consensus(this.id, this.attempt, this.reports,
-      this.desktop ? this.store.agree.bind(this.store) : this.planner)
+      this.desktop ? this.store.agree.bind(this.store) : this.planner, this.values)
     const { kind, next } = this.decision
-    this.send('confirm', { game: this.game, kind, next })
+    this.confirmHash = this.store.values && (kind === 'NEXT' || kind === 'END')
+      ? valuesHash(this.reports[0].proposal.values) : this.valuesHash
+    this.send('confirm', { game: this.game, kind, next, valuesHash: this.confirmHash })
   }
 
   complete() {
     this.phase = 'complete'
     this.release()
     this.next = this.decision.kind === 'END' ? undefined : this.decision.next ?? this.id
+    const { proposal, ...report } = this.reports[this.role]
     this.emit('complete', { ...this.decision, next: this.next, id: this.id,
-      nextTitle: this.catalog.get(this.next)?.title, role: this.role, report: this.reports[this.role], round: this.round })
+      nextTitle: this.catalog.get(this.next)?.title, role: this.role, report, round: this.round })
   }
 
   advance(round) {
@@ -487,6 +615,7 @@ export class Session {
   }
 
   release() {
+    this.transfer?.close()
     if (this.channel && !this.closed) this.channel.post('release', { check: this.test.check })
     this.route?.close()
     this.route = null

@@ -8,12 +8,17 @@ import { adapt, compareWith, details } from './author.mjs'
 import { inspectClient } from './client.mjs'
 import { inspectArt } from './art.mjs'
 import { repair } from './repair.mjs'
-import { compareLogs, testProject } from './playtest.mjs'
+import { compareLogs, scriptReport, testProject } from './playtest.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const reader = createRequire(import.meta.url)(join(root, 'lib/broodmap'))
 const helper = join(root, 'bin/coop-inspect.exe')
+const scriptKit = existsSync(join(root, 'custom/script.sha256'))
+const bundledLua = scriptKit && existsSync(join(root, 'custom/lua.json'))
+const scriptClientArg = bundledLua ? '[--client DLL]' : '--client DLL'
+const permission = '[' + (bundledLua ? '--allow-scripts | ' : '') + '--client file --trust-sha256 hex]'
 const usage = [
+  ...(scriptKit ? ['coop-pack script <map-or-project-or-zip> [new.zip] --lua FILE ' + scriptClientArg + ' [--config FILE] [--frames 480] [--units FIXTURE] [--mission C01] [--difficulty regular|easy] [--saved VALUES.json]'] : []),
   'coop-pack inspect <map-or-folder> [--solo] [--details] [--before original-map]',
   'coop-pack adapt <map> <edits.json> [new-map]',
   'coop-pack init <map-or-campaign-or-zip> <new-folder>',
@@ -21,7 +26,8 @@ const usage = [
   'coop-pack repair <mod-or-zip> [new.zip] [--sd-from mod-or-zip] [--client file | --data-only]',
   'coop-pack triggers <map-or-project> [--mission C01] [--difficulty regular|easy] [--record number]',
   'coop-pack compare-logs <host-coop.0.log> <guest-coop.0.log>',
-  'coop-pack playtest <two-player-project> --launcher extracted-folder --install game-folder [--mission C01] [--difficulty regular|easy] [--frames 240] [--encounter file.json] [--client file --trust-sha256 hex]',
+  'coop-pack playtest <one-human-map-or-project> --solo --launcher extracted-folder --install game-folder [--seconds 30] [--graphics classic|hd] [--encounter file.json] ' + permission,
+  'coop-pack playtest <two-player-project> --launcher extracted-folder --install game-folder [--mission C01] [--difficulty regular|easy] [--frames 240] [--graphics classic|hd] [--encounter file.json] ' + permission,
   'coop-pack assets <mod-folder-or-zip> <coop.0.log>',
   'coop-pack check <map-or-folder-or-campaign.json-or-mod.json-or-zip> [--title NAME]',
   'coop-pack pack <map-or-folder-or-campaign.json-or-mod.json> <new.zip> [--title NAME] [--playtest]',
@@ -72,6 +78,7 @@ function assetReport(pack, path) {
   }
   if (!verified) throw Error('Missing the matching asset snapshot. Choose a game log from this mod.')
   return { ok: true, assetSha256: sha256, total: files.length, opened: used.size,
+    script: used.has('scmod/script.json') ? scriptReport(log) : undefined,
     requested: files.filter(f => used.has(f.key)).map(f => f.name),
     unobserved: files.filter(f => !used.has(f.key)).map(f => f.name) }
 }
@@ -101,13 +108,15 @@ async function main(args) {
   if (!cmd || ['help', '--help', '-h'].includes(cmd)) return { ok: true, usage }
   const pos = [], options = {}
   const valueOptions = {
+    script: ['--lua', '--client', '--units', '--frames', '--config', '--mission', '--difficulty', '--saved'],
     repair: ['--client', '--sd-from'],
     triggers: ['--mission', '--difficulty', '--record'],
-    playtest: ['--launcher', '--install', '--mission', '--difficulty', '--frames', '--encounter', '--client', '--trust-sha256'],
+    playtest: ['--launcher', '--install', '--seconds', '--mission', '--difficulty', '--frames', '--encounter', '--client', '--trust-sha256', '--graphics'],
   }
   for (let i = 0; i < args.length; ++i) {
     const a = args[i]
     if (!a.startsWith('--')) pos.push(a)
+    else if (cmd === 'playtest' && (a === '--solo' || (bundledLua && a === '--allow-scripts')) && !options[a]) options[a] = true
     else if (cmd === 'repair' && !Object.hasOwn(options, a) && a === '--data-only') options[a] = true
     else if (Object.hasOwn(valueOptions, cmd) && !Object.hasOwn(options, a) && valueOptions[cmd].includes(a) &&
         args[i + 1] && !args[i + 1].startsWith('--')) options[a] = args[++i]
@@ -123,7 +132,7 @@ async function main(args) {
     return { ok: true, ...adapt(resolve(pos[0]), resolve(pos[1]), pos[2] && resolve(pos[2]), reader, helper) }
   }
   const counts = { inspect: [1], check: [1], verify: [1], pack: [2], init: [2], assets: [2], client: [1],
-    repair: [1, 2], triggers: [1], playtest: [1], 'compare-logs': [2] }
+    script: scriptKit ? [1, 2] : [], repair: [1, 2], triggers: [1], playtest: [1], 'compare-logs': [2] }
   if (!Object.hasOwn(counts, cmd) || !counts[cmd].includes(pos.length) || pos.some(p => !p)) {
     throw Error('Unexpected command or number of paths.')
   }
@@ -146,6 +155,10 @@ async function main(args) {
   const pack = openPack(input, reader, helper, options['--title'])
   try {
     if (cmd === 'playtest' || cmd === 'triggers') return await testProject(cmd, pack, options, reader, helper, assetReport)
+    if (cmd === 'script') {
+      const { scriptPack } = await import('./scripts.mjs')
+      return await scriptPack(pack, output, options, reader, helper, describe)
+    }
     if (cmd === 'repair') {
       const result = repair(pack, output, options, reader, helper, describe)
       if (output && !result.canPackage) return { ok: false, ...result, error: result.art.blockers.join(' ') }

@@ -7,6 +7,7 @@ import { createReadStream, copyFileSync, existsSync, lstatSync, mkdirSync, mkdte
   readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { portable } from './portable.mjs'
+import { scriptClient } from '../custom/scripts.mjs'
 import './dependencies.mjs'
 
 const root = resolve(import.meta.dirname, '..')
@@ -59,6 +60,19 @@ for (const font of ['NotoSansKR-Hangul.ttf', 'NotoSansSC-GB2312.ttf']) {
   include('bin/fonts/' + font, join(dist, 'fonts', font), sha256(git('show', 'HEAD:game/files/fonts/dynamic/' + font)))
 }
 if (release) {
+  // Only a locally built, separately consented Lua client belongs here.
+  // Keep the stock path unchanged for all reference maps and ordinary mods.
+  const lua = join(local, 'lua-release')
+  const dll = join(lua, 'shieldbattery_64.dll')
+  const { client, capabilities } = scriptClient(dll)
+  assert.ok(['world', 'orders', 'save'].every(s => capabilities.includes(s)), 'Rebuild the Lua client')
+  assert.ok(!readFileSync(gameDll).includes('SCMOD_SCRIPT ready'), 'Expected the standard game client')
+  assert.ok(!/[a-z]:[\\/]users[\\/]/i.test(readFileSync(dll, 'latin1')), 'Lua client contains a profile path')
+  include('bin/lua/shieldbattery_64.dll', dll, client.sha256)
+  include('licenses/Lua-NOTICES.txt', join(root, 'custom', 'scripting', 'NOTICES.txt'))
+  const terms = join(lua, 'DEPENDENCIES.txt')
+  assert.ok(/mlua/i.test(readFileSync(terms, 'utf8')), 'Missing Lua client dependency notices')
+  include('licenses/Lua-client-dependencies.txt', terms)
   const notices = join(dist, 'THIRD_PARTY_NOTICES.txt')
   assert.ok(readFileSync(notices, 'utf8').includes('NotoSansKR'), 'Incomplete upstream notices')
   include('bin/THIRD_PARTY_NOTICES.txt', notices)
@@ -80,7 +94,7 @@ for (const notice of ['STORMLIB-NOTICES.txt', 'RELAY-NOTICES.txt', 'DESKTOP-NOTI
   assert.ok(lstatSync(file).size > 1024)
   include('licenses/' + notice, file)
 }
-for (const name of ['checkpoint', 'diagnostics', 'game', 'launcher', 'mission', 'native', 'network', 'room', 'session']) include('runtime/' + name + '.mjs')
+for (const name of ['checkpoint', 'diagnostics', 'game', 'launcher', 'mission', 'native', 'network', 'room', 'session', 'sharing', 'values']) include('runtime/' + name + '.mjs')
 for (const name of ['maps', 'events', 'records', 'bridge', 'views', 'difficulty']) include('route/' + name + '.tsv')
 include('windows/results.mjs')
 include('evidence/identity.json')
@@ -151,8 +165,13 @@ for (const role of ['host', 'guest']) {
   const build = JSON.parse(actual)
   assert.equal(build.version, version)
   assert.match(build.multiplayer, /^[a-f0-9]{64}$/)
-  if (role === 'host') summary.multiplayer = build.multiplayer
-  else assert.equal(build.multiplayer, summary.multiplayer)
+  if (role === 'host') {
+    summary.multiplayer = build.multiplayer
+    // Include the packaged Rust store in the campaign compatibility checks.
+    run(join(dir, 'bin', 'node.exe'), ['--no-warnings', '--test', join(root, 'windows', 'values.test.mjs')], {
+      env: { ...process.env, COOP_TEST_DESKTOP: join(dir, 'bin', 'coop-desktop.exe') },
+    })
+  } else assert.equal(build.multiplayer, summary.multiplayer)
   summary[role] = dir
 }
 if (release) {

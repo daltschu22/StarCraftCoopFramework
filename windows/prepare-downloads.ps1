@@ -84,6 +84,13 @@ if ($KitDirectory) {
     foreach ($part in 'LICENSE-APACHE','LICENSE-MIT','package.json','node-entry.js','pkg/broodmap_wasm.js','pkg/broodmap_wasm_bg.wasm') {
         $expected += "lib/broodmap/$part"
     }
+    $lua = $null -ne $files['bin/lua/shieldbattery_64.dll']
+    if ($lua) {
+        $compiled += 'scmod-script.exe','custom/script.sha256','custom/lua.json','LUA-API.md','examples/ui/operator.png','licenses/SCRIPT-NOTICES.txt'
+        $expected += 'scmod-script.exe','custom/script.sha256','custom/lua.json','LUA-API.md','examples/ui/operator.png','licenses/SCRIPT-NOTICES.txt',
+            'SCRIPTING.md','custom/scripts.mjs','licenses/Lua-NOTICES.txt'
+        foreach ($example in (& "$PSScriptRoot\script-examples.ps1")) { $expected += "examples/$example" }
+    }
     $actual = @(Get-ChildItem -LiteralPath $kit -Recurse -File -Force | ForEach-Object {
         $_.FullName.Substring($kit.Length + 1).Replace('\','/')
     })
@@ -91,9 +98,15 @@ if ($KitDirectory) {
     foreach ($name in $expected) {
         if ($compiled -contains $name) { continue }
         $source = if ($name.StartsWith('custom/')) { Join-Path $root $name }
+            elseif ($name -eq 'SCRIPTING.md') { Join-Path $root 'custom\scripting\QUICKSTART.md' }
+            elseif ($name.StartsWith('examples/')) { Join-Path "$root\custom\scripting" $name }
             elseif ($name.EndsWith('.md')) { Join-Path "$root\custom" $name }
             else { Join-Path $left $name }
         if ((Get-CoopHash $source) -cne (Get-CoopHash "$kit\$name")) { throw "Different kit file $name" }
+    }
+    if ($lua) {
+        & "$left\bin\node.exe" --no-warnings "$PSScriptRoot\kit-lua.mjs" $left $kit
+        if ($LASTEXITCODE) { throw 'The Map Kit does not match this launcher.' }
     }
     $pkg.kit = $kit
     $pkg.kitArchive = $archive

@@ -36,6 +36,12 @@ export function readMod(data) {
       throw Error('Directory clients require a co-op mod with assets.')
     }
   }
+  if (data?.campaignValues !== undefined) {
+    if (data.campaignValues !== 1 || mode !== 'coop' || !assets || mod.client?.api !== 'snapshot-v1') {
+      throw Error('Use campaignValues 1 with a co-op client and an asset snapshot.')
+    }
+    mod.campaignValues = 1
+  }
   if (format !== 1 || Object.keys(data).some(k => !Object.hasOwn(mod, k))) throw Error('Unknown mod format or field.')
   if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9.-]{0,62}$/.test(id) ||
       typeof version !== 'string' || !/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(version)) {

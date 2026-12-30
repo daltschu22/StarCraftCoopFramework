@@ -2,7 +2,7 @@
 # saved profiles or game launches are required by this command.
 [CmdletBinding()]
 param([switch]$CheckOnly,
-      [ValidateSet('all','source','launcher','helpers','release-x64','package')]
+      [ValidateSet('all','source','launcher','helpers','release-x64','lua','package')]
       [string]$Step = 'all',
       [ValidateSet('all','route','relay','native')][string]$Component = 'all')
 $ErrorActionPreference = 'Stop'
@@ -30,7 +30,7 @@ function Confirm-CoopCheckout {
 
 try {
     # Each step on the hosted runner starts in a new PowerShell process.
-    $native = $CheckOnly -or $Step -in 'all','helpers','release-x64'
+    $native = $CheckOnly -or $Step -in 'all','helpers','release-x64','lua'
     if ($env:GITHUB_ACTIONS -eq 'true' -and $native) {
         $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
         $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
@@ -84,8 +84,12 @@ try {
     if ($Step -in 'all','launcher') {
         & "$PSScriptRoot\get-runtime.ps1"
     }
-    if (!(Test-Path -LiteralPath "$runtime\node.exe")) { throw 'Run the launcher step first.' }
-    $env:Path = "$runtime;$env:Path"
+    if ($Step -in 'all','launcher','package') {
+        if (!(Test-Path -LiteralPath "$runtime\node.exe")) { throw 'Run the launcher step first.' }
+        $env:Path = "$runtime;$env:Path"
+    } elseif ($Step -ne 'helpers' -or $Component -ne 'route') {
+        & "$PSScriptRoot\get-runtime.ps1" -NoticeToolOnly
+    }
     if ($Step -in 'all','launcher') {
         & "$PSScriptRoot\build-maps.ps1"
         & "$PSScriptRoot\build-ui.ps1"
@@ -97,7 +101,15 @@ try {
     }
     & "$runtime\node.exe" --no-warnings "$PSScriptRoot\package.mjs" release $player
     if ($LASTEXITCODE) { throw 'Player package or extraction audit failed.' }
-    Write-Output "Both player downloads and their SHA-256 checksums are under $coopTools\releases."
+    $player = Get-Content -Raw -LiteralPath "$coopTools\release-package.json" | ConvertFrom-Json
+    & "$PSScriptRoot\build-custom.ps1" -KitOnly -Base $player.host -ReleaseKit
+    $kit = Get-Content -Raw -LiteralPath "$coopTools\release-kit.json" | ConvertFrom-Json
+    $out = New-Item -ItemType Directory -Path "$coopTools\author-download" -Force
+    $zip = Copy-Item -LiteralPath $kit.'Coop-Map-Kit' -Destination $out.FullName -Force -PassThru
+    $hash = (Get-FileHash -LiteralPath $zip.FullName).Hash.ToLowerInvariant()
+    if ($zip.Name -cne 'Coop-Map-Kit.zip' -or $hash -cne $kit.'Coop-Map-Kit-SHA256') { throw 'Map Kit verification failed' }
+    [IO.File]::WriteAllText((Join-Path $out.FullName 'Coop-Map-Kit-SHA256.txt'), "$hash  Coop-Map-Kit.zip`n", [Text.Encoding]::ASCII)
+    Write-Output "Player downloads are in $coopTools\releases. The Map Kit is in $coopTools\author-download."
 } finally {
     $env:Path = $initialPath
 }

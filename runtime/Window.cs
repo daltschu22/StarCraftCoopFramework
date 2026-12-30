@@ -21,7 +21,7 @@ static class CoOp {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             if (!first) {
-                MessageBox.Show("The co-op launcher is already open.", "Campaign Co-op");
+                MessageBox.Show("The launcher is already open.", "StarCraft Mod Framework");
                 return;
             }
             using (var window = new CampaignWindow()) {
@@ -48,7 +48,9 @@ internal sealed partial class CampaignWindow : Form {
     readonly Dictionary<string,Font> type = new Dictionary<string,Font>();
     readonly Panel body;
     readonly Label status, edition;
-    readonly Button latestLog, gameLogs;
+    readonly Button homeButton, settingsButton, logsButton;
+    readonly ContextMenuStrip logsMenu = new ContextMenuStrip();
+    readonly Label installation;
     Process worker;
     StreamWriter commands;
     bool closing;
@@ -56,7 +58,15 @@ internal sealed partial class CampaignWindow : Form {
     int role;
     Message context;
 
-    internal CampaignWindow() {
+    // Keep both primary actions visible on small Windows work areas.
+    // All pages use the same logical canvas. Very small screens can scroll.
+    readonly float scale;
+    int Px(int n) { return (int)Math.Round(n * scale); }
+
+    internal CampaignWindow() : this(Screen.PrimaryScreen.WorkingArea.Size) { }
+
+    internal CampaignWindow(Size area) {
+        scale = Math.Max(.78f, Math.Min(1f, Math.Min((area.Width - 24) / 988f, (area.Height - 52) / 644f)));
         Text = "StarCraft Mod Framework";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         FormBorderStyle = FormBorderStyle.FixedSingle;
@@ -67,23 +77,34 @@ internal sealed partial class CampaignWindow : Form {
         StartPosition = FormStartPosition.CenterScreen;
         DoubleBuffered = true;
         AutoScaleMode = AutoScaleMode.None;
-        var area = Screen.PrimaryScreen.WorkingArea;
-        ClientSize = new Size(Math.Min(988, area.Width - 24), Math.Min(644, area.Height - 52));
+        ClientSize = new Size(Math.Min(Px(988), area.Width - 24), Math.Min(Px(644), area.Height - 52));
         AutoScroll = true;
         var canvas = Box(this, 0, 0, 988, 644, Navy);
         var banner = Box(canvas, 0, 0, 988, 88, Navy);
+        banner.TabIndex = 1;
         banner.Paint += PaintBanner;
         Caption(banner, "StarCraft Mod Framework", 92, 12, 355, 40, 23, Title, true);
         Caption(banner, "STARCRAFT   /   BROOD WAR", 94, 49, 350, 20, 13, Dim, true, true);
-        gameLogs = ActionButton(banner, "Game logs", 452, 25, 112, 38, false, OpenGameLogs);
-        latestLog = ActionButton(banner, "Open latest log", 574, 25, 148, 38, false, OpenConnectionLog);
-        gameLogs.Visible = latestLog.Visible = false;
-        status = Caption(banner, "", 730, 27, 220, 32, 15, Accent, true, true);
+        homeButton = ActionButton(banner, "Home", 595, 25, 88, 38, false, StartOver);
+        settingsButton = ActionButton(banner, "Game settings", 693, 25, 147, 38, false, Settings);
+        logsMenu.Items.Add("Game logs", null, delegate { OpenGameLogs(); });
+        logsMenu.Items.Add("Open latest log", null, delegate { OpenConnectionLog(); });
+        logsButton = ActionButton(banner, "Logs  ▾", 850, 25, 102, 38, false, () =>
+            logsMenu.Show(logsButton, new Point(logsButton.Width, logsButton.Height), ToolStripDropDownDirection.BelowLeft));
+        foreach (var item in new[] { homeButton, settingsButton, logsButton }) {
+            item.BackColor = Navy;
+            item.ForeColor = Dim;
+            item.FlatAppearance.BorderColor = Hairline;
+            item.FlatAppearance.BorderSize = 1;
+        }
+        status = Caption(banner, "", 514, 27, 315, 32, 15, Accent, true, true);
         status.TextAlign = ContentAlignment.MiddleRight;
         Box(canvas, 36, 87, 916, 1, Hairline);
         body = Box(canvas, 36, 109, 916, 481, Navy);
+        body.TabIndex = 0;
+        body.EnabledChanged += delegate { settingsButton.Enabled = homeButton.Enabled = body.Enabled; };
         Box(canvas, 36, 611, 916, 1, Hairline);
-        Caption(canvas, "Free ShieldBattery fork    /    Private games only", 36, 614, 350, 25, 13, Dim);
+        installation = Caption(canvas, "Private LAN or VPN games", 36, 614, 350, 25, 13, Dim);
         saveReport = ActionButton(canvas, "Save match report…", 396, 615, 196, 26, false, SaveReport);
         saveReport.Font = Face(14, true);
         saveReport.Visible = false;
@@ -97,14 +118,16 @@ internal sealed partial class CampaignWindow : Form {
                 try { commands.Close(); } catch (IOException) {}
             }
             if (worker != null) worker.Dispose();
+            logsMenu.Dispose();
             tips.Dispose();
             foreach (var item in type.Values) item.Dispose();
         };
-        Busy("Opening campaign files", "Checking the launcher and local save folder.");
+        Busy("Opening the launcher", "Checking game files and saved campaigns.");
     }
 
-    static void PaintBanner(object sender, PaintEventArgs e) {
+    void PaintBanner(object sender, PaintEventArgs e) {
         var g = e.Graphics;
+        g.ScaleTransform(scale, scale);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         using (var a = new SolidBrush(Accent))
         using (var b = new SolidBrush(Gold)) {
@@ -117,18 +140,18 @@ internal sealed partial class CampaignWindow : Form {
 
     Font Face(int size, bool bold = false, bool mono = false) {
         string key = size + "/" + bold + "/" + mono;
-        if (!type.ContainsKey(key)) type[key] = new Font(mono ? "Consolas" : "Segoe UI", size,
+        if (!type.ContainsKey(key)) type[key] = new Font(mono ? "Consolas" : "Segoe UI", size * scale,
             bold ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel);
         return type[key];
     }
 
-    static T Place<T>(Control parent, T view, int x, int y, int w, int h) where T : Control {
-        view.SetBounds(x, y, w, h);
+    T Place<T>(Control parent, T view, int x, int y, int w, int h) where T : Control {
+        view.SetBounds(Px(x), Px(y), Math.Max(1, Px(x + w) - Px(x)), Math.Max(1, Px(y + h) - Px(y)));
         parent.Controls.Add(view);
         return view;
     }
 
-    static Panel Box(Control parent, int x, int y, int w, int h, Color color) {
+    Panel Box(Control parent, int x, int y, int w, int h, Color color) {
         return Place(parent, new Panel { BackColor = color }, x, y, w, h);
     }
 
@@ -168,9 +191,9 @@ internal sealed partial class CampaignWindow : Form {
             HideSelection = true }, x, y, w, h);
         input.Select(0, 0);
         Action resize = () => {
-            Size bounds = TextRenderer.MeasureText(input.Text, input.Font, new Size(w - 10, Int32.MaxValue),
+            Size bounds = TextRenderer.MeasureText(input.Text, input.Font, new Size(input.Width - Px(10), Int32.MaxValue),
                 TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl);
-            input.ScrollBars = bounds.Height > h || (!readOnly && bounds.Width > w) ?
+            input.ScrollBars = bounds.Height > input.Height || (!readOnly && bounds.Width > input.Width) ?
                 ScrollBars.Vertical : ScrollBars.None;
         };
         resize();
@@ -194,9 +217,19 @@ internal sealed partial class CampaignWindow : Form {
         status.ForeColor = name == "failure" ? Danger : Accent;
         AcceptButton = null;
         tips.RemoveAll();
-        gameLogs.Visible = latestLog.Visible = context != null && name != "failure";
-        if (gameLogs.Visible) tips.SetToolTip(gameLogs, "Open private game logs. Review for sensitive information before sharing.");
-        if (latestLog.Visible) tips.SetToolTip(latestLog, "Open this PC’s connection and game startup history.");
+        homeButton.Visible = name == "home" && !startPage;
+        settingsButton.Visible = name == "home";
+        status.Visible = name != "home";
+        logsButton.Visible = context != null && name != "failure";
+        tips.SetToolTip(logsButton, "Open this PC’s connection history or its private game logs.");
+        tips.SetToolTip(homeButton, "Choose a different game or join with an invitation.");
+        tips.SetToolTip(settingsButton, "StarCraft location, game audio and camera settings.");
+        if (context != null && name == "home") {
+            bool found = LocalFiles.GameFound(install);
+            installation.Text = found ? "StarCraft found    ·    Private LAN or VPN" : "Locate StarCraft in Game settings";
+            installation.ForeColor = found ? Dim : Gold;
+            tips.SetToolTip(installation, found ? install : "Select the StarCraft folder in Game settings.");
+        }
         body.SuspendLayout();
         while (body.Controls.Count > 0) body.Controls[0].Dispose();
         body.Enabled = true;
@@ -322,9 +355,13 @@ internal sealed partial class CampaignWindow : Form {
         try { m = (Message)json.DeserializeObject(line); }
         catch (Exception) { Failure("Invalid response from the local launcher."); return; }
         switch (Str(m, "type")) {
+            case "downloaded":
             case "home":
                 if (context == null || Yes(m, "changed")) {
-                    choosingCustom = false;
+                    startPage = !Yes(m, "custom");
+                    guest = Str(m, "type") == "downloaded";
+                    offerPack = false;
+                    typedInvite = "";
                     startDifficulty = "regular";
                     selectedCampaign = null;
                     mute = Yes(m, "muted");
@@ -332,8 +369,14 @@ internal sealed partial class CampaignWindow : Form {
                 }
                 context = m;
                 edition.Text = (Solo ? "SOLO " + Str(m, "packCode") : "CO-OP " + Str(m, "multiplayer")) + "   /   APP " + Str(m, "version");
-                Home();
+                if (Str(m, "type") == "home") Home();
+                else Busy("Pack verified", "Joining the room with the downloaded maps.");
                 break;
+            case "packPreparing": Busy("Preparing a pack", "The host is checking the custom maps and assets."); break;
+            case "packWaiting": Busy("Waiting for your guest", "Your guest can accept the " + TransferSize(Num(m, "size")) + " download or leave the room."); break;
+            case "packOffer": PackOffer(m); break;
+            case "packProgress": PackProgress(m); break;
+            case "packClient": DownloadedClient(); break;
             case "checking": Busy("Checking local files", "Reading the selected game and map files."); break;
             case "checked": Home(Mod ? "StarCraft and the selected mod verified." :
                 Custom ? "StarCraft and the selected campaign verified." : "StarCraft and all 78 maps verified."); break;

@@ -13,10 +13,22 @@ import zipfile
 
 root = Path(__file__).resolve().parents[1]
 base = root / "local"
-live_pair = sys.argv[2:] in (["--live"], ["--live-left"])
-config = "release-package.json" if os.environ.get("COOP_QA_RELEASE") == "1" else "custom.json"
-kit = Path(json.loads((base / config).read_text("utf8"))["kit"])
-storm = c.WinDLL(str(kit / "bin/StormLib.dll"), use_last_error=True)
+cards = sys.argv[2:] == ["--live-cards"]
+controls = cards or sys.argv[2:] == ["--live-controls"]
+live_solo = sys.argv[2:] == ["--live-solo"]
+live_pair = controls or live_solo or sys.argv[2:] in (["--live"], ["--live-left"])
+if live_pair:
+    # Every playable fixture needs the verified editor settings below.
+    # Use the same pinned reader as scenario() without assuming a release
+    # kit is installed when testing a preview or a separate Script Kit.
+    sys.path.insert(0, str(root / "windows"))
+    from scenario import DLL, sections, scenario
+    library = DLL
+else:
+    config = "release-package.json" if os.environ.get("COOP_QA_RELEASE") == "1" else "custom.json"
+    kit = Path(json.loads((base / config).read_text("utf8"))["kit"])
+    library = kit / "bin/StormLib.dll"
+storm = c.WinDLL(str(library), use_last_error=True)
 H, U = c.c_void_p, c.c_uint32
 for name, args in {
     "SFileCreateArchive": [c.c_wchar_p, U, U, c.POINTER(H)],
@@ -62,6 +74,9 @@ def chunk(key, data):
 
 
 def trigger(kind, text=0, when=18, owner=18):
+    if controls and kind in (1, 2):
+        # Allow both operators to click before the test checkpoint.
+        when += 180
     record = bytearray(2400)
     struct.pack_into("<IIIHBBBBH", record, 0, 0, 0, when, 0, 0, 12, 0, 0, 0)
     struct.pack_into("<I", record, 324, text)
@@ -86,6 +101,11 @@ def make(path, slots=(0, 1), forces=(0, 0), alliance=10, title="Relay", branch=F
             struct.pack_into("<IHHH", u, 0, 1 + len(units) // 36, 256 + 512 * i, 448, unit)
             u[16] = p
             units += u
+    if cards:
+        center = bytearray(36)
+        struct.pack_into("<IHHH", center, 0, 1 + len(units) // 36, 448, 272, 106)
+        center[16] = slots[0]
+        units += center
     if split:
         extra = units[-36:]
         struct.pack_into("<IHH", extra, 0, 3, 480, 448)
@@ -133,8 +153,6 @@ def make(path, slots=(0, 1), forces=(0, 0), alliance=10, title="Relay", branch=F
         # The map reader accepts a small diagnostic CHK. StarCraft also
         # needs editor settings for a playable map. Use the local editor
         # sections only, keeping our terrain, placements and scripts.
-        sys.path.insert(0, str(root / "windows"))
-        from scenario import sections, scenario
         original = dict(sections(scenario("BP02")))
         data = dict(fields)
         for key in ("IVE2", "VCOD", "PUNI", "PUPx", "PTEx", "UNIx", "UPGx", "TECx"):
@@ -194,6 +212,10 @@ if __name__ == "__main__":
         check_asset(directory / "Co-op.scm")
         sys.exit(0)
     directory.mkdir()
+    if live_solo:
+        make(directory / "victory.scx", title="Relay solo", slots=(2,), alliance=0)
+        make(directory / "defeat.scx", title="Relay retreat", slots=(2,), alliance=0, lose_first=True)
+        sys.exit(0)
     if live_pair:
         # The regular loss can be retried on Easy. The second exercise
         # starts on Easy and reaches the other branch before a restart.

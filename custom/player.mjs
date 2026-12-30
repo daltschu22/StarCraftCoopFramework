@@ -35,7 +35,8 @@ export function openCampaign(input, runtime, profile) {
   const pack = openPack(input, runtime.reader, runtime.inspector)
   try {
     if (pack.assets && !pack.mod?.client && !runtime.assetsSupported) throw Error('This game client cannot load mod assets. Use a mod-capable player build.')
-    const store = pack.mod?.mode === 'solo' ? null : new NativeStore(runtime.desktop, join(profile, 'Custom', pack.digest), pack.maps)
+    const store = pack.mod?.mode === 'solo' ? null : new NativeStore(runtime.desktop,
+      join(profile, 'Custom', pack.digest), pack.maps, pack.mod?.campaignValues === 1)
     return {
       pack, store,
       close() {
@@ -101,11 +102,16 @@ export function customOptions(runtime, { install, preferences, multiplayer, stor
       mission = folder
       return variant
     },
-    launch({ id, game, seed, loaded, ...args }) {
+    launch({ id, game, seed, loaded, values, ...args }) {
       const map = catalog.get(id)
       const variant = map[loaded.difficulty]
       if (variant.playHash !== loaded.digest || (pack.assets && !assets)) throw Error('Mission changed before launch.')
       const config = setup(desktop, id, loaded, game, seed, map, solo)
+      config.scenarioDifficulty = loaded.difficulty
+      if (pack.mod?.campaignValues === 1) {
+        if (typeof values !== 'string' || solo) throw Error('This pack needs a campaign values launcher.')
+        config.scenarioSaved = values
+      }
       const custom = { catalog, records: variant.records }
       if (directory && scanAssets(assets.directory).sha256 !== assets.sha256) throw Error('Staged client assets changed.')
       const dllPath = stageClient(runtime, pack, approval, mission)

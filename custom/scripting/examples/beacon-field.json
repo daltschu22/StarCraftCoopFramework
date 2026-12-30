@@ -1,0 +1,8 @@
+{
+  "units":[{"slot":2,"kind":65,"x":768,"y":448,"hp":100,"max_hp":100}],
+  "selected":{"2":[1]},
+  "actions":[
+    {"slot":1,"frame":18,"issued":14,"id":54,"x":510,"y":300},
+    {"slot":2,"frame":30,"issued":25,"id":54,"x":520,"y":360}
+  ]
+}

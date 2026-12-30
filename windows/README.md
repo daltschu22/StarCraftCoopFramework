@@ -7,13 +7,15 @@
 - [Test solo, a mod folder or a co-op campaign](#scenario-mod-checks)
 - [Review the Windows, Rust and Node.js components](../HANDOFF.md#how-the-game-runs)
 
+The [release build](#build-player-downloads) is the normal path for players and authors. It includes the script client in both launcher formats and the checker and examples in the Map Kit. The smaller development builds below let contributors change individual components without compiling the entire project.
+
 ## Build the map kit and player preview
 
 For map authoring on a fresh 64-bit Windows checkout, run `.\windows\build-custom.ps1 -KitOnly`. This downloads the pinned map reader, StormLib, portable Node and license sources. The JSON result gives the extracted kit folder and ZIP path. The [conversion playbook](../custom/MAP-READINESS.md) covers map preparation and verification. No game build or launcher download is required for this path.
 
 On Windows x64, extract a trusted, matching launcher ZIP into a fresh directory containing `build.json`. Use its path with `-Base`, or put the extraction under `local\base`. The preview build compiles the map reader, CLI and window with the .NET Framework compiler. It checks the copied runtime files against the base manifest and verifies both new ZIPs after extraction.
 
-The preview needs the current Rust desktop executable and its notices. Run `player-build.ps1 -Step launcher` and `player-build.ps1 -Step helpers` as described below before using an older base. An earlier game DLL can exercise map rules and the desktop, but asset packs require a build with the updated game patch. The [mod guide](../custom/MODS.md) ships in the kit.
+The preview needs the current Rust desktop executable and its notices. Run `player-build.ps1 -Step launcher` and `player-build.ps1 -Step helpers` as described below before using an older base. Preview and release packaging test the supplied desktop helper against the campaign save format. An earlier game DLL can exercise map rules and the desktop, but asset packs require a build with the updated game patch. The [mod guide](../custom/MODS.md) ships in the kit.
 
 ```powershell
 .\windows\build-custom.ps1 -Base 'C:\Builds\Campaign Co-op'
@@ -25,7 +27,38 @@ Use `-KitOnly` to build just the agent kit. The check needs the full preview and
 
 The [map kit guide](../custom/AGENTS.md) ships beside `coop-pack.exe`. The [preview player guide](../custom/PLAY.md) ships in the player ZIP. Custom saves in the preview use a separate local profile.
 
+### Build the Script Kit
+
+The normal [Windows build](#build-player-downloads) compiles the Lua game client, checker, notices and example portrait once with `player-build.ps1 -Step lua`. The package step puts the DLL under `bin/lua` in the launcher and writes its exact hash and capabilities to the Map Kit’s `custom/lua.json`. It includes `SCRIPTING.md` and generates `LUA-API.md` from the [API guide](../custom/scripting/README.md). The authoring ZIP needs no game DLL. Run these checks on the [prepared downloads](#check-an-update-without-starting-a-game).
+
+```powershell
+$player = Get-Content -Raw .\local\release-package.json | ConvertFrom-Json
+$client = Join-Path $player.host 'bin\lua\shieldbattery_64.dll'
+node windows/check-script-kit.mjs $player.kit $client
+```
+
+The full kit check builds playable fixtures using the verified local campaign archive. For offline rehearsal without that archive use the examples in [the quick start](../custom/scripting/QUICKSTART.md).
+
+#### Optional standalone development build
+
+Use `windows\get-runtime.ps1` to prepare the pinned notice generator before sharing an optional client. `build-client.ps1 -Lua` includes `DEPENDENCIES.txt` when the generator is installed. Keep it with the framework, ShieldBattery and Lua notices. The [system exercises](check-script-systems.ps1) cover unit orders, damage, poses, command cards, audio and targeted orders in the [API guide](../custom/scripting/README.md#check-gameplay-and-presentation-together).
+
+For a standalone [Lua development kit](../custom/scripting/README.md), install the Rust and C++ build tools listed below. Use PowerShell 7.3 or later. The build includes a standalone rehearsal tool, scripts, a sample portrait and notices. It leaves the normal Map Kit and launcher unchanged. The offline check uses Node 24 and Python 3 to drive the extracted kit. The kit itself provides its own runtime. Select a Lua DLL built with `build-client.ps1 -Lua`. This check reads the DLL without starting it. The scripting builds remap Rust source paths. The check also flags Windows user profile paths embedded in the client or script checker.
+
+```powershell
+.\windows\build-custom.ps1 -KitOnly -Scripts
+$result = Get-Content -Raw .\local\script-kit.json | ConvertFrom-Json
+$kit = Join-Path (Split-Path $result.kit) 'verify-Coop-Script-Kit'
+node windows/check-script-kit.mjs $kit .\local\lua-client\shieldbattery_64.dll
+```
+
+With an extracted player, supply `-Base` as above and run `.\windows\get-runtime.ps1 -MapKitOnly -WithCargoAbout` once to prepare the pinned license tool. See [the author guide](../custom/scripting/QUICKSTART.md) for packaging and [live tests](../custom/scripting/README.md) for the two-player checks.
+
 ### Scenario mod checks
+
+After preparing the Windows downloads, run `node windows/desktop-audit.mjs release download` with the test installation configured. The two extracted launchers exercise opt-out, consent, mid-transfer cancellation, retry, file filtering, cache reuse and an updated pack. The checks stop at the briefing. Append `--bundled-lua SHA256` with the verified included client’s hash to test separate Lua permission. Use `--trusted-client PATH SHA256` for an independently reviewed alternate build. For a development player substitute `preview` for `release`. Run `node --test windows/sharing.test.mjs` for malformed transfers and cleanup.
+
+For a real private pair with an existing trusted two-player project, use `node windows/desktop-audit.mjs release project "C:\Maps\Signal.zip" --download`. Only the host opens the source. The guest accepts the room transfer, verifies the archive and starts C01. For trusted matching Lua content, append `--bundled-lua SHA256`. If the mod requires a separate DLL, append `--trusted-client PATH SHA256` only after independently reviewing that build. The test stops at frame 240 by default. Set `$env:COOP_TEST_FRAMES = '1440'` to check a longer opening. Use multiples of 240 through 1920 and clear the variable afterwards. Do not publish raw logs or private packs.
 
 Use Node 24 for source tests. Set the example installation path to your own StarCraft folder. The Node tests use generated data only. The custom check uses the prepared player and kit ZIPs from [the portable release checks](#portable-release). It opens real private rooms with synthetic game outcomes.
 
@@ -61,9 +94,23 @@ $env:COOP_PACKAGE = 'release'
 node --test windows/game.test.mjs windows/network.test.mjs
 ```
 
-For authors testing a single mission, the [Map Kit playtest guide](../custom/MODS.md#test-a-two-player-encounter) covers the packaged commands for trigger inspection, placing units in a copy, running a live pair and comparing existing game logs. Only `playtest` starts StarCraft.
+For a one-human map, [run one isolated game](../custom/MODS.md#test-a-solo-scenario) with `playtest --solo` and a time limit. For two-player missions, the [Map Kit playtest guide](../custom/MODS.md#test-a-two-player-encounter) covers the packaged commands for trigger inspection, placing units in a copy, running a live pair and comparing existing game logs. Only `playtest` starts StarCraft.
 
 ### Test a native extension
+
+For the opt-in Lua client, use the [script build, packaging and live audit](../custom/scripting/README.md). It uses a different game client and a versioned script asset. The Rust example has its own commands below.
+
+The [solo check](check-script-solo.ps1) requires the extracted Map Kit with scripting, a reviewed Lua client, a prepared player, Python and the same editor fixtures as the co-op checks. It starts four games in sequence. The last game deliberately stops a test script at frame 96 to check the error report. For solo, HUD, unit and system checks, pass `-Launcher PATH_TO_EXTRACTED_PLAYER` to test a particular preview. Without this option the scripts use the prepared release player.
+
+```powershell
+$player = Get-Content -Raw .\local\release-package.json | ConvertFrom-Json
+$kit = $player.kit
+$client = Join-Path $player.host 'bin\lua\shieldbattery_64.dll'
+$hash = (Get-FileHash -LiteralPath $client -Algorithm SHA256).Hash.ToLowerInvariant()
+.\windows\check-script-solo.ps1 -Kit $kit -Client $client -TrustSha256 $hash -Install $StarCraftFolder
+```
+
+The [unit encounter tests](../custom/scripting/README.md#compare-a-live-encounter-with-and-without-stun) compare two local players' observations of HP, shields, attack delays, movement, weapon hits and recovery after a stun. They require a Map Kit with `playtest` support. The [HUD check](../custom/scripting/README.md#test-a-custom-hud) uses the branch kit to confirm that both clients drew frames from an authored sheet. Add `-Actions` for the [interactive transfer check](../custom/scripting/README.md#test-two-real-clicks).
 
 Use the [Rust extension example](../custom/extensions/README.md), a source-matched Map Kit and two packaged launcher copies. Run the following only for the reviewed example. The last command starts two real game processes and runs native code.
 
@@ -84,6 +131,30 @@ For a trusted HD project, set `$env:COOP_TEST_HD = '1'` before the `project` aud
 node windows/desktop-audit.mjs release project $project $project --trusted-client $client $hash
 ```
 
+## Test saved campaign choices
+
+[Prepare the matching downloads](#check-an-update-without-starting-a-game) and verify their source first. Run these checks from the repository root with Node 24, Python, a trusted client path and its independently verified SHA-256. The Node suite tests both transaction implementations when `COOP_TEST_DESKTOP` is set. It creates disposable databases, including a pre-feature database and a forced rollback.
+
+```powershell
+$player = Get-Content -Raw .\local\release-package.json | ConvertFrom-Json
+$env:COOP_PACKAGE = 'release'
+$env:COOP_TEST_DESKTOP = Join-Path $player.host 'bin\coop-desktop.exe'
+$client = Join-Path $player.host 'bin\lua\shieldbattery_64.dll'
+$hash = (Get-FileHash -LiteralPath $client -Algorithm SHA256).Hash.ToLowerInvariant()
+node --test windows/values.test.mjs
+cargo test --locked --manifest-path native/Cargo.toml --test checkpoints
+cargo test --locked --manifest-path custom/scripting/Cargo.toml --test saving
+```
+
+The next two commands start actual games in isolated local profiles. Close other games and run one command at a time. Each guest starts without the pack, downloads it and approves scripts with the included client. C01 Regular proposes 10 supplies and loses. The Easy win records 25. Check 275 minerals per human in the next mission at frame 240, a final amount of zero and an empty guest history. The first command continues into C03 with slots P3/P8. The second restarts both launchers before C02 and exchanges folder and ZIP.
+
+```powershell
+node windows/desktop-audit.mjs release values --bundled-lua $hash
+node windows/desktop-audit.mjs release values-resume --bundled-lua $hash
+```
+
+The [reserves example](../custom/scripting/examples/reserves.lua) and [offline instructions](../custom/scripting/README.md#keep-choices-across-missions) use the same script. A single kit playtest never opens a player's existing checkpoint.
+
 ## Build player downloads
 
 Open a 64-bit Visual Studio developer PowerShell at the repository root. Install Git, the C++ build tools, a Windows SDK and Rust stable for x86_64 Windows MSVC. Leave space for an independent release checkout.
@@ -93,7 +164,7 @@ Open a 64-bit Visual Studio developer PowerShell at the repository root. Install
 .\windows\player-build.ps1
 ```
 
-The first command checks tools and existing checkout revisions. The second prepares the pinned sibling checkout and a release worktree at `local/sb-play` when absent. It verifies dependencies, builds the x64 launcher and native components and packages both formats in `local/releases`. An existing sibling checkout must already be at the pinned revision with both patches applied. Only gameplay checks require local copies of the game and map archive.
+The first command checks tools and existing checkout revisions. The second prepares the pinned sibling checkout and a release worktree at `local/sb-play` when absent. It verifies dependencies, builds the x64 launcher and native components and packages both launcher formats in `local/releases`. It builds the matching Map Kit in `local/author-download`. An existing sibling checkout must already be at the pinned revision with both patches applied. Only gameplay checks require local copies of the game and map archive.
 
 ### GitHub Actions
 
@@ -103,9 +174,9 @@ For a draft release, select **main** and enter a new **version** such as `v1.2.0
 
 Pushing a version tag directly still builds a draft. Use one method per version. Only the draft job can write to Releases. The Windows job has read-only repository access. Add player-facing Markdown in **changes** for the release highlights. Each draft contains `StarCraftCoopLauncher.exe`, `StarCraftCoopLauncher.zip`, `StarCraftCoopMapKit.zip` and `Checksums.txt`. Download all four into a clean directory for `.\windows\prepare-downloads.ps1 -Directory PATH`. The workflow leaves publication to the maintainer.
 
-Four Windows jobs build the game library, desktop backend, relay and mission planner in parallel. Each job restores its own release files when the toolchain, build scripts and component inputs match. Otherwise it restores Cargo dependencies and rebuilds that component. A game patch rebuilds the library. Relay changes only rebuild the relay. Route changes rebuild the planner and the desktop backend that uses it.
+Five Windows jobs build the regular client, the Lua client and script tools, the desktop backend, the relay and the mission planner in parallel. Only the packaging job downloads Node and the map libraries. Native jobs that generate notices fetch just the pinned notice tool. If one component fails, the others can finish for a retry. Each job restores its own release files when the toolchain, build scripts and component inputs match. Otherwise it restores Cargo dependencies and rebuilds that component. A shared game patch rebuilds both game clients. Relay changes only rebuild the relay. Route changes rebuild the planner and the desktop backend that uses it.
 
-The packaging job collects the four components from the same run, verifies dependencies, recompiles the launcher and map tools, then checks the EXE, ZIP, kit and checksums. The temporary component artifacts expire after one day. Use the two 14-day artifacts above for testing. To measure reuse, run twice on the same branch with a blank version and check that all four compilation steps were skipped on the second run.
+The packaging job collects the five components from the same run, verifies dependencies, recompiles the launcher and map tools, then checks the EXE, ZIP, kit and checksums. It runs the tests that need no real installation, including the packaged custom room and offscreen launcher checks. The temporary component artifacts expire after one day. Use the two 14-day artifacts above for testing. To measure reuse, run twice on the same branch with a blank version and check that all five compilation steps were skipped on the second run.
 
 When editing ShieldBattery game code, run `.\windows\build.ps1 -FullChecks` with the development prerequisites below. This runs the upstream Rust checks and builds both debug targets for local gameplay testing.
 
@@ -205,7 +276,7 @@ The live window check loads the application in each independent extraction, clic
 
 The connection check rejects an invalid invitation, then starts BP01 with P3 and P7. It requires both clients to reach frame 240 and verifies that both connection logs survive room cleanup without including the invitation or address. Run `node --test windows/diagnostics.test.mjs` for error classification and log rotation.
 
-With the helpers and a lab package built, set `$env:COOP_PACKAGE = 'lab'` and run `node --test windows/network.test.mjs`. It tests real TLS rooms, pinned QUIC handshakes, an unresponsive UDP socket, a failed second check and credential renewal. The game launch is simulated. For the installed game, run `node windows/network-play.mjs release` with the prepared downloads. This controlled test uses the JavaScript room path to send the guest’s first probe to a silent loopback socket. It requires both game clients to play BP01 through the private room without changing any firewall rules. The `recovery` room plan also uses the fallback through a defeat, difficulty change, retry and transfer to T03.
+With the helpers and a lab package built, set `$env:COOP_PACKAGE = 'lab'` (or `'release'` for the prepared downloads) and run `node --test windows/network.test.mjs`. It tests real TLS rooms, pinned QUIC handshakes, an unresponsive UDP socket, a failed second check and credential renewal. The game launch is simulated. For the installed game, run `node windows/network-play.mjs release` with the prepared downloads. This controlled test uses the JavaScript room path to send the guest’s first probe to a silent loopback socket. It requires both game clients to play BP01 through the private room without changing any firewall rules. The `recovery` room plan also uses the fallback through a defeat, difficulty change, retry and transfer to T03.
 
 The reconnect and connection checks use loopback by default. To exercise the launcher's private-network settings on one computer, append the exact adapter name, for example `node windows/desktop-audit.mjs release reconnect "VirtualBox Host-Only Network"`. Choose an isolated adapter on your machine. The test requires one matching private IPv4 address, binds the room and relay to it and keeps the invitation inside the test. A pass still leaves the [two-PC check](../AUDIT.md#remaining-two-pc-check) open.
 
@@ -223,7 +294,7 @@ node windows/desktop-audit.mjs release compatibility
 
 The packager uses an explicit file list and verifies two independent ZIP extractions against a SHA-256 manifest. It checks the original startup helper, notices and game DLL build output. Only the x64 release goes into the player downloads. The packager compiles a single-file executable from the same ZIP. Its integration check verifies a first run, reuse, repair of changed or unexpected files and a final comparison with every manifest entry.
 
-The **APP** code identifies the full package manifest. The **CO-OP** code identifies the shared game client, game adapter, transport, planner, map reader, catalogs and session logic. Each side verifies all its local files. The room compares the full multiplayer digest and then checks the exact staged map, slot order and briefing before a game starts. The [compatibility exercise](../evidence/package-compatibility.tsv) uses two independently verified packages with differing guides, then changes the route catalog and requires rejection before loading. Run this check with StarCraft closed.
+The **APP** code identifies the full package manifest. The **CO-OP** code identifies the shared game client, game adapter, transport, planner, map reader, catalogs and session logic. Each side verifies all its local files. A scripted pack also pins the full Lua client hash in its pack code. Changing that client alone leaves ordinary rooms compatible. The room compares the full multiplayer digest and then checks the exact staged map, slot order and briefing before a game starts. The [compatibility exercise](../evidence/package-compatibility.tsv) uses two independently verified packages with differing guides, then changes the route catalog and requires rejection before loading. Run this check with StarCraft closed.
 
 Find the matching EXE, ZIP and checksum list in `local/releases`. The first ten characters of the manifest digest identify the same launcher in both formats. The EXE also names the unpacker revision. The private `local/release-package.json` records all output paths and hashes. Keep all notices with the binaries. Exclude debugging tools, game files, map archives, profiles, credentials and workspace folders.
 

@@ -1,8 +1,8 @@
-// Local authoring only. Use the released launcher's normal room protocol
+// Local authoring only. Use the trusted launcher's normal room protocol
 // with separate disposable profiles. Never start a program from a map.
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
@@ -10,10 +10,90 @@ import { createInterface } from 'node:readline'
 import { isDeepStrictEqual } from 'node:util'
 import { encounter, triggerReport } from './author.mjs'
 import { inspectClient } from './client.mjs'
-import { initMod, loadPack } from './pack.mjs'
+import { initMod, loadPack, stageCustom } from './pack.mjs'
 
 function requireTest(ok, message) {
   if (!ok) throw Error(message)
+}
+
+export function scriptStageHash(map, difficulty, work) {
+  const scratch = mkdtempSync(join(work, 'variant-'))
+  try {
+    const { file } = stageCustom(map, scratch, difficulty)
+    return createHash('sha256').update(extname(file).slice(1).toLowerCase())
+      .update(readFileSync(file)).digest('hex')
+  } finally { rmSync(scratch, { recursive: true, force: true, maxRetries: 4 }) }
+}
+
+// An encounter changes staged map bytes. Update only the tested variant
+// in this disposable copy, after verifying its source against the original.
+function adaptEncounter(pack, project, work, mission, difficulty, reader, helper) {
+  const entry = join(project, 'assets', 'scmod', 'script.json')
+  if (!pack.mod?.client || !existsSync(entry)) return
+  requireTest(lstatSync(entry).size <= 2 * 1024 * 1024, 'Oversized script document.')
+  const doc = JSON.parse(readFileSync(entry, 'utf8'))
+  if (doc?.api !== 1 || !Array.isArray(doc.variants) || !doc.variants.length) return
+  const rows = doc.variants.filter(v => v.mission === mission && v.difficulty === difficulty)
+  requireTest(rows.length === 1 && rows[0].hash === scriptStageHash(pack.maps.get(mission), difficulty, work),
+    'The original script variant does not match the selected map.')
+  const edited = loadPack(project, reader, helper)
+  rows[0].hash = scriptStageHash(edited.maps.get(mission), difficulty, work)
+  writeFileSync(entry, JSON.stringify(doc))
+}
+
+// Keep only fixed observations and one bounded author diagnostic. Render observations are local
+// to each PC and must never participate in co-op state comparisons.
+export function scriptReport(log) {
+  const report = { ready: false, painted: false, textures: 0, animated: 0, stopped: false, actionCount: 0, recentActions: [] }
+  const detail = /\[ERROR\] SCMOD_SCRIPT detail ([^\p{Cc}\p{Cf}\u2028\u2029\[\]]{1,512})(?=\r?\n|$)/u.exec(log)
+  if (detail) report.error = detail[1]
+  for (const match of log.matchAll(/\[(INFO|ERROR)\] SCMOD_SCRIPT ([^\r\n]{1,160})(?=\r?\n|$)/g)) {
+    const [, level, line] = match
+    if (level === 'ERROR') {
+      if (line.startsWith('stopped at frame ')) {
+        report.stopped = true
+        const match = /^stopped at frame (\d{1,10})\./.exec(line)
+        if (match && Number(match[1]) <= 0xffffffff) report.stoppedAt = Number(match[1])
+      }
+      continue
+    }
+    if (/^ready api=1( [a-z]+=\d+)*$/.test(line)) report.ready = true
+    if (/^painted [1-9]\d{0,2} commands$/.test(line)) report.painted = true
+    const card = /^card type=(\d{1,3}) original=(\d{1,2}) kept=(\d{1,2}) icons=(\d{1,2})$/.exec(line)
+    if (card) {
+      const [type, original, kept, icons] = card.slice(1).map(Number)
+      if (type < 228 && original > 0 && original <= 64 && kept <= original && icons <= kept) {
+        report.cards ??= {}
+        report.cards[type] = { original, kept, icons }
+      }
+    }
+    if (/^texture \d+x\d+ cell=\d+$/.test(line)) report.textures++
+    if (/^animated cell=\d+$/.test(line)) report.animated++
+    if (line === 'proposal ready') report.proposalReady = true
+    if (/^graphics (classic|hd)$/.test(line)) report.graphics = line.slice(9)
+    const credit = /^credit frame=(\d{1,10}) slot=([1-8]) type=(\d{1,3}) kills=(\d{1,10}) points=(\d{1,10})$/.exec(line)
+    if (credit) {
+      const [frame, slot, type, kills, points] = credit.slice(1).map(Number)
+      if (type < 228 && Math.max(frame, kills, points) <= 0xffffffff) {
+        report.credit ??= { frame, slot, type, kills, points }
+      }
+    }
+    const cue = /^cue (play|stop|game|output)$/.exec(line)
+    if (cue) {
+      report.audio ??= { play: 0, stop: 0, game: false, output: false }
+      if (cue[1] === 'game' || cue[1] === 'output') report.audio[cue[1]] = true
+      else if (report.audio.play + report.audio.stop < 64) report.audio[cue[1]]++
+    }
+    const action = /^action slot=([1-8]) id=(\d{1,5}) issued=(\d{1,10}) frame=(\d{1,10})(?: x=(\d{1,4}) y=(\d{1,4}))?$/.exec(line)
+    if (action) {
+      const [slot, id, issued, frame, x, y] = action.slice(1).map(Number)
+      if (id < 1 || id > 65535 || x >= 8192 || y >= 8192) continue
+      report.actionCount++
+      report.recentActions.push({ slot, id, issued, frame, ...(Number.isInteger(x) ? { x, y } : {}) })
+      if (report.recentActions.length > 8) report.recentActions.shift()
+    }
+  }
+  return report
 }
 
 // Offline logs contain observations, not the live session's sync stamps.
@@ -82,6 +162,9 @@ function selection(pack, options) {
 // Only explicitly selected fields enter the JSON report. No invitation,
 // credentials, game paths, raw logs or map text are included.
 function observe(stats, msg) {
+  if (stats.role === 'solo' && ['relay', 'hosting', 'ready', 'network', 'briefing', 'slots', 'synced'].includes(msg.type)) {
+    throw Error('Unexpected room activity during a solo test.')
+  }
   switch (msg.type) {
     case 'assets': stats.snapshotConfirmed = true; break
     case 'clientData': stats.directoryReports++; break
@@ -128,6 +211,7 @@ function startSide(launcher, work, role) {
   child.stdin.on('error', () => {}) // A closed pipe is reported by the reader.
   const stats = { role, phase: 'startup', samples: 0, lastSynced: null, triggerChanges: 0,
     recentTriggers: [], playing: false, snapshotConfirmed: false, directoryReports: 0 }
+  let profile = 'StarCraft Co-op'
   return {
     stats,
     send(action, fields = {}) { child.stdin.write(JSON.stringify({ action, ...fields }) + '\n') },
@@ -142,6 +226,7 @@ function startSide(launcher, work, role) {
           const { done, value } = await lines.next()
           requireTest(!done, role + ' launcher stopped during ' + phase)
           const msg = JSON.parse(value)
+          if (msg.type === 'home' && msg.preview === true) profile = 'StarCraft Co-op Preview'
           observe(stats, msg)
           if (accept(msg)) return msg
         }
@@ -160,7 +245,7 @@ function startSide(launcher, work, role) {
       } finally { clearTimeout(timeout) }
     },
     assetLog() {
-      const dir = join(base, 'StarCraft Co-op', 'GameLogs')
+      const dir = join(base, profile, 'GameLogs')
       const names = readdirSync(dir)
       requireTest(names.length === 1, 'Missing or ambiguous game log.')
       return join(dir, names[0], 'logs', 'coop.0.log')
@@ -168,14 +253,24 @@ function startSide(launcher, work, role) {
   }
 }
 
-function approvedClient(pack, options) {
+// The user must explicitly choose either the matching launcher’s Lua
+// client or an independently trusted client file. Packs supply neither.
+export function clientPermission(pack, options, included) {
   const required = pack.mod?.client
+  if (options['--allow-scripts']) {
+    requireTest(!options['--client'] && !options['--trust-sha256'],
+      'Choose either --allow-scripts or a separately approved client.')
+    requireTest(included?.api === 'snapshot-v1' && isDeepStrictEqual(required, included) &&
+      pack.assets?.files.some(f => f.key === 'scmod/script.json'),
+      'Use --allow-scripts only for a Lua pack built with this Map Kit and its matching launcher.')
+    return { bundledLua: true }
+  }
   if (!required && !options['--client'] && !options['--trust-sha256']) return
   requireTest(required && options['--client'] && options['--trust-sha256'] === required.sha256,
-    'For a client mod only, explicitly supply --client and an independently trusted full --trust-sha256.')
+    'For a matching Lua pack, review the script and use --allow-scripts. For a separate client, supply --client and an independently trusted full --trust-sha256.')
   const file = pathOption(options, '--client')
   requireTest(isDeepStrictEqual(inspectClient(file).client, required), 'Different game client.')
-  return file
+  return { file }
 }
 
 async function paired(sides, config, mission, difficulty, slots, frames) {
@@ -201,6 +296,61 @@ async function paired(sides, config, mission, difficulty, slots, frames) {
   return { stop: 'result', frame: ends[0].frame, decision: results[0].kind, next: results[0].next }
 }
 
+// Solo has no remote sync samples. Measure a wall-clock limit only after
+// the launcher confirms the human slot. Do not infer victory from a timeout.
+export function playtestLimit(slots, options) {
+  if (options['--graphics'] !== undefined) {
+    requireTest(['classic', 'hd'].includes(options['--graphics']), 'Choose --graphics classic or --graphics hd.')
+  }
+  if (slots.length === 1) {
+    requireTest(options['--solo'] === true && options['--frames'] === undefined,
+      'Choose --solo for a one-human map and use --seconds instead of --frames.')
+    const seconds = options['--seconds'] ?? '30'
+    requireTest(/^[1-9]\d{0,2}$/.test(seconds) && Number(seconds) <= 600,
+      'Choose a solo time limit of 1 to 600 seconds.')
+    return { requestedSeconds: Number(seconds) }
+  }
+  const frames = Number(options['--frames'] ?? 240)
+  requireTest(slots.length === 2 && !options['--solo'] && options['--seconds'] === undefined &&
+    Number.isInteger(frames) && frames >= 240 && frames <= 14400 && frames % 240 === 0,
+    'Choose a two-player mission and 240 to 14400 frames in steps of 240.')
+  return { requestedFrames: frames }
+}
+
+async function single(side, config, slots, seconds) {
+  side.send('solo', config)
+  const playing = await side.wait('playing')
+  requireTest(isDeepStrictEqual(playing.slots, slots), 'Wrong human slot in solo game.')
+  let timedOut = false
+  const limit = setTimeout(() => {
+    timedOut = true
+    side.send('leave')
+  }, seconds * 1000)
+  try {
+    const end = await side.wait('solo game', m => ['home', 'soloResult'].includes(m.type), seconds * 1000 + 45000)
+    clearTimeout(limit)
+    if (end.type === 'home') {
+      requireTest(timedOut && end.solo, 'Solo game stopped before its result or time limit.')
+      return { stop: 'time-limit' }
+    }
+    // A result can cross a cancellation request on the pipe.
+    if (!timedOut) side.send('return')
+    requireTest((await side.wait('home')).solo, 'Solo game did not return to its own profile.')
+    return { stop: 'result', outcome: end.result === 3 ? 'victory' : end.result === 2 ? 'defeat' : 'ended' }
+  } finally { clearTimeout(limit) }
+}
+
+function readEvidence(side, staged, assetReport) {
+  if (!staged.assets || staged.mod.client?.api === 'directory-v1') return
+  requireTest(side.stats.snapshotConfirmed, 'Missing asset receipt.')
+  const { opened, total, requested, script } = assetReport(staged, side.assetLog())
+  side.stats.assets = { opened, total, requested }
+  if (script) {
+    side.stats.script = script
+    requireTest(!script.stopped, 'The mod script stopped. Check the reported frame and rehearse it again.')
+  }
+}
+
 export async function testProject(cmd, pack, options, reader, helper, assetReport) {
   const { mission, difficulty, variant } = selection(pack, options)
   const summary = { mission, difficulty, slots: variant.slots, warnings: variant.warnings }
@@ -208,17 +358,19 @@ export async function testProject(cmd, pack, options, reader, helper, assetRepor
     return { ok: true, ...summary, ...triggerReport(variant, options['--record'], reader, helper) }
   }
   const solo = variant.slots.length === 1
-  const frames = Number(options['--frames'] ?? 240)
-  requireTest(!solo && Number.isInteger(frames) && frames >= 240 && frames <= 14400 && frames % 240 === 0,
-    'Choose a two-player mission and 240 to 14400 frames in steps of 240.')
+  const limit = playtestLimit(variant.slots, options)
+  requireTest(!solo || (mission === 'C01' && difficulty === 'regular'), 'Choose C01 Regular for solo.')
   const launcher = pathOption(options, '--launcher')
   const install = pathOption(options, '--install')
   requireTest(lstatSync(launcher).isDirectory() && existsSync(join(launcher, 'build.json')) &&
     existsSync(join(launcher, 'runtime', 'launcher.mjs')), 'Choose an extracted, trusted Windows launcher ZIP.')
-  const client = approvedClient(pack, options)
+  const included = options['--allow-scripts']
+    ? (await import('./scripts.mjs')).defaultClient(resolve(import.meta.dirname, '..')).client : undefined
+  const permission = clientPermission(pack, options, included)
   const work = mkdtempSync(join(tmpdir(), 'coop-playtest-'))
   const sides = []
-  const report = { ...summary, requestedFrames: frames, sourcePack: pack.digest, players: [] }
+  const testGraphics = options['--graphics']
+  const report = { ...summary, ...limit, sourcePack: pack.digest, players: [], testGraphics }
   try {
     const project = join(work, 'project')
     initMod(pack, project, reader, helper)
@@ -226,12 +378,14 @@ export async function testProject(cmd, pack, options, reader, helper, assetRepor
       const copy = join(work, 'encounter' + extname(variant.name))
       report.encounter = encounter(variant, pathOption(options, '--encounter'), copy, reader, helper)
       copyFileSync(copy, join(project, variant.name))
+      adaptEncounter(pack, project, work, mission, difficulty, reader, helper)
     }
     const staged = loadPack(project, reader, helper)
     report.testPack = staged.digest
-    const config = { install, archive: '', muted: true, width: 736, height: 608 }
+    const config = { install, archive: '', muted: true, width: 736, height: 608, testGraphics }
+    let completed = false
     try {
-      for (const role of ['host', 'guest']) {
+      for (const role of solo ? ['solo'] : ['host', 'guest']) {
         const side = startSide(launcher, work, role)
         sides.push(side)
         report.players.push(side.stats)
@@ -239,35 +393,56 @@ export async function testProject(cmd, pack, options, reader, helper, assetRepor
       const selected = await Promise.all(sides.map(async side => {
         const home = await side.wait('home')
         requireTest(!home.custom && !home.campaigns.length, 'Expected an isolated launcher profile.')
+        requireTest(!testGraphics || home.graphicsTest === true, 'Use the matching launcher for --graphics.')
+        requireTest(!staged.mod?.campaignValues || home.valuesSupported === true,
+          'Saved values require a newer launcher than v0.3.0.')
         side.send('select', { file: project })
         const choice = await side.wait('home')
-        requireTest(choice.custom && !choice.solo && choice.packCode === staged.digest.slice(0, 10),
+        requireTest(choice.custom && choice.solo === solo && choice.packCode === staged.digest.slice(0, 10),
           'Launcher opened a different project.')
-        if (client) {
+        if (solo) requireTest(!choice.interfaces.length && !choice.campaigns.length &&
+          isDeepStrictEqual(choice.missions[0].slots, variant.slots), 'Unexpected solo mission or room data.')
+        if (permission) {
           requireTest(choice.clientPack === staged.digest && choice.clientHash === staged.mod.client.sha256,
             'Client requirement changed.')
-          side.send('client', { file: client, pack: choice.clientPack })
+          requireTest(!permission.bundledLua || choice.bundledLua === true,
+            'Extract the launcher ZIP from the same release as this Map Kit.')
+          side.send('client', { ...permission, pack: choice.clientPack })
           requireTest((await side.wait('home')).clientApproved, 'Client approval failed.')
         }
         return choice
       }))
-      requireTest(selected[0].multiplayer === selected[1].multiplayer, 'Different CO-OP codes.')
+      requireTest(selected.every(s => s.hd === !!staged.mod?.hd), 'Launcher changed the requested graphics preference.')
       report.app = selected[0].version
-      report.coop = selected[0].multiplayer
-      Object.assign(report, await paired(sides, config, mission, difficulty, variant.slots, frames))
+      report.hdRequested = selected[0].hd
+      if (solo) {
+        Object.assign(report, await single(sides[0], config, variant.slots, limit.requestedSeconds))
+      } else {
+        requireTest(selected[0].multiplayer === selected[1].multiplayer, 'Different CO-OP codes.')
+        report.coop = selected[0].multiplayer
+        Object.assign(report, await paired(sides, config, mission, difficulty, variant.slots, limit.requestedFrames))
+      }
+      completed = true
     } finally {
       const closed = await Promise.allSettled(sides.map(s => s.close()))
       if (closed.some(c => c.status === 'rejected')) report.cleanupWarning = 'A launcher stopped unexpectedly.'
-    }
-    if (staged.assets && staged.mod.client?.api !== 'directory-v1') {
+      // A failed script can stop the launcher before a result. Collect
+      // available evidence from each side without hiding the original error.
+      let issue
       for (const side of sides) {
-        requireTest(side.stats.snapshotConfirmed, 'Missing asset receipt.')
-        const { opened, total, requested } = assetReport(staged, side.assetLog())
-        side.stats.assets = { opened, total, requested }
+        try { readEvidence(side, staged, assetReport) }
+        catch (error) { issue ??= error }
       }
+      if (completed && issue) throw issue
     }
     return { ok: true, ...report }
   } catch (error) {
+    const failure = report.players.find(p => p.script?.stoppedAt !== undefined)
+    if (failure) {
+      const at = failure.script.stoppedAt
+      return { ok: false, ...report, error: 'Mod script stopped on ' + failure.role +
+        ' at frame ' + at + '. ' + (failure.script.error ?? 'Rehearse through this frame with the same inputs.') }
+    }
     return { ok: false, ...report, error: error.message }
   } finally {
     rmSync(work, { recursive: true, force: true, maxRetries: 5 })

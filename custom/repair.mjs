@@ -16,7 +16,10 @@ function projectRoot(pack) {
 
 function checkProject(pack, output) {
   if (!pack.mod || !pack.assets) throw Error('Choose the enclosing mod with declared assets.')
-  const root = projectRoot(pack)
+  checkProjectFiles(pack, projectRoot(pack), output)
+}
+
+export function checkProjectFiles(pack, root, output) {
   if (!root) return
   if (output) {
     const path = relative(root, realpathSync(dirname(output)))
@@ -27,7 +30,7 @@ function checkProject(pack, output) {
   // Sibling imports already validate this file. Also honor it when
   // repairing an explicit manifest project that keeps its own index.
   const index = join(root, 'assets.json')
-  if (existsSync(index) && extname(pack.input).toLowerCase() === '.json') {
+  if (pack.assets && existsSync(index) && extname(pack.input).toLowerCase() === '.json') {
     const stat = lstatSync(index)
     if (!stat.isFile() || stat.size > 2 * 1024 * 1024) throw Error('Invalid assets.json.')
     const list = JSON.parse(readFileSync(index, 'utf8').replace(/^\uFEFF/, ''))

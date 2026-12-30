@@ -1,0 +1,3 @@
+{
+  "requires": ["soft-edits", "orders", "damage"]
+}
