@@ -42,9 +42,21 @@ assert.equal(readFileSync(join(kit, 'custom', 'script.sha256'), 'ascii'),
   createHash('sha256').update(bytes).digest('hex'), 'The script checker has changed')
 assert.match(readFileSync(join(kit, 'licenses', 'SCRIPT-NOTICES.txt'), 'utf8'), /mlua/)
 if (mode) {
-  // Run only in the build job, never when inspecting an external kit.
-  const example = join(kit, 'examples')
-  const report = JSON.parse(execFileSync(tool, ['check', join(example, 'radio.lua'), '480',
-    '--images', join(example, 'ui')], { windowsHide: true, encoding: 'utf8' }))
-  assert.equal(report.overlayFrames, 240)
+  // Test the exact PowerShell examples in the extracted kit, without a
+  // checkout or a separate client. Never execute text from the guide.
+  const check = command => {
+    const line = '.\\scmod-script.exe check ' + command
+    assert.ok(api.split('\n').includes(line), 'Missing Map Kit example ' + line)
+    return JSON.parse(execFileSync(resolve(tool), ['check', ...command.split(' ')],
+      { cwd: kit, windowsHide: true, encoding: 'utf8' }))
+  }
+  assert.equal(check(String.raw`.\examples\radio.lua 480 --images .\examples\ui`).overlayFrames, 240)
+  assert.equal(check(String.raw`.\examples\stagger.lua 120 --units .\examples\units.json`).firstUnitWrite, 24)
+  assert.equal(check(String.raw`.\examples\impact.lua 40 --units .\examples\impacts.json`).firstUnitWrite, 34)
+  const transfer = check(String.raw`.\examples\transfer.lua 48 --units .\examples\actions.json`)
+  assert.deepEqual([transfer.actionsAccepted, transfer.actionsIgnored], [2, 2])
+  const beacon = check(String.raw`.\examples\beacon.lua 48 --config .\examples\beacon.json --units .\examples\beacon-field.json`)
+  assert.deepEqual([beacon.units['1'].target_x, beacon.units['1'].target_y], [520, 360])
+  const reserves = check(String.raw`.\examples\reserves.lua 240 --config .\examples\reserves.json --mission C02 --saved .\examples\reserves-start.json`)
+  assert.deepEqual([reserves.counters['Minerals(1)'], reserves.counters['Minerals(2)']], [25, 25])
 }

@@ -51,6 +51,8 @@ To iterate, edit the Lua, keep the same base project and choose another ZIP name
 
 ## Write your own behavior
 
+Run the PowerShell examples below from the extracted Map Kit folder. The included checker can run each one without StarCraft or a Rust installation. It uses the example files in `examples`. Each check runs offline and leaves the pack and your saves unchanged.
+
 A UTF-8 source file returns a function. Its local variables survive successive simulation frames. A fresh process resets them on every mission and retry. The launcher still owns progression. Each callback gets the current frame number and two tables. Keep data in locals. Access `game` and `ui` only during the current call.
 
 ```lua
@@ -81,13 +83,13 @@ end
 
 The canvas is 1280 × 720, centered and scaled uniformly in the game window. Use integer positions from −4096 through 4096. Colors are `0xRRGGBBAA` with alpha last. Draw commands run in order and replace the previous display each tick. Send an empty frame to clear it. The renderer consumes a copy. Only synchronized turn commands can pass requests back to the simulation.
 
-Lua 5.4 language features include locals, closures, tables, numeric loops and integer arithmetic. Use `//` for integer division. API 1 exposes no standard library, filesystem, networking, code loader, clock, random source or local input. Both PCs must compute the same changes from synchronized game state. Use named capabilities for orders and spawning. Replay playback is outside this preview.
+Lua 5.4 language features include locals, closures, tables, numeric loops and integer arithmetic. Use `//` for integer division. API 1 exposes no standard library, filesystem, networking, code loader, clock, random source or local input. Both PCs must compute the same changes from synchronized game state. Use named capabilities for orders and spawning. Lua mods do not support replay playback.
 
 The versioned document contains `api` (1), `source` (the UTF-8 Lua text) and an optional `images` list of filenames. Generate it with the kit. Legacy scripts have a 64 KiB source limit, 128 KiB document limit, 2 MiB Lua allocation limit and 128 drawing commands per frame. The instruction hook allows roughly 50,000 instructions per load or frame. Up to 64 distinct counter writes are allowed per frame. A failed frame discards its writes, clears the overlay and reports failure to the launcher. The game log includes a bounded `SCMOD_SCRIPT detail` record with the source and line where available. Check `script.error` and `script.stoppedAt` in a playtest report.
 
 ## Choose capabilities
 
-Pass `--config` to `coop-pack script` and `scmod-script check`, or `-Config` to the PowerShell helper. Keep the config and Lua files outside the pack. Start with [briefing.json](examples/briefing.json) and [briefing.lua](examples/briefing.lua). The kit checks every required name against the selected client's capability record, and the runtime rejects unknown names. This checks compatibility. Review and approve the exact DLL independently.
+Pass `--config` to `coop-pack script` and `scmod-script check`. Keep the config and Lua files outside the pack. Start with [briefing.json](examples/briefing.json) and [briefing.lua](examples/briefing.lua). The kit checks every required name against the selected client's capability record, and the runtime rejects unknown names. These checks establish compatibility. Each player should review the mod before choosing **Allow scripts**. Only a separate native client requires choosing a DLL.
 
 | Requirement | Calls and behavior |
 | --- | --- |
@@ -139,17 +141,13 @@ return function(frame, game, ui)
 end
 ```
 
-To try it, use a new folder in an editable mod with `"assets": true` in `mod.json`. For a map or campaign, use `coop-pack.exe init` to make that mod first. The example generator refuses to overwrite an existing image.
+Try the portrait supplied in the Map Kit.
 
 ```powershell
-$manifest = 'custom/scripting/Cargo.toml'
-$script = 'custom/scripting/examples/radio.lua'
-$ui = Join-Path $project 'assets\scmod\ui'
-$null = New-Item -ItemType Directory -Force -Path $ui
-cargo run --locked --manifest-path $manifest --example portrait -- "$ui\operator.png"
-cargo run --locked --manifest-path $manifest -- check $script 480 --images $ui
-.\windows\pack-script.ps1 -Kit $kit -Client $client -Project $project -Script $script -Output 'C:\Share\Radio.zip'
+.\scmod-script.exe check .\examples\radio.lua 480 --images .\examples\ui
 ```
+
+For a playable copy, use `coop-pack.exe init` to make a new editable mod or use a copy of your project. Enable `"assets": true` in `mod.json`, copy `examples/ui/operator.png` into `assets/scmod/ui/` and package with `--lua .\examples\radio.lua`. Follow **Add your own artwork** in the Map Kit's `SCRIPTING.md` for the full steps.
 
 The offline check should list `operator.png` as 128 by 32 with 240 visible frames. You can combine `--images` and `--units` in either order. Packaging reads the project's image folder automatically. For an existing asset checksum index, update it to include the new art before packaging.
 
@@ -219,14 +217,12 @@ The live client checks the installed animation table or the pack's `assets/scrip
 ### Rehearse damage and recovery
 
 ```powershell
-$script = 'custom/scripting/examples/stagger.lua'
-$units = 'custom/scripting/examples/units.json'
-cargo run --locked --manifest-path custom/scripting/Cargo.toml -- check $script 120 --units $units
+.\scmod-script.exe check .\examples\stagger.lua 120 --units .\examples\units.json
 ```
 
 The [fixture](examples/units.json) gives units IDs in array order starting at 1. Each change sets a unit's HP or shields before the callback. Zero removes it from the fixture. The two hits at frames 24 and 48 should produce one stagger at frame 24 and 64 visible frames. Rehearsal uses fixed positions and a status tick every eight frames. It does not simulate combat, pathfinding, regeneration or the game's exact timer phase.
 
-Pass `-Units $units` to `pack-script.ps1` to rehearse the same case while packaging. The fixture stays out of the ZIP. Without a fixture the offline roster is empty.
+Pass `--units .\examples\units.json` to `coop-pack script` to rehearse the same case while packaging. The fixture stays out of the ZIP. Without a fixture the offline roster is empty.
 
 ## React to weapon hits
 
@@ -260,7 +256,7 @@ end
 This feed covers damage passing through the engine's weapon resolver. A scaled or protected hit can have positive raw damage and zero final loss. Misses, direct script health edits and map-trigger deletions produce no impact. Other damage paths can change HP without producing a hit. Per frame the client accepts 512 impacts and scripts can make 32 queries and copy up to 1,024 records in total. Exceeding a limit stops the script.
 
 ```powershell
-cargo run --locked --manifest-path custom/scripting/Cargo.toml -- check custom/scripting/examples/impact.lua 40 --units custom/scripting/examples/impacts.json
+.\scmod-script.exe check .\examples\impact.lua 40 --units .\examples\impacts.json
 ```
 
 The [fixture](examples/impacts.json) has an ordinary HP change at frame 3, a hit from weapon 2 at 8 and one from weapon 0 at 34. Expect `weaponHits` 2 and `firstUnitWrite` 34. Add both `source` (a fixture unit ID) and `weapon` to a change to simulate a hit. Set the resulting whole `hp` or `shields`. Hits must reduce at least one and cannot heal. The tool applies changes in file order within each frame.
@@ -330,7 +326,7 @@ The client takes the sender from the turn owner. It checks that the button was a
 The [supply transfer](examples/transfer.lua) lets each player spend 50 minerals once to give the other player 25 gas. The [rehearsal](examples/actions.json) sets initial balances, then delivers two legitimate clicks, one wrong-player request and a duplicate.
 
 ```powershell
-cargo run --locked --manifest-path custom/scripting/Cargo.toml -- check custom/scripting/examples/transfer.lua 48 --units custom/scripting/examples/actions.json
+.\scmod-script.exe check .\examples\transfer.lua 48 --units .\examples\actions.json
 ```
 
 Expect `actionsAccepted` 2, `actionsIgnored` 2 and final balances of 50 minerals and 25 gas each. A fixture can combine `resources` (one row per slot with initial `minerals` and `gas`), `units`, `changes` and `actions`. Each action includes `frame` (delivery), `issued`, `slot` and `id`. Set `issued` earlier than `frame`. Fixtures stay outside the ZIP.
@@ -342,7 +338,7 @@ Enable `targeting` for `ui.target_button(id,label,x,y,w,h[,slot])`. Click the bu
 Enable `selection` to use `game.selected(slot)`. It returns up to 12 active handles in simulation selection order. An unsent local highlight is unavailable. The [beacon](examples/beacon.lua) orders the selected player's units, draws a shared marker and exposes the point and frame as test counters. Remove those counter writes in your own mission.
 
 ```powershell
-cargo run --locked --manifest-path custom/scripting/Cargo.toml -- check custom/scripting/examples/beacon.lua 48 --config custom/scripting/examples/beacon.json --units custom/scripting/examples/beacon-field.json
+.\scmod-script.exe check .\examples\beacon.lua 48 --config .\examples\beacon.json --units .\examples\beacon-field.json
 ```
 
 ### Filter command cards
@@ -381,15 +377,14 @@ end
 Try [reserves.lua](examples/reserves.lua) with [reserves.json](examples/reserves.json). This rehearsal of C02 gives each player 25 minerals. The `saved` and `proposal` objects show the opening and proposed closing values. `--saved` accepts a JSON object for rehearsal only. It never seeds a playable campaign or changes the exported ZIP.
 
 ```powershell
-$example = '.\custom\scripting\examples'
-cargo run --locked --manifest-path custom/scripting/Cargo.toml -- check "$example\reserves.lua" 240 --config "$example\reserves.json" --mission C02 --saved "$example\reserves-start.json"
+.\scmod-script.exe check .\examples\reserves.lua 240 --config .\examples\reserves.json --mission C02 --saved .\examples\reserves-start.json
 ```
 
-Use the same options with `coop-pack script` in the Map Kit. The PowerShell helper accepts `-Config`, `-Mission`, `-Difficulty` and `-Saved`. For a live campaign, use [the two-launcher tests](../../windows/README.md#test-saved-campaign-choices). A single `playtest` starts a fresh, disposable campaign. A game log's `script.proposalReady` only reports that the game submitted a proposal. Check the next mission to verify it was kept.
+Use the same options with `coop-pack script` in the Map Kit. For a live campaign, use [the two-launcher tests](../../windows/README.md#test-saved-campaign-choices). A single `playtest` starts a fresh, disposable campaign. A game log's `script.proposalReady` only reports that the game submitted a proposal. Check the next mission to verify it was kept.
 
 ## Compare graphics modes
 
-Use `--graphics classic` or `--graphics hd` on a Map Kit `playtest` with the matching launcher. These overrides apply only to the local test. They do not edit the pack or saved preferences. The report lists the pack preference in `hdRequested` and the override in `testGraphics`. Check `players[].script.graphics` for the actual mode when the script draws at or after frame 96. A missing observation or unsupported HD installation cannot confirm the mode. The pose exercise accepts `-Classic -Launcher PATH` for the extracted launcher or `-HD` to test the pack's own HD request.
+Use `--graphics classic` or `--graphics hd` on a Map Kit `playtest` with the matching launcher. These overrides apply only to the local test. They do not edit the pack or saved preferences. The report lists the pack preference in `hdRequested` and the override in `testGraphics`. Check `players[].script.graphics` for the actual mode when the script draws at or after frame 96. A missing observation or unsupported HD installation cannot confirm the mode. Developers can also run the [pose exercise](../../windows/check-script-systems.ps1) from the source checkout.
 
 ## Test a solo script
 
