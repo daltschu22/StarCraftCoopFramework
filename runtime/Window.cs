@@ -48,7 +48,7 @@ internal sealed partial class CampaignWindow : Form {
     readonly Dictionary<string,Font> type = new Dictionary<string,Font>();
     readonly Panel body;
     readonly Label status, edition;
-    readonly Button latestLog;
+    readonly Button latestLog, gameLogs;
     Process worker;
     StreamWriter commands;
     bool closing;
@@ -73,10 +73,11 @@ internal sealed partial class CampaignWindow : Form {
         var canvas = Box(this, 0, 0, 988, 644, Navy);
         var banner = Box(canvas, 0, 0, 988, 88, Navy);
         banner.Paint += PaintBanner;
-        Caption(banner, "StarCraft Coop Framework", 92, 12, 409, 40, 26, Title, true);
-        Caption(banner, "STARCRAFT   /   BROOD WAR", 94, 49, 370, 20, 13, Dim, true, true);
-        latestLog = ActionButton(banner, "Open latest log", 552, 25, 170, 38, false, OpenConnectionLog);
-        latestLog.Visible = false;
+        Caption(banner, "StarCraft Coop Framework", 92, 12, 355, 40, 26, Title, true);
+        Caption(banner, "STARCRAFT   /   BROOD WAR", 94, 49, 350, 20, 13, Dim, true, true);
+        gameLogs = ActionButton(banner, "Game logs", 452, 25, 112, 38, false, OpenGameLogs);
+        latestLog = ActionButton(banner, "Open latest log", 574, 25, 148, 38, false, OpenConnectionLog);
+        gameLogs.Visible = latestLog.Visible = false;
         status = Caption(banner, "", 730, 27, 220, 32, 15, Accent, true, true);
         status.TextAlign = ContentAlignment.MiddleRight;
         Box(canvas, 36, 87, 916, 1, Hairline);
@@ -193,7 +194,8 @@ internal sealed partial class CampaignWindow : Form {
         status.ForeColor = name == "failure" ? Danger : Accent;
         AcceptButton = null;
         tips.RemoveAll();
-        latestLog.Visible = context != null && name != "failure";
+        gameLogs.Visible = latestLog.Visible = context != null && name != "failure";
+        if (gameLogs.Visible) tips.SetToolTip(gameLogs, "Open private game logs. Review for sensitive information before sharing.");
         if (latestLog.Visible) tips.SetToolTip(latestLog, "Open this PC’s connection and game startup history.");
         body.SuspendLayout();
         while (body.Controls.Count > 0) body.Controls[0].Dispose();
@@ -219,6 +221,16 @@ internal sealed partial class CampaignWindow : Form {
             Yes(context, "preview") ? "StarCraft Co-op Preview" : "StarCraft Co-op", "connection.log");
     }
 
+    void OpenGameLogs() {
+        string folder = Path.Combine(Path.GetDirectoryName(ConnectionLogPath()), "GameLogs");
+        if (!Directory.Exists(folder)) {
+            MessageBox.Show(this, "No game logs yet. Start a mission to create a log.\r\n" + folder, "Game logs");
+            return;
+        }
+        try { Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true }); }
+        catch { MessageBox.Show(this, "Open this folder in File Explorer.\r\n" + folder, "Game logs"); }
+    }
+
     void OpenConnectionLog() {
         string log = ConnectionLogPath();
         if (!File.Exists(log)) {
@@ -242,6 +254,8 @@ internal sealed partial class CampaignWindow : Form {
             () => { if (canReturn) LeaveRoom(); else Close(); });
         if (context != null && File.Exists(ConnectionLogPath()))
             ActionButton(panel, "Open connection log", 274, 375, 244, 50, false, OpenConnectionLog);
+        if (context != null)
+            ActionButton(panel, "Open game logs", 536, 375, 208, 50, false, OpenGameLogs);
     }
 
     internal void StartLauncher() {

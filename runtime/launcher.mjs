@@ -2,7 +2,7 @@
 // Credentials never go to a command line or a campaign database.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { createReadStream, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, createReadStream, mkdirSync, mkdtempSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -126,6 +126,55 @@ export function sessionOptions(runtime, { install, archive, preferences, multipl
   }
 }
 
+// Give the native client a durable output directory from the start. The map,
+// briefing and room files still live in the disposable mission directory.
+export function withGameLogs(options, profile, version, log) {
+  let output
+  function record(text) {
+    if (!output) return
+    try {
+      appendFileSync(join(output, 'launcher.log'), new Date().toISOString() + ' ' + text + '\r\n')
+    } catch { /* Disk errors must not mask the original failure. */ }
+  }
+  return {
+    ...options,
+    async launch(args) {
+      const role = args.role === 0 ? 'host' : 'guest'
+      const mission = /^[A-Z]{1,2}\d{2,4}[a-z]?$/.test(args.id) ? args.id : 'game'
+      const stamp = new Date().toISOString().replaceAll(':', '-')
+      try {
+        const root = join(profile, 'GameLogs')
+        mkdirSync(root, { recursive: true })
+        output = mkdtempSync(join(root, stamp + '-' + role + '-' + mission + '-'))
+      } catch {
+        try {
+          appendFileSync(join(profile, 'connection.log'), new Date().toISOString() + ' Could not create GameLogs. Full game log unavailable.\r\n')
+        } catch {}
+        return options.launch(args)
+      }
+      record(version.slice(0, 10) + ' ' + role + ' ' + mission + ' ' + args.loaded.difficulty)
+      try {
+        return await options.launch({ ...args, folder: output })
+      } catch (error) {
+        record('Game error: ' + error.message)
+        throw error
+      }
+    },
+    emit(type, fields) {
+      if (type === 'failure') record((fields.peer ? 'Peer' : 'Local') + ' failure: ' + fields.message)
+      options.emit(type, fields)
+    },
+    capture(folder) {
+      log.capture(output ?? folder)
+      if (!output) return
+      for (const name of ['settings.json', 'logs/latest_crash.dmp']) {
+        try { unlinkSync(join(output, name)) } catch { /* Optional temporary files. */ }
+      }
+      output = undefined
+    },
+  }
+}
+
 async function main() {
   let closing = false
   const send = (type, fields) => {
@@ -232,7 +281,7 @@ async function main() {
     if (Number.isInteger(input.height)) preferences.height = Math.max(480, Math.min(input.height - 128, 1000))
     const selection = { install, archive, preferences, multiplayer, store, work, emit: send }
     const options = custom ? customOptions(runtime, selection, custom.pack) : sessionOptions(runtime, selection)
-    room = new Session({ ...options, capture: log.capture, verify })
+    room = new Session({ ...withGameLogs(options, profile, version, log), verify })
     if (action === 'host') await room.host(input.ip, input)
     else await room.join(input.invite)
   }

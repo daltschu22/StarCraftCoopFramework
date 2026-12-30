@@ -84,7 +84,11 @@ The report tracks progress through mission scripts. It cannot restore a game. Wh
 
 On **both PCs**, select **Open latest log** at the top of the launcher or **Open connection log** on the error screen. You can also press **Win + R** and paste `%LOCALAPPDATA%\StarCraft Co-op\connection.log`. The log stays there after the room closes. Look for the last `failure` line on each PC. A line marked `peer` came from your friend’s launcher. If one side says `ROOM_CLOSED`, check the other side for the first error.
 
-The log uses UTC and records the launcher build, host or guest role, startup steps and known errors. When a game ends, the launcher saves selected startup events from StarCraft’s temporary log. It omits invitations, addresses and credentials. Nothing is uploaded. Once the file reaches 256 KB, the launcher keeps one older copy as `connection.previous.log`. For troubleshooting, share just the relevant lines.
+The connection log uses UTC and records the launcher build, host or guest role, startup steps and known errors. It omits invitations, addresses and credentials. Once the file reaches 256 KB, the launcher keeps one older copy as `connection.previous.log`.
+
+For the original error, choose **Game logs** or **Open game logs** on the error screen. Each attempt has a folder under `%LOCALAPPDATA%\StarCraft Co-op\GameLogs` named by UTC time, role and mission. Check `launcher.log` for the launcher error and `logs\coop.0.log` for the game client’s full messages. The preview uses `StarCraft Co-op Preview` instead.
+
+**Keep full logs private.** They can contain chat, paths, network addresses and credentials. Nothing is uploaded. Share only the relevant lines after reviewing them. Closing the room or retrying keeps earlier logs. You can delete old attempt folders from GameLogs after closing the launcher.
 
 Compare the **CO-OP** codes at the lower right on both PCs. They must match. Different **APP** codes are fine. If the CO-OP codes differ, use the same launcher download and a new invitation. The game check runs automatically. Build 13515 is the currently verified StarCraft client.
 
