@@ -1,17 +1,37 @@
-# StarCraft Mod Framework developer handoff
+# StarCraft Mod Framework architecture
 
-Start with the [player guide](PLAY.md) to run a packaged build. For changes to the launcher or mission logic, use the [Windows guide](windows/README.md) and [gameplay audit](AUDIT.md).
+Use the [player guide](PLAY.md) to start a game, the [mod guide](custom/MODS.md) to build a project and the [Windows guide](windows/README.md) to compile and test the launcher. [AGENTS.md](AGENTS.md) maps common tasks to source files and checks.
 
 ## How the game runs
 
-- The [Rust desktop backend](native/src/main.rs) owns install and staged map checks, player setup, SQLite and result verification. Its [room process](native/src/channel.rs) checks the connection before briefing and launch. [The desktop worker](runtime/launcher.mjs) coordinates the Windows interface, reviews custom packs and still needs Node and the pinned ShieldBattery add-on to start StarCraft. [The game bridge](runtime/game.mjs) cross-checks co-op outcomes before the host commits.
-- [Scenario mods](custom/MODS.md) wrap an ordinary map or a custom co-op campaign. The kit and player use the same [project loader](custom/pack.mjs). [Rule changes](custom/rules.mjs) apply to disposable copies. The [game patch](coop-session.patch) verifies an indexed asset snapshot for one game process. A one-human scenario uses native sessionless transport, without a room or save. See [implementation notes](docs/MODDING-PLAN.md).
-- The [Windows application](runtime/) hosts a private two-player room. Each computer verifies its own game installation, map archive and player build. A fresh StarCraft process loads each mission. The host and guest can stay in the room across changes of slot, retries and mission transitions.
-- The [Rust relay](relay/) carries the game connection. Each side reports the observed result and simulation history. The host stores the mission checkpoint in SQLite. The older Python coordinator is a separate [offline rehearsal](route/README.md).
-- **Custom maps** work independently of the community pack. [The pack reader](custom/pack.mjs) checks the campaign and builds its identity. [The custom planner](custom/player.mjs) verifies both reports, including any branch trigger, before advancing. Each campaign identity has its own save database. The [optional kit](custom/AGENTS.md) lets authors inspect, adapt and package maps.
-- **Reference campaigns** use the [Rust planner](route/) and the community pack's scripts. The launcher stages temporary compatibility copies for P07, P10, BP02, BT06, BT08 and BZ02. Five maps use extra story camera cues by default. If either player disables them in **Game settings**, both use the pack's camera moves. See the [solo comparison](SINGLE-PLAYER.md) and [balance review](BALANCE.md) before changing an objective.
-- The host can choose Regular or Easy before opening a room and at each briefing if the mission has an Easy variant. A change clears both ready votes. The checkpoint and attempt history remember the last difficulty actually played.
-- Use a private game only. Keep all working copies, personal profiles, game assets, archives, full logs and invitations outside Git. The [earlier offline research](docs/BUILD-13515.md) is preserved for reference.
+| Component | Responsibility |
+| --- | --- |
+| [Windows Forms](runtime/Window.cs) and [desktop worker](runtime/launcher.mjs) | Show the selected content, check the player build and route UI commands. Node ships with the launcher. |
+| [Rust backend](native/src/main.rs) | Verify the game installation, stage reference maps, check the final map bytes, build player slots, evaluate observations and manage SQLite checkpoints. The [adapter](runtime/native.mjs) sends bounded requests through local pipes to `bin/coop-desktop.exe`. |
+| [Rust room process](native/src/channel.rs) and [relay](relay/README.md) | Keep the private TLS room open across missions. Verify the relay endpoint and [check the connection](native/src/preflight.rs) before the briefing and again at launch. Fall back through the room when direct UDP is unavailable. |
+| [Session coordinator](runtime/session.mjs) and [game bridge](runtime/game.mjs) | Coordinate votes, difficulty, rounds and synchronized observations. Start a fresh StarCraft process for each mission through the pinned ShieldBattery add-on and local WebSocket. |
+
+The desktop requires the Rust backend. The JavaScript store and room implementations remain available to controlled tests. The [Python rehearsal](route/README.md) runs offline.
+
+## How a project loads
+
+1. The player and Map Kit share the [project reader](custom/pack.mjs). One human slot opens a solo scenario. A campaign needs two. A folder with `mod.json` selects the enclosing project. A folder with `campaign/campaign.json` and `assets/` also loads directly. Selecting just the inner campaign skips the mod and uses the campaign's own saves.
+2. An ordinary co-op map or campaign keeps its format 1 digest. For mods, the pack identity also covers the normalized manifest, rules and [asset snapshot](custom/mod.mjs). The **APP** code identifies the entire build. The **CO-OP** code covers shared runtime inputs and, for custom content, the complete pack. See [build verification](runtime/launcher.mjs) and [custom campaign identity](custom/player.mjs).
+3. The launcher rechecks the source at startup and stages each map on a disposable copy. [Rule edits](custom/rules.mjs) apply to that copy. Rust checks the staged digest before building the player setup. Both co-op clients must agree on the map, briefing, player order and difficulty.
+4. The [game patch](coop-session.patch) validates the snapshot structure, size and hash. A resource name selects a byte range in that snapshot. Other requests use the game's ordinary file handler. Session cleanup removes staged files. Private logs remain in `GameLogs`.
+
+## Solo and co-op progress
+
+- **Solo** starts one human with the map's computer opponents. It skips room setup and co-op checkpoints.
+- **Co-op** keeps the two identities across retries and derives their slots anew on each mission. Changing difficulty clears both votes. The host's [checkpoint store](native/src/store.rs) records the difficulty actually played. A disconnect, inconsistent result or uncertain branch leaves the mission available.
+- **Custom campaigns** use a separate database per pack. [Custom route checks](custom/player.mjs) and [Rust campaign verification](native/src/campaign.rs) check both reports and the observed branch before advancement.
+- **Reference campaigns** use the [Rust planner](route/) and community pack scripts. The launcher stages compatibility fixes for P07, P10, BP02, BT06, BT08 and BZ02. Five maps offer extra story cameras. Both players must opt in. See the [campaign comparison](SINGLE-PLAYER.md) and [balance review](BALANCE.md) before changing objectives.
+
+## Extending the framework
+
+Keep project-specific behavior in the data. A new rule needs a map representation or tested game integration. Test its limits, staged bytes, pack identity, player agreement, cancellation and the next ordinary launch. Exercise folder and ZIP imports using the [packaged checks](windows/README.md#scenario-mod-checks). A mod that depends on a custom DLL needs a specification or source for those behaviors.
+
+Use private games only. Keep personal profiles, third-party assets, working copies, game archives, raw logs and invitations outside Git. [Build 13515 research](docs/BUILD-13515.md) records earlier experiments. Use the [audit](AUDIT.md) for current coverage.
 
 ## Verification priorities
 
@@ -36,7 +56,7 @@ git -C ..\ShieldBattery-coop-dev apply @patches
 
 Follow [windows/README.md](windows/README.md) and the [pinned upstream instructions](https://github.com/ShieldBattery/ShieldBattery/tree/a8fc361d18ae3c10fad631b82c830fbba11fc7b6) to build the Windows client. Use the private runner for live checks. Do not use this development build with Battle.net.
 
-After an installation update, rerun the startup and behavior checks against the new build. Save only the build, architecture, query names and booleans from the probe. Full logs can contain unrelated personal data. Keep solo saves separate and avoid public matches.
+After an installation update, rerun the startup and behavior checks against the new build. Save only the build, architecture, query names and booleans from the probe. Full logs can contain unrelated personal data. Use isolated test profiles and avoid public matches.
 
 ## Local inputs
 
