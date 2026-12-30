@@ -78,7 +78,7 @@ jobs:
         with:
           path: local/transfer
           key: >-
-            windows-2025-v2-${{ matrix.component }}-${{ env.RUSTUP_TOOLCHAIN }}-${{
+            windows-2025-v3-${{ matrix.component }}-${{ env.RUSTUP_TOOLCHAIN }}-${{
               hashFiles('windows/player-build.ps1', 'windows/build-release.ps1', 'windows/env.ps1', 'windows/get-runtime.ps1', '.cargo/**') }}-${{
               matrix.component == 'game' && hashFiles('coop-locators.patch', 'coop-session.patch') ||
               hashFiles('windows/build-helpers.ps1', format('{0}/src/**', matrix.component), format('{0}/Cargo.*', matrix.component),
@@ -105,11 +105,10 @@ jobs:
           key: windows-2025-${{ matrix.component }}
           cache-bin: false
 
-      - name: Build ${{ matrix.component }} and stage the release files
+      - name: Build ${{ matrix.component }}
         if: steps.binaries.outputs.cache-hit != 'true'
         env:
           COMPONENT: ${{ matrix.component }}
-          FILES: ${{ matrix.files }}
         run: |
           .\windows\get-runtime.ps1
           if ($env:COMPONENT -eq 'game') {
@@ -117,6 +116,14 @@ jobs:
           } else {
             .\windows\player-build.ps1 -Step helpers -Component $env:COMPONENT
           }
+
+      # The Visual Studio developer shell rewrites multiline environment
+      # variables. Read the full manifest in a fresh PowerShell process.
+      - name: Stage all release files and notices
+        if: steps.binaries.outputs.cache-hit != 'true'
+        env:
+          FILES: ${{ matrix.files }}
+        run: |
           foreach ($file in ($env:FILES.Trim() -split '\r?\n')) {
             $target = Join-Path 'local/transfer' $file
             New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
