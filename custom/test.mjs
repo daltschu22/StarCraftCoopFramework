@@ -2,8 +2,10 @@
 // independent launcher packages. Real private room, synthetic game results.
 // No installed campaign or running StarCraft process is needed or touched.
 import assert from 'node:assert/strict'
+import { DatabaseSync } from 'node:sqlite'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { readFileSync, writeFileSync, copyFileSync, mkdirSync, mkdtempSync, existsSync } from 'node:fs'
+import { readFileSync, writeFileSync, copyFileSync, mkdirSync, mkdtempSync, existsSync, readdirSync, rmSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
 import { join, resolve, dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -21,7 +23,7 @@ execFileSync('python', [join(import.meta.dirname, 'test_maps.py'), fixture], {
 const file = n => join(fixture, n)
 const run = (expected, ...args) => {
   const result = spawnSync(kit, args, { encoding: 'utf8', windowsHide: true, cwd: work, timeout: 90000 })
-  assert.equal(result.status, expected ? 0 : 1, (result.error ?? '') + result.stderr + result.stdout)
+  assert.equal(result.status, expected ? 0 : 1, args.join(' ') + '\n' + (result.error ?? '') + result.stderr + result.stdout)
   const output = JSON.parse(result.stdout)
   assert.equal(output.ok, expected)
   return output
@@ -136,13 +138,112 @@ writeFileSync(fork, JSON.stringify({ format: 1, title: 'Fork', missions: [
 const forkZip = join(work, 'fork.zip')
 assert.deepEqual(run(true, 'pack', fork, forkZip).missions[0].branches, { 2: 'C02', 3: 'C03' })
 
+const pilot = file('Pilot.scx')
+const inspection = run(true, 'inspect', pilot, '--solo').maps[0]
+assert.deepEqual(inspection.humans.map(p => p.slot), [3])
+assert.deepEqual(inspection.computers, [6])
+for (const name of ['Signal.scx', 'Solo missing.scx', 'Solo random.scx']) run(false, 'inspect', file(name), '--solo')
+const solo = join(work, 'Pilot')
+const starter = run(true, 'init', pilot, solo)
+assert.equal(starter.mod.mode, 'solo')
+assert.equal(starter.campaignSha256, run(true, 'check', pilot).campaignSha256)
+run(false, 'init', pilot, solo)
+const manifest = join(solo, 'mod.json')
+const rules = {
+  units: [{ id: 0, hitPoints: 75, shields: 0, armor: 2, buildTime: 240, minerals: 60, gas: 5 }],
+  weapons: [{ id: 0, damage: 8, bonus: 2 }], resourceBonus: { minerals: 80, gas: 20 },
+}
+for (const patch of [{ gameBuild: 0 }, { mode: 'coop', players: 2 }, { entry: '../Pilot.scx' },
+  { rules: { dll: 'unsafe' } }, { assets: true }, { script: 'command' }]) {
+  writeFileSync(manifest, JSON.stringify({ ...starter.mod, ...patch }))
+  run(false, 'check', solo)
+}
+writeFileSync(manifest, JSON.stringify({ ...starter.mod, rules }))
+const soloZip = join(work, 'pilot.zip')
+const prepared = run(true, 'pack', manifest, soloZip)
+assert.notEqual(starter.campaignSha256, prepared.campaignSha256)
+assert.notEqual(prepared.missions[0].variants[0].stagedSha256, prepared.missions[0].variants[0].sha256)
+assert.deepEqual(run(true, 'verify', soloZip).missions, prepared.missions)
+assert.deepEqual(readFileSync(pilot), readFileSync(join(solo, 'Pilot.scx')))
+for (const name of readdirSync(fixture).filter(f => f.endsWith('.zip'))) run(false, 'verify', file(name))
+
+const mod = join(work, 'Project')
+const co = run(true, 'init', out, mod)
+assert.equal(co.mod.entry, 'campaign.json')
+assert.equal(co.mod.mode, 'coop')
+const scenario = { ...co.mod, rules: { resourceBonus: { gas: 50 } } }
+const description = join(mod, 'mod.json')
+const modZip = join(work, 'scenario.zip')
+writeFileSync(description, JSON.stringify(scenario))
+const modded = run(true, 'pack', mod, modZip)
+assert.notEqual(modded.campaignSha256, co.campaignSha256)
+assert.equal(run(true, 'verify', modZip).campaignSha256, modded.campaignSha256)
+const assets = join(mod, 'assets', 'rez')
+const data = join(assets, 'badnames.json')
+mkdirSync(assets, { recursive: true })
+writeFileSync(data, '[]\n')
+run(false, 'check', mod)
+writeFileSync(description, JSON.stringify({ ...scenario, assets: true }))
+const assetZip = join(work, 'graphics.zip')
+const bundled = run(true, 'pack', mod, assetZip)
+assert.equal(run(true, 'check', description).campaignSha256, bundled.campaignSha256)
+assert.equal(run(true, 'verify', assetZip).assets.sha256, bundled.assets.sha256)
+assert.notEqual(bundled.campaignSha256, modded.campaignSha256)
+assert.equal(bundled.assets.count, 1)
+const log = join(work, 'coop.0.log')
+const header = '[src\\mod_assets.rs:120][INFO] SC1_MOD_'
+const marker = header + 'ASSETS 1 files ' + bundled.assets.sha256
+const read = header + 'READ rez/badnames.json 3'
+writeFileSync(log, [marker, read, read, 'private machine details', 'other SC1_MOD_READ unrelated.png 5'].join('\n'))
+const report = run(true, 'assets', assetZip, log)
+assert.equal(report.opened, 1)
+assert.deepEqual(report.requested, ['rez/badnames.json'])
+assert.deepEqual(report.unobserved, [])
+assert.doesNotMatch(JSON.stringify(report), /private|unrelated/)
+for (const contents of [read, marker + '\n' + read + '0', marker.replace(bundled.assets.sha256, '0'.repeat(64))]) {
+  writeFileSync(log, contents)
+  run(false, 'assets', assetZip, log)
+}
+// A player may choose the parent in a former standalone client. Only the
+// declared data is imported. Neither of these unrelated files can travel.
+const tree = join(work, 'Shared folder')
+const treeZip = join(work, 'shared.zip')
+const clean = join(work, 'Data only')
+mkdirSync(join(tree, 'campaign'), { recursive: true })
+mkdirSync(join(tree, 'assets', 'hd2'), { recursive: true })
+const treeAsset = join(tree, 'assets', 'hd2', 'picture.dds')
+writeFileSync(treeAsset, 'texture')
+writeFileSync(join(tree, 'old-launcher.exe'), 'unrelated')
+writeFileSync(join(tree, 'campaign', 'notes.txt'), 'private')
+for (const name of ['campaign.json', 'Signal.scx', 'Training.scx', 'Home.scm']) {
+  copyFileSync(file(name), join(tree, 'campaign', name))
+}
+const plain = run(true, 'check', tree)
+assert.equal(plain.mod.hd, true)
+assert.equal(plain.assets.count, 1)
+const assetIndex = join(tree, 'assets.json')
+for (const index of [null, {}, { 'assets/hd2/picture.dds': '0'.repeat(64) }]) {
+  writeFileSync(assetIndex, JSON.stringify(index))
+  run(false, 'check', tree)
+}
+writeFileSync(assetIndex, JSON.stringify({ 'assets/hd2/picture.dds': createHash('sha256').update('texture').digest('hex') }))
+assert.equal(run(true, 'pack', tree, treeZip).campaignSha256, plain.campaignSha256)
+assert.equal(run(true, 'verify', treeZip).campaignSha256, plain.campaignSha256)
+assert.equal(run(true, 'init', tree, clean).campaignSha256, plain.campaignSha256)
+assert.ok(!existsSync(join(clean, 'old-launcher.exe')) && !existsSync(join(clean, 'notes.txt')))
+writeFileSync(treeAsset, 'changed')
+run(false, 'check', tree)
+writeFileSync(treeAsset, 'texture')
+console.log('PASS sibling campaign and assets import, optional checksum list, filtered folder and ZIP copies')
+console.log('PASS mod projects, solo P3 vs P6, gameplay rules, native maps, assets and malformed ZIP rejection')
+
 const copies = release ? [build.host, build.guest] : [build.app, join(parent, 'verify-Coop-Player-Preview')]
 assert.notEqual(copies[0], copies[1])
 const sides = await Promise.all(copies.map(async (dir, role) => {
   assert.ok(!existsSync(join(dir, 'bin', 'coop-edit-copy.exe')))
   assert.ok(!existsSync(join(dir, 'custom', 'author.mjs')))
   const load = name => import(pathToFileURL(join(dir, name + '.mjs')))
-  const { verifyPlayerBuild, localRuntime } = await load('runtime/launcher')
+  const { verifyPlayerBuild, localRuntime, runSolo } = await load('runtime/launcher')
   const { multiplayer, preview, version } = await verifyPlayerBuild()
   assert.equal(preview, !release)
   if (release) assert.equal(version, build.version)
@@ -152,9 +253,44 @@ const sides = await Promise.all(copies.map(async (dir, role) => {
   const { Session } = await load('runtime/session')
   const { summarize } = await load('runtime/game')
   const { gameSetup } = await load('runtime/mission')
+  const { setup } = await load('runtime/native')
   const { openCampaign, customOptions } = await load('custom/player')
-  return { Session, summarize, gameSetup, runtime, multiplayer, folder, openCampaign, customOptions }
+  return { Session, summarize, gameSetup, setup, runSolo, runtime, multiplayer, folder, openCampaign, customOptions }
 }))
+
+{
+  const side = sides[0]
+  const { runtime, folder } = side
+  assert.throws(() => side.openCampaign(assetZip, { ...runtime, assetsSupported: false }, folder), /mod-capable/)
+  const campaign = side.openCampaign(soloZip, runtime, folder)
+  assert.equal(campaign.store, null)
+  const options = side.customOptions(runtime, { work: folder, emit() {} }, campaign.pack)
+  for (const [name, reason] of [['Solo missing.scx', /Start Location/], ['Solo random.scx', /fixed race/],
+    ['Signal.scx', /human player/]]) {
+    const path = file(name)
+    const digest = createHash('sha256').update(readFileSync(path)).digest('hex')
+    assert.throws(() => side.setup(runtime.desktop, 'C01', { file: path, digest }, randomUUID(), 123,
+      campaign.pack.maps.get('C01'), true), reason)
+  }
+  const launch = ({ loaded, game, seed }) => {
+    const setup = () => side.setup(runtime.desktop, 'C01', loaded, game, seed, campaign.pack.maps.get('C01'), true)
+    const value = setup()
+    assert.equal(value.host.playerId, 2)
+    assert.equal(value.users.length, 1)
+    assert.deepEqual(value.slots.map(s => s.playerId), [2, 5])
+    writeFileSync(loaded.file, 'modified')
+    assert.throws(setup, /changed before launch/)
+    return 'tested'
+  }
+  try {
+    assert.equal(await side.runSolo({ ...options, launch }, new AbortController().signal), 'tested')
+    await assert.rejects(side.runSolo({ ...options, launch }, AbortSignal.abort()), { name: 'AbortError' })
+    await assert.rejects(side.runSolo({ ...options, launch() { throw Error('test failure') } },
+      new AbortController().signal), /test failure/)
+    assert.deepEqual(readdirSync(folder), [])
+  } finally { campaign.close() }
+}
+console.log('PASS one-user Rust setup, changed staged bytes, cancelled and failed solo runs with no saves or leftovers')
 
 async function pair(sources, rounds, mismatch = false) {
   const captures = [], campaigns = [], peers = [], failures = []
@@ -182,20 +318,22 @@ async function pair(sources, rounds, mismatch = false) {
       opt.launch = async ({ id, game, seed, loaded, notify }) => {
         const row = pack.maps.get(id)
         const variant = row[loaded.difficulty]
-        const setup = side.gameSetup(id, loaded.file, runtime.reader, loaded.digest, game, seed, pack.maps)
+        const setup = side.setup(runtime.desktop, id, loaded, game, seed, row)
+        assert.deepEqual(setup, side.gameSetup(id, loaded.file, runtime.reader, loaded.digest, game, seed, pack.maps))
         assert.deepEqual(setup.slots.filter(s => s.type === 'human').map(s => s.playerId + 1), variant.slots)
         const spec = rounds[index]
         const won = spec.kind !== 'RETRY'
         const result = spec.draw ? [5, 5] : won ? [3, 3] : [2, 2]
-        const state = { frame: 240, state: { force: [1, 1], drop: [false, false], result } }
+        const state = { frame: 240, state: { force: [1, 1], drop: [0, 0], result,
+          centers: [0, 0], next: 0, objectives: [0, 0] } }
         const rows = [['STATE', JSON.stringify(state)], ['DIALOG', won ? 'victory' : 'defeat']]
         for (const n of spec.markers ?? []) {
           const key = variant.choices[n].key
           for (const player of [0, 1]) rows.push(['TRIG', '120 ' + player + ' 1 ' + key + ' 0 0 1 64'])
         }
-        const samples = [0, 240].map(frame => [frame, 0, '0123456789abcdef'])
+        const samples = [0, 240].map(frame => [frame, '0', '0123456789abcdef'])
         for (const [frame] of samples) notify('sample', { frame, stamp: '0/0123456789abcdef' })
-        return side.summarize(id, rows, result, samples, { catalog: pack.maps, records: variant.records })
+        return side.summarize(id, rows, result, samples, { catalog: pack.maps, records: variant.records }, runtime.desktop)
       }
       peers.push(new Session(opt))
     }
@@ -234,7 +372,9 @@ async function pair(sources, rounds, mismatch = false) {
       index++
       if (index < rounds.length) await host.advance(host.round)
     }
-    const history = campaigns[0].store.db.prepare('SELECT mission,decision,difficulty FROM history ORDER BY attempt').all()
+    const db = new DatabaseSync(join(campaigns[0].store.dir, 'campaigns.sqlite3'), { readOnly: true })
+    const history = db.prepare('SELECT mission,decision,difficulty FROM history ORDER BY attempt').all()
+    db.close()
     assert.deepEqual(history.map(h => h.mission + '/' + h.decision + '/' + h.difficulty),
       rounds.map(r => [r.id, r.kind, r.level ?? 'regular'].join('/')))
     assert.equal(campaigns[1].store.list().length, 0)
@@ -244,6 +384,30 @@ async function pair(sources, rounds, mismatch = false) {
   }
 }
 await pair([out, loose], [], true)
+if (sides.every(side => side.runtime.assetsSupported)) {
+  const side = sides[0]
+  const campaign = side.openCampaign(mod, side.runtime, side.folder)
+  const scratch = mkdtempSync(join(work, 'snapshot-'))
+  try {
+    writeFileSync(data, '[ ]\n')
+    assert.notEqual(run(true, 'check', mod).campaignSha256, bundled.campaignSha256)
+    const options = side.customOptions(side.runtime, {}, campaign.pack)
+    assert.throws(() => options.load('C01', scratch, false, 'regular'), /assets changed/)
+    await pair([mod, assetZip], [], true)
+  } finally {
+    campaign.close()
+    rmSync(scratch, { recursive: true, force: true })
+    writeFileSync(data, '[]\n')
+  }
+  await pair([mod, assetZip], [{ id: 'C01', kind: 'NEXT' }, { id: 'C02', kind: 'END' }])
+  await pair([tree, clean], [{ id: 'C01', kind: 'NEXT' }, { id: 'C02', kind: 'END' }])
+  console.log('PASS asset mismatch before briefing, snapshot recheck and modded campaign progression')
+} else {
+  assert.ok(!release, 'Release package must support assets')
+  assert.throws(() => sides[0].openCampaign(assetZip, sides[0].runtime, sides[0].folder), /mod-capable/)
+  console.log('PASS older preview player rejects asset overrides')
+}
+await pair([modZip, modZip], [{ id: 'C01', kind: 'NEXT' }, { id: 'C02', kind: 'END' }])
 await pair([adapted, converted], [{ id: 'C01', kind: 'END' }])
 await pair([source, out], [{ id: 'C01', kind: 'RETRY', initial: 'easy', switchTo: 'regular' },
   { id: 'C01', kind: 'NEXT', initial: 'regular', switchTo: 'easy', level: 'easy' }, { id: 'C02', kind: 'END' }])

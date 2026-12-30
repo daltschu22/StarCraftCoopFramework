@@ -1,10 +1,12 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { copyFileSync, constants, createReadStream, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync,
-  rmSync, writeFileSync } from 'node:fs'
+  renameSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
-import { inspect } from './scenario.mjs'
+import { inspect, readScenario } from './scenario.mjs'
+import { mapPath, readMod, scanAssets, exportAssets, starter } from './mod.mjs'
+import { writeVariant } from './rules.mjs'
 
 const sha256 = data => createHash('sha256').update(data).digest('hex')
 const zip = (helper, ...args) => execFileSync(helper, args, { windowsHide: true, encoding: 'utf8',
@@ -34,12 +36,7 @@ function localFile(input) {
   return path
 }
 function member(dir, name) {
-  if (typeof name !== 'string' || name.length > 220 || !isMap(name)) throw Error('Expected a relative .scm or .scx filename.')
-  const parts = name.split('/')
-  for (const part of parts) {
-    if (!part || /[. ]$|[\\<>:"|?*\x00-\x1f]|^(con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(part)) {
-      throw Error('Use ordinary relative map paths inside the campaign folder.')
-    }
+  for (const part of mapPath(name)) {
     dir = join(dir, part)
     if (lstatSync(dir).isSymbolicLink()) throw Error('Map paths must not use links.')
   }
@@ -74,18 +71,43 @@ function fromFolder(dir, title) {
 export function loadPack(path, reader, helper, titleOverride) {
   if (!path || !/^[a-z]:\\/i.test(resolve(path))) throw Error('Choose a local campaign or map.')
   const folder = lstatSync(path).isDirectory()
-  const manifest = folder && join(path, 'campaign.json')
+  const manifest = folder && join(path, existsSync(join(path, 'mod.json')) ? 'mod.json' : 'campaign.json')
   const generate = folder && !existsSync(manifest)
+  // Some authors keep the campaign and the game's resource tree beside
+  // each other. Read only these data directories and the optional checksum
+  // list. Never load a project's launcher, libraries or build settings.
+  const bundled = generate && existsSync(join(path, 'campaign', 'campaign.json')) &&
+    (existsSync(join(path, 'assets')) || existsSync(join(path, 'assets.json')))
   const input = generate ? resolve(path) : localFile(manifest || path)
-  const dir = realpathSync(generate ? input : dirname(input))
+  const root = realpathSync(generate ? input : dirname(input))
+  const dir = bundled ? join(root, 'campaign') : root
   const standalone = !generate && isMap(input)
   if (!generate && !standalone && extname(input).toLowerCase() !== '.json') throw Error('Select a map or campaign.json.')
-  let spec
-  if (generate) spec = fromFolder(dir, titleOverride)
-  else try {
-    spec = standalone ? { format: 1, missions: [{ file: basename(input) }] } :
-      JSON.parse(bytes(input, 256 * 1024).toString('utf8').replace(/^\uFEFF/, ''))
-  } catch { throw Error('Cannot read campaign.json. Check its size, encoding and JSON syntax.') }
+  const json = (file, limit = 256 * 1024) => {
+    try { return JSON.parse(bytes(localFile(file), limit).toString('utf8').replace(/^\uFEFF/, '')) }
+    catch { throw Error('Cannot read ' + basename(file) + '. Check its size, encoding and JSON syntax.') }
+  }
+  let spec, mod, assets
+  if (bundled) {
+    if (!lstatSync(dir).isDirectory()) throw Error('Choose a campaign folder without links.')
+    if (titleOverride !== undefined) throw Error('Set the title in campaign/campaign.json.')
+    if (!existsSync(join(root, 'assets'))) throw Error('Missing assets/ beside campaign/.')
+    spec = json(join(dir, 'campaign.json'))
+    const index = join(root, 'assets.json')
+    assets = scanAssets(join(root, 'assets'), undefined, existsSync(index) ? json(index, 2 * 1024 * 1024) : undefined)
+  } else if (generate) spec = fromFolder(dir, titleOverride)
+  else if (standalone) spec = { format: 1, missions: [{ file: basename(input) }] }
+  else if (basename(input).toLowerCase() === 'mod.json') {
+    if (titleOverride !== undefined) throw Error('Set the title in mod.json.')
+    mod = readMod(json(input))
+    spec = mod.entry === 'campaign.json' ? json(join(dir, mod.entry)) :
+      { format: 1, title: mod.title, missions: [{ file: mod.entry }] }
+    const root = join(dir, 'assets')
+    if (mod.assets) {
+      if (!existsSync(root)) throw Error('Missing assets/ beside mod.json.')
+      assets = scanAssets(root)
+    } else if (existsSync(root)) throw Error('Declare assets in mod.json or remove the assets/ folder.')
+  } else spec = json(input)
   fields(spec, ['format', 'title', 'missions'])
   if (spec.format !== 1 || !Array.isArray(spec.missions) || !spec.missions.length || spec.missions.length > 99) {
     throw Error('Use campaign format 1 with 1 to 99 missions.')
@@ -94,18 +116,30 @@ export function loadPack(path, reader, helper, titleOverride) {
   const files = new Set()
   const all = new Map()
   const maps = new Map()
+  let expanded = assets?.bytes ?? 0
   const work = mkdtempSync(join(tmpdir(), 'coop-read-'))
   try {
     function load(name) {
       const file = member(dir, name)
       const key = name.toLowerCase()
+      if ((mod || bundled) && key.startsWith('assets/')) throw Error('Keep map files outside assets/.')
       if (files.has(key)) throw Error('Each map file must be unique. Check ' + name)
       files.add(key)
       const data = bytes(file, 64 * 1024 * 1024)
+      if ((mod || bundled) && (expanded += data.length) > 1024 * 1024 * 1024) throw Error('Mod exceeds 1 GiB.')
       const temp = join(work, 'map-' + files.size + extname(file))
       writeFileSync(temp, data, { flag: 'wx' })
-      const info = inspect(temp, reader, helper)
-      const variant = { ...info, hash: sha256(data), path: file, name }
+      const hash = sha256(data)
+      const rules = mod?.rules
+      const playable = rules ? join(work, 'variant-' + files.size + extname(file)) : temp
+      if (rules) writeVariant(helper, temp, playable, rules)
+      const playHash = rules ? sha256(bytes(playable, 64 * 1024 * 1024)) : hash
+      const scenario = readScenario(playable, reader, helper)
+      // A loose map can be opened directly. A campaign always requires
+      // two humans and a declared mod must match its advertised mode.
+      const solo = standalone ? scenario.summary.players.filter(p => p.controller === 6).length === 1 : mod?.mode === 'solo'
+      const info = inspect(playable, reader, helper, {}, scenario, solo)
+      const variant = { ...info, hash, playHash, path: file, name, rules, helper }
       all.set(name, variant)
       return variant
     }
@@ -155,13 +189,21 @@ export function loadPack(path, reader, helper, titleOverride) {
       } catch (e) { throw Error(id(i) + '  ' + e.message) }
     }
   } finally { rmSync(work, { recursive: true, force: true, maxRetries: 3 }) }
-  const title = label(titleOverride ?? (standalone ? maps.get('C01').title : spec.title), 80)
+  const title = label(mod?.title ?? titleOverride ?? (standalone ? maps.get('C01').title : spec.title), 80)
+  if (standalone && maps.get('C01').regular.slots.length === 1) {
+    mod = starter(title, maps.get('C01').regular.hash, basename(input), true)
+  }
   // Compare the whole campaign, including future missions. Local directories,
   // JSON indentation and OS timestamps are deliberately excluded.
-  const digest = sha256(JSON.stringify([1, title, [...maps.values()].map(m =>
+  const campaign = sha256(JSON.stringify([1, title, [...maps.values()].map(m =>
     [m.id, m.title, m.briefing, m.next, [...m.targets], ...[m.regular, m.easy].map(v =>
       v && [v.hash, extname(v.name).toLowerCase()])])]))
-  return { title, digest, maps, all, input, spec: { format: 1, title, missions } }
+  if (bundled) {
+    mod = { ...starter(title, campaign, 'campaign.json'), assets: true,
+      hd: assets.files.some(f => f.key.startsWith('hd2/')) }
+  }
+  const digest = mod ? sha256(JSON.stringify(['mod-1', mod, campaign, assets?.sha256])) : campaign
+  return { title, digest, maps, all, input, mod, assets, spec: { format: 1, title, missions } }
 }
 
 export function stageCustom(map, folder, difficulty) {
@@ -170,8 +212,15 @@ export function stageCustom(map, folder, difficulty) {
   const voices = join(folder, difficulty)
   mkdirSync(voices)
   const file = join(voices, 'mission' + extname(variant.path).toLowerCase())
-  writeFileSync(file, checked(variant), { flag: 'wx' })
-  return { file, voices, digest: variant.hash, difficulty, views: false,
+  const data = checked(variant)
+  if (variant.rules) {
+    const source = join(voices, 'original' + extname(file))
+    writeFileSync(source, data, { flag: 'wx' })
+    try { writeVariant(variant.helper, source, file, variant.rules) }
+    finally { rmSync(source, { force: true }) }
+    if (sha256(bytes(file, 64 * 1024 * 1024)) !== variant.playHash) throw Error('Staged mod rules differ from the selected map.')
+  } else writeFileSync(file, data, { flag: 'wx' })
+  return { file, voices, digest: variant.playHash, difficulty, views: false,
     brief: { ...map.briefing, updates: variant.updates }, briefHash: sha256(JSON.stringify(map.briefing)) }
 }
 
@@ -187,13 +236,44 @@ export function openPack(input, reader, helper, title) {
     let count
     try { count = Number(zip(helper, '--read', path, folder)) }
     catch { throw Error('Invalid custom ZIP. Package the campaign folder with coop-pack.') }
-    const pack = loadPack(join(folder, 'campaign.json'), reader, helper)
-    if (count !== pack.all.size + 1) throw Error('The ZIP contains files outside the campaign.')
+    const pack = loadPack(join(folder, existsSync(join(folder, 'mod.json')) ? 'mod.json' : 'campaign.json'), reader, helper)
+    const manifests = pack.mod?.entry === 'campaign.json' ? 2 : 1
+    if (count !== pack.all.size + manifests + (pack.assets?.files.length ?? 0)) throw Error('The ZIP contains undeclared files.')
     return { ...pack, input: path, dispose }
   } catch (error) {
     dispose()
     throw error
   }
+}
+
+function writeProject(pack, folder) {
+  mkdirSync(folder)
+  const write = (name, value) => writeFileSync(join(folder, name), JSON.stringify(value, null, 2) + '\n', { flag: 'wx' })
+  if (pack.mod) write('mod.json', pack.mod)
+  if (!pack.mod || pack.mod.entry === 'campaign.json') write('campaign.json', pack.spec)
+  if (pack.assets) exportAssets(pack.assets, folder)
+  for (const variant of pack.all.values()) {
+    const file = join(folder, variant.name)
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, checked(variant), { flag: 'wx' })
+  }
+}
+
+// Create an editable mod, including only referenced files. Validate the
+// copy before moving it into place. Never write into an existing project.
+export function initMod(pack, output, reader, helper) {
+  if (!/^[a-z]:\\/i.test(output) || output.slice(2).includes(':') || existsSync(output)) {
+    throw Error('Choose a new local project folder.')
+  }
+  const work = mkdtempSync(join(dirname(output), 'coop-new-'))
+  try {
+    const folder = join(work, 'project')
+    const entry = isMap(pack.input) ? basename(pack.input) : 'campaign.json'
+    writeProject({ ...pack, mod: pack.mod ?? starter(pack.title, pack.digest, entry) }, folder)
+    const check = loadPack(folder, reader, helper)
+    if (pack.mod && pack.digest !== check.digest) throw Error('The copied mod differs from its source.')
+    renameSync(folder, output)
+  } finally { rmSync(work, { recursive: true, force: true, maxRetries: 3 }) }
 }
 
 export function exportPack(pack, output, reader, helper) {
@@ -202,13 +282,7 @@ export function exportPack(pack, output, reader, helper) {
   const work = mkdtempSync(join(tmpdir(), 'coop-export-'))
   try {
     const input = join(work, 'campaign')
-    mkdirSync(input)
-    writeFileSync(join(input, 'campaign.json'), JSON.stringify(pack.spec, null, 2) + '\n', { flag: 'wx' })
-    for (const variant of pack.all.values()) {
-      const file = join(input, variant.name)
-      mkdirSync(dirname(file), { recursive: true })
-      writeFileSync(file, checked(variant), { flag: 'wx' })
-    }
+    writeProject(pack, input)
     const archive = join(work, 'maps.zip')
     zip(helper, '--write', input, archive)
     const check = openPack(archive, reader, helper)

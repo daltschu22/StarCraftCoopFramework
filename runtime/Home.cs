@@ -21,6 +21,8 @@ internal sealed partial class CampaignWindow {
     };
     readonly string[] prefixes = { "T", "Z", "P", "BP", "BT", "BZ" };
     bool Custom { get { return context != null && Yes(context, "custom"); } }
+    bool Solo { get { return Custom && Yes(context, "solo"); } }
+    bool Mod { get { return Custom && Str(context, "modId") != ""; } }
 
     void SelectSource(string file) {
         AcceptButton = null;
@@ -30,7 +32,7 @@ internal sealed partial class CampaignWindow {
 
     void OpenCustom() {
         using (var dialog = new OpenFileDialog {
-            Title = "Open a two-player map, campaign.json or custom campaign ZIP",
+            Title = "Open a map, campaign.json, mod.json or pack ZIP",
             Filter = "Custom maps and packs|*.scm;*.scx;*.zip;*.json|StarCraft maps|*.scm;*.scx|Campaigns|*.zip;*.json",
             CheckFileExists = true, RestoreDirectory = true
         }) {
@@ -82,8 +84,49 @@ internal sealed partial class CampaignWindow {
         return box;
     }
 
+    void SoloForm(Panel parent) {
+        var map = Items(context, "missions").Single();
+        var slot = ((object[])map["slots"])[0];
+        var race = Convert.ToString(((object[])map["races"])[0]);
+        Caption(parent, "SOLO SCENARIO", 26, 23, 465, 31, 15, Accent, true, true);
+        var title = Caption(parent, Str(map, "title"), 25, 61, 469, 83, 27, Title, true);
+        tips.SetToolTip(title, title.Text);
+        Caption(parent, "P" + slot + "    /    " + (race == "T" ? "Terran" : race == "Z" ? "Zerg" : "Protoss"),
+            26, 155, 458, 35, 18, Gold, true);
+        Box(parent, 26, 208, 467, 1, Hairline);
+        Caption(parent, "Play on this PC", 26, 233, 465, 36, 20, Title, true);
+        Caption(parent, "This scenario starts without a room. Your co-op saves stay available when you switch back.",
+            26, 275, 465, 84, 17, Dim);
+        AcceptButton = ActionButton(parent, "Play solo", 24, 407, 475, 48, true, () => Request("solo", ""));
+    }
+
+    static string CountLabel(int n, string item) { return n + " " + item + (n == 1 ? "" : "s"); }
+
+    void ModDetails() {
+        Page("mod", Solo ? "SOLO MOD" : "CO-OP MOD");
+        var card = Box(body, 0, 0, 916, 481, Surface);
+        Caption(card, Str(context, "packName"), 34, 20, 848, 51, 27, Title, true);
+        Caption(card, Str(context, "modId") + "    /    v" + Str(context, "modVersion") + "    /    Build 13515",
+            36, 80, 841, 33, 16, Accent, true, true);
+        Box(card, 36, 132, 844, 1, Hairline);
+        Caption(card, "Game content", 36, 150, 835, 32, 18, Title, true);
+        Caption(card, CountLabel(Items(context, "missions").Count(), "mission") + "    ·    " +
+            CountLabel(Num(context, "assetCount"), "asset") +
+            (Yes(context, "hd") ? "    ·    HD requested" : ""), 36, 184, 839, 35, 17, Dim);
+        int units = Num(context, "units"), weapons = Num(context, "weapons");
+        int minerals = Num(context, "minerals"), gas = Num(context, "gas");
+        string rules = units + weapons > 0 ? "Edited " + CountLabel(units, "unit") + " and " +
+            CountLabel(weapons, "weapon") : "Map unit and weapon settings";
+        if (minerals + gas > 0) rules += "    ·    Bonus per player    " + minerals + " minerals, " + gas + " gas";
+        Caption(card, rules, 36, 220, 840, 36, 16, Dim);
+        Caption(card, "Pack code    " + Str(context, "packCode"), 36, 261, 840, 30, 17, Gold, true, true);
+        CopyText(card, Str(context, "packFile"), 36, 299, 842, 69, Dim, 15);
+        Caption(card, "Only open mods from authors you trust.", 36, 392, 575, 46, 16, Dim);
+        AcceptButton = ActionButton(card, "Back to setup", 668, 392, 211, 48, true, () => Home());
+    }
+
     void Home(string notice = "") {
-        Page("home", "PRIVATE GAME");
+        Page("home", Solo ? "SOLO SCENARIO" : Mod ? "CO-OP MOD" : "PRIVATE GAME");
         if (archive == null) {
             install = LocalFiles.Game(Str(context, "install"));
             archive = LocalFiles.Archive(Str(context, "archive"), install);
@@ -97,18 +140,20 @@ internal sealed partial class CampaignWindow {
         if (choosing) {
             // There is no custom catalog yet. Never let a click or Enter
             // launch the previously selected reference campaign here.
-            Caption(left, "Play your own maps", 25, 24, 470, 46, 26, Title, true);
-            Caption(left, "Choose a map or campaign on the right. You and your friend each need a copy of the same files.",
+            Caption(left, "Play maps and mods", 25, 24, 470, 46, 26, Title, true);
+            Caption(left, "Choose a trusted pack. For co-op, both players need the same maps, assets and rules.",
                 26, 77, 463, 64, 17, Dim);
             Box(left, 26, 153, 467, 1, Hairline);
             Caption(left, "One file", 26, 174, 466, 30, 18, Accent, true);
-            Caption(left, "Open a two-player .scm or .scx map, a campaign ZIP or a campaign.json file.",
+            Caption(left, "Open a solo or co-op map, a ZIP, mod.json or campaign.json.",
                 27, 207, 460, 56, 16, Title);
-            Caption(left, "A folder of maps", 26, 283, 466, 30, 18, Accent, true);
-            Caption(left, "Open the folder containing your maps. Number the files to set the mission order.",
+            Caption(left, "A project folder", 26, 283, 466, 30, 18, Accent, true);
+            Caption(left, "Open a mod project, a folder containing campaign and assets, or numbered co-op maps.",
                 27, 316, 460, 56, 16, Title);
             Caption(left, "Custom games don’t need the ModDB campaign pack.",
                 27, 411, 470, 39, 15, Dim);
+        } else if (Solo) {
+            SoloForm(left);
         } else {
             hostTab = ActionButton(left, "Host campaign", 24, 23, 236, 44, false, () => SwitchTab(false));
             joinTab = ActionButton(left, "Join a friend", 263, 23, 236, 44, false, () => SwitchTab(true));
@@ -144,12 +189,16 @@ internal sealed partial class CampaignWindow {
             "Look for StarCraft, installed maps or the map ZIP beside the launcher.");
 
         if (personal) {
-            Caption(right, "Custom map or campaign", 26, 157, 318, 30, 15, Title, true);
+            Caption(right, Mod ? "Mod  v" + Str(context, "modVersion") : "Map, campaign or mod", 26, 157, Mod ? 180 : 318, 30, 15, Title, true);
+            if (Mod) {
+                var details = ActionButton(right, "Mod details", 220, 155, 127, 33, false, ModDetails);
+                details.Font = Face(14, true);
+            }
             var open = ActionButton(right, "Open file…", 26, 193, 156, 38, choosing, OpenCustom);
-            tips.SetToolTip(open, "Choose a two-player map, a campaign ZIP or campaign.json.");
+            tips.SetToolTip(open, "Choose a solo or co-op map, ZIP, campaign.json or mod.json.");
             ActionButton(right, "Open folder…", 190, 193, 157, 38, false, () => {
                 using (var picker = new FolderBrowserDialog {
-                    Description = "Choose a folder with campaign.json or two-player maps", ShowNewFolderButton = false }) {
+                    Description = "Choose a mod folder, the parent of campaign and assets, or a folder of co-op maps", ShowNewFolderButton = false }) {
                     if (picker.ShowDialog(this) == DialogResult.OK) SelectSource(picker.SelectedPath);
                 }
             });
@@ -192,6 +241,7 @@ internal sealed partial class CampaignWindow {
         if (hint == "") {
             if (String.IsNullOrWhiteSpace(install)) hint = "Choose your StarCraft installation with Browse.";
             else if (Custom) hint = Str(context, "warning") != "" ? Str(context, "warning") :
+                Solo ? "Check the files or start your solo game." :
                 "Compare the pack code with your friend, then click Check files.";
             else if (choosingCustom) hint = "Open a file or folder to choose your missions.";
             else if (LocalFiles.PackFound(archive)) hint = "Map ZIP found. Click Check files to verify StarCraft and all 78 maps.";

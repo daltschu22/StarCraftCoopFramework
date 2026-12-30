@@ -26,6 +26,11 @@ if ($Step -in 'all','helpers') {
         cargo about generate --locked --fail -o "$coopTools\RELAY-NOTICES.txt" about.hbs
         if ($LASTEXITCODE) { throw 'Missing relay license notices' }
     } finally { Pop-Location }
+    Push-Location -LiteralPath "$coopRoot\native"
+    try {
+        cargo about generate --locked --fail -o "$coopTools\DESKTOP-NOTICES.txt" about.hbs
+        if ($LASTEXITCODE) { throw 'Missing desktop license notices' }
+    } finally { Pop-Location }
 }
 if ($Step -in 'all','release-x64') {
     $dist = New-Item -ItemType Directory -Path "$sb\game\dist" -Force

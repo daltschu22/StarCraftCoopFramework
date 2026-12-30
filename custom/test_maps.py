@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import struct
 import sys
+import zipfile
 
 root = Path(__file__).resolve().parents[1]
 base = root / "local"
@@ -70,7 +71,8 @@ def trigger(kind, text=0, when=18, owner=18):
 
 
 def make(path, slots=(0, 1), forces=(0, 0), alliance=10, title="Relay", branch=False, loss=True,
-         no_triggers=False, random_race=False, missing_start=False, split=False, relative=False, lose_first=False):
+         no_triggers=False, random_race=False, missing_start=False, split=False, relative=False, lose_first=False,
+         opponent=False, settings=False):
     owner, force, race = bytearray(12), bytearray(20), bytearray(12)
     units = bytearray()
     for i, p in enumerate(slots):
@@ -78,7 +80,7 @@ def make(path, slots=(0, 1), forces=(0, 0), alliance=10, title="Relay", branch=F
         force[p] = forces[i]
         race[p] = 5 if random_race else i + 1
         for unit in (214, (0, 65)[i]):
-            if missing_start and i == 1 and unit == 214:
+            if missing_start and i == len(slots) - 1 and unit == 214:
                 continue
             u = bytearray(36)
             struct.pack_into("<IHHH", u, 0, 1 + len(units) // 36, 256 + 512 * i, 448, unit)
@@ -88,7 +90,7 @@ def make(path, slots=(0, 1), forces=(0, 0), alliance=10, title="Relay", branch=F
         extra = units[-36:]
         struct.pack_into("<IHH", extra, 0, 3, 480, 448)
         units += extra
-    if live_pair:
+    if live_pair or opponent:
         # StarCraft records a draw when every active slot wins. Give the
         # two allied humans an opposing computer on a separate force.
         owner[5], force[5], race[5] = 5, 1, 0
@@ -125,6 +127,8 @@ def make(path, slots=(0, 1), forces=(0, 0), alliance=10, title="Relay", branch=F
         ("STR ", header + body), ("SPRP", struct.pack("<HH", 1, 2)),
         ("FORC", force), ("MRGN", bytes(255 * 20)), ("TRIG", b"" if no_triggers else triggers),
     ]
+    if settings:
+        fields.append(("UNIx", b"\1" * 228 + bytes(4168 - 228)))
     if live_pair:
         # The map reader accepts a small diagnostic CHK. StarCraft also
         # needs editor settings for a playable map. Use the local editor
@@ -155,6 +159,31 @@ def make(path, slots=(0, 1), forces=(0, 0), alliance=10, title="Relay", branch=F
         ok(storm.SFileCloseArchive(archive))
 
 
+def malformed_archives(directory):
+    # All have a valid base mod. Reject even a single unsafe extra entry.
+    spec = {"format": 1, "title": "Rejected", "id": "unsafe", "version": "1.0.0",
+            "mode": "coop", "players": 2, "gameBuild": 13515, "entry": "Signal.scx", "assets": True}
+    for case, filename in {"traversal": "assets/../escape.png", "absolute": "C:/escape.scx",
+                           "backslash": "assets\\escape.png", "alias": "assets/UNIT.PNG",
+                           "device": "assets/con.wav", "alternate": "assets/x:other.wav",
+                           "trailing": "assets/space./a.wav", "script": "assets/script.js",
+                           "extra": "hidden.scx", "link": "assets/link.png",
+                           "reparse": "assets/reparse.png"}.items():
+        with zipfile.ZipFile(directory / (case + ".zip"), "x") as archive:
+            archive.writestr("mod.json", json.dumps(spec))
+            archive.write(directory / "Signal.scx", "Signal.scx")
+            archive.writestr("assets/unit.png", b"sample")
+            extra = zipfile.ZipInfo(filename)
+            # ZipInfo normally rewrites Windows separators on creation.
+            extra.filename = filename
+            if case == "link":
+                extra.create_system = 3
+                extra.external_attr = 0o120777 << 16
+            elif case == "reparse":
+                extra.external_attr = 0x400
+            archive.writestr(extra, b"other")
+
+
 if __name__ == "__main__":
     directory = Path(sys.argv[1]).resolve()
     live = (live_pair and directory.name == "campaign"
@@ -172,6 +201,7 @@ if __name__ == "__main__":
         make(directory / "retry.scx", branch="left" if sys.argv[2] == "--live-left" else "right")
         make(directory / "left.scx", title="Left")
         make(directory / "right.scx", title="Right", slots=(2, 7))
+        make(directory / "solo.scx", title="Relay solo", slots=(2,), alliance=0)
         (directory / "campaign.json").write_text(json.dumps({
             "format": 1, "title": "Live signal", "missions": [
                 {"file": "fork.scx", "easy": "retry.scx", "next": "branch"},
@@ -182,6 +212,9 @@ if __name__ == "__main__":
     make(directory / "Home.scm", slots=(2, 7), title="Home")
     make(directory / "Different.scx", forces=(0, 1))
     make(directory / "Solo.scx", slots=(0,))
+    make(directory / "Pilot.scx", slots=(2,), alliance=0, opponent=True, settings=True)
+    make(directory / "Solo random.scx", slots=(2,), random_race=True)
+    make(directory / "Solo missing.scx", slots=(2,), missing_start=True)
     make(directory / "Split.scm", slots=(0,), split=True)
     make(directory / "Relative.scm", slots=(0,), split=True, relative=True)
     make(directory / "Random.scx", alliance=15)
@@ -193,6 +226,7 @@ if __name__ == "__main__":
     make(directory / "Fork.scx", branch=True)
     make(directory / "left.scx", title="Left")
     make(directory / "right.scx", title="Right")
+    malformed_archives(directory)
     (directory / "campaign.json").write_text(json.dumps({
         "format": 1, "title": "Last Signal", "missions": [
             {"file": "Signal.scx", "easy": "Training.scx", "title": "Send the signal"},

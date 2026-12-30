@@ -34,6 +34,30 @@ index 9a7f657f..734c4e96 100644
              send_game_results();
              match replacement_at_spawn(name) {
                  Some(replaced) => replace_at_spawn(raw, replaced, event_handler),
+diff --git a/game/src/bw_scr/file_hook.rs b/game/src/bw_scr/file_hook.rs
+index c57d6631..48e6188e 100644
+--- a/game/src/bw_scr/file_hook.rs
++++ b/game/src/bw_scr/file_hook.rs
+@@ -46,6 +46,10 @@ pub fn open_file_hook(
+         super::load_pump::on_file_open(bw, real);
+         if let Some(path) = real {
+             let is_sd = (*params).file_type == 1;
++            if let Some(bytes) = crate::mod_assets::lookup(path, is_sd) {
++                memory_buffer_to_bw_file_handle(bytes, out);
++                return out;
++            }
+             if bw.disable_hd.load(Ordering::Relaxed)
+                 && !is_sd
+                 && let Some(patched) = check_dummied_out_hd(path)
+@@ -459,7 +463,7 @@ impl FileState {
+     }
+ 
+     pub fn read(&mut self, out: &mut [u8]) -> u32 {
+-        let buffer = &self.buffer[self.pos as usize..];
++        let buffer = self.buffer.get(self.pos as usize..).unwrap_or_default();
+         let read_len = out.len().min(buffer.len());
+         (out[..read_len]).copy_from_slice(&buffer[..read_len]);
+         self.pos += read_len as u32;
 diff --git a/game/src/bw_scr/patching.rs b/game/src/bw_scr/patching.rs
 index 605e2fdd..efec10aa 100644
 --- a/game/src/bw_scr/patching.rs
@@ -52,10 +76,51 @@ index 605e2fdd..efec10aa 100644
              );
              if let Some(step_game_loop) = self.step_game_loop {
 diff --git a/game/src/game_state.rs b/game/src/game_state.rs
-index 8da3b91e..e09a26ba 100644
+index 8da3b91e..5e5ff096 100644
 --- a/game/src/game_state.rs
 +++ b/game/src/game_state.rs
-@@ -1202,6 +1202,11 @@ impl GameState {
+@@ -135,6 +135,9 @@ quick_error! {
+         InitInProgress {
+             display("Game init is already in progress")
+         }
++        InvalidScenarioAssets {
++            display("The scenario asset snapshot is missing or changed. Reopen the mod.")
++        }
+         SettingsNotSet {
+             display("Settings not set")
+         }
+@@ -205,6 +208,9 @@ impl GameState {
+                 settings.local.get("framePacing").and_then(|x| x.as_str()),
+                 settings.scr.get("vsyncOn").and_then(|x| x.as_u64()) == Some(1),
+             );
++            if let Some(spec) = settings.local.get("scenarioAssets") {
++                crate::mod_assets::configure(spec);
++            }
+             get_bw().set_settings(settings);
+             state.settings_set = true;
+         } else {
+@@ -252,6 +258,10 @@ impl GameState {
+         &mut self,
+         info: GameSetupInfo,
+     ) -> impl Future<Output = Result<(), GameInitError>> + use<> {
++        let assets = match crate::mod_assets::status() {
++            Ok(assets) => assets,
++            Err(()) => return future::err(GameInitError::InvalidScenarioAssets).boxed(),
++        };
+         let game_type = match info.bw_game_type() {
+             Some(s) => s,
+             None => {
+@@ -294,6 +304,9 @@ impl GameState {
+             .send(())
+             .expect("Main thread should be waiting for a wakeup");
+         async move {
++            if let Some(hash) = assets {
++                let _ = app_socket::send_message(&ws_send, "/game/coop", ("ASSETS", hash)).await;
++            }
+             let sbat_replay_data = match info.is_replay() {
+                 true => Some(read_replay_extensions(Path::new(&info.map_path))),
+                 false => None,
+@@ -1202,6 +1215,11 @@ impl GameState {
          use crate::game_thread::GameThreadMessage::*;
          match message {
              WindowMove(..) | WindowShown => (),
@@ -91,6 +156,239 @@ index ec3dfcf9..0a2e1946 100644
          send_game_msg_to_async(GameThreadMessage::PlayersRandomized(mapping));
  
          // Netcode v2 games never run the native lobby force-settings command that team-force
+diff --git a/game/src/lib.rs b/game/src/lib.rs
+index 2964eee8..82df44c2 100644
+--- a/game/src/lib.rs
++++ b/game/src/lib.rs
+@@ -77,6 +77,7 @@ mod http_proxy;
+ mod input_latency_probe;
+ mod log_writer;
+ mod machine_info;
++mod mod_assets;
+ mod netcode_v2;
+ mod offline_cookie;
+ mod recurse_checked_mutex;
+diff --git a/game/src/mod_assets.rs b/game/src/mod_assets.rs
+new file mode 100644
+index 00000000..c140d3b0
+--- /dev/null
++++ b/game/src/mod_assets.rs
+@@ -0,0 +1,215 @@
++//! Private scenarios can supply a single verified snapshot before BW initializes.
++//! No game path is ever joined to a directory on disk. The index and backing
++//! bytes live until this game's process exits, just like the built-in buffers.
++use std::collections::HashMap;
++use std::fs::File;
++use std::io::Read;
++use std::ops::Range;
++use std::path::Path;
++use std::sync::OnceLock;
++use std::sync::atomic::{AtomicBool, Ordering};
++
++use ring::digest::{SHA256, digest};
++use serde_json::Value;
++
++const MAX_SIZE: u64 = 1024 * 1024 * 1024;
++static SNAPSHOT: OnceLock<Option<Assets>> = OnceLock::new();
++
++struct Entry {
++    range: Range<usize>,
++    used: AtomicBool,
++}
++
++struct Assets {
++    bytes: Vec<u8>,
++    files: HashMap<Vec<u8>, Entry>,
++    sha256: String,
++}
++
++fn number(bytes: &[u8], offset: usize) -> Option<usize> {
++    Some(u32::from_le_bytes(bytes.get(offset..offset + 4)?.try_into().ok()?) as usize)
++}
++
++impl Assets {
++    fn read(spec: &Value) -> Option<Self> {
++        let path = Path::new(spec.get("path")?.as_str()?);
++        if !path.is_absolute() || path.file_name()? != "assets.pack" {
++            return None;
++        }
++        let mut file = File::open(path).ok()?;
++        let meta = file.metadata().ok()?;
++        if !meta.is_file() || meta.len() > MAX_SIZE {
++            return None;
++        }
++        let mut bytes = Vec::new();
++        bytes.try_reserve_exact(meta.len() as usize).ok()?;
++        bytes.resize(meta.len() as usize, 0);
++        file.read_exact(&mut bytes).ok()?;
++        if file.read(&mut [0u8]).ok()? != 0 {
++            return None;
++        }
++        Self::parse(bytes, spec.get("sha256")?.as_str()?)
++    }
++
++    fn parse(bytes: Vec<u8>, expected: &str) -> Option<Self> {
++        let sha256: String = digest(&SHA256, &bytes)
++            .as_ref()
++            .iter()
++            .map(|b| format!("{b:02x}"))
++            .collect();
++        if sha256 != expected || !bytes.starts_with(b"SCMOD1\n") {
++            return None;
++        }
++        let mut files = HashMap::new();
++        let mut pos = 7;
++        while pos < bytes.len() {
++            let len = number(&bytes, pos)?;
++            let size = number(&bytes, pos + 4)?;
++            if files.len() >= 4096 || !(1..=213).contains(&len) || !(1..=134217728).contains(&size)
++            {
++                return None;
++            }
++            pos += 8;
++            let name = bytes.get(pos..pos + len)?;
++            if !name
++                .iter()
++                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"/_ .-".contains(c))
++                || name
++                    .split(|c| *c == b'/')
++                    .any(|part| part.is_empty() || part.ends_with(b".") || part.ends_with(b" "))
++            {
++                return None;
++            }
++            pos += len;
++            let range = pos..pos + size;
++            pos = range.end;
++            if pos > bytes.len()
++                || files
++                    .insert(
++                        name.to_vec(),
++                        Entry {
++                            range,
++                            used: AtomicBool::new(false),
++                        },
++                    )
++                    .is_some()
++            {
++                return None;
++            }
++        }
++        (!files.is_empty()).then_some(Self {
++            bytes,
++            files,
++            sha256,
++        })
++    }
++
++    fn find(&self, path: &[u8], sd: bool) -> Option<&[u8]> {
++        // Prefer an explicit SD variant. Paths that already include a
++        // resolution prefix (e.g. hd2/) are looked up literally.
++        let mut key = [0; 216];
++        let variant = if sd && path.len() <= 213 && !path.starts_with(b"sd/") {
++            key[..3].copy_from_slice(b"sd/");
++            key[3..3 + path.len()].copy_from_slice(path);
++            self.files.get_key_value(&key[..3 + path.len()])
++        } else {
++            None
++        };
++        let (name, entry) = variant.or_else(|| self.files.get_key_value(path))?;
++        if !entry.used.swap(true, Ordering::Relaxed) {
++            info!(
++                "SC1_MOD_READ {} {}",
++                String::from_utf8_lossy(name),
++                entry.range.len()
++            );
++        }
++        Some(&self.bytes[entry.range.clone()])
++    }
++}
++
++pub fn configure(spec: &Value) {
++    SNAPSHOT.get_or_init(|| Assets::read(spec));
++}
++
++pub fn status() -> Result<Option<&'static str>, ()> {
++    match SNAPSHOT.get() {
++        None => Ok(None),
++        Some(None) => Err(()),
++        Some(Some(pack)) => {
++            info!("SC1_MOD_ASSETS {} files {}", pack.files.len(), pack.sha256);
++            Ok(Some(&pack.sha256))
++        }
++    }
++}
++
++pub fn lookup(path: &[u8], sd: bool) -> Option<&'static [u8]> {
++    SNAPSHOT.get()?.as_ref()?.find(path, sd)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn sample(names: &[&str]) -> Vec<u8> {
++        let mut data = b"SCMOD1\n".to_vec();
++        for (i, name) in names.iter().enumerate() {
++            data.extend((name.len() as u32).to_le_bytes());
++            data.extend(1u32.to_le_bytes());
++            data.extend(name.as_bytes());
++            data.push(i as u8);
++        }
++        data
++    }
++
++    fn parse(data: Vec<u8>) -> Option<Assets> {
++        let hash: String = digest(&SHA256, &data)
++            .as_ref()
++            .iter()
++            .map(|b| format!("{b:02x}"))
++            .collect();
++        Assets::parse(data, &hash)
++    }
++
++    #[test]
++    fn resolves_game_paths_and_preserves_unrelated_files() {
++        let pack = parse(sample(&[
++            "unit/a.grp",
++            "sd/unit/a.grp",
++            "arr/weapons.dat",
++            "hd2/anim/u.anim",
++            "sound/test.wav",
++        ]))
++        .unwrap();
++        assert_eq!(pack.find(b"unit/a.grp", false), Some([0].as_slice()));
++        assert_eq!(pack.find(b"unit/a.grp", true), Some([1].as_slice()));
++        assert_eq!(pack.find(b"arr/weapons.dat", true), Some([2].as_slice()));
++        assert_eq!(pack.find(b"hd2/anim/u.anim", false), Some([3].as_slice()));
++        assert_eq!(pack.find(b"sound/test.wav", false), Some([4].as_slice()));
++        assert_eq!(pack.find(b"unit/b.grp", false), None);
++    }
++
++    #[test]
++    fn rejects_corruption_ambiguity_and_truncation() {
++        let mut data = sample(&["sound/a.wav"]);
++        assert!(Assets::parse(data.clone(), "unexpected").is_none());
++        let mut huge = data.clone();
++        huge[11..15].copy_from_slice(&u32::MAX.to_le_bytes());
++        assert!(parse(huge).is_none());
++        let mut huge = data.clone();
++        huge[7..11].copy_from_slice(&u32::MAX.to_le_bytes());
++        assert!(parse(huge).is_none());
++        data.pop();
++        assert!(parse(data).is_none());
++        for names in [
++            &["a.grp", "a.grp"][..],
++            &["../a.grp"],
++            &["/a.grp"],
++            &["a\\b.grp"],
++            &["a//b.grp"],
++            &["A.grp"],
++            &[],
++        ] {
++            assert!(parse(sample(names)).is_none());
++        }
++    }
++}
 diff --git a/game/src/rollback/snapshot.rs b/game/src/rollback/snapshot.rs
 index cfbf0c95..2997f246 100644
 --- a/game/src/rollback/snapshot.rs

@@ -1,9 +1,11 @@
-# StarCraft Coop Framework developer handoff
+# StarCraft Modding Framework developer handoff
 
 Start with the [player guide](PLAY.md) to run a packaged build. For changes to the launcher or mission logic, use the [Windows guide](windows/README.md) and [gameplay audit](AUDIT.md).
 
 ## How the game runs
 
+- The [Rust desktop backend](native/src/main.rs) owns install and staged map checks, player setup, SQLite and result verification. Its [room process](native/src/channel.rs) checks the connection before briefing and launch. [The desktop worker](runtime/launcher.mjs) coordinates the Windows interface, reviews custom packs and still needs Node and the pinned ShieldBattery add-on to start StarCraft. [The game bridge](runtime/game.mjs) cross-checks co-op outcomes before the host commits.
+- [Scenario mods](custom/MODS.md) wrap an ordinary map or a custom co-op campaign. The kit and player use the same [project loader](custom/pack.mjs). [Rule changes](custom/rules.mjs) apply to disposable copies. The [game patch](coop-session.patch) verifies an indexed asset snapshot for one game process. A one-human scenario uses native sessionless transport, without a room or save. See [implementation notes](docs/MODDING-PLAN.md).
 - The [Windows application](runtime/) hosts a private two-player room. Each computer verifies its own game installation, map archive and player build. A fresh StarCraft process loads each mission. The host and guest can stay in the room across changes of slot, retries and mission transitions.
 - The [Rust relay](relay/) carries the game connection. Each side reports the observed result and simulation history. The host stores the mission checkpoint in SQLite. The older Python coordinator is a separate [offline rehearsal](route/README.md).
 - **Custom maps** work independently of the community pack. [The pack reader](custom/pack.mjs) checks the campaign and builds its identity. [The custom planner](custom/player.mjs) verifies both reports, including any branch trigger, before advancing. Each campaign identity has its own save database. The [optional kit](custom/AGENTS.md) lets authors inspect, adapt and package maps.

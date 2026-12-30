@@ -1,0 +1,109 @@
+// The desktop and the map kit share the same manifest reader. Rust owns
+// transactions, the room transport and the final check of the staged bytes.
+// Local requests and room secrets travel over anonymous pipes only.
+import { spawn, spawnSync } from 'node:child_process'
+import { createInterface } from 'node:readline'
+import { maps } from '../windows/results.mjs'
+import { problem } from './diagnostics.mjs'
+
+export function request(program, cmd, fields = {}) {
+  const out = spawnSync(program, [], { windowsHide: true, timeout: 120000, maxBuffer: 32 * 1024 * 1024,
+    encoding: 'utf8', input: JSON.stringify({ cmd, ...fields }) })
+  if (out.status !== 0) throw Error('The Rust launcher could not complete ' + cmd + '. Check the player installation.')
+  const response = JSON.parse(out.stdout)
+  if (!response.ok) throw Error(response.error)
+  return response.value
+}
+
+function mission(m) {
+  return { id: m.id, title: m.title, slots: m.regular.slots, races: m.regular.races,
+    digest: m.map_sha256, easy: !!m.easy, next: m.next, targets: [...m.targets] }
+}
+
+export class NativeStore {
+  constructor(program, dir, catalog = maps) {
+    this.program = program
+    this.dir = dir
+    this.catalog = catalog
+    if (catalog !== maps) this.missions = [...catalog.values()].map(mission)
+    this.identity = this.call('identity')
+  }
+  call(op, fields) {
+    return request(this.program, 'campaign', { dir: this.dir, missions: this.missions, action: { op, ...fields } })
+  }
+  list() { return this.call('list') }
+  current(id) { return this.call('current', { id }) }
+  create(mission) { return this.call('create', { mission }) }
+  start(saved, guest, level) { return this.call('start', { saved, guest, level }) }
+  agree(id, attempt, reports) {
+    const decision = this.call('agree', { id, attempt, reports })
+    if (decision.kind === 'RETRY') decision.next = id
+    if (decision.kind === 'HOLD') decision.reason = 'The game evidence did not confirm a shared outcome.'
+    return decision
+  }
+  settle(saved, { kind, next }, report, reports) {
+    const decision = kind === 'NEXT' ? { kind, next } : { kind }
+    return this.call('settle', { saved, decision, reports: kind === 'HOLD' ? undefined : reports })
+  }
+  close() {} // Each request releases its own SQLite connection.
+}
+
+export function setup(program, id, loaded, game, seed, map, solo = false) {
+  const custom = map && { id, title: map.title, slots: map.regular.slots, races: map.regular.races }
+  return request(program, 'setup', { id, file: loaded.file, digest: loaded.digest, game, seed, custom, solo })
+}
+
+export function summary(program, id, rows, samples, result, custom) {
+  const records = custom && Object.fromEntries([...custom.records].map(([key, row]) => [key, {
+    roles: row.roles, record: Number(row.record), target: row.destination && [row.destination, row.position],
+  }]))
+  return request(program, 'summary', { id, trace: { rows, samples, result },
+    records, mission: custom && mission(custom.catalog.get(id)) })
+}
+
+// Each side owns a dedicated Rust process for the life of its private room.
+// Untrusted peer messages only reach the message handler, never a command.
+export class NativeRoom {
+  constructor(program, receive) {
+    const child = this.child = spawn(program, ['--room'], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] })
+    const ready = Promise.withResolvers()
+    this.ready = ready.promise
+    this.closed = new Promise(resolve => child.once('close', resolve))
+    const fail = (code, peer = false) => {
+      if (this.closing) return
+      this.closing = true
+      if (this.opened) receive({ event: 'failure', code, peer })
+      else ready.reject(problem(code))
+      child.stdin.end()
+    }
+    child.on('error', () => fail('ROOM_UNAVAILABLE'))
+    child.stdin.on('error', () => fail('ROOM_CLOSED'))
+    const lines = createInterface({ input: child.stdout })
+    lines.on('line', line => {
+      if (this.closing) return
+      try {
+        const data = JSON.parse(line)
+        if (data.event === 'failure') return fail(data.code, data.peer)
+        if (!this.opened && ['hosting', 'connected'].includes(data.event)) {
+          this.opened = true
+          ready.resolve()
+        }
+        receive(data)
+      } catch { fail('ROOM_CLOSED') }
+    })
+    child.once('close', () => fail('ROOM_CLOSED'))
+  }
+  post(op, fields) {
+    if (this.closing) throw problem('ROOM_CLOSED')
+    this.child.stdin.write(JSON.stringify({ op, ...fields }) + '\n')
+  }
+  close(code = '') {
+    if (!this.closing) {
+      this.closing = true
+      this.child.stdin.end(JSON.stringify({ op: 'close', code }) + '\n')
+      const timer = setTimeout(() => this.child.kill(), 5000)
+      this.closed.then(() => clearTimeout(timer))
+    }
+    return this.closed
+  }
+}

@@ -1,18 +1,31 @@
-# StarCraft Coop Framework for Windows
+# StarCraft Modding Framework for Windows
 
 ## Start on both PCs
 
 1. Install **StarCraft** through the [Battle.net desktop app](https://us.forums.blizzard.com/en/starcraft/t/sc-and-sc-r-installation-guide/27) on 64-bit Windows. The [free edition](https://shieldbattery.net/faq) works. Close the game.
-2. [Download StarCraftCoopLauncher.exe](https://github.com/daltschu22/StarCraftCoopFramework/releases/latest/download/StarCraftCoopLauncher.exe) and run it from any folder. You only need one launcher download.
+2. [Download StarCraftCoopLauncher.exe](https://github.com/daltschu22/StarCraftModdingFramework/releases/latest/download/StarCraftCoopLauncher.exe) and run it from any folder. You only need one launcher download.
 3. Connect both PCs to the same private network or VPN with IPv4 support.
 
 ## If a download is blocked
 
-If Chrome says **Virus detected**, leave the file blocked. Open **Windows Security → Virus & threat protection → [Protection history](https://support.microsoft.com/en-us/windows/security/windows-security/protection-history-in-the-windows-security-app)** or the alert history in your antivirus. Report the detection name, filename and [release version](https://github.com/daltschu22/StarCraftCoopFramework/releases) without sharing personal paths. Keep your antivirus and firewall on.
+If Chrome says **Virus detected**, leave the file blocked. Open **Windows Security → Virus & threat protection → [Protection history](https://support.microsoft.com/en-us/windows/security/windows-security/protection-history-in-the-windows-security-app)** or the alert history in your antivirus. Report the detection name, filename and [release version](https://github.com/daltschu22/StarCraftModdingFramework/releases) without sharing personal paths. Keep your antivirus and firewall on.
 
 The launcher is unsigned. The release’s `Checksums.txt` can confirm that a file matches the download. A matching hash alone can’t tell you whether a file is safe.
 
 ## Choose your maps
+
+### Mods and solo scenarios
+
+Under **Custom maps**, choose **Open file…** for a trusted mod ZIP, `mod.json` or a single map. **Open folder…** also accepts a project containing `mod.json`. Select the outer mod to include its assets and gameplay rules. Opening the inner map or `campaign.json` directly skips them.
+
+If your friend has a project with `campaign/` and `assets/` side by side, ask for just those folders and the optional `assets.json` checksum list. Both players select their parent with **Open folder…**. You can use the standard launcher for every project. Custom code from an older client needs separate support.
+
+Open **Mod details** to review the version, game build, number of assets, changes to units and weapons, and any per-player bonus. Click **Check files**. Reopen the project after editing it. The launcher verifies the files and stages copies without changing the original map or game installation.
+
+- **One human** — Choose **Play solo**. You need only one PC and a supported StarCraft installation. Finish the game or use **End solo game**. No room or co-op checkpoint is required.
+- **Two humans** — Compare pack and CO-OP codes with your friend and follow the host and guest instructions below. Changes to a mod create a separate save. Reopen the earlier version to resume its campaign.
+
+Audio preferences are separate for each mod. Switch back with **StarCraft campaigns**, or reopen your earlier custom campaign. Private game logs remain available after you leave. A mod cannot add an executable plugin or replace the launcher.
 
 ### Custom map or campaign
 
@@ -35,7 +48,7 @@ For these six campaigns, both players need [StarCraft Cooperative Campaign v1.2.
 
 - **StarCraft wasn't found.** Click **Browse…** and select the StarCraft folder that contains `x86_64`. A common location is `C:\Program Files (x86)\StarCraft`.
 - **The maps are already installed.** Select **StarCraft campaigns** if a custom campaign is open. Click **Installed maps…** and select the parent folder containing both `CoopCampaign` and `CoopCampaignbw`. You can skip the map ZIP if the files match.
-- **You downloaded the launcher ZIP.** Use **Extract All** on `StarCraftCoopLauncher.zip` from [GitHub Releases](https://github.com/daltschu22/StarCraftCoopFramework/releases/latest). Keep the extracted files together. Open `Campaign Co-op.exe` in the extracted folder.
+- **You downloaded the launcher ZIP.** Use **Extract All** on `StarCraftCoopLauncher.zip` from [GitHub Releases](https://github.com/daltschu22/StarCraftModdingFramework/releases/latest). Keep the extracted files together. Open `Campaign Co-op.exe` in the extracted folder.
 
 After changing a path, choose **Check files** again.
 
@@ -96,7 +109,7 @@ Confirm the host chose a reachable private adapter. A guest Wi-Fi network with d
 
 ## Updating and removing the launcher
 
-Close both games and launchers. Each player downloads the new EXE or launcher ZIP from [GitHub Releases](https://github.com/daltschu22/StarCraftCoopFramework/releases/latest). Open the new EXE or extract the launcher ZIP into a fresh folder. Use the same Windows profiles as before. To remove the app, delete your launcher download and any extracted launcher folder. The single-file edition stores verified copies under `%LOCALAPPDATA%\StarCraft Co-op\Builds`. You can remove that Builds folder after closing the launcher.
+Close both games and launchers. Each player downloads the new EXE or launcher ZIP from [GitHub Releases](https://github.com/daltschu22/StarCraftModdingFramework/releases/latest). Open the new EXE or extract the launcher ZIP into a fresh folder. Use the same Windows profiles as before. To remove the app, delete your launcher download and any extracted launcher folder. The single-file edition stores verified copies under `%LOCALAPPDATA%\StarCraft Co-op\Builds`. You can remove that Builds folder after closing the launcher.
 
 Keep the rest of `%LOCALAPPDATA%\StarCraft Co-op` to preserve your settings, player identity and host checkpoints. Share the GitHub Releases link with your friend. Keep your profile and used invitations private.
 
@@ -106,4 +119,4 @@ This is a free unofficial fork of [ShieldBattery](https://github.com/ShieldBatte
 
 The launcher contains no StarCraft installation, campaign maps or dialogue recordings. Both PCs read their own local files. The framework applies [six mission fixes](SINGLE-PLAYER.md#what-the-launcher-fixes) to verified temporary copies of the community maps. The originals stay intact.
 
-Campaign conversion by R4Z0R84, TyrZ and Radio_Free_Zerg. See the [project](https://github.com/daltschu22/StarCraftCoopFramework) for the patches and gameplay audit. Third-party credits and terms are included under bin, lib and licenses.
+Campaign conversion by R4Z0R84, TyrZ and Radio_Free_Zerg. See the [project](https://github.com/daltschu22/StarCraftModdingFramework) for the patches and gameplay audit. Third-party credits and terms are included under bin, lib and licenses.

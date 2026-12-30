@@ -8,6 +8,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { observed, outcome } from '../windows/results.mjs'
 import { roles, sha256, users } from './mission.mjs'
 import { problem, setupFailure } from './diagnostics.mjs'
+import { summary } from './native.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const identity = JSON.parse(readFileSync(join(root, 'evidence', 'identity.json')))
@@ -27,9 +28,17 @@ export function checkInstall(install, arch = 'x86_64') {
 
 // Compare the entire sequence at the end. Omit the local dialog and roster
 // from the shared fingerprint. Their semantics are checked independently.
-export function summarize(id, rows, result, samples, custom) {
+export function summarize(id, rows, result, samples, custom, desktop) {
   const report = outcome(id, rows, result, custom)
   if (report.trace === 'unknown') return report
+  if (desktop) {
+    const verified = summary(desktop, id, rows, samples, result, custom)
+    if (verified.trace !== report.trace || verified.frame !== report.frame ||
+        verified.record !== report.record || verified.destination !== report.destination) {
+      return { trace: 'unknown', reason: 'The game observations did not confirm the same result.' }
+    }
+    return verified
+  }
   const { states, triggers } = observed(id, rows, custom)
   if (states.some(s => s.state.force[0] !== s.state.force[1])) {
     return { trace: 'unknown', reason: 'players assigned to different teams' }
@@ -46,28 +55,47 @@ export function summarize(id, rows, result, samples, custom) {
     digest: sha256(JSON.stringify([through, shared])) }
 }
 
-function configure(send, role, setup, credentials, folder, preferences) {
+function configure(send, role, setup, credentials, folder, preferences, assets) {
   const { muted = false, width = 1280, height = 800, x = 40, y = 40 } = preferences
   const settingsFilePath = join(folder, 'settings.json')
   writeFileSync(settingsFilePath, JSON.stringify({
-    WindowMode: 0, MusicEnabled: !muted, SfxEnabled: !muted,
+    WindowMode: 0, MusicEnabled: !muted, SfxEnabled: !muted, HDPreferences: preferences.hd || undefined,
     FPSLimitEnabled: true, FPSLimit: muted ? 30 : 90, SoundInBackground: false,
   }))
   send('localUser', users[role])
   send('blockedUsers', [])
   send('serverConfig', { serverUrl: 'http://127.0.0.1:1' })
   send('settings', {
-    local: { gameWinX: x, gameWinY: y, gameWinWidth: width, gameWinHeight: height },
+    local: { gameWinX: x, gameWinY: y, gameWinWidth: width, gameWinHeight: height,
+      scenarioAssets: assets && { path: assets.path, sha256: assets.sha256 } },
     scr: { displayMode: 0, musicOn: !muted, soundOn: !muted, selectedSkin: 'default',
-      showBonusSkins: false, fpsLimitOn: true, fpsLimit: muted ? 30 : 90 },
+      hdGraphicsOn: preferences.hd || undefined, showBonusSkins: false, fpsLimitOn: true, fpsLimit: muted ? 30 : 90 },
     settingsFilePath, language: 'en',
   })
-  send('netcodeV2Setup', credentials)
+  if (credentials) send('netcodeV2Setup', credentials)
   send('setupGame', setup)
 }
 
 async function slowExit(exit, ms) {
   return Promise.race([exit.then(() => false), wait(ms, true, { ref: false })])
+}
+
+// Each worker starts one process at a time. Only that child should inherit
+// its slot selection and background preference, including on startup errors.
+async function launchGame(client, args, slots, background) {
+  const values = { SB_COOP_SLOTS: slots?.join(','), SB_COOP_PROBE_ONLY: undefined,
+    SB_COOP_PROBE: undefined, SB_GAME_BACKGROUND: background ? '1' : undefined }
+  const previous = {}
+  const assign = (key, value) => {
+    if (value === undefined) delete process.env[key]
+    else process.env[key] = value
+  }
+  for (const [key, value] of Object.entries(values)) {
+    previous[key] = process.env[key]
+    assign(key, value)
+  }
+  try { return await client.launch(args) }
+  finally { for (const [key, value] of Object.entries(previous)) assign(key, value) }
 }
 
 export function triggerChange(id, value, custom) {
@@ -77,16 +105,19 @@ export function triggerChange(id, value, custom) {
 }
 
 export async function play({ client, protocol, dllPath, install, arch, folder, role, setup,
-  credentials, signal, returnSignal, custom, preferences = {}, notify = () => {} }) {
+  credentials, signal, returnSignal, custom, preferences = {}, notify = () => {}, desktop, assets, solo = false }) {
   signal.throwIfAborted()
   const id = setup.map.id
   const appPath = checkInstall(install, arch)
-  const expected = roles(id, custom?.catalog)
+  const expected = solo ? [setup.host.playerId + 1] : roles(id, custom?.catalog)
+  if (solo ? (credentials || role !== 0 || setup.users.length !== 1 || setup.host.userId !== users[0].id) :
+    (!credentials || setup.users.length !== 2)) throw Error('Invalid player setup for this game mode.')
   const token = randomUUID()
   const samples = [], rows = []
   const done = Promise.withResolvers()
   let ws, game, exit, result, report, timer, crashCheck, error, objectives
   let connected = false, mapped = false, started = false, playing = false, finished = false
+  let assetsReady = !assets
   function send(command, payload) {
     if (ws?.readyState === 1) ws.send(JSON.stringify({ command, payload }))
   }
@@ -94,7 +125,7 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
     error ??= message instanceof Error ? message : Error(message)
     done.resolve()
   }
-  const cancel = () => stop('Session closed. The mission is available to retry.')
+  const cancel = () => stop(solo ? 'Solo game closed.' : 'Session closed. The mission is available to retry.')
   const returnFromResult = () => {
     if (!report || finished) return
     finished = true
@@ -102,28 +133,36 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
     done.resolve()
   }
   const check = () => {
-    if (mapped && connected && started && samples.length && !playing) {
+    if (assetsReady && connected && started && (solo || mapped && samples.length) && !playing) {
       clearTimeout(timer)
       playing = true
       notify('playing', { slots: expected })
     }
-    if (playing && result && !report && rows.some(r => r[0] === 'DIALOG')) {
-      report = summarize(id, rows, result, samples, custom)
+    if (solo && playing && result && !report) {
+      report = { trace: 'solo' }
+      notify('soloResult', { result: result[0] ?? 0 })
+    } else if (!solo && playing && result && !report && rows.some(r => r[0] === 'DIALOG')) {
+      report = summarize(id, rows, result, samples, custom, desktop)
       notify('result', report)
     }
   }
   function receive(data) {
     const { command, payload } = JSON.parse(data)
     if (command === '/game/networkStatus') {
-      connected = payload.transport === 'netcodeV2' && !payload.error
-      if (!connected) throw problem('RELAY_CONNECT')
+      connected = payload.transport === (solo ? 'native' : 'netcodeV2') && !payload.error
+      if (!connected) throw problem(solo ? 'GAME_SETUP' : 'RELAY_CONNECT')
       notify('gameNetwork', {})
     } else if (command === '/game/start') {
       started = true
       notify('gameStart', {})
     } else if (command === '/game/coop') {
       const [kind, value] = payload
-      if (kind === 'ROSTER') {
+      if (kind === 'ASSETS') {
+        if (!assets || value !== assets.sha256) throw problem('MOD_ASSETS')
+        assetsReady = true
+        notify('assets', {})
+      } else if (solo) return
+      else if (kind === 'ROSTER') {
         const [index, players] = JSON.parse(value)
         if (index !== role || JSON.stringify(players) !== JSON.stringify(expected)) {
           throw Error('The game assigned the wrong player slots')
@@ -156,7 +195,7 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
     } else if (command === '/game/setupProgress' && payload.status?.extra) {
       throw setupFailure(payload.status.extra)
     } else if (command === '/game/result') {
-      result = users.map(u => payload.results[u.id]?.result)
+      result = setup.users.map(u => payload.results[u.id]?.result)
     } else if (command === '/game/finished') {
       finished = true
       send('cleanup_and_quit')
@@ -180,17 +219,12 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
       ws.on('message', data => {
         try { receive(data) } catch (e) { stop(e) }
       })
-      configure(send, role, setup, credentials, folder, preferences)
+      configure(send, role, setup, credentials, folder, preferences, assets)
     })
-    process.env.SB_COOP_SLOTS = expected.join(',')
-    delete process.env.SB_COOP_PROBE_ONLY
-    delete process.env.SB_COOP_PROBE
-    if (preferences.background) process.env.SB_GAME_BACKGROUND = '1'
-    else delete process.env.SB_GAME_BACKGROUND
     timer = setTimeout(() => stop(problem('GAME_TIMEOUT')), 120000)
-    game = await client.launch({ appPath, dllPath, currentDir: install, dllFunc: 'OnInject',
+    game = await launchGame(client, { appPath, dllPath, currentDir: install, dllFunc: 'OnInject',
       args: '"' + appPath + '" ' + token + ' ' + server.address().port + ' "' + folder + '" -launch -log-name=coop',
-      logCallback: () => {} })
+      logCallback: () => {} }, solo ? undefined : expected, preferences.background)
     notify('process', {})
     exit = client.waitForExit(game).then(code => {
       if (!finished) stop(problem('GAME_EXIT'))
@@ -204,6 +238,11 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
     }, 2000)
     await done.promise
     if (error) throw error
+    if (!assetsReady) throw problem('MOD_ASSETS')
+    if (solo) {
+      if (!playing || !finished) throw problem('GAME_EXIT')
+      return { trace: 'solo' }
+    }
     if (!report) throw Error('Missing the final co-op result')
     return report
   } finally {

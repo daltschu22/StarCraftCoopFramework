@@ -57,7 +57,7 @@ internal sealed partial class CampaignWindow : Form {
     Message context;
 
     internal CampaignWindow() {
-        Text = "StarCraft Coop Framework";
+        Text = "StarCraft Modding Framework";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
@@ -73,7 +73,7 @@ internal sealed partial class CampaignWindow : Form {
         var canvas = Box(this, 0, 0, 988, 644, Navy);
         var banner = Box(canvas, 0, 0, 988, 88, Navy);
         banner.Paint += PaintBanner;
-        Caption(banner, "StarCraft Coop Framework", 92, 12, 355, 40, 26, Title, true);
+        Caption(banner, "StarCraft Modding Framework", 92, 12, 355, 40, 23, Title, true);
         Caption(banner, "STARCRAFT   /   BROOD WAR", 94, 49, 350, 20, 13, Dim, true, true);
         gameLogs = ActionButton(banner, "Game logs", 452, 25, 112, 38, false, OpenGameLogs);
         latestLog = ActionButton(banner, "Open latest log", 574, 25, 148, 38, false, OpenConnectionLog);
@@ -302,6 +302,9 @@ internal sealed partial class CampaignWindow : Form {
     }
 
     bool ConfirmLeave() {
+        if (Solo) return MessageBox.Show(this, "Close this solo game and return to setup?",
+            "End scenario?", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning,
+            MessageBoxDefaultButton.Button2) == DialogResult.OK;
         return MessageBox.Show(this, "Leaving now closes your match. The host can retry this mission from the start.",
             "Leave the co-op room?", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning,
             MessageBoxDefaultButton.Button2) == DialogResult.OK;
@@ -311,7 +314,7 @@ internal sealed partial class CampaignWindow : Form {
         if ((screen == "match" || screen == "starting") && !ConfirmLeave()) return;
         StopVoice();
         Send(new { action = "leave" });
-        status.Text = "CLOSING ROOM";
+        status.Text = Solo ? "CLOSING GAME" : "CLOSING ROOM";
     }
 
     internal void Read(string line) {
@@ -324,14 +327,16 @@ internal sealed partial class CampaignWindow : Form {
                     choosingCustom = false;
                     startDifficulty = "regular";
                     selectedCampaign = null;
+                    mute = Yes(m, "muted");
                     selectedMission = Yes(m, "custom") ? "C01" : "T01";
                 }
                 context = m;
-                edition.Text = "CO-OP " + Str(m, "multiplayer") + "   /   APP " + Str(m, "version");
+                edition.Text = (Solo ? "SOLO " + Str(m, "packCode") : "CO-OP " + Str(m, "multiplayer")) + "   /   APP " + Str(m, "version");
                 Home();
                 break;
             case "checking": Busy("Checking local files", "Reading the selected game and map files."); break;
-            case "checked": Home(Custom ? "StarCraft and the selected campaign verified." : "StarCraft and all 78 maps verified."); break;
+            case "checked": Home(Mod ? "StarCraft and the selected mod verified." :
+                Custom ? "StarCraft and the selected campaign verified." : "StarCraft and all 78 maps verified."); break;
             case "hosting": Hosting(Str(m, "invite")); break;
             case "connecting":
                 Busy(Yes(m, "guest") ? "Joining your friend" : "Opening your room",
@@ -356,11 +361,33 @@ internal sealed partial class CampaignWindow : Form {
             case "difficulty": SetDifficulty(m, true); break;
             case "ready": UpdateReady(Yes(m, "local"), Yes(m, "peer")); break;
             case "starting":
-                StartReport(m);
-                Busy("Launching " + Str(m, "id"), "Starting a fresh game for both commanders. Keep this window open.");
+                if (Solo) Busy("Launching solo game", "Starting StarCraft with the selected mod. Keep this window open.");
+                else {
+                    StartReport(m);
+                    Busy("Launching " + Str(m, "id"), "Starting a fresh game for both commanders. Keep this window open.");
+                }
                 screen = "starting";
                 break;
-            case "playing": Playing(); break;
+            case "playing":
+                if (Solo) {
+                    Page("match", "PLAYING SOLO");
+                    var card = Box(body, 0, 0, 916, 481, Surface);
+                    Caption(card, Str(context, "packName"), 42, 72, 830, 91, 28, Title, true);
+                    Caption(card, "StarCraft is running. Finish the scenario in the game to return to setup.",
+                        44, 181, 813, 63, 18, Dim);
+                    ActionButton(card, "End solo game", 44, 378, 209, 48, false, LeaveRoom);
+                } else Playing();
+                break;
+            case "soloResult":
+                Page("soloResult", "SOLO SCENARIO");
+                int outcome = Num(m, "result");
+                var summary = Box(body, 0, 0, 916, 481, Surface);
+                Caption(summary, outcome == 3 ? "Victory" : outcome == 2 ? "Defeat" : "Scenario ended",
+                    42, 87, 830, 65, 32, Title, true);
+                Caption(summary, Str(context, "packName"), 44, 173, 822, 98, 21, Dim);
+                AcceptButton = ActionButton(summary, "Back to setup", 44, 378, 209, 48, true,
+                    () => Send(new { action = "return" }));
+                break;
             case "objectives": UpdateObjectives(m); break;
             case "trigger": ReportTrigger(m); break;
             case "state": ReportState(m); break;

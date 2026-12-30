@@ -1,8 +1,16 @@
-# Working on StarCraft Coop Framework
+# Working on StarCraft Modding Framework
 
-This repository builds a Windows launcher and an optional authoring kit for two-player StarCraft and Brood War missions. Custom maps and the six community campaigns use the same private room over a LAN or VPN. The room persists across missions, each PC starts a fresh game process per mission, and the host owns the campaign save.
+This repository builds a Windows launcher and optional authoring kit for StarCraft and Brood War mods, solo scenarios and two-player campaigns. Both co-op players use the same launcher. The room persists across missions, each PC starts a fresh game process per mission, and the host owns the campaign save.
 
 Start with [HANDOFF.md](HANDOFF.md) for architecture, [PLAY.md](PLAY.md) for the player experience and [CONTRIBUTING.md](CONTRIBUTING.md) for reproducing problems and handling reports. Check current code and [AUDIT.md](AUDIT.md) before relying on historical experiments in `docs/`.
+
+## Share a mod without a launcher
+
+When an author has a working mod folder, follow [the agent checklist](custom/AGENTS.md#share-an-existing-mod-folder) and [the mod guide](custom/MODS.md). Work on copies and keep the original folder intact.
+
+1. For a project with sibling `campaign/` and `assets/`, copy those two folders and the optional `assets.json` checksum list into a clean directory. Select the parent folder. Keep the launcher, DLLs, runtime, profiles and game logs out of it. For a manifest project, copy `mod.json`, its referenced maps or campaign and its declared assets.
+2. Build the tools with `.\windows\build-custom.ps1 -KitOnly` or use the extracted Map Kit. Run `coop-pack.exe check` on the clean folder. Compare its pack code, asset count, player slots and warnings with the source. Packing a ZIP is optional. Confirm checksum failures with the author before updating any asset list.
+3. Test with the same mod-capable launcher on both sides. Use **Custom maps → Open folder…** on the shared directory. Verify the displayed pack codes and in-game behavior. From this checkout, [the project audit](windows/README.md#scenario-mod-checks) can run a local pair. Use the kit's `assets` command to check which files the game opened. Report any behavior supplied by a separate client that still needs source support.
 
 ## Build a custom campaign
 
@@ -17,10 +25,11 @@ When the user wants to link existing maps, start with the [two-mission example](
 
 | Task | Start here |
 | --- | --- |
-| Desktop UI and launcher | `runtime/Window.cs`, `Home.cs`, `Match.cs` and `Report.cs` implement the Windows UI. Follow the JSON messages to `runtime/launcher.mjs` for file checks, settings and room commands. |
-| Hosting, joining and reconnecting | `runtime/room.mjs` manages invitations and the control connection. `runtime/session.mjs` coordinates both players. [relay/](relay/README.md) contains the Rust game relay. |
-| Mission setup and results | `runtime/mission.mjs` stages maps and assigns slots. `runtime/game.mjs` runs the client. `windows/results.mjs` interprets game observations for both the launcher and tests. |
-| Progression and saves | `runtime/checkpoint.mjs` owns SQLite transactions. `route/src/` and `route/*.tsv` define reference campaign progression. `custom/player.mjs` handles custom routes. `route/session.py` is an offline rehearsal tool. |
+| Desktop UI and launcher | `runtime/Window.cs`, `Home.cs`, `Match.cs` and `Report.cs` implement the Windows UI. Follow `runtime/launcher.mjs` and `runtime/native.mjs` into `native/src/main.rs`. |
+| Hosting, joining and reconnecting | `native/src/channel.rs`, `room.rs`, `network.rs` and `preflight.rs` manage the private connection. `runtime/session.mjs` coordinates both players. [relay/](relay/README.md) contains the Rust game relay. |
+| Mods and assets | `custom/pack.mjs`, `mod.mjs` and `rules.mjs` are shared by the player and kit. The game reads snapshots through `coop-session.patch`. Keep all project-specific code out of the launcher. |
+| Mission setup and results | `native/src/maps.rs` and `scenario.rs` verify staged maps and assign slots. `runtime/game.mjs` runs the client. `windows/results.mjs` and `native/src/results.rs` interpret observations. |
+| Progression and saves | `native/src/store.rs` owns desktop SQLite transactions. `route/src/` and `route/*.tsv` define reference progression. `native/src/campaign.rs` verifies the route and agreement. `route/session.py` is an offline rehearsal tool. |
 | Reference campaign changes | Check [SINGLE-PLAYER.md](SINGLE-PLAYER.md) and [BALANCE.md](BALANCE.md) before changing `runtime/MapTool.cs`, `runtime/Difficulty.cs` or the route tables. Preserve intentional co-op differences. |
 | Custom map requests | For “convert my maps to work with this”, follow the [conversion playbook](custom/MAP-READINESS.md). For inspection, campaign format and packaging, use [custom/AGENTS.md](custom/AGENTS.md). |
 | Game integration | Maintain `coop-locators.patch` and `coop-session.patch` against the ShieldBattery revision pinned in `windows/player-build.ps1`. `coop-views.patch` is for camera diagnostics only. `probe/` contains the offline probe. |
@@ -40,6 +49,7 @@ Run PowerShell from the repository root. The [Windows guide](windows/README.md) 
 | Change | Focused check |
 | --- | --- |
 | Documentation | Verify relative links, file paths and command names. Run `git diff --check`. |
+| Mods and Rust launcher | Run `node --test custom/mod.test.mjs`, `cargo test --locked --manifest-path native/Cargo.toml` and the [packaged checks](windows/README.md#scenario-mod-checks). |
 | Desktop UI | Compile with `.\windows\build-ui.ps1`. For behavior, rebuild the affected package and use `.\windows\audit-ui.ps1 -Mode lab` or `-Mode release` with the matching inputs. |
 | Route planner | Run `cargo run --locked --manifest-path route/Cargo.toml -- T02 win win` and expect T03. Try `loss loss` and a disagreement too. These are simulated reports. |
 | Room, relay or saves | With two prepared copies, use `node windows/desktop-audit.mjs lab reconnect` or the corresponding release check. Compare both roles, retry state and the resumed checkpoint. |

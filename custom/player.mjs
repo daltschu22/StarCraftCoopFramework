@@ -1,8 +1,9 @@
 import { join } from 'node:path'
-import { CampaignStore } from '../runtime/checkpoint.mjs'
-import { gameSetup, sha256 } from '../runtime/mission.mjs'
+import { NativeStore, setup } from '../runtime/native.mjs'
+import { sha256 } from '../runtime/mission.mjs'
 import { play } from '../runtime/game.mjs'
 import { openPack, stageCustom } from './pack.mjs'
+import { snapshotAssets } from './mod.mjs'
 
 // Inputs are local data only. A map cannot supply a program, remote path,
 // JS plugin, executable argument or a next mission outside this catalog.
@@ -31,11 +32,12 @@ export function customDecision(catalog, id, attempt, reports) {
 export function openCampaign(input, runtime, profile) {
   const pack = openPack(input, runtime.reader, runtime.inspector)
   try {
-    const store = new CampaignStore(join(profile, 'Custom', pack.digest), pack.maps)
+    if (pack.assets && !runtime.assetsSupported) throw Error('This game client cannot load mod assets. Use a mod-capable player build.')
+    const store = pack.mod?.mode === 'solo' ? null : new NativeStore(runtime.desktop, join(profile, 'Custom', pack.digest), pack.maps)
     return {
       pack, store,
       close() {
-        try { store.close() } finally { pack.dispose?.() }
+        try { store?.close() } finally { pack.dispose?.() }
       },
     }
   } catch (error) { pack.dispose?.(); throw error }
@@ -46,18 +48,28 @@ export function campaignCode(build, pack) {
 }
 
 export function customOptions(runtime, { install, preferences, multiplayer, store, work, emit }, pack) {
-  const { protocol, client, dllPath, relay, reader } = runtime
+  const { protocol, client, dllPath, relay, desktop } = runtime
   const catalog = pack.maps
+  const solo = pack.mod?.mode === 'solo'
+  let assets
   return {
     store, protocol, relay, work, emit, views: false, multiplayer: campaignCode(multiplayer, pack),
     planner: (id, attempt, reports) => customDecision(catalog, id, attempt, reports),
-    load: (id, folder, views, difficulty) => stageCustom(catalog.get(id), folder, difficulty),
+    load(id, folder, views, difficulty) {
+      const variant = stageCustom(catalog.get(id), folder, difficulty)
+      if (pack.assets && assets?.folder !== folder) {
+        assets = { ...snapshotAssets(pack.assets, folder), folder }
+      }
+      return variant
+    },
     launch({ id, game, seed, loaded, ...args }) {
-      const variant = catalog.get(id)[loaded.difficulty]
-      if (variant.hash !== loaded.digest) throw Error('Mission changed before launch.')
-      const setup = gameSetup(id, loaded.file, reader, variant.hash, game, seed, catalog)
+      const map = catalog.get(id)
+      const variant = map[loaded.difficulty]
+      if (variant.playHash !== loaded.digest || (pack.assets && !assets)) throw Error('Mission changed before launch.')
+      const config = setup(desktop, id, loaded, game, seed, map, solo)
       const custom = { catalog, records: variant.records }
-      return play({ ...args, client, protocol, dllPath, install, preferences, setup, custom })
+      return play({ ...args, client, protocol, dllPath, install, setup: config, custom, desktop, assets, solo,
+        preferences: { ...preferences, hd: pack.mod?.hd } })
     },
   }
 }

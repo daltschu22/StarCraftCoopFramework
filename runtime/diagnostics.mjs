@@ -4,6 +4,7 @@ import { appendFileSync, closeSync, fstatSync, openSync, readSync, renameSync, s
 import { join } from 'node:path'
 
 const causes = {
+  MOD_ASSETS: 'StarCraft could not verify the mod assets. Reopen the pack with a compatible launcher.',
   UDP_TIMEOUT: 'The game relay did not answer in time. Check that both PCs can use UDP on the host’s private network.',
   UDP_BIND: 'This PC could not open a UDP socket for the game. Check the network connection and try again.',
   RELAY_REFUSED: 'The game relay refused the connection. Open a fresh room and send a new invitation.',
@@ -46,6 +47,7 @@ export function problem(code) {
 export function setupFailure(extra) {
   const reason = typeof extra === 'string' ? extra : ''
   for (const [pattern, code] of [
+    [/scenario asset snapshot/i, 'MOD_ASSETS'],
     [/graphics device/i, 'GRAPHICS'], [/binding the client UDP|os error 10048/i, 'UDP_BIND'],
     [/certificate|unknownissuer|certnotvalid/i, 'RELAY_CERT'],
     [/timed out|timeout|os error 10060/i, 'UDP_TIMEOUT'],
@@ -105,7 +107,7 @@ function gameHistory(file) {
 const events = new Set(['opened', 'host', 'join', 'hosting', 'connected', 'network', 'verified', 'checking', 'checked', 'loading',
   'briefing', 'changing', 'difficulty', 'ready', 'relay', 'starting', 'process', 'gameSocket',
   'gameNetwork', 'gameStart', 'slots', 'playing', 'result', 'verifying', 'complete', 'departed',
-  'leave', 'failure', 'closed'])
+  'solo', 'assets', 'leave', 'failure', 'closed'])
 
 export function connectionLog(profile, version) {
   const file = join(profile, 'connection.log')
@@ -114,6 +116,7 @@ export function connectionLog(profile, version) {
   const log = (event, data = {}) => {
     if (!events.has(event)) return
     if (event === 'host' || event === 'join') role = event === 'host' ? 'host' : 'guest'
+    if (event === 'solo') role = 'solo'
     let detail = ''
     if (event === 'failure') {
       const code = Object.hasOwn(causes, data.code) ? data.code : 'OTHER'
