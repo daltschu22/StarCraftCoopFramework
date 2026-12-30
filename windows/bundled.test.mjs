@@ -1,5 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createInterface } from 'node:readline'
 import { usesBundledLua } from '../runtime/launcher.mjs'
 
 test('only a scripted pack pinned to the included snapshot client offers script permission', () => {
@@ -21,3 +27,31 @@ test('only a scripted pack pinned to the included snapshot client offers script 
   const invalid = { ...client, sha256: 'short' }
   assert.equal(usesBundledLua({ assets, mod: { client: invalid } }, { [name]: invalid.sha256 }), false)
 })
+
+test('the packaged desktop accepts one Windows UTF-8 preamble only at the start of its command stream',
+  { skip: process.env.COOP_PACKAGE !== 'release', timeout: 30000 }, async t => {
+    const { host } = JSON.parse(readFileSync(join(import.meta.dirname, '../local/release-package.json')))
+    const profile = mkdtempSync(join(tmpdir(), 'coop-commands-'))
+    const worker = spawn(join(host, 'bin/node.exe'), ['--no-warnings', 'runtime/launcher.mjs'], {
+      cwd: host, windowsHide: true, env: { ...process.env, COOP_TEST_PROFILE: profile }, signal: t.signal,
+    })
+    const closed = once(worker, 'close')
+    t.after(async () => {
+      worker.stdin.end()
+      await closed
+      rmSync(profile, { recursive: true, force: true, maxRetries: 3 })
+    })
+    const lines = createInterface({ input: worker.stdout })[Symbol.asyncIterator]()
+    const next = async () => JSON.parse((await lines.next()).value)
+    assert.equal((await next()).type, 'home')
+    const select = JSON.stringify({ action: 'select', file: '' }) + '\r\n'
+    // .NET can flush the preamble as soon as it creates the stream.
+    worker.stdin.write(Buffer.from([0xef, 0xbb, 0xbf]))
+    for (let i = 0; i < 2; ++i) {
+      worker.stdin.write(select)
+      assert.equal((await next()).type, 'checking')
+      assert.equal((await next()).type, 'home')
+    }
+    worker.stdin.write('\ufeff' + select)
+    assert.equal((await next()).type, 'failure')
+  })

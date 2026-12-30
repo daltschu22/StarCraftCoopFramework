@@ -414,7 +414,13 @@ async function main() {
   // Let the session stop its own game and hold any unfinished checkpoint.
   process.stdout.on('error', () => ui.close())
   process.stdin.on('error', () => ui.close())
+  // The .NET Framework's redirected StandardInput can emit a UTF-8
+  // preamble before the window installs its own writer. Accept it once,
+  // only at the start of this local pipe. Other JSON stays strict.
+  let firstLine = true
   ui.on('line', line => {
+    if (firstLine && line.charCodeAt(0) === 0xfeff) line = line.slice(1)
+    firstLine = false
     sequence = sequence.then(() => { if (!closing) return act(JSON.parse(line)) }).catch(async error => {
       await release()
       send('failure', { message: error.message, code: error.code })

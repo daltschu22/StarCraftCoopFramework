@@ -9,6 +9,7 @@ import { dependency, install, launcher, verifyBuild, waitForPlayer } from './pro
 import { bridge, maps } from './results.mjs'
 import { guestLink } from './guest-link.mjs'
 import { roomProgress } from './room-progress.mjs'
+import { pairedLaunches } from './room-launch.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const local = join(root, 'local')
@@ -132,6 +133,7 @@ async function audit() {
   const briefingOnly = plan[0][2] === 'BRIEF'
   if (!briefingOnly) waitForPlayer()
   const sides = [await side(0), await side(1)]
+  const start = pairedLaunches()
   assert.equal(sides[0].multiplayer, sides[1].multiplayer)
   const dir = mkdtempSync(join(local, 'room-'))
   const rows = []
@@ -383,7 +385,7 @@ async function audit() {
         const setup = app.gameSetup(id, fixture.path, reader, fixture.sha256, game, seed)
         return app.play({ ...rest, setup, install, client, protocol, arch, dllPath, preferences })
       }
-      opt.launch = async args => {
+      const run = async args => {
         if (name !== 'latency') return launch(args)
         // Use the same four-turn initial buffer as a private LAN game.
         const credentials = { ...args.credentials, initialBufferTurns: 4 }
@@ -393,6 +395,7 @@ async function audit() {
         try { return await launch({ ...args, credentials: link.setup }) }
         finally { link.close() }
       }
+      opt.launch = args => start(run, args)
       peers.push(new app.Session(opt))
     }
     assert.notEqual(stores[0].identity, stores[1].identity)
