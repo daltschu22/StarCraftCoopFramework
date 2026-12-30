@@ -1,0 +1,58 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { addUnits } from './author.mjs'
+import { sections } from './scenario.mjs'
+import { observations, compareObservations } from './playtest.mjs'
+
+function section(name, bytes) {
+  const header = Buffer.alloc(8)
+  header.write(name)
+  header.writeUInt32LE(bytes.length, 4)
+  return Buffer.concat([header, bytes])
+}
+const start = Buffer.alloc(36)
+start.writeUInt32LE(1)
+start.writeUInt16LE(214, 8)
+const map = Buffer.concat([section('DIM ', Buffer.from([16,0,16,0])),
+  section('OWNR', Buffer.from([6,6,5,0,0,0,0,0,0,0,0,0])),
+  section('UNIT', start), section('TRIG', Buffer.alloc(2400))])
+const unit = { slot: 3, type: 37, x: 145, y: 266 }
+
+test('encounter adds placements only in the test copy and preserves trigger numbering', () => {
+  const copy = Buffer.from(map)
+  const changed = addUnits(map, [unit, { slot: 1, type: 0, x: 200, y: 266 }])
+  const { parts, triggers } = sections(changed)
+  assert.deepEqual(map, copy)
+  assert.deepEqual(triggers, sections(copy).triggers)
+  const units = parts.get('UNIT')
+  assert.equal(units.length, 108)
+  assert.deepEqual(units.subarray(0, 36), start)
+  assert.equal(units.readUInt32LE(36), 2)
+  assert.equal(units.readUInt32LE(72), 3)
+  assert.equal(units[52], 2)
+  assert.deepEqual([40, 42, 44].map(i => units.readUInt16LE(i)), [145,266,37])
+})
+
+test('encounter rejects invalid coordinates, slots, unit IDs, fields and counts', () => {
+  for (const change of [{ slot: 0 }, { slot: 4 }, { slot: 12 }, { x: 512 }, { y: -1 }, { type: 214 },
+    { type: -1 }, { type: 1.5 }, { script: true }]) assert.throws(() => addUnits(map, [{ ...unit, ...change }]))
+  assert.throws(() => addUnits(map, []))
+  assert.throws(() => addUnits(map, Array(65).fill(unit)))
+})
+
+test('logs distinguish a state difference from an incomplete trigger trace without echoing private text', () => {
+  const common = '[INFO] SC1_COOP_STATE {"frame":1}\n'
+  const sample = common + '[INFO] SC1_COOP_STATE {"frame":240,"players":[1]}\n'
+  const trigger = '[INFO] SC1_COOP_TRIG 100 0 1 aabbccdd 0 0 0 64\n'
+  const a = observations('private path\n' + sample + trigger)
+  assert.equal(compareObservations(a, observations(sample + trigger)).observationsMatch, true)
+  const b = observations(sample.replace('[1]', '[2]'))
+  const result = compareObservations(a, b)
+  assert.equal(result.observationsMatch, false)
+  assert.equal(result.differences[0].hostFrame, 240)
+  assert.equal(result.differences[0].lastMatchingFrame, 1)
+  assert.equal(result.differences[1].reason, 'incomplete')
+  assert.doesNotMatch(JSON.stringify(result), /players|private|aabbccdd/)
+  assert.throws(() => observations('unrelated file'))
+  assert.throws(() => observations(common + '[INFO] SC1_COOP_TRIG bad'))
+})
