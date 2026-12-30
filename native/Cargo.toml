@@ -5,6 +5,8 @@ edition = "2024"
 publish = false
 
 [dependencies]
+broodmap = { git="https://github.com/ShieldBattery/broodmap.git", rev="4f640ced1eafde4c090eeae6757f80172543cf7e" }
+encoding_rs = "0.8"
 rcgen = "0.14"
 anyhow = "1"
 base64 = "0.22"
@@ -16,13 +18,11 @@ rusqlite = { version = "0.44", features = ["bundled"] }
 sc1-coop-route = { path = "../route" }
 serde = { version="1", features=["derive"] }
 serde_json = { version="1", features=["preserve_order"] }
+tempfile = "3"
 tokio = { version="1", features=["rt-multi-thread","net","macros","fs","time","process","sync","io-util","io-std"] }
 tokio-rustls = { version="0.26", default-features=false, features=["ring"] }
 tokio-tungstenite = "0.30"
 uuid = { version="1", features=["v4","serde"] }
-
-[dev-dependencies]
-tempfile = "3"
 
 [profile.release]
 lto = "thin"
