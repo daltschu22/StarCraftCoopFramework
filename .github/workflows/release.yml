@@ -24,13 +24,38 @@ env:
   CARGO_TERM_COLOR: never
 
 jobs:
-  build:
-    name: Windows x64 downloads
+  components:
+    name: Windows x64 / ${{ matrix.component }}
     runs-on: windows-2025
     timeout-minutes: 60
-    outputs:
-      app: ${{ steps.package.outputs.app }}
-      coop: ${{ steps.package.outputs.coop }}
+    strategy:
+      matrix:
+        include:
+          - component: game
+            workspace: local/sb-play/game
+            files: |
+              local/sb-play/game/target/x86_64-pc-windows-msvc/release/shieldbattery.dll
+              local/sb-play/game/dist/shieldbattery_64.dll
+              local/sb-play/game/dist/sb_init_64.dll
+              local/sb-play/game/dist/SB_INIT_BINARY_LICENSE.txt
+              local/sb-play/game/dist/ShieldBattery-LICENSE.txt
+              local/sb-play/game/dist/THIRD_PARTY_NOTICES.txt
+              local/sb-play/game/dist/fonts/NotoSansKR-Hangul.ttf
+              local/sb-play/game/dist/fonts/NotoSansSC-GB2312.ttf
+          - component: native
+            workspace: native
+            files: |
+              native/target/x86_64-pc-windows-msvc/release/coop-desktop.exe
+              local/DESKTOP-NOTICES.txt
+          - component: relay
+            workspace: relay
+            files: |
+              relay/target/x86_64-pc-windows-msvc/release/coop-loopback.exe
+              local/RELAY-NOTICES.txt
+          - component: route
+            workspace: route
+            files: |
+              route/target/x86_64-pc-windows-msvc/release/sc1-coop-route.exe
     steps:
       - name: Check the requested release version
         if: github.event_name == 'workflow_dispatch' && inputs.version != ''
@@ -45,56 +70,96 @@ jobs:
         with:
           persist-credentials: false
 
+      # Keep only the exact release files in this cache. Cargo intermediates
+      # live in a separate cache and never enter the packaging job.
+      - name: Restore ${{ matrix.component }} release files
+        id: binaries
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: local/transfer
+          key: >-
+            windows-2025-v2-${{ matrix.component }}-${{ env.RUSTUP_TOOLCHAIN }}-${{
+              hashFiles('windows/player-build.ps1', 'windows/build-release.ps1', 'windows/env.ps1', 'windows/get-runtime.ps1', '.cargo/**') }}-${{
+              matrix.component == 'game' && hashFiles('coop-locators.patch', 'coop-session.patch') ||
+              hashFiles('windows/build-helpers.ps1', format('{0}/src/**', matrix.component), format('{0}/Cargo.*', matrix.component),
+                format('{0}/about.*', matrix.component), format('{0}/build.rs', matrix.component)) }}-${{
+              (matrix.component == 'native' || matrix.component == 'route') &&
+              hashFiles('route/src/**', 'route/Cargo.*', 'route/build.rs', 'route/*.tsv') || 'none' }}-${{
+              matrix.component == 'native' && hashFiles('evidence/identity.json') || 'none' }}
+
+      - name: Prepare the pinned sources and Rust compiler
+        if: steps.binaries.outputs.cache-hit != 'true'
+        run: |
+          git config --global core.longpaths true
+          git config --global core.autocrlf false
+          .\windows\player-build.ps1 -Step source
+          rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --no-self-update
+          if ($LASTEXITCODE) { throw 'Could not install the pinned Rust toolchain.' }
+          rustc --version
+
+      - name: Reuse Cargo downloads and compiled dependencies
+        if: steps.binaries.outputs.cache-hit != 'true'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: ${{ matrix.workspace }}
+          key: windows-2025-${{ matrix.component }}
+          cache-bin: false
+
+      - name: Build ${{ matrix.component }} and stage the release files
+        if: steps.binaries.outputs.cache-hit != 'true'
+        env:
+          COMPONENT: ${{ matrix.component }}
+          FILES: ${{ matrix.files }}
+        run: |
+          .\windows\get-runtime.ps1
+          if ($env:COMPONENT -eq 'game') {
+            .\windows\player-build.ps1 -Step release-x64
+          } else {
+            .\windows\player-build.ps1 -Step helpers -Component $env:COMPONENT
+          }
+          foreach ($file in ($env:FILES.Trim() -split '\r?\n')) {
+            $target = Join-Path 'local/transfer' $file
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
+            Copy-Item -LiteralPath $file -Destination $target
+          }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: component-${{ matrix.component }}
+          path: local/transfer/
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 1
+
+  build:
+    name: Windows x64 downloads
+    needs: components
+    runs-on: windows-2025
+    timeout-minutes: 30
+    outputs:
+      app: ${{ steps.package.outputs.app }}
+      coop: ${{ steps.package.outputs.coop }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Check out the pinned game source
         run: |
           git config --global core.longpaths true
           git config --global core.autocrlf false
           .\windows\player-build.ps1 -Step source
 
-      # Restore before installing Rust or compiling anything. Only the two
-      # independently keyed native build groups may be reused between runs.
-      - name: Restore the x64 game library
-        id: game
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          key: game-v1-windows-2025-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('windows/player-build.ps1', 'windows/build-release.ps1', 'windows/env.ps1', 'windows/get-runtime.ps1', 'coop-locators.patch', 'coop-session.patch') }}
-          path: |
-            local/sb-play/game/target/x86_64-pc-windows-msvc/release/shieldbattery.dll
-            local/sb-play/game/dist/shieldbattery_64.dll
-            local/sb-play/game/dist/sb_init_64.dll
-            local/sb-play/game/dist/SB_INIT_BINARY_LICENSE.txt
-            local/sb-play/game/dist/ShieldBattery-LICENSE.txt
-            local/sb-play/game/dist/THIRD_PARTY_NOTICES.txt
-            local/sb-play/game/dist/fonts/NotoSansKR-Hangul.ttf
-            local/sb-play/game/dist/fonts/NotoSansSC-GB2312.ttf
-
-      - name: Restore the Rust desktop backend, relay and mission planner
-        id: helpers
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          key: helpers-v1-windows-2025-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('windows/build-helpers.ps1', 'windows/build-release.ps1', 'windows/env.ps1', 'windows/get-runtime.ps1', 'native/src/**', 'native/Cargo.*', 'native/about.*', 'evidence/identity.json', 'route/*.tsv', 'relay/src/**', 'relay/Cargo.*', 'relay/about.*', 'relay/build.rs', 'route/src/**', 'route/Cargo.*', 'route/build.rs', 'route/maps.tsv', 'route/events.tsv', 'route/bridge.tsv', '.cargo/**') }}
-          path: |
-            relay/target/x86_64-pc-windows-msvc/release/coop-loopback.exe
-            route/target/x86_64-pc-windows-msvc/release/sc1-coop-route.exe
-            local/RELAY-NOTICES.txt
-            native/target/x86_64-pc-windows-msvc/release/coop-desktop.exe
-            local/DESKTOP-NOTICES.txt
-
-      - name: Install the x64 Rust compiler
-        if: steps.game.outputs.cache-hit != 'true' || steps.helpers.outputs.cache-hit != 'true'
-        run: |
-          rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --no-self-update
-          if ($LASTEXITCODE) { throw 'Could not install the pinned Rust toolchain.' }
-          rustc --version
-
       - name: Verify runtime dependencies and compile the launcher
         run: .\windows\player-build.ps1 -Step launcher
-      - name: Compile the x64 release DLL and generate notices
-        if: steps.game.outputs.cache-hit != 'true'
-        run: .\windows\player-build.ps1 -Step release-x64
-      - name: Compile the desktop backend, relay and mission planner and generate notices
-        if: steps.helpers.outputs.cache-hit != 'true'
-        run: .\windows\player-build.ps1 -Step helpers
+
+      - name: Assemble the four components from this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: component-*
+          merge-multiple: true
+          path: .
+
       - name: Package the EXE and ZIP and test both extractions
         id: package
         run: |

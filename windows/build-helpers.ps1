@@ -1,4 +1,4 @@
-param([switch]$Offline)
+param([switch]$Offline, [ValidateSet('all','route','relay','native')][string]$Component = 'all')
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot\env.ps1"
 $env:CARGO_NET_OFFLINE = if ($Offline) { 'true' } else { 'false' }
@@ -9,6 +9,7 @@ $original = $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS
 try {
     $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS = '-C target-feature=+crt-static'
     foreach ($crate in 'route','relay','native') {
+        if ($Component -ne 'all' -and $Component -ne $crate) { continue }
         cargo build --locked --release --target x86_64-pc-windows-msvc --manifest-path "$coopRoot\$crate\Cargo.toml"
         if ($LASTEXITCODE) { throw "Could not build $crate" }
     }

@@ -1,7 +1,8 @@
 param([string]$ShieldBattery = "$PSScriptRoot\..\..\ShieldBattery-coop-dev",
       [switch]$Offline,
       [ValidateSet('all','helpers','release-x64')]
-      [string]$Step = 'all')
+      [string]$Step = 'all',
+      [ValidateSet('all','route','relay','native')][string]$Component = 'all')
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\env.ps1"
 $sb = (Resolve-Path -LiteralPath $ShieldBattery).Path
@@ -20,17 +21,16 @@ cargo about --version
 if ($LASTEXITCODE) { throw 'Run windows/get-runtime.ps1 before building for distribution.' }
 
 if ($Step -in 'all','helpers') {
-    & "$PSScriptRoot\build-helpers.ps1" -Offline:$Offline
-    Push-Location -LiteralPath "$coopRoot\relay"
-    try {
-        cargo about generate --locked --fail -o "$coopTools\RELAY-NOTICES.txt" about.hbs
-        if ($LASTEXITCODE) { throw 'Missing relay license notices' }
-    } finally { Pop-Location }
-    Push-Location -LiteralPath "$coopRoot\native"
-    try {
-        cargo about generate --locked --fail -o "$coopTools\DESKTOP-NOTICES.txt" about.hbs
-        if ($LASTEXITCODE) { throw 'Missing desktop license notices' }
-    } finally { Pop-Location }
+    & "$PSScriptRoot\build-helpers.ps1" -Offline:$Offline -Component $Component
+    foreach ($crate in 'relay','native') {
+        if ($Component -ne 'all' -and $Component -ne $crate) { continue }
+        $notice = if ($crate -eq 'relay') { 'RELAY-NOTICES.txt' } else { 'DESKTOP-NOTICES.txt' }
+        Push-Location -LiteralPath "$coopRoot\$crate"
+        try {
+            cargo about generate --locked --fail -o "$coopTools\$notice" about.hbs
+            if ($LASTEXITCODE) { throw "Missing $crate license notices" }
+        } finally { Pop-Location }
+    }
 }
 if ($Step -in 'all','release-x64') {
     $dist = New-Item -ItemType Directory -Path "$sb\game\dist" -Force

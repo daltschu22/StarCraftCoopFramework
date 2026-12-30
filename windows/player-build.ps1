@@ -3,7 +3,8 @@
 [CmdletBinding()]
 param([switch]$CheckOnly,
       [ValidateSet('all','source','launcher','helpers','release-x64','package')]
-      [string]$Step = 'all')
+      [string]$Step = 'all',
+      [ValidateSet('all','route','relay','native')][string]$Component = 'all')
 $ErrorActionPreference = 'Stop'
 $initialPath = $env:Path
 . "$PSScriptRoot\env.ps1"
@@ -91,7 +92,7 @@ try {
         if ($Step -eq 'launcher') { return }
     }
     if ($Step -ne 'package') {
-        & "$PSScriptRoot\build-release.ps1" -ShieldBattery $player -Step $Step
+        & "$PSScriptRoot\build-release.ps1" -ShieldBattery $player -Step $Step -Component $Component
         if ($Step -ne 'all') { return }
     }
     & "$runtime\node.exe" --no-warnings "$PSScriptRoot\package.mjs" release $player
