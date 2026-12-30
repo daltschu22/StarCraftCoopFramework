@@ -48,6 +48,7 @@ internal sealed partial class CampaignWindow : Form {
     readonly Dictionary<string,Font> type = new Dictionary<string,Font>();
     readonly Panel body;
     readonly Label status, edition;
+    readonly Button latestLog;
     Process worker;
     StreamWriter commands;
     bool closing;
@@ -74,7 +75,9 @@ internal sealed partial class CampaignWindow : Form {
         banner.Paint += PaintBanner;
         Caption(banner, "StarCraft Coop Framework", 92, 12, 409, 40, 26, Title, true);
         Caption(banner, "STARCRAFT   /   BROOD WAR", 94, 49, 370, 20, 13, Dim, true, true);
-        status = Caption(banner, "", 510, 27, 440, 32, 15, Accent, true, true);
+        latestLog = ActionButton(banner, "Open latest log", 552, 25, 170, 38, false, OpenConnectionLog);
+        latestLog.Visible = false;
+        status = Caption(banner, "", 730, 27, 220, 32, 15, Accent, true, true);
         status.TextAlign = ContentAlignment.MiddleRight;
         Box(canvas, 36, 87, 916, 1, Hairline);
         body = Box(canvas, 36, 109, 916, 481, Navy);
@@ -190,6 +193,8 @@ internal sealed partial class CampaignWindow : Form {
         status.ForeColor = name == "failure" ? Danger : Accent;
         AcceptButton = null;
         tips.RemoveAll();
+        latestLog.Visible = context != null && name != "failure";
+        if (latestLog.Visible) tips.SetToolTip(latestLog, "Open this PC’s connection and game startup history.");
         body.SuspendLayout();
         while (body.Controls.Count > 0) body.Controls[0].Dispose();
         body.Enabled = true;
@@ -208,6 +213,24 @@ internal sealed partial class CampaignWindow : Form {
             ActionButton(panel, "Cancel", 706, 389, 154, 44, false, LeaveRoom);
     }
 
+    string ConnectionLogPath() {
+        return Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA") ??
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            Yes(context, "preview") ? "StarCraft Co-op Preview" : "StarCraft Co-op", "connection.log");
+    }
+
+    void OpenConnectionLog() {
+        string log = ConnectionLogPath();
+        if (!File.Exists(log)) {
+            MessageBox.Show("No connection log is available yet.\r\n" + log, "Connection log");
+            return;
+        }
+        try {
+            Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "notepad.exe"),
+                "\"" + log + "\"") { UseShellExecute = false });
+        } catch { MessageBox.Show("Open this file in a text editor.\r\n" + log, "Connection log"); }
+    }
+
     void Failure(string detail) {
         Page("failure", "ATTENTION");
         var panel = Box(body, 0, 0, 916, 481, Surface);
@@ -217,16 +240,8 @@ internal sealed partial class CampaignWindow : Form {
         Caption(panel, "Existing campaigns can resume from the host’s saved mission.", 46, 299, 820, 46, 16, Gold);
         AcceptButton = ActionButton(panel, canReturn ? "Back to setup" : "Close", 48, 375, 208, 50, true,
             () => { if (canReturn) LeaveRoom(); else Close(); });
-        if (context != null) {
-            string log = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                Yes(context, "preview") ? "StarCraft Co-op Preview" : "StarCraft Co-op", "connection.log");
-            if (File.Exists(log)) ActionButton(panel, "Open connection log", 274, 375, 244, 50, false, () => {
-                try {
-                    Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "notepad.exe"),
-                        "\"" + log + "\"") { UseShellExecute = false });
-                } catch { MessageBox.Show("Open this file in a text editor.\r\n" + log, "Connection log"); }
-            });
-        }
+        if (context != null && File.Exists(ConnectionLogPath()))
+            ActionButton(panel, "Open connection log", 274, 375, 244, 50, false, OpenConnectionLog);
     }
 
     internal void StartLauncher() {

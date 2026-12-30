@@ -28,9 +28,9 @@ function consensus(id, attempt, reports, planner) {
 }
 
 export class Session {
-  constructor({ store, protocol, relay, planner, multiplayer, work, load, launch, emit, views = true }) {
+  constructor({ store, protocol, relay, planner, multiplayer, work, load, launch, emit, capture, views = true }) {
     ensure(validHash(multiplayer), 'Missing multiplayer compatibility information')
-    Object.assign(this, { store, protocol, relay, planner, multiplayer, work, load, launch, emit })
+    Object.assign(this, { store, protocol, relay, planner, multiplayer, work, load, launch, emit, capture })
     this.catalog = store.catalog ?? maps
     this.wantViews = views === true
     this.phase = 'new'
@@ -83,7 +83,10 @@ export class Session {
       if (this.phase === 'complete') {
         this.emit('departed', {})
         this.close()
-      } else this.fail(problem(code === 4000 ? reason.toString() : 'ROOM_CLOSED'), code === 4000)
+      } else {
+        const lost = this.phase === 'handshake' ? 'ROOM_LOST' : 'ROOM_CLOSED'
+        this.fail(problem(code === 4000 ? reason.toString() : lost), code === 4000)
+      }
     })
   }
 
@@ -100,7 +103,7 @@ export class Session {
   async receive(m) {
     if (m.type === 'hello' && this.role === 0 && this.phase === 'handshake') {
       if (m.version !== this.multiplayer) throw problem('VERSION')
-      ensure(uuid(m.installation) && m.installation !== this.store.identity, 'Use two separate player profiles')
+      if (!uuid(m.installation) || m.installation === this.store.identity) throw problem('PROFILE')
       this.guest = m.installation
       ensure(typeof m.views === 'boolean')
       this.views = this.wantViews && m.views
@@ -134,9 +137,10 @@ export class Session {
       return this.replaceBriefing(m.replacement, m.difficulty)
     }
     if (m.type === 'ready' && this.phase === 'briefing') {
-      ensure(!this.otherReady && m.difficulty === this.difficulty && m.brief === this.loaded.briefHash &&
-        m.map === this.loaded.digest && JSON.stringify(m.slots) === JSON.stringify(roles(this.id, this.catalog)),
-      'Different maps, difficulty, briefings or player slots')
+      if (this.otherReady || m.difficulty !== this.difficulty || m.brief !== this.loaded.briefHash ||
+          m.map !== this.loaded.digest || JSON.stringify(m.slots) !== JSON.stringify(roles(this.id, this.catalog))) {
+        throw problem('MAP_MISMATCH')
+      }
       this.otherReady = true
       return this.maybeStart()
     }
@@ -334,6 +338,7 @@ export class Session {
     this.link = null
     link?.close()
     if (this.folder) {
+      if (this.game) this.capture?.(this.folder)
       rmSync(this.folder, { recursive: true, force: true, maxRetries: 4 })
       this.folder = null
     }

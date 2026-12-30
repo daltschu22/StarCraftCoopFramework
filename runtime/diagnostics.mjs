@@ -1,6 +1,6 @@
 // Record only fixed event names and known causes. Raw game errors may contain
 // addresses, installation paths or relay credentials.
-import { appendFileSync, renameSync, statSync } from 'node:fs'
+import { appendFileSync, closeSync, fstatSync, openSync, readSync, renameSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
 const causes = {
@@ -28,6 +28,9 @@ const causes = {
   VERSION: 'Different co-op versions or campaign packs. Check that both players selected the same campaign and have matching CO-OP codes.',
   PLAYER_PAIR: 'This save belongs to another pair of players.',
   MAP_MISMATCH: 'Different maps, difficulty, briefings or player slots.',
+  PROFILE: 'Use two separate player profiles. Each PC needs its own local save folder.',
+  ROOM_LOST: 'The room closed during sign-in. Check the host’s APP and CO-OP codes, then create a fresh invitation.',
+  LOCAL_FILES: 'The other player could not load the selected mission. Run Check files on both PCs.',
 }
 
 export function problem(code) {
@@ -50,7 +53,51 @@ export function setupFailure(extra) {
   return problem('GAME_SETUP')
 }
 
-const events = new Set(['host', 'join', 'hosting', 'connected', 'checking', 'checked', 'loading',
+// The native log also contains settings, chat, paths and machine details.
+// Keep recognized milestones and the origin of errors without copying payloads.
+const gameSteps = [
+  [/^\[SESSION_START\]/, 'client initialized'],
+  [/^Found all necessary BW data/, 'game data found'],
+  [/^Netcode v2 turn hooks installed/, 'multiplayer initialized'],
+  [/^Connected to Shieldbattery app/, 'launcher connected'],
+  [/^Received netcode v2 setup/, 'relay configured'],
+  [/^Netcode v2 session established/, 'relay connected'],
+  [/^Waiting for the session-start directive/, 'waiting for players'],
+  [/^Game play task ended/, 'match ended'],
+  [/^Async thread end/, 'client stopped'],
+]
+
+function gameHistory(file) {
+  const fd = openSync(file, 'r')
+  const messages = []
+  try {
+    // Bound work even after a multi-hour game. Sample the start and end.
+    const chunk = Buffer.alloc(128 * 1024)
+    const size = fstatSync(fd).size
+    const offsets = [0]
+    if (size > chunk.length) offsets.push(Math.max(chunk.length, size - chunk.length))
+    for (const offset of offsets) {
+      const n = readSync(fd, chunk, 0, chunk.length, offset)
+      for (const line of chunk.toString('utf8', 0, n).split(/\r?\n/)) {
+        const parsed = /^\[(\d{4}-\d\d-\d\d)\]\[(\d\d:\d\d:\d\d\.\d{3})\]\[([^\]]{1,120}):(\d{1,6})\]\[(DEBUG|INFO|WARN|ERROR)\] (.*)$/.exec(line)
+        if (!parsed) continue
+        const [, day, time, source, number, level, text] = parsed
+        let event = gameSteps.find(([pattern]) => pattern.test(text))?.[1]
+        if (/^Failed to init game|^netcode v2 (?:dial .* failed|link failed)|graphics device was lost/i.test(text)) {
+          event = setupFailure(text).code
+        } else if (!event && level === 'ERROR') event = 'client error'
+        if (!event) continue
+        const module = /^(?:src[\\/])?(?:netcode_v2[\\/])?(game_state|app_socket|session|credentials|lib|mod)\.rs$/.exec(source)
+        const origin = module ? ' ' + module[1] + '.rs:' + number : ''
+        const os = /os error (\d{1,5})\b/i.exec(text)
+        messages.push(day + 'T' + time + 'Z game ' + event + origin + (os ? ' Windows ' + os[1] : ''))
+      }
+    }
+  } finally { closeSync(fd) }
+  return messages.slice(-40)
+}
+
+const events = new Set(['opened', 'host', 'join', 'hosting', 'connected', 'checking', 'checked', 'loading',
   'briefing', 'changing', 'difficulty', 'ready', 'relay', 'starting', 'process', 'gameSocket',
   'gameNetwork', 'gameStart', 'slots', 'playing', 'result', 'verifying', 'complete', 'departed',
   'leave', 'failure', 'closed'])
@@ -59,7 +106,7 @@ export function connectionLog(profile, version) {
   const file = join(profile, 'connection.log')
   const app = /^[a-f0-9]{64}$/.test(version) ? version.slice(0, 10) : 'unknown'
   let role = 'setup'
-  return (event, data = {}) => {
+  const log = (event, data = {}) => {
     if (!events.has(event)) return
     if (event === 'host' || event === 'join') role = event === 'host' ? 'host' : 'guest'
     let detail = ''
@@ -79,4 +126,11 @@ export function connectionLog(profile, version) {
     } catch { /* A locked log must never interrupt play. */ }
     if (event === 'leave') role = 'setup'
   }
+  log.capture = folder => {
+    try {
+      const lines = gameHistory(join(folder, 'logs', 'coop.0.log'))
+      if (lines.length) appendFileSync(file, lines.map(line => line.replace(' game ', ' ' + app + ' ' + role + ' game ')).join('\r\n') + '\r\n')
+    } catch { /* The game can fail before creating a native log. */ }
+  }
+  return log
 }

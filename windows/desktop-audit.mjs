@@ -237,7 +237,7 @@ async function connection() {
   await Promise.all(sides.map(side => side.close()))
   for (const side of sides) {
     const log = readFileSync(join(side.profile, 'connection.log'), 'utf8')
-    for (const marker of ['connected', 'loading BP01', 'gameNetwork', 'playing',
+    for (const marker of ['connected', 'loading BP01', 'gameNetwork', 'game relay connected', 'playing',
       side === host ? 'failure ROOM_CLOSED' : 'failure INVITE']) {
       assert.ok(log.includes(marker), 'Missing connection event ' + marker)
     }

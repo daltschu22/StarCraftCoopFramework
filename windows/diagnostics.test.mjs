@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -13,6 +13,14 @@ test('preserve startup causes, never user or network data', t => {
   log('join', { invite: secret })
   log('loading', { id: 'BP01' })
   log('gameSocket')
+  mkdirSync(join(folder, 'logs'))
+  const prefix = '[2026-12-29][22:02:55.005][src\\game_state.rs:944][ERROR] '
+  writeFileSync(join(folder, 'logs', 'coop.0.log'), [
+    prefix + 'Failed to init game: netcode v2 relay could not be dialed: os error 10060 ' + secret,
+    prefix + 'Netcode v2 session established',
+    prefix + secret, secret,
+  ].join('\r\n'))
+  log.capture(folder)
   log(secret)
   for (const [extra, code] of [
     ['netcode v2 relay could not be dialed: dial timed out', 'UDP_TIMEOUT'],
@@ -31,6 +39,8 @@ test('preserve startup causes, never user or network data', t => {
   const data = readFileSync(file, 'utf8')
   assert.doesNotMatch(data, /SC1C1|10\.0\.0\.1|secret/)
   assert.match(data, /guest loading BP01/)
+  assert.match(data, /guest game UDP_TIMEOUT game_state\.rs:944 Windows 10060/)
+  assert.match(data, /guest game relay connected/)
   assert.match(data, /failure UDP_TIMEOUT/)
   writeFileSync(file, 'a'.repeat(256 * 1024))
   log('closed')

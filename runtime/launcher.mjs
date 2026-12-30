@@ -138,6 +138,7 @@ async function main() {
   const work = join(profile, 'Sessions')
   mkdirSync(work, { recursive: true })
   const log = connectionLog(profile, version)
+  log('opened')
   const reference = new CampaignStore(profile)
   const config = join(profile, 'settings.json')
   let settings = {}
@@ -174,8 +175,8 @@ async function main() {
   async function act(input) {
     const { action, round } = input
     if (action === 'leave') {
-      log('leave')
       await release()
+      log('leave')
       home()
       return
     }
@@ -225,7 +226,7 @@ async function main() {
     if (Number.isInteger(input.height)) preferences.height = Math.max(480, Math.min(input.height - 128, 1000))
     const selection = { install, archive, preferences, multiplayer, store, work, emit: send }
     const options = custom ? customOptions(runtime, selection, custom.pack) : sessionOptions(runtime, selection)
-    room = new Session(options)
+    room = new Session({ ...options, capture: log.capture })
     if (action === 'host') await room.host(input.ip, input)
     else await room.join(input.invite)
   }
@@ -243,9 +244,9 @@ async function main() {
   })
   ui.once('close', async () => {
     closing = true
-    log('closed')
     await sequence
     await release()
+    log('closed')
     custom?.close()
     reference.close()
   })

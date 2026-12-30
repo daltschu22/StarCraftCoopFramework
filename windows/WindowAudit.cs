@@ -54,6 +54,11 @@ static partial class WindowAudit {
                     Func<string, Button> button = text => All(view).OfType<Button>().FirstOrDefault(b => b.Text == text);
                     Func<string, TextBox> box = name => All(view).OfType<TextBox>().First(b => b.AccessibleName == name);
                     WaitFor(() => button("Check files") != null, "home");
+                    var log = button("Open latest log");
+                    if (log == null || !log.Visible || !log.Enabled) throw new Exception("Missing home log button");
+                    var logFile = (string)type.GetMethod("ConnectionLogPath", flags).Invoke(view, null);
+                    if (!File.Exists(logFile) || !File.ReadAllText(logFile).Contains("setup opened"))
+                        throw new Exception("Missing startup log");
                     // Match the exact location even when another ZIP exists elsewhere.
                     var foundGame = type.GetField("install", flags);
                     var foundPack = type.GetField("archive", flags);
@@ -85,6 +90,7 @@ static partial class WindowAudit {
                     box("Campaign ZIP or folder").Text = profile;
                     button("Check files").PerformClick();
                     WaitFor(() => button("Back to setup") != null, "bad ZIP");
+                    if (!button("Open connection log").Visible) throw new Exception("Missing failure log button");
                     button("Back to setup").PerformClick();
                     WaitFor(() => button("Check files") != null, "return");
                     box("Campaign ZIP or folder").Text = Directory.Exists(args[0]) ?
