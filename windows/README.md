@@ -80,7 +80,9 @@ For a draft release, select **main** and enter a new **version** such as `v1.2.0
 
 Pushing a version tag directly still builds a draft. Use one method per version. Only the draft job can write to Releases. The Windows job has read-only repository access. Add player-facing Markdown in **changes** for the release highlights. Each draft contains `StarCraftCoopLauncher.exe`, `StarCraftCoopLauncher.zip`, `StarCraftCoopMapKit.zip` and `Checksums.txt`. Download all four into a clean directory for `.\windows\prepare-downloads.ps1 -Directory PATH`. The workflow leaves publication to the maintainer.
 
-After source checkout, the workflow looks for separate caches of the x64 game library and the Rust desktop backend, relay and mission planner. The keys include the Rust toolchain, build scripts and each component's inputs. A launcher change can reuse both. A game patch rebuilds the library. A backend, route or relay change rebuilds the helpers. Every run verifies dependencies, compiles the launcher and map tool, creates fresh downloads and checks the extractions and checksums.
+Four Windows jobs build the game library, desktop backend, relay and mission planner in parallel. Each job restores its own release files when the toolchain, build scripts and component inputs match. Otherwise it restores Cargo dependencies and rebuilds that component. A game patch rebuilds the library. Relay changes only rebuild the relay. Route changes rebuild the planner and the desktop backend that uses it.
+
+The packaging job collects the four components from the same run, verifies dependencies, recompiles the launcher and map tools, then checks the EXE, ZIP, kit and checksums. The temporary component artifacts expire after one day. Use the two 14-day artifacts above for testing. To measure reuse, run twice on the same branch with a blank version and check that all four compilation steps were skipped on the second run.
 
 When editing ShieldBattery game code, run `.\windows\build.ps1 -FullChecks` with the development prerequisites below. This runs the upstream Rust checks and builds both debug targets for local gameplay testing.
 
