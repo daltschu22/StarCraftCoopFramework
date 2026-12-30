@@ -7,6 +7,10 @@ on:
         description: Optional new tag for a draft release from main (e.g. v1.2.3). Leave blank for artifacts only.
         required: false
         type: string
+      changes:
+        description: Optional player-facing release highlights in Markdown.
+        required: false
+        type: string
   push:
     tags: ['v[0-9]*']
 
@@ -148,6 +152,7 @@ jobs:
 
       - name: Verify the transferred files and create the draft
         env:
+          CHANGES: ${{ inputs.changes }}
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.version || github.ref_name }}
         working-directory: downloads
@@ -156,18 +161,43 @@ jobs:
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]] || { echo "Expected a version tag such as v1.2.0 or v1.2.0-rc.1"; exit 1; }
           sha256sum --strict --check Campaign-Coop-*-SHA256.txt Coop-Map-Kit-SHA256.txt
           exe=(Campaign-Coop-*.exe)
+          zip=(Campaign-Coop-*.zip)
           [[ ${#exe[@]} == 1 && -f "${exe[0]}" ]] || { echo 'Expected one player EXE'; exit 1; }
+          [[ "${#zip[@]}" == 1 && -f "${zip[0]}" ]] || { echo 'Expected one player ZIP'; exit 1; }
+          # Keep build identifiers in the manifests. Stable public names
+          # allow direct latest/download links across releases.
+          cp "${exe[0]}" StarCraftCoopLauncher.exe
+          cp "${zip[0]}" StarCraftCoopLauncher.zip
+          cp Coop-Map-Kit.zip StarCraftCoopMapKit.zip
+          sha256sum StarCraftCoopLauncher.exe StarCraftCoopLauncher.zip StarCraftCoopMapKit.zip > Checksums.txt
           base="https://github.com/$GITHUB_REPOSITORY"
           download="$base/releases/download/$TAG"
+          if [[ -z "$CHANGES" ]]; then CHANGES="[View the changes in this build]($base/commits/$TAG)."; fi
           notes=$(cat <<EOF
-          **[Download the launcher EXE]($download/${exe[0]})** on both 64-bit Windows PCs. Install StarCraft through Battle.net and close the game. Connect to the same private network or VPN.
+          **Both players should [download StarCraftCoopLauncher.exe]($download/StarCraftCoopLauncher.exe).** Close the old launcher and run the new EXE on both PCs. Keep your map files and use the same Windows accounts to resume your saves.
 
-          - **Custom maps** → **Open file…** or **Open folder…** for your own map or campaign.
-          - **StarCraft campaigns** → **Choose map ZIP…** for the six community campaigns. Keep the [ModDB ZIP](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update) intact. One pack covers Regular and Easy.
+          ### What changed
 
-          Click **Check files** on each PC. The host chooses the mission and difficulty, opens the room and shares the invitation privately. StarCraft starts when both players click **Ready to play**.
+          $CHANGES
 
-          The player ZIP is an alternative to the EXE. The [map kit]($download/Coop-Map-Kit.zip) is optional for authors. [Player guide]($base/blob/$GITHUB_SHA/PLAY.md) · [Build a campaign]($base/blob/$GITHUB_SHA/custom/AGENTS.md#build-a-custom-campaign)
+          ### Play together
+
+          1. Install StarCraft through Battle.net on both 64-bit Windows PCs. Close the game and connect to the same private LAN or VPN.
+          2. Choose the same maps on both PCs and click **Check files**.
+             - **Custom maps** → **Open file…** or **Open folder…**. Compare the pack codes.
+             - **StarCraft campaigns** → **Choose map ZIP…**. Select [the ModDB pack](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update) without extracting it. One pack covers both difficulties.
+          3. The host chooses a mission, difficulty and network, then clicks **Open private room**. Use **Copy invitation** and share it privately.
+          4. Your friend selects **Join a friend**, pastes the code and clicks **Join private room**. After the connection check and briefing, both players click **Ready to play**.
+
+          ### Optional downloads
+
+          - **StarCraftCoopLauncher.zip** contains the same launcher in a folder. Players only need one launcher download.
+          - [StarCraftCoopMapKit.zip]($download/StarCraftCoopMapKit.zip) is for authors. Start with the [two-mission example]($base/blob/$TAG/custom/AGENTS.md#build-a-custom-campaign).
+          - **Checksums.txt** lists the SHA-256 checksums for all three downloads.
+
+          The launcher is unsigned. [Setup and troubleshooting]($base/blob/$TAG/PLAY.md)
+
+          Thanks to **R4Z0R84, TyrZ and Radio_Free_Zerg** for adapting six campaigns for two commanders, and to **TheHuntress and Smackstar** for the balance work that helped shape Easy.
           EOF
           )
           # Build on main so future versions can restore the native caches.
@@ -180,5 +210,4 @@ jobs:
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
             --title "StarCraft Coop Framework $TAG" \
             --notes "$notes" \
-            Campaign-Coop-*.exe Campaign-Coop-*.zip Campaign-Coop-*-SHA256.txt \
-            Coop-Map-Kit.zip Coop-Map-Kit-SHA256.txt
+            StarCraftCoopLauncher.exe StarCraftCoopLauncher.zip StarCraftCoopMapKit.zip Checksums.txt

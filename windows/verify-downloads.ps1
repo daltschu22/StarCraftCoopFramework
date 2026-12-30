@@ -4,6 +4,22 @@
 param([Parameter(Mandatory)][string]$Directory)
 $ErrorActionPreference = 'Stop'
 $all = @(Get-ChildItem -LiteralPath $Directory -Force)
+if ($all.Name -ccontains 'Checksums.txt') {
+    $names = @('StarCraftCoopLauncher.exe', 'StarCraftCoopLauncher.zip', 'StarCraftCoopMapKit.zip')
+    if ($all.Count -ne 4 -or (Compare-Object ($names + 'Checksums.txt') $all.Name -CaseSensitive) -or
+        ($all | Where-Object { $_.PSIsContainer -or ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) })) {
+        throw 'Expected the three public downloads and Checksums.txt.'
+    }
+    $lines = @(Get-Content -LiteralPath (Join-Path $Directory 'Checksums.txt') -Encoding ASCII)
+    if ($lines.Count -ne 3) { throw 'Expected three SHA-256 checksums.' }
+    for ($i = 0; $i -lt $names.Count; $i++) {
+        $name = $names[$i]
+        $hash = (Get-FileHash -LiteralPath (Join-Path $Directory $name) -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($lines[$i] -cne "$hash  $name") { throw "Different checksum for $name." }
+    }
+    $lines
+    return
+}
 $lists = @($all | Where-Object Name -CMatch '^Campaign-Coop-[0-9]+-[a-f0-9]{10}-SHA256\.txt$')
 if ($lists.Count -ne 1 -or $all.Count -ne 3 -or
     ($all | Where-Object { $_.PSIsContainer -or ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) })) {

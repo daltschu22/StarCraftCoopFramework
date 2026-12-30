@@ -24,7 +24,7 @@ For these six campaigns, both players need [StarCraft Cooperative Campaign v1.2.
 
 - **StarCraft wasn't found.** Click **Browse…** and select the StarCraft folder that contains `x86_64`. A common location is `C:\Program Files (x86)\StarCraft`.
 - **The maps are already installed.** Select **StarCraft campaigns** if a custom campaign is open. Click **Installed maps…** and select the parent folder containing both `CoopCampaign` and `CoopCampaignbw`. You can skip the map ZIP if the files match.
-- **You downloaded the launcher ZIP.** Use **Extract All** on the `Campaign-Coop-<build>.zip` file from [GitHub Releases](https://github.com/daltschu22/StarCraftCoopFramework/releases/latest). Keep the extracted files together. Open `Campaign Co-op.exe` in the extracted folder.
+- **You downloaded the launcher ZIP.** Use **Extract All** on `StarCraftCoopLauncher.zip` from [GitHub Releases](https://github.com/daltschu22/StarCraftCoopFramework/releases/latest). Keep the extracted files together. Open `Campaign Co-op.exe` in the extracted folder.
 
 After changing a path, choose **Check files** again.
 

@@ -9,9 +9,10 @@ $dir = (Resolve-Path -LiteralPath $Directory).Path
 $root = Split-Path -Parent $PSScriptRoot
 $local = (New-Item -ItemType Directory -Path "$root\local" -Force).FullName
 $stage = (New-Item -ItemType Directory -Path (Join-Path $local ('build-release-' + [guid]::NewGuid().ToString('N')))).FullName
-$zip = Get-ChildItem -LiteralPath $dir -Filter '*.zip' -File
+$public = Test-Path -LiteralPath (Join-Path $dir 'Checksums.txt')
+$zip = Get-ChildItem -LiteralPath $dir -Filter '*.zip' -File | Where-Object Name -CNE 'StarCraftCoopMapKit.zip'
 $exe = Get-ChildItem -LiteralPath $dir -Filter '*.exe' -File
-$checksums = Get-ChildItem -LiteralPath $dir -Filter '*-SHA256.txt' -File
+$checksums = Get-ChildItem -LiteralPath $dir -Filter '*.txt' -File
 function Get-CoopHash([string]$File) {
     (Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash.ToLowerInvariant()
 }
@@ -23,8 +24,8 @@ foreach ($copy in $left,$right) {
 }
 $manifest = Join-Path $left 'build.json'
 $version = Get-CoopHash $manifest
-if ($zip.BaseName -cne "Campaign-Coop-13515-$($version.Substring(0,10))" -or
-    $exe.BaseName -cne "$($zip.BaseName)-$((Get-CoopHash "$root\runtime\Portable.cs").Substring(0,8))") {
+if (!$public -and ($zip.BaseName -cne "Campaign-Coop-13515-$($version.Substring(0,10))" -or
+    $exe.BaseName -cne "$($zip.BaseName)-$((Get-CoopHash "$root\runtime\Portable.cs").Substring(0,8))")) {
     throw 'Check out the matching launcher source and verify the download names.'
 }
 $files = (Get-Content -Raw -LiteralPath $manifest -Encoding UTF8 | ConvertFrom-Json).PSObject.Properties
@@ -64,12 +65,15 @@ $pkg = [ordered]@{
     portable = $exe.FullName; portableSha256 = Get-CoopHash $exe.FullName; portableBytes = $exe.Length
     checksums = $checksums.FullName; installed = $installed
 }
+if ($public) { $KitDirectory = $dir }
 if ($KitDirectory) {
     $kitDir = (Resolve-Path -LiteralPath $KitDirectory).Path
-    $archive = Join-Path $kitDir 'Coop-Map-Kit.zip'
+    $archive = Join-Path $kitDir $(if ($public) { 'StarCraftCoopMapKit.zip' } else { 'Coop-Map-Kit.zip' })
     $hash = Get-CoopHash $archive
-    $listed = Get-Content -LiteralPath "$kitDir\Coop-Map-Kit-SHA256.txt" -Raw -Encoding ASCII
-    if ($listed.TrimEnd() -cne "$hash  Coop-Map-Kit.zip") { throw 'Incorrect authoring kit checksum.' }
+    if (!$public) {
+        $listed = Get-Content -LiteralPath "$kitDir\Coop-Map-Kit-SHA256.txt" -Raw -Encoding ASCII
+        if ($listed.TrimEnd() -cne "$hash  Coop-Map-Kit.zip") { throw 'Incorrect authoring kit checksum.' }
+    }
     $kit = Join-Path $stage 'Map Kit'
     [IO.Compression.ZipFile]::ExtractToDirectory($archive, $kit)
     $compiled = @('bin/coop-inspect.exe','bin/coop-edit-copy.exe','coop-pack.exe')
