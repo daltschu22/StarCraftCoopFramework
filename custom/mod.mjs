@@ -4,6 +4,7 @@ import { closeSync, constants, copyFileSync, lstatSync, mkdirSync, mkdtempSync, 
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { readRules } from './rules.mjs'
+import { clientRequirement } from './client.mjs'
 
 const mib = 1024 * 1024
 const assetType = /\.(anim|bin|cv5|dat|dds|fol|grp|json|lo[dfgosu]|ogg|pcx|png|tbl|vf4|vr4|vx4ex|wav|webm|wpe)$/i
@@ -29,6 +30,12 @@ export function starter(title, hash, entry, solo = false) {
 export function readMod(data) {
   const { format, id, version, gameBuild, mode, players, entry, title, assets = false, hd = false } = data ?? {}
   const mod = { format, id, version, gameBuild, mode, players, entry, title, assets, hd, rules: readRules(data?.rules) }
+  if (data?.client !== undefined) {
+    mod.client = clientRequirement(data.client)
+    if (mod.client.api === 'directory-v1' && (mode !== 'coop' || assets !== true)) {
+      throw Error('Directory clients require a co-op mod with assets.')
+    }
+  }
   if (format !== 1 || Object.keys(data).some(k => !Object.hasOwn(mod, k))) throw Error('Unknown mod format or field.')
   if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9.-]{0,62}$/.test(id) ||
       typeof version !== 'string' || !/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(version)) {
@@ -127,4 +134,14 @@ export function snapshotAssets(assets, parent = tmpdir()) {
     } finally { closeSync(fd) }
     return { path, sha256: assets.sha256, dispose }
   } catch (error) { dispose(); throw error }
+}
+
+// Older campaign clients read a directory. Give them a fresh, checked
+// copy containing only declared data. Never expose the source tree.
+export function stageDirectory(assets, parent) {
+  const dir = mkdtempSync(join(parent, 'sc-mod-'))
+  exportAssets(assets, dir)
+  const directory = join(dir, 'assets')
+  if (scanAssets(directory).sha256 !== assets.sha256) throw Error('Mod assets changed. Reopen the mod.')
+  return { directory, sha256: assets.sha256 }
 }

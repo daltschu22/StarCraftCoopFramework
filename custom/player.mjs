@@ -1,9 +1,11 @@
-import { join } from 'node:path'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { NativeStore, setup } from '../runtime/native.mjs'
 import { sha256 } from '../runtime/mission.mjs'
 import { play } from '../runtime/game.mjs'
 import { openPack, stageCustom } from './pack.mjs'
-import { snapshotAssets } from './mod.mjs'
+import { inspectClient } from './client.mjs'
+import { scanAssets, snapshotAssets, stageDirectory } from './mod.mjs'
 
 // Inputs are local data only. A map cannot supply a program, remote path,
 // JS plugin, executable argument or a next mission outside this catalog.
@@ -32,7 +34,7 @@ export function customDecision(catalog, id, attempt, reports) {
 export function openCampaign(input, runtime, profile) {
   const pack = openPack(input, runtime.reader, runtime.inspector)
   try {
-    if (pack.assets && !runtime.assetsSupported) throw Error('This game client cannot load mod assets. Use a mod-capable player build.')
+    if (pack.assets && !pack.mod?.client && !runtime.assetsSupported) throw Error('This game client cannot load mod assets. Use a mod-capable player build.')
     const store = pack.mod?.mode === 'solo' ? null : new NativeStore(runtime.desktop, join(profile, 'Custom', pack.digest), pack.maps)
     return {
       pack, store,
@@ -47,19 +49,56 @@ export function campaignCode(build, pack) {
   return sha256(JSON.stringify(['custom-1', build, pack.digest]))
 }
 
-export function customOptions(runtime, { install, preferences, multiplayer, store, work, emit }, pack) {
-  const { protocol, client, dllPath, relay, desktop } = runtime
+// Approval lives only in the local launcher for this selection. Neither a
+// remote player nor an author can put an approval or a file path in a pack.
+export function approveClient(pack, digest, file) {
+  const required = pack.mod?.client
+  if (!required || digest !== pack.digest) throw Error('Reopen the mod before choosing its client.')
+  const { client, bytes } = inspectClient(file)
+  if (required.sha256 !== client.sha256 || required.api !== client.api) {
+    throw Error('Client mismatch. Choose the exact build requested by this mod.')
+  }
+  return { digest, bytes }
+}
+
+export function checkClient(pack, approval) {
+  if (pack.mod?.client && (approval?.digest !== pack.digest || sha256(approval.bytes) !== pack.mod.client.sha256)) {
+    throw Error('Choose and approve the required game client before starting this mod.')
+  }
+}
+
+function stageClient(runtime, pack, approval, folder) {
+  if (!pack.mod?.client) return runtime.dllPath
+  checkClient(pack, approval)
+  const dir = mkdtempSync(join(folder, 'client-'))
+  const path = join(dir, 'shieldbattery_64.dll')
+  mkdirSync(join(dir, 'fonts'))
+  for (const name of ['sb_init_64.dll', 'fonts/NotoSansKR-Hangul.ttf', 'fonts/NotoSansSC-GB2312.ttf']) {
+    const bytes = readFileSync(join(dirname(runtime.dllPath), name))
+    if (sha256(bytes) !== runtime.manifest['bin/' + name]) throw Error('Damaged game support files. Extract the launcher again.')
+    writeFileSync(join(dir, name), bytes, { flag: 'wx' })
+  }
+  writeFileSync(path, approval.bytes, { flag: 'wx' })
+  if (sha256(readFileSync(path)) !== pack.mod.client.sha256) throw Error('Staged game client changed.')
+  return path
+}
+
+export function customOptions(runtime, { install, preferences, multiplayer, store, work, emit, approval }, pack) {
+  const { protocol, client, relay, desktop } = runtime
   const catalog = pack.maps
   const solo = pack.mod?.mode === 'solo'
-  let assets
+  const directory = pack.mod?.client?.api === 'directory-v1'
+  let assets, mission
   return {
     store, protocol, relay, work, emit, views: false, multiplayer: campaignCode(multiplayer, pack),
     planner: (id, attempt, reports) => customDecision(catalog, id, attempt, reports),
     load(id, folder, views, difficulty) {
+      checkClient(pack, approval)
       const variant = stageCustom(catalog.get(id), folder, difficulty)
-      if (pack.assets && assets?.folder !== folder) {
-        assets = { ...snapshotAssets(pack.assets, folder), folder }
+      if (pack.assets && mission !== folder) {
+        assets = directory ? stageDirectory(pack.assets, folder) : snapshotAssets(pack.assets, folder)
       }
+      mission = folder
       return variant
     },
     launch({ id, game, seed, loaded, ...args }) {
@@ -68,6 +107,8 @@ export function customOptions(runtime, { install, preferences, multiplayer, stor
       if (variant.playHash !== loaded.digest || (pack.assets && !assets)) throw Error('Mission changed before launch.')
       const config = setup(desktop, id, loaded, game, seed, map, solo)
       const custom = { catalog, records: variant.records }
+      if (directory && scanAssets(assets.directory).sha256 !== assets.sha256) throw Error('Staged client assets changed.')
+      const dllPath = stageClient(runtime, pack, approval, mission)
       return play({ ...args, client, protocol, dllPath, install, setup: config, custom, desktop, assets, solo,
         preferences: { ...preferences, hd: pack.mod?.hd } })
     },

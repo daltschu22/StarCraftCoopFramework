@@ -57,9 +57,10 @@ export function summarize(id, rows, result, samples, custom, desktop) {
 
 function configure(send, role, setup, credentials, folder, preferences, assets) {
   const { muted = false, width = 1280, height = 800, x = 40, y = 40 } = preferences
+  const hd = assets?.directory ? preferences.hd : preferences.hd || undefined
   const settingsFilePath = join(folder, 'settings.json')
   writeFileSync(settingsFilePath, JSON.stringify({
-    WindowMode: 0, MusicEnabled: !muted, SfxEnabled: !muted, HDPreferences: preferences.hd || undefined,
+    WindowMode: 0, MusicEnabled: !muted, SfxEnabled: !muted, HDPreferences: hd,
     FPSLimitEnabled: true, FPSLimit: muted ? 30 : 90, SoundInBackground: false,
   }))
   send('localUser', users[role])
@@ -67,9 +68,11 @@ function configure(send, role, setup, credentials, folder, preferences, assets) 
   send('serverConfig', { serverUrl: 'http://127.0.0.1:1' })
   send('settings', {
     local: { gameWinX: x, gameWinY: y, gameWinWidth: width, gameWinHeight: height,
-      scenarioAssets: assets && { path: assets.path, sha256: assets.sha256 } },
+      scenarioAssets: assets?.path && { path: assets.path, sha256: assets.sha256 } },
     scr: { displayMode: 0, musicOn: !muted, soundOn: !muted, selectedSkin: 'default',
-      hdGraphicsOn: preferences.hd || undefined, showBonusSkins: false, fpsLimitOn: true, fpsLimit: muted ? 30 : 90 },
+      unitPortraits: assets?.directory && preferences.hd ? 2 : undefined,
+      hdGraphicsOn: hd,
+      showBonusSkins: false, fpsLimitOn: true, fpsLimit: muted ? 30 : 90 },
     settingsFilePath, language: 'en',
   })
   if (credentials) send('netcodeV2Setup', credentials)
@@ -82,8 +85,8 @@ async function slowExit(exit, ms) {
 
 // Each worker starts one process at a time. Only that child should inherit
 // its slot selection and background preference, including on startup errors.
-async function launchGame(client, args, slots, background) {
-  const values = { SB_COOP_SLOTS: slots?.join(','), SB_COOP_PROBE_ONLY: undefined,
+async function launchGame(client, args, slots, background, directory) {
+  const values = { SB_COOP_ASSETS: directory, SB_COOP_SLOTS: slots?.join(','), SB_COOP_PROBE_ONLY: undefined,
     SB_COOP_PROBE: undefined, SB_GAME_BACKGROUND: background ? '1' : undefined }
   const previous = {}
   const assign = (key, value) => {
@@ -117,7 +120,9 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
   const done = Promise.withResolvers()
   let ws, game, exit, result, report, timer, crashCheck, error, objectives
   let connected = false, mapped = false, started = false, playing = false, finished = false
-  let assetsReady = !assets
+  // Directory clients predate the snapshot handshake. Their files are
+  // checked locally. Never report a game-side snapshot confirmation here.
+  let assetsReady = !assets || !!assets.directory
   function send(command, payload) {
     if (ws?.readyState === 1) ws.send(JSON.stringify({ command, payload }))
   }
@@ -158,9 +163,11 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
     } else if (command === '/game/coop') {
       const [kind, value] = payload
       if (kind === 'ASSETS') {
-        if (!assets || value !== assets.sha256) throw problem('MOD_ASSETS')
+        if (!assets?.path || value !== assets.sha256) throw problem('MOD_ASSETS')
         assetsReady = true
         notify('assets', {})
+      } else if (kind === 'DATA' && assets?.directory) {
+        notify('clientData', {})
       } else if (solo) return
       else if (kind === 'ROSTER') {
         const [index, players] = JSON.parse(value)
@@ -224,7 +231,7 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
     timer = setTimeout(() => stop(problem('GAME_TIMEOUT')), 120000)
     game = await launchGame(client, { appPath, dllPath, currentDir: install, dllFunc: 'OnInject',
       args: '"' + appPath + '" ' + token + ' ' + server.address().port + ' "' + folder + '" -launch -log-name=coop',
-      logCallback: () => {} }, solo ? undefined : expected, preferences.background)
+      logCallback: () => {} }, solo ? undefined : expected, preferences.background, assets?.directory)
     notify('process', {})
     exit = client.waitForExit(game).then(code => {
       if (!finished) stop(problem('GAME_EXIT'))

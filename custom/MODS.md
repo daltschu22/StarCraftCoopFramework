@@ -82,7 +82,34 @@ The launcher prepares one snapshot per mission. The game verifies its hash befor
 - Allowed suffixes are `.anim`, `.bin`, `.cv5`, `.dat`, `.dds`, `.fol`, `.grp`, `.json`, `.lod`, `.lof`, `.log`, `.loo`, `.los`, `.lou`, `.ogg`, `.pcx`, `.png`, `.tbl`, `.vf4`, `.vr4`, `.vx4ex`, `.wav`, `.webm` and `.wpe`. Here `.log` is a game sprite offset file. Keep personal logs out of your project.
 - Use ASCII letters, numbers, underscores, periods, spaces and hyphens for asset names. Use ordinary files, no links, and unique paths ignoring case. Asset paths below `assets/` can be up to 213 characters. Short paths also help on Windows.
 - Up to 4,096 nonempty asset files, 128 MiB per asset, 64 MiB per map, 256 KiB per manifest and 1 GiB total expanded data. Leave room for paths and snapshot headers. ZIPs must have the manifests at their root. Use the kit to build them.
-- Only load trusted content. The kit checks file names, limits, hashes and supported fields. It cannot certify arbitrary game data as safe or ensure the engine requests each file. A custom DLL, plugin, executable, EUD map or script entry point cannot be supplied as part of a mod. A separate client's compiled rules and custom interfaces require their own source work.
+- Only load trusted content. The kit checks names, limits, hashes and fields. It cannot certify game data as safe or ensure the engine requests each file. Packs cannot supply a DLL, executable, EUD map or script entry point.
+
+## Require a separate game client
+
+Use the v0.3.0 or newer Map Kit for `coop-pack client` and the same launcher release on both PCs. The v0.2.0 launcher can only open data-only mods. Keep using a data-only project unless gameplay or an interface actually depends on custom native code.
+
+For a trusted framework-compatible x64 ShieldBattery build, specify its exact API and SHA-256. Start with a copy that already has a `mod.json`. Use `init` first if migrating an older project. These commands run in PowerShell 7 from the Map Kit.
+
+```powershell
+$project = 'C:\Maps\Signal'
+$dll = 'C:\TrustedBuild\shieldbattery_64.dll'
+$result = & .\coop-pack.exe client $dll | ConvertFrom-Json
+if ($LASTEXITCODE -or !$result.ok) { throw $result.error }
+$manifest = Join-Path $project 'mod.json'
+$mod = Get-Content -LiteralPath $manifest -Raw -Encoding UTF8 | ConvertFrom-Json
+$mod | Add-Member -Force NoteProperty client $result.client
+$mod | ConvertTo-Json -Depth 32 | Set-Content -LiteralPath $manifest -Encoding utf8NoBOM
+.\coop-pack.exe check $project
+```
+
+The command reads the binary without running it. It screens for a compatible format. It cannot prove safety or gameplay compatibility. `client` accepts only `api` and `sha256`. No path, URL, argument, approval flag or executable belongs in the project. The full hash identifies the required build and changes the pack, CO-OP and custom-save identities. Send the verified data pack and the exact trusted game client separately. A rebuilt launcher is unnecessary.
+
+| API | Compatibility |
+| --- | --- |
+| `snapshot-v1` | Current framework clients. Solo or co-op. The game must acknowledge the exact SHA-256 of any asset snapshot. Use the normal asset report. |
+| `directory-v1` | Older co-op clients using `SB_COOP_ASSETS` and `SC1_COOP_DATA`. Requires assets. The launcher verifies a disposable copy. These clients do not acknowledge the snapshot or support the normal asset report. Confirm the actual game behavior separately. |
+
+Each player opens the project, chooses **Choose game client…** and selects the DLL from a separately trusted source. Check the full SHA-256 with the author. Approval allows native code to run with the player's Windows permissions. A matching checksum alone cannot establish trust. Decline unfamiliar clients. Approval lasts for the current selection, including retries. **Mod details → Forget client**, reloading, changing projects or closing the launcher clears it. The original launcher files stay intact. Never replace files in its `bin/` directory.
 
 ## Test and share
 

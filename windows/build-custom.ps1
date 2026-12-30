@@ -45,7 +45,7 @@ function Export-CoopDirectory([string]$Source,[string]$Name) {
     $info[$Name] = $zip
     $info["$Name-SHA256"] = (Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant()
 }
-$toolFiles = @('custom/cli.mjs','custom/pack.mjs','custom/scenario.mjs','custom/mod.mjs','custom/rules.mjs','custom/author.mjs')
+$toolFiles = @('custom/cli.mjs','custom/pack.mjs','custom/scenario.mjs','custom/mod.mjs','custom/client.mjs','custom/rules.mjs','custom/author.mjs')
 if ($standalone) {
     foreach ($dir in @('bin','licenses','lib\broodmap\pkg')) {
         $null = New-Item -ItemType Directory -Force -Path "$kit\$dir"
@@ -83,7 +83,7 @@ if (!$KitOnly) {
     & $compiler /nologo /optimize+ /platform:x64 /codepage:65001 /warnaserror+ /reference:System.IO.Compression.dll,System.Web.Extensions.dll "/out:$app\bin\coop-map.exe" "$root\runtime\MapTool.cs" "$root\runtime\Difficulty.cs"
     if ($LASTEXITCODE) {throw 'Reference map helper build failed'}
     foreach ($name in @('runtime/mission.mjs','runtime/checkpoint.mjs','runtime/session.mjs','runtime/game.mjs','runtime/native.mjs',
-        'runtime/launcher.mjs','runtime/room.mjs','runtime/diagnostics.mjs','runtime/network.mjs','windows/results.mjs','custom/pack.mjs','custom/scenario.mjs','custom/mod.mjs','custom/rules.mjs','custom/player.mjs')) {
+        'runtime/launcher.mjs','runtime/room.mjs','runtime/diagnostics.mjs','runtime/network.mjs','windows/results.mjs','custom/pack.mjs','custom/scenario.mjs','custom/mod.mjs','custom/client.mjs','custom/rules.mjs','custom/player.mjs')) {
         Copy-CoopPart $root $name $app
     }
     Copy-Item -LiteralPath "$kit\bin\coop-inspect.exe" -Destination "$app\bin"

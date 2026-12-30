@@ -6,11 +6,11 @@ Start with [HANDOFF.md](HANDOFF.md) for architecture, [PLAY.md](PLAY.md) for the
 
 ## Prepare a mod folder for sharing
 
-For an existing project, follow [the agent checklist](custom/AGENTS.md#share-an-existing-mod-folder) and [the mod guide](custom/MODS.md). Work on copies and keep the original folder intact.
+For an existing project, follow [the agent checklist](custom/AGENTS.md#share-an-existing-mod-folder) and [the mod guide](custom/MODS.md). Work on copies and keep the original folder intact. For projects that depend on a [separate client](custom/MODS.md#require-a-separate-game-client), preserve the client requirement, keep the binary separate and let each player approve it. See [the Rust example](custom/extensions/README.md) for new gameplay and overlays.
 
 1. For a project with sibling `campaign/` and `assets/`, copy those two folders and the optional `assets.json` checksum list into a clean directory. Select the parent folder. Keep the launcher, DLLs, runtime, profiles and game logs out of it. For a manifest project, copy `mod.json`, its referenced maps or campaign and its declared assets.
 2. Build the tools with `.\windows\build-custom.ps1 -KitOnly` or use the extracted Map Kit. Run `coop-pack.exe check` on the original and clean folders. Compare the full `campaignSha256` digests, asset counts, player slots and warnings. Packing a ZIP is optional. Confirm checksum failures with the author before updating any asset list.
-3. Test with the same mod-capable launcher on both sides. Use **Custom maps → Open folder…** on the shared directory. Verify the displayed pack codes and in-game behavior. From this checkout, [the project audit](windows/README.md#scenario-mod-checks) can run a local pair. Use the kit's `assets` command to check which files the game opened. Report any behavior supplied by a separate client that still needs source support.
+3. Test with the same mod-capable launcher on both sides. Use **Custom maps → Open folder…** on the shared directory. Verify the displayed pack codes and in-game behavior. From this checkout, [the project audit](windows/README.md#scenario-mod-checks) can run a local pair. For snapshot clients, use the kit's `assets` command to check which files the game opened. Verify legacy directory clients in game. Report any behavior supplied by a separate client that still needs source support.
 
 ## Build a custom campaign
 

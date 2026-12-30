@@ -18,7 +18,9 @@ The launcher is unsigned. The release’s `Checksums.txt` can confirm that a fil
 
 Under **Custom maps**, choose **Open file…** for a trusted mod ZIP, `mod.json` or a single map. **Open folder…** also accepts a project containing `mod.json`. Select the outer mod to include its assets and gameplay rules. Opening the inner map or `campaign.json` directly skips them.
 
-If your friend has a project with `campaign/` and `assets/` side by side, ask for just those folders and the optional `assets.json` checksum list. Both players select their parent with **Open folder…**. You can use the standard launcher for every project. Custom code from an older client needs separate support.
+If your friend has a data project with `campaign/` and `assets/` side by side, ask for just those folders and the optional `assets.json` checksum list. Both players select their parent with **Open folder…**.
+
+If the mod asks for a [separate game client](custom/MODS.md#require-a-separate-game-client), both players need the same trusted build. In v0.3.0 or later, open the mod and click **Choose game client…** to select `shieldbattery_64.dll`. Native code can access your Windows files. Confirm the publisher and checksum independently before approving it. Keep the DLL separate from the mod and launcher. Use **Mod details → Forget client** to clear approval. Reloading the mod or exiting also clears approval.
 
 Open **Mod details** to review the version, game build, number of assets, changes to units and weapons, and any per-player bonus. Click **Check files**. Reopen the project after editing it. The launcher verifies the files and stages copies without changing the original map or game installation.
 

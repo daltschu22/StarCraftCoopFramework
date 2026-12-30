@@ -6,7 +6,7 @@ Play a solo scenario, share a mod with a friend or run the six community co-op c
 
 ## Start playing
 
-Install [StarCraft through Battle.net](https://us.forums.blizzard.com/en/starcraft/t/sc-and-sc-r-installation-guide/27) on 64-bit Windows. Close the game and run `StarCraftCoopLauncher.exe`. Use v0.2.0 or later for mods and solo play. The launcher supports game build 13515. Standard graphics work with the free edition. HD assets require access to Remastered.
+Install [StarCraft through Battle.net](https://us.forums.blizzard.com/en/starcraft/t/sc-and-sc-r-installation-guide/27) on 64-bit Windows. Close the game and run `StarCraftCoopLauncher.exe`. Both players should use the same release. The launcher supports game build 13515. Standard graphics work with the free edition. HD assets require access to Remastered.
 
 | What you have | What to open |
 | --- | --- |
@@ -17,7 +17,7 @@ Install [StarCraft through Battle.net](https://us.forums.blizzard.com/en/starcra
 
 ## Share a mod folder
 
-Both players use the standard launcher. For an existing project, send just this folder and keep the file layout intact.
+Both players use the standard launcher. For a data-only project in the older folder layout, send just this folder and keep the layout intact.
 
 ```text
 My Mod/
@@ -26,11 +26,21 @@ My Mod/
   assets.json     include if present
 ```
 
-Open **My Mod** on both PCs. Selecting only `campaign/` skips the assets. Only load trusted content. Features implemented in a custom client may need additional support.
+Open **My Mod** on both PCs. Selecting only `campaign/` skips the assets. Only load trusted content.
+
+**New in v0.3.0** — Mods with custom gameplay or overlays can [require a separate game client](custom/MODS.md#require-a-separate-game-client). Both players use the standard launcher and select the same trusted `shieldbattery_64.dll` with **Choose game client…**. Verify the author and full SHA-256 before approving it. Native code can access your Windows files. Ordinary mods still need only the data folder or ZIP.
+
+Authors can [build a Rust game extension](custom/extensions/README.md) without distributing a launcher. Keep the client separate from the mod. Test the graphics modes you support and tell players if the mod requires HD.
 
 ### Copy this request to your coding agent
 
-> Prepare my existing co-op mod for StarCraft Mod Framework v0.2.0. Follow the folder checklist at <https://github.com/daltschu22/StarCraftModFramework/blob/main/custom/AGENTS.md#share-an-existing-mod-folder>. Work on a copy. Share only `campaign/` with its maps and `campaign.json`, `assets/` and `assets.json` if present. Leave out the old launcher, DLLs, runtime, profiles and logs. Run `coop-pack.exe check` from the v0.2.0 Map Kit on the original and the clean folder. Compare the full pack hashes. Report the folder path, pack code, asset count, player slots, warnings and any features that rely on custom code. Test with the standard launcher using **Custom maps → Open folder…** and say what still needs live play. A ZIP is optional.
+For a data-only folder
+
+> Prepare my existing co-op mod for StarCraft Mod Framework v0.3.0. Follow the folder checklist at <https://github.com/daltschu22/StarCraftModFramework/blob/v0.3.0/custom/AGENTS.md#share-an-existing-mod-folder>. Work on a copy. Share only `campaign/` with its maps and `campaign.json`, `assets/` and `assets.json` if present. Leave out the old launcher, DLLs, runtime, profiles and logs. Run `coop-pack.exe check` from the v0.3.0 Map Kit on the original and the clean folder. Compare the full pack hashes. Report the folder path, pack code, asset count, player slots, warnings and any features that rely on custom code. Test with the standard launcher using **Custom maps → Open folder…** and say what still needs live play. A ZIP is optional.
+
+For an author who needs a native extension
+
+> Follow <https://github.com/daltschu22/StarCraftModFramework/blob/v0.3.0/custom/AGENTS.md#share-an-existing-mod-folder> for an extension mod. Use the v0.3.0 Map Kit and the linked Rust example. Keep the gameplay module outside the launcher and build against the pinned framework. Preserve the original project. Send me the verified data pack and the trusted game client separately, with the full SHA-256, required build, pack code and test results. Keep native code out of the map ZIP. Test both roles, a retry and an ordinary mod afterward. Flag any mechanics or graphics that still need a live test.
 
 ## Play with a friend
 

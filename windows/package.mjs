@@ -69,7 +69,7 @@ for (const [crate, program] of [['route', 'sc1-coop-route.exe'], ['relay', 'coop
 include('Campaign Co-op.exe', join(local, 'runtime', 'Campaign Co-op.exe'))
 include('bin/coop-map.exe', join(local, 'runtime', 'bin', 'coop-map.exe'))
 include('bin/coop-inspect.exe', join(local, 'runtime', 'bin', 'coop-inspect.exe'))
-for (const name of ['pack', 'player', 'scenario', 'mod', 'rules']) include('custom/' + name + '.mjs')
+for (const name of ['pack', 'player', 'scenario', 'mod', 'rules', 'client']) include('custom/' + name + '.mjs')
 include('bin/StormLib.dll', join(local, 'runtime', 'bin', 'StormLib.dll'),
   '93321f6f030be5d7d79eb4cbf433d6ef7e83ce20d47d8963717f207d54afbe16')
 const node = join(local, 'node-v24.24.0-win-x64')

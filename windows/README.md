@@ -61,6 +61,27 @@ $env:COOP_PACKAGE = 'release'
 node --test windows/game.test.mjs windows/network.test.mjs
 ```
 
+### Test a native extension
+
+Use the [Rust extension example](../custom/extensions/README.md), a source-matched Map Kit and two packaged launcher copies. Run the following only for the reviewed example. The last command starts two real game processes and runs native code.
+
+```powershell
+.\windows\build-client.ps1 -Source .\custom\extensions\example -Output .\local\supply-client
+$client = '.\local\supply-client\shieldbattery_64.dll'
+$hash = (Get-FileHash -LiteralPath $client -Algorithm SHA256).Hash.ToLowerInvariant()
+node windows/desktop-audit.mjs release mod --trusted-client $client $hash
+```
+
+The test rejects unapproved play, verifies both snapshot receipts and checks for 275 minerals on P1 and 250 on P2 at frame 240. The final mission changes slots to P3 and P8. Their balances stay at 250. The logs must show one drop per attempt. The regular `mod` test without the option still checks the stock client.
+
+For an independently trusted project, supply both source paths before `--trusted-client`. Use the same path twice to check a single ZIP. Verify the publisher and supply the approved full SHA-256 separately. Never automate consent based on a hash taken from a pack. Directory clients lack a snapshot receipt, so verify their behavior in game.
+
+For a trusted HD project, set `$env:COOP_TEST_HD = '1'` before the `project` audit with a matching source build. This keeps campaign progress, logs and settings in isolated launcher profiles while allowing StarCraft to use the player's normal Windows profile for Remastered. Default audits isolate the whole local data folder and may show classic graphics. Confirm graphics on screen. A snapshot receipt alone cannot confirm the rendering mode.
+
+```powershell
+node windows/desktop-audit.mjs release project $project $project --trusted-client $client $hash
+```
+
 ## Build player downloads
 
 Open a 64-bit Visual Studio developer PowerShell at the repository root. Install Git, the C++ build tools, a Windows SDK and Rust stable for x86_64 Windows MSVC. Leave space for an independent release checkout.
