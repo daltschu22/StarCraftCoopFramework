@@ -110,79 +110,109 @@ impl Staged {
         self.file.parent().expect("staged directory")
     }
     pub fn setup(&self, m: &Mission, game: Uuid, seed: u32) -> Result<Value> {
-        let bytes = bounded(&self.file, MAX_MAP)?;
-        ensure!(sha(&bytes) == self.digest, "Mission changed before launch");
-        let (chk, _) = broodmap::extract_chk_from_map(&bytes, None, None)?;
-        let ctrl = chk
-            .player_types()
-            .map_err(|e| anyhow::anyhow!("Invalid players: {e}"))?;
-        let races = chk
-            .player_races()
-            .map_err(|e| anyhow::anyhow!("Invalid races: {e}"))?;
-        let teams = chk
-            .force_settings()
-            .map_err(|e| anyhow::anyhow!("Invalid teams: {e}"))?;
-        let mut forces: [Vec<Value>; 4] = Default::default();
-        let mut slots = vec![];
-        let mut users = vec![];
-        let mut human_team = None;
-        for i in 0..8 {
-            let c = u8::from(ctrl[i]);
-            if !(1..=7).contains(&c) {
-                continue;
-            }
-            let r = match u8::from(races[i]) {
-                0 => "z",
-                2 => "p",
-                5 => "any",
-                _ => "t",
-            };
-            let team = teams.assigned_forces[i] as usize;
-            ensure!(team < 4, "Unknown force");
-            let mut slot = json!({"id":format!("s{i}"),"playerId":i,"typeId":c,"teamId":team+1,"race":r,"type":if c==6{"human"}else{"umsComputer"}});
-            if c == 6 {
-                let player = users.len();
-                ensure!(
-                    player < 2
-                        && usize::from(m.slots[player]) == i + 1
-                        && m.races[player].eq_ignore_ascii_case(r)
-                        && human_team.is_none_or(|t| t == team),
-                    "Human player slots, force or race differ from the campaign"
-                );
-                human_team = Some(team);
-                slot["userId"] = json!(1001 + player);
-                users.push(json!({"id":1001+player,"name":(["PilotOne","PilotTwo"][player])}));
-            }
-            slots.push(slot);
-            forces[team].push(json!({"id":i,"race":r}));
-        }
-        ensure!(users.len() == 2, "Expected two allied humans");
-        let host = slots
-            .iter()
-            .find(|s| s["userId"] == 1001)
-            .context("Missing host")?;
-        let mut digest = Hasher::new(&SHA256);
-        digest.update(
-            self.file
-                .extension()
-                .context("Missing map type")?
-                .to_string_lossy()
-                .to_ascii_lowercase()
-                .as_bytes(),
-        );
-        digest.update(&bytes);
-        let hash = hex(digest.finish().as_ref());
-        let forces = forces
-            .into_iter()
-            .filter(|p| !p.is_empty())
-            .map(|p| json!({"players":p}))
-            .collect::<Vec<_>>();
-        let data = json!({"height":chk.height(),"width":chk.width(),"tileset":chk.tileset() as u8,"slots":slots.len(),"umsSlots":2,"umsForces":forces,"isEud":chk.uses_eud()});
-        Ok(
-            json!({"map":{"id":m.id,"hash":hash,"name":m.title,"description":"","mapData":data,"imageVersion":0},
-            "name":format!("Coop {}",m.id),"mapPath":self.file,"gameType":"ums","slots":slots,"users":users,"seed":seed,"host":host,"turnRate":24,"gameId":game}),
-        )
+        setup(&self.file, &self.digest, &Roster::from(m), game, seed)
     }
+}
+
+#[derive(serde::Deserialize)]
+pub struct Roster {
+    pub id: String,
+    pub title: String,
+    pub slots: Vec<u8>,
+    pub races: Vec<String>,
+}
+impl From<&Mission> for Roster {
+    fn from(m: &Mission) -> Self {
+        Self {
+            id: m.id.clone(),
+            title: m.title.clone(),
+            slots: m.slots.to_vec(),
+            races: m.races.to_vec(),
+        }
+    }
+}
+
+pub fn setup(file: &Path, expected: &str, m: &Roster, game: Uuid, seed: u32) -> Result<Value> {
+    let count = m.slots.len();
+    ensure!(
+        (1..=2).contains(&count) && m.races.len() == count,
+        "Invalid map roster"
+    );
+    let bytes = bounded(file, MAX_MAP)?;
+    ensure!(sha(&bytes) == expected, "Mission changed before launch");
+    let (chk, _) = broodmap::extract_chk_from_map(&bytes, None, None)?;
+    let ctrl = chk
+        .player_types()
+        .map_err(|e| anyhow::anyhow!("Invalid players: {e}"))?;
+    let races = chk
+        .player_races()
+        .map_err(|e| anyhow::anyhow!("Invalid races: {e}"))?;
+    let teams = chk
+        .force_settings()
+        .map_err(|e| anyhow::anyhow!("Invalid teams: {e}"))?;
+    let mut forces: [Vec<Value>; 4] = Default::default();
+    let mut slots = vec![];
+    let mut users = vec![];
+    let mut human_team = None;
+    for i in 0..8 {
+        let c = u8::from(ctrl[i]);
+        if !(1..=7).contains(&c) {
+            continue;
+        }
+        let r = match u8::from(races[i]) {
+            0 => "z",
+            2 => "p",
+            5 => "any",
+            _ => "t",
+        };
+        let team = teams.assigned_forces[i] as usize;
+        ensure!(team < 4, "Unknown force");
+        let mut slot = json!({"id":format!("s{i}"),"playerId":i,"typeId":c,"teamId":team+1,"race":r,"type":if c==6{"human"}else{"umsComputer"}});
+        if c == 6 {
+            let player = users.len();
+            ensure!(
+                u8::from(races[i]) <= 2,
+                "Choose a fixed race for human players"
+            );
+            ensure!(
+                player < count
+                    && usize::from(m.slots[player]) == i + 1
+                    && m.races[player].eq_ignore_ascii_case(r)
+                    && human_team.is_none_or(|t| t == team),
+                "Human player slots, force or race differ from the campaign"
+            );
+            human_team = Some(team);
+            slot["userId"] = json!(1001 + player);
+            users.push(json!({"id":1001+player,"name":(["PilotOne","PilotTwo"][player])}));
+        }
+        slots.push(slot);
+        forces[team].push(json!({"id":i,"race":r}));
+    }
+    ensure!(users.len() == count, "Incorrect number of human players");
+    let host = slots
+        .iter()
+        .find(|s| s["userId"] == 1001)
+        .context("Missing host")?;
+    let mut digest = Hasher::new(&SHA256);
+    digest.update(
+        file.extension()
+            .context("Missing map type")?
+            .to_string_lossy()
+            .to_ascii_lowercase()
+            .as_bytes(),
+    );
+    digest.update(&bytes);
+    let hash = hex(digest.finish().as_ref());
+    let forces = forces
+        .into_iter()
+        .filter(|p| !p.is_empty())
+        .map(|p| json!({"players":p}))
+        .collect::<Vec<_>>();
+    let data = json!({"height":chk.height(),"width":chk.width(),"tileset":chk.tileset() as u8,"slots":slots.len(),"umsSlots":count,"umsForces":forces,"isEud":chk.uses_eud()});
+    Ok(
+        json!({"map":{"id":m.id,"hash":hash,"name":m.title,"description":"","mapData":data,"imageVersion":0},
+            "name":format!("{} {}", if count == 1 { "Solo" } else { "Coop" }, m.id),"mapPath":file,"gameType":"ums","slots":slots,"users":users,"seed":seed,"host":host,"turnRate":24,"gameId":game}),
+    )
 }
 // The regular_sha256 column of difficulty.tsv identifies the CHK inside
 // the MPQ. For ready votes we compare the entire playable archive.

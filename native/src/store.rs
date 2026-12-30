@@ -15,18 +15,18 @@ pub struct Store {
     pub catalog: Catalog,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
 pub struct Saved {
     pub id: String,
     pub mission: String,
     pub attempt: u32,
     pub updated: i64,
     pub difficulty: Level,
-    #[serde(skip)]
+    #[serde(skip_serializing)]
     pub guest: Option<String>,
-    #[serde(skip)]
+    #[serde(skip_serializing)]
     pub active: Option<String>,
-    #[serde(skip)]
+    #[serde(skip_serializing)]
     pub digest: String,
     pub completed: bool,
 }

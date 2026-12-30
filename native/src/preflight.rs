@@ -63,6 +63,17 @@ pub struct Verified<'a> {
 }
 
 impl Host {
+    pub fn release(&mut self) {
+        self.relay = None;
+    }
+
+    pub fn check_process(&mut self) -> Result<()> {
+        if let Some(relay) = &mut self.relay {
+            relay.expired()?;
+        }
+        Ok(())
+    }
+
     pub async fn check(
         &mut self,
         link: &mut Link,

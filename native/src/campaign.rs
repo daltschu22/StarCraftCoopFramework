@@ -25,7 +25,7 @@ impl Level {
         }
     }
 }
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct Mission {
     pub id: String,
     pub title: String,
@@ -92,7 +92,14 @@ impl Catalog {
         for (i, m) in missions.iter().enumerate() {
             let later = |id: &str| missions[i + 1..].iter().any(|other| other.id == id);
             ensure!(
-                m.id == format!("C{:02}", i + 1) && valid_hash(&m.digest),
+                m.id == format!("C{:02}", i + 1)
+                    && valid_hash(&m.digest)
+                    && m.slots[0] > 0
+                    && m.slots[0] < m.slots[1]
+                    && m.slots[1] <= 8
+                    && m.races
+                        .iter()
+                        .all(|r| matches!(r.as_str(), "Z" | "P" | "T")),
                 "Invalid map identity"
             );
             if m.next == "branch" {

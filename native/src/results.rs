@@ -178,7 +178,7 @@ fn branch<'a>(
     Ok(selected)
 }
 
-#[derive(Default)]
+#[derive(Default, Deserialize)]
 pub struct Trace {
     pub rows: Vec<(String, String)>,
     pub samples: Vec<(u32, String, String)>,

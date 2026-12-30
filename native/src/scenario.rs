@@ -1,4 +1,4 @@
-//! Static checks for ordinary two-player editor exports. A branch on disk
+//! Static checks for ordinary editor exports. A branch on disk
 //! is a possible destination, never evidence of in-game victory.
 use crate::maps::tool;
 use anyhow::{Context, Result, bail, ensure};
@@ -9,17 +9,17 @@ use std::{
     path::Path,
 };
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct Marker {
     pub roles: String,
     pub record: u32,
     pub target: Option<(String, u32)>,
 }
 pub type Records = HashMap<String, Marker>;
-pub struct Scenario {
+pub struct Scenario<const N: usize = 2> {
     pub title: String,
-    pub slots: [u8; 2],
-    pub races: [String; 2],
+    pub slots: [u8; N],
+    pub races: [String; N],
     pub team: u8,
     pub updates: BTreeMap<u32, String>,
     pub objectives: String,
@@ -93,6 +93,14 @@ fn actions(t: &[u8]) -> impl Iterator<Item = (u8, u32, u32, u32)> + '_ {
         .map(|(i, a)| (a[26], u32at(a, 4), i as u32 + 1, u32at(a, 12)))
 }
 pub fn inspect(bytes: &[u8], copy: &Path, helper: &Path) -> Result<Scenario> {
+    inspect_for::<2>(bytes, copy, helper)
+}
+pub fn inspect_for<const N: usize>(
+    bytes: &[u8],
+    copy: &Path,
+    helper: &Path,
+) -> Result<Scenario<N>> {
+    ensure!(matches!(N, 1 | 2), "Unsupported player count");
     let mut fingerprint = digest::Context::new(&SHA256);
     let (chk, _) =
         broodmap::extract_chk_from_map_with(bytes, None, None, &Default::default(), |b| {
@@ -148,12 +156,12 @@ pub fn inspect(bytes: &[u8], copy: &Path, helper: &Path) -> Result<Scenario> {
     let players = chk
         .player_types()
         .map_err(|_| anyhow::anyhow!("Invalid players"))?;
-    let slots: [u8; 2] = (0u8..8)
+    let slots: [u8; N] = (0u8..8)
         .filter(|&i| u8::from(players[i as usize]) == 6)
         .map(|i| i + 1)
         .collect::<Vec<_>>()
         .try_into()
-        .map_err(|_| anyhow::anyhow!("Set exactly two Human players"))?;
+        .map_err(|_| anyhow::anyhow!("Expected {N} human player(s)"))?;
     let forces = table(b"FORC");
     let units = table(b"UNIT");
     ensure!(
@@ -162,18 +170,18 @@ pub fn inspect(bytes: &[u8], copy: &Path, helper: &Path) -> Result<Scenario> {
     );
     let team = forces[slots[0] as usize - 1];
     ensure!(
-        team < 4 && forces[slots[1] as usize - 1] == team,
-        "Both players must share a force"
+        team < 4 && slots.iter().all(|&s| forces[s as usize - 1] == team),
+        "Invalid or mismatching human forces"
     );
     let flags = forces[16 + team as usize];
     ensure!(
-        flags & 3 == 2,
-        "Select Allies and turn off random start locations"
+        flags & 1 == 0 && (N == 1 || flags & 2 != 0),
+        "Use fixed starts and enable Allies for co-op"
     );
     let race_ids = chk
         .player_races()
         .map_err(|_| anyhow::anyhow!("Missing race data"))?;
-    let mut races = [String::new(), String::new()];
+    let mut races = std::array::from_fn(|_| String::new());
     for (role, &slot) in slots.iter().enumerate() {
         races[role] = match u8::from(race_ids[(slot - 1) as usize]) {
             0 => "Z",
@@ -268,7 +276,7 @@ pub fn inspect(bytes: &[u8], copy: &Path, helper: &Path) -> Result<Scenario> {
     for key in duplicates {
         records.remove(&key);
     }
-    if wins.len() == 2 && !(0..8).any(|i| u8::from(players[i]) == 5) {
+    if wins.len() == N && !(0..8).any(|i| u8::from(players[i]) == 5) {
         warnings
             .push("No computer opponent. If every slot wins, StarCraft may record a draw.".into());
     }
@@ -288,7 +296,7 @@ pub fn inspect(bytes: &[u8], copy: &Path, helper: &Path) -> Result<Scenario> {
     }
     let mut cues = vec![];
     for t in briefing {
-        if t[2368] & 8 != 0 || owners(t) != "12" {
+        if t[2368] & 8 != 0 || owners(t).len() != N {
             continue;
         }
         for (kind, n, _, ms) in actions(t) {
