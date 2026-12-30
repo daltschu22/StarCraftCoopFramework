@@ -118,6 +118,24 @@ The [separate T03 shortcut check](evidence/shortcut-13515-x86_64.tsv) destroyed 
 
 ### Windows release results
 
+#### v0.2.0
+
+The [Windows workflow](https://github.com/daltschu22/StarCraftModFramework/actions/runs/52664397274) built [v0.2.0](https://github.com/daltschu22/StarCraftModFramework/releases/tag/v0.2.0) from `5ad8dcd`. The downloaded EXE, player ZIP and Map Kit matched the published SHA-256 list. Both ZIP extractions and the EXE installation verified as **APP** `f0ad24f5e0` and **CO-OP** `e3d2e003d7` for the reference campaigns. Custom packs have their own CO-OP codes.
+
+The [scenario checks](windows/README.md#scenario-mod-checks) used disposable profiles on one PC with the published player and Map Kit.
+
+- **Solo** — P3 beat a P6 computer in a mod. The next plain map had no mod resources. Cancelling left the T02 Easy checkpoint, player identity and settings unchanged.
+- **Modded co-op** — One client opened a test folder and the other opened its kit ZIP. At frame 240 both clients saw the same objective, 250 minerals and 75 gas per human. P1/P2 lost C01 on Regular, retried on Easy and took branch 3. P3/P8 finished C03 on Regular. Both players agreed on the result at frame 312 in each round. Only the host completed a save.
+- **Reconnect** — The players disconnected at frame 240 of T02 Easy. The host retained the attempt, rejected a different guest and resumed the same mission with the original player.
+- **Upgrade** — Two [v0.1.4 profiles](windows/README.md#check-an-update-without-starting-a-game) reopened T02 on Easy and T03 on Regular. Leaving the briefings preserved both prior Easy checkpoints, the players' identities and their settings.
+- **Version checks** — A change to the guide affected only APP and the pair reached the T02 briefing. A route catalog change made the packages incompatible. Both launchers reported the version mismatch before loading.
+
+A separate local build from the release source ran the full [Windows UI check](windows/README.md#portable-release). Both T07 Regular players saw 170 minerals at the first sample, with five workers on P1 and four on P8. Both reported defeat at frame 3,099. Their exports matched across 11 trigger changes and 24 army samples. Changing the retry to Easy cleared both ready votes and retained both reports.
+
+With a private virtual adapter on the same PC, BP01 P3/P7 and T02 Easy P1/P2 synchronized at frame 240. Interrupting T02 preserved the attempt and allowed only the original guest to resume it. These local pairs leave the [separate-PC check](#remaining-two-pc-check) open.
+
+#### v0.1.3
+
 The [v0.1.3 build](https://github.com/daltschu22/StarCraftModFramework/actions/runs/52644985495) shows APP `343cb94323` and CO-OP `9d595a95d7` for the reference campaigns. The public EXE, ZIP and map kit matched the original workflow artifacts byte for byte. All 63 entries in the player manifest matched the ZIP contents. Two local profiles preserved their identities and checkpoint choices through the upgrade from v0.1.2.
 
 With the guest's first direct UDP probe sent to a silent socket, both BP01 clients reached frame 240 through the room. In the separate [recovery run](evidence/package-recovery-13515-x86_64.tsv) the runner forced the first probe to fail. Both players stayed on the fallback for a Regular T02 defeat at frame 371, an Easy rescue at frame 2,793 and an Easy T03 opening through frame 240. The slots changed from P1/P2 to P2/P3. Both clients checked connectivity before each briefing and launch. All of these runs used one PC.

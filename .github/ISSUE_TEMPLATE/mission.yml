@@ -1,33 +1,35 @@
-name: Mission issue
-description: Report a stuck objective, different outcomes, a missing scene or a balance problem.
+name: Scenario, mod or campaign issue
+description: Report a problem opening a mod, launching a game, playing a mission or resuming progress.
 title: "[Mission] "
 body:
   - type: markdown
     attributes:
       value: |
-        Save both match reports before starting another mission.
-        Keep room invitations, profile folders, IP addresses and raw logs private.
+        Save match reports before starting another mission when available.
+        Keep private maps, assets, room invitations, profiles, IP addresses and raw logs out of the issue.
   - type: dropdown
     id: source
     attributes:
       label: What were you playing?
       options:
-        - Custom map or campaign
+        - Solo scenario or mod
+        - Two-player mod
+        - Custom co-op map or campaign
         - StarCraft or Brood War community campaign
     validations:
       required: true
   - type: input
     id: mission
     attributes:
-      label: Mission ID and commander slots
-      placeholder: "C01 or T02, host P1 and guest P2"
+      label: Map or mission and player slots, if known
+      placeholder: "C01 solo P3, T02 host P1 and guest P2, or failed before briefing"
     validations:
       required: true
   - type: input
     id: version
     attributes:
       label: Launcher codes and game build
-      description: Include the build codes from both launchers and the StarCraft version. For a custom campaign, include the pack codes too.
+      description: Include APP, StarCraft build and any pack codes. For co-op, include both CO-OP codes. For mods, include the mod version and asset count.
     validations:
       required: true
   - type: dropdown
@@ -43,6 +45,9 @@ body:
     attributes:
       label: What went wrong?
       options:
+        - Opening a folder, map or ZIP
+        - Launch or connection setup
+        - Mod assets or rules
         - Objective or trigger
         - Different results or checkpoint
         - Camera, briefing or sound
@@ -54,14 +59,14 @@ body:
   - type: textarea
     id: steps
     attributes:
-      label: What did each player do?
-      description: Start with the last working objective. Include timing, order, the Story cameras setting and any retries.
+      label: How can we reproduce the problem?
+      description: Include the last working step. For a mod, say which folder or file you selected and whether you used SD or HD.
     validations:
       required: true
   - type: textarea
     id: outcome
     attributes:
-      label: What did you expect and what did both players see?
-      description: Include the last shared In sync frame and relevant lines from the two exported reports if available.
+      label: What did you expect and what happened?
+      description: Include any error message. For co-op, include both outcomes and the last shared In sync frame if available.
     validations:
       required: true
