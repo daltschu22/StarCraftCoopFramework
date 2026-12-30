@@ -1,9 +1,14 @@
 # Compile a reviewed local Rust module with the pinned game client.
 # No module or source path is ever read from a map, ZIP or mod manifest.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$Source, [Parameter(Mandatory)][string]$Output)
+param(
+    [Parameter(Mandatory,ParameterSetName='Rust')][string]$Source,
+    [Parameter(Mandatory,ParameterSetName='Lua')][switch]$Lua,
+    [Parameter(Mandatory)][string]$Output
+)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\env.ps1"
+if ($Lua) { $Source = "$coopRoot\custom\scripting\client" }
 $source = (Resolve-Path -LiteralPath $Source).Path
 if (!(Test-Path -LiteralPath "$source\mod.rs" -PathType Leaf)) { throw 'Select a trusted module folder containing mod.rs.' }
 if (Test-Path -LiteralPath $Output) { throw 'Choose a new output folder.' }
@@ -35,6 +40,16 @@ try {
     }
     $author = New-Item -ItemType Directory -Path "$game\src\extension\author"
     Copy-Item -LiteralPath "$sdk\extension.rs" -Destination "$game\src"
+    if ($Lua) {
+        # Only this explicit build includes the interpreter. Its sources
+        # and lockfile patch come from the checkout, never a mod project.
+        $scriptRoot = "$coopRoot\custom\scripting"
+        $library = New-Item -ItemType Directory -Path "$stage\scripting\src" -Force
+        Copy-Item -LiteralPath "$scriptRoot\Cargo.toml" -Destination "$stage\scripting"
+        Copy-Item -LiteralPath "$scriptRoot\src\lib.rs" -Destination $library.FullName
+        & git.exe apply --no-index --whitespace=error "$scriptRoot\client.patch"
+        if ($LASTEXITCODE) { throw 'Could not apply the pinned script client changes.' }
+    }
     foreach ($file in Get-ChildItem -LiteralPath $source -File -Recurse -Filter '*.rs') {
         $name = $file.FullName.Substring($source.Length + 1)
         $dest = Join-Path $author.FullName $name
@@ -47,6 +62,9 @@ try {
     $null = New-Item -ItemType Directory -Path $output
     Copy-Item -LiteralPath "$target\x86_64-pc-windows-msvc\release\shieldbattery.dll" -Destination "$output\shieldbattery_64.dll"
     Copy-Item -LiteralPath "$stage\LICENSE" -Destination "$output\ShieldBattery-LICENSE.txt"
+    if ($Lua) {
+        Copy-Item -LiteralPath "$scriptRoot\NOTICES.txt" -Destination "$output\Lua-NOTICES.txt"
+    }
     $hash = (Get-FileHash -LiteralPath "$output\shieldbattery_64.dll" -Algorithm SHA256).Hash.ToLowerInvariant()
     @{client = @{api = 'snapshot-v1'; sha256 = $hash}} | ConvertTo-Json
 } finally {

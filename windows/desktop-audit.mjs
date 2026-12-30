@@ -319,12 +319,18 @@ async function reconnect() {
   }
 }
 
-function project(folder, solo, client) {
+function project(folder, solo, client, scripted = false) {
   // This file normally gets an empty built-in array. A distinct, harmless
   // representation gives the game a known file to read from the snapshot.
   mkdirSync(join(folder, 'assets', 'rez'), { recursive: true })
   writeFileSync(join(folder, 'assets', 'rez', 'badnames.json'), '[ ]\n')
-  if (client) cpSync(resolve(local, '..', 'custom/extensions/example/supply.json'), join(folder, 'assets/supply.json'))
+  if (scripted) {
+    const source = readFileSync(resolve(local, '..', 'custom/scripting/examples/dispatch.lua'), 'utf8')
+    mkdirSync(join(folder, 'assets/scmod'))
+    writeFileSync(join(folder, 'assets/scmod/script.json'), JSON.stringify({ api: 1, source }))
+  } else if (client) {
+    cpSync(resolve(local, '..', 'custom/extensions/example/supply.json'), join(folder, 'assets/supply.json'))
+  }
   const rules = {
     resourceBonus: { minerals: 250, gas: 75 },
     units: [{ id: 0, hitPoints: 65, shields: 0, armor: 1, buildTime: 360, minerals: 60, gas: 0 }],
@@ -335,7 +341,7 @@ function project(folder, solo, client) {
     entry: solo ? 'solo.scx' : 'campaign.json', assets: true, rules, client }))
 }
 
-function checkAssets(side, enabled, zip, supply = false) {
+function checkAssets(side, enabled, zip, supply = false, scripted = false) {
   const root = join(side.profile, 'GameLogs')
   const attempt = readdirSync(root).sort().at(-1)
   const path = join(root, attempt, 'logs', 'coop.0.log')
@@ -345,8 +351,13 @@ function checkAssets(side, enabled, zip, supply = false) {
   assert.equal(native.includes('SC1_MOD_READ rez/badnames.json 4'), enabled, 'actual asset read')
   if (enabled) {
     const report = JSON.parse(execFileSync(join(pkg.kit, 'coop-pack.exe'), ['assets', zip, path], { windowsHide: true }))
-    assert.deepEqual(report.requested, supply ? ['rez/badnames.json', 'supply.json'] : ['rez/badnames.json'])
-    if (supply) assert.equal(native.split('Supply drop at frame 96 for P1 (+25)').length, 2)
+    const data = scripted ? 'scmod/script.json' : 'supply.json'
+    assert.deepEqual(report.requested, supply ? ['rez/badnames.json', data] : ['rez/badnames.json'])
+    if (scripted) {
+      assert.equal(native.split('SCMOD_SCRIPT ready api=1').length, 2)
+      assert.match(native, /SCMOD_SCRIPT painted [34] commands/)
+      assert.doesNotMatch(native, /SCMOD_SCRIPT stopped/)
+    } else if (supply) assert.equal(native.split('Supply drop at frame 96 for P1 (+25)').length, 2)
     assert.deepEqual(report.unobserved, [])
   }
   assert.ok(!existsSync(join(root, attempt, 'settings.json')))
@@ -498,8 +509,10 @@ async function custom() {
     env: { ...process.env, COOP_QA_RELEASE: mode === 'release' ? '1' : '0' } }
   execFileSync('python', [resolve(local, '..', 'custom', 'test_maps.py'), folder, resume ? '--live-left' : '--live'], options)
   const mod = test === 'mod'
-  const supply = mod && trustedClient(process.argv.slice(4))
-  if (mod) project(folder, false, supply && { api: 'snapshot-v1', sha256: supply.sha256 })
+  const scripted = mod && process.argv[4] === '--lua'
+  const supply = mod && trustedClient(process.argv.slice(scripted ? 5 : 4))
+  assert.ok(!scripted || supply, 'The Lua fixture requires an explicitly trusted script client')
+  if (mod) project(folder, false, supply && { api: 'snapshot-v1', sha256: supply.sha256 }, scripted)
   const result = JSON.parse(execFileSync(join(pkg.kit, 'coop-pack.exe'), ['pack', folder, zip], options))
   assert.ok(result.ok && /^[a-f0-9]{64}$/.test(result.campaignSha256))
   assert.deepEqual(result.missions[0].branches, { 2: 'C02', 3: 'C03' })
@@ -590,7 +603,7 @@ async function custom() {
       assert.equal(m.kind, kind)
       assert.equal(m.next, rounds[i + 1]?.[0])
       assert.ok(sides[n].events.some(t => t.type === 'synced' && t.frame === 240))
-      checkAssets(sides[n], mod, zip, !!supply)
+      checkAssets(sides[n], mod, zip, !!supply, scripted)
     }
     const { frame, samples, events, record } = reports[0]
     console.log('Custom', id, level, kind, 'frame', frame, 'events', events)

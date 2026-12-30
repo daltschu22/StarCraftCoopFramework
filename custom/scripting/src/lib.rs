@@ -1,0 +1,264 @@
+//! The optional script client and offline author tool share this runtime.
+//! A script receives only frame-scoped functions and returns no engine pointers.
+use mlua::{
+    Error, Function, HookTriggers, Lua, LuaOptions, Result, StdLib, Value, VmState,
+    chunk::ChunkMode,
+};
+use serde::{Deserialize, Serialize};
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::sync::{
+    Arc,
+    atomic::{AtomicU32, Ordering},
+};
+
+pub const ENTRY: &str = "scmod/script.json";
+pub const MAX_SOURCE: usize = 64 * 1024;
+const MAX_DOCUMENT: usize = 128 * 1024;
+const MEMORY: usize = 2 * 1024 * 1024;
+const BUDGET: u32 = 100; // Interrupt every 500 Lua instructions.
+const MAX_WRITES: usize = 64;
+const MAX_DRAWS: usize = 128;
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Document {
+    pub api: u32,
+    pub source: String,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+pub enum Counter {
+    Minerals(u8),
+    Gas(u8),
+    Deaths(u8, u16),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub enum Draw {
+    Rect {
+        x: i32,
+        y: i32,
+        w: i32,
+        h: i32,
+        rgba: u32,
+    },
+    Line {
+        x: i32,
+        y: i32,
+        x2: i32,
+        y2: i32,
+        width: i32,
+        rgba: u32,
+    },
+    Text {
+        x: i32,
+        y: i32,
+        size: i32,
+        rgba: u32,
+        text: String,
+    },
+}
+
+#[derive(Default, Debug, PartialEq)]
+pub struct Effects {
+    pub writes: BTreeMap<Counter, u32>,
+    pub overlay: Vec<Draw>,
+}
+
+fn number(value: Value, lo: i64, hi: i64, field: &str) -> Result<i64> {
+    match value {
+        Value::Integer(n) if (lo..=hi).contains(&n) => Ok(n),
+        _ => Err(Error::runtime(format!(
+            "Expected integer {field} in {lo}..{hi}"
+        ))),
+    }
+}
+
+fn slot(v: Value) -> Result<u8> {
+    Ok(number(v, 1, 8, "slot")? as u8)
+}
+
+fn coord(v: Value) -> Result<i32> {
+    Ok(number(v, -4096, 4096, "position")? as i32)
+}
+
+fn color(v: Value) -> Result<u32> {
+    Ok(number(v, 0, u32::MAX.into(), "RGBA")? as u32)
+}
+
+impl Effects {
+    fn write(&mut self, key: Counter, value: Value) -> Result<()> {
+        let value = number(value, 0, u32::MAX.into(), "counter")? as u32;
+        self.writes.insert(key, value);
+        if self.writes.len() > MAX_WRITES {
+            return Err(Error::runtime("Too many counter changes in one frame"));
+        }
+        Ok(())
+    }
+
+    fn draw(&mut self, cmd: Draw) -> Result<()> {
+        if self.overlay.len() >= MAX_DRAWS {
+            return Err(Error::runtime("Too many draw commands in one frame"));
+        }
+        self.overlay.push(cmd);
+        Ok(())
+    }
+}
+
+pub struct Script {
+    lua: Lua,
+    tick: Function,
+    budget: Arc<AtomicU32>,
+    last: Option<u32>,
+    failed: bool,
+}
+
+impl Script {
+    pub fn load(bytes: &[u8]) -> Result<Self> {
+        if bytes.len() > MAX_DOCUMENT {
+            return Err(Error::runtime("Script document exceeds 128 KiB"));
+        }
+        let doc: Document = serde_json::from_slice(bytes).map_err(Error::external)?;
+        if doc.api != 1 || doc.source.is_empty() || doc.source.len() > MAX_SOURCE {
+            return Err(Error::runtime(
+                "Expected API 1 and 1..65536 bytes of Lua source",
+            ));
+        }
+        let lua = Lua::new_with(StdLib::NONE, LuaOptions::default())?;
+        lua.set_memory_limit(MEMORY)?;
+        let budget = Arc::new(AtomicU32::new(BUDGET));
+        let remaining = budget.clone();
+        lua.set_hook(
+            HookTriggers::new().every_nth_instruction(500),
+            move |_, _| {
+                if remaining.fetch_sub(1, Ordering::Relaxed) <= 1 {
+                    return Err(Error::runtime("Script instruction limit reached"));
+                }
+                Ok(VmState::Continue)
+            },
+        )?;
+        // No fallback to globals. In particular no loader, pcall, filesystem,
+        // debug library, unordered iteration, random source or clock.
+        let tick: Function = lua
+            .load(doc.source)
+            .set_name("scenario.lua")
+            .set_mode(ChunkMode::Text)
+            .set_environment(lua.create_table()?)
+            .eval()?;
+        Ok(Self {
+            lua,
+            tick,
+            budget,
+            last: None,
+            failed: false,
+        })
+    }
+
+    /// Stage a whole frame. The caller commits only a successful batch.
+    /// A failed callback may have changed Lua locals, so never resume it.
+    pub fn step(&mut self, frame: u32, read: impl FnMut(Counter) -> u32) -> Result<Effects> {
+        if self.failed || self.last.is_some_and(|last| frame <= last) {
+            return Err(Error::runtime(
+                "Expected a healthy script and increasing frames",
+            ));
+        }
+        self.failed = true;
+        self.budget.store(BUDGET, Ordering::Relaxed);
+        let effects = RefCell::new(Effects::default());
+        let read = RefCell::new(read);
+        let get = |k| {
+            effects
+                .borrow()
+                .writes
+                .get(&k)
+                .copied()
+                .unwrap_or_else(|| read.borrow_mut()(k))
+        };
+        self.lua.scope(|scope| {
+            let game = self.lua.create_table()?;
+            for (name, field) in [
+                ("minerals", Counter::Minerals as fn(u8) -> Counter),
+                ("gas", Counter::Gas as fn(u8) -> Counter),
+            ] {
+                let get = &get;
+                let effects = &effects;
+                game.set(
+                    name,
+                    scope.create_function(move |_, p: Value| Ok(get(field(slot(p)?))))?,
+                )?;
+                game.set(
+                    format!("set_{name}"),
+                    scope.create_function(move |_, (p, v): (Value, Value)| {
+                        effects.borrow_mut().write(field(slot(p)?), v)
+                    })?,
+                )?;
+            }
+            fn deaths(p: Value, u: Value) -> Result<Counter> {
+                Ok(Counter::Deaths(slot(p)?, number(u, 0, 227, "unit")? as u16))
+            }
+            game.set(
+                "deaths",
+                scope.create_function(|_, (p, u)| Ok(get(deaths(p, u)?)))?,
+            )?;
+            game.set(
+                "set_deaths",
+                scope
+                    .create_function(|_, (p, u, v)| effects.borrow_mut().write(deaths(p, u)?, v))?,
+            )?;
+
+            let ui = self.lua.create_table()?;
+            ui.set(
+                "rect",
+                scope.create_function(|_, (x, y, w, h, c)| {
+                    effects.borrow_mut().draw(Draw::Rect {
+                        x: coord(x)?,
+                        y: coord(y)?,
+                        w: number(w, 1, 4096, "width")? as i32,
+                        h: number(h, 1, 4096, "height")? as i32,
+                        rgba: color(c)?,
+                    })
+                })?,
+            )?;
+            ui.set(
+                "line",
+                scope.create_function(|_, (x, y, x2, y2, width, c)| {
+                    effects.borrow_mut().draw(Draw::Line {
+                        x: coord(x)?,
+                        y: coord(y)?,
+                        x2: coord(x2)?,
+                        y2: coord(y2)?,
+                        width: number(width, 1, 32, "line width")? as i32,
+                        rgba: color(c)?,
+                    })
+                })?,
+            )?;
+            ui.set(
+                "text",
+                scope.create_function(
+                    |_, (x, y, size, c, s): (Value, Value, Value, Value, Value)| {
+                        let Value::String(s) = s else {
+                            return Err(Error::runtime("Expected text"));
+                        };
+                        if s.as_bytes().len() > 512 || s.to_str()?.chars().any(char::is_control) {
+                            return Err(Error::runtime(
+                                "Expected a single line up to 512 UTF-8 bytes",
+                            ));
+                        }
+                        effects.borrow_mut().draw(Draw::Text {
+                            x: coord(x)?,
+                            y: coord(y)?,
+                            size: number(size, 6, 96, "text size")? as i32,
+                            rgba: color(c)?,
+                            text: s.to_str()?.to_owned(),
+                        })
+                    },
+                )?,
+            )?;
+            self.tick.call::<()>((frame, game, ui))
+        })?;
+        self.last = Some(frame);
+        self.failed = false;
+        Ok(effects.into_inner())
+    }
+}

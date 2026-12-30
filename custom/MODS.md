@@ -82,7 +82,7 @@ The launcher prepares one snapshot per mission. The game verifies its hash befor
 - Allowed suffixes are `.anim`, `.bin`, `.cv5`, `.dat`, `.dds`, `.fol`, `.grp`, `.json`, `.lod`, `.lof`, `.log`, `.loo`, `.los`, `.lou`, `.ogg`, `.pcx`, `.png`, `.tbl`, `.vf4`, `.vr4`, `.vx4ex`, `.wav`, `.webm` and `.wpe`. Here `.log` is a game sprite offset file. Keep personal logs out of your project.
 - Use ASCII letters, numbers, underscores, periods, spaces and hyphens for asset names. Use ordinary files, no links, and unique paths ignoring case. Asset paths below `assets/` can be up to 213 characters. Short paths also help on Windows.
 - Up to 4,096 nonempty asset files, 128 MiB per asset, 64 MiB per map, 256 KiB per manifest and 1 GiB total expanded data. Leave room for paths and snapshot headers. ZIPs must have the manifests at their root. Use the kit to build them.
-- Only load trusted content. The kit checks names, limits, hashes and fields. It cannot certify game data as safe or ensure the engine requests each file. Packs cannot supply a DLL, executable, EUD map or script entry point.
+- Only load trusted content. The kit checks names, limits, hashes and fields. It cannot certify game data as safe or ensure the engine requests each file. Packs cannot supply a DLL, executable or EUD map. The standard client has no script entry point. A separate native client can interpret data as code. In particular, the opt-in Lua preview runs the source in `assets/scmod/script.json`. Review that source and the client before approval.
 
 ## Check and repair Classic art
 

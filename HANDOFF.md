@@ -29,6 +29,8 @@ The desktop requires the Rust backend. The JavaScript store and room implementat
 
 ## Extending the framework
 
+The [optional scripting preview](custom/scripting/README.md) uses the extension hooks and the existing asset snapshot. Only `build-client.ps1 -Lua` adds the interpreter. The author tool and game share the same Rust runtime. Scripts stage counter writes and publish a read-only drawing list. Keep the normal player, Rust extensions and data-only packing independent of the script client.
+
 Keep project-specific behavior in data or an [optional extension module](custom/extensions/README.md). A new rule needs a map representation or tested game integration. Test its limits, staged bytes, pack identity, player agreement, cancellation and the next ordinary launch. Exercise folder and ZIP imports using the [packaged checks](windows/README.md#scenario-mod-checks).
 
 `custom/client.mjs` validates the optional client requirement. Its API and full SHA-256 enter the normalized mod identity, which separates rooms and saves. `runtime/launcher.mjs` keeps approval in memory for the current selection. `custom/player.mjs` stages just the approved client and bundled support files for each attempt. The stock game launch remains the default. Keep all native files outside data packs. The directory adapter is limited to legacy co-op clients and has no game-side snapshot receipt.

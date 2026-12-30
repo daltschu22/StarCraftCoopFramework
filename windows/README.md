@@ -65,6 +65,8 @@ For authors testing a single mission, the [Map Kit playtest guide](../custom/MOD
 
 ### Test a native extension
 
+For the opt-in Lua client, use the [script build, packaging and live audit](../custom/scripting/README.md). It uses a different game client and a versioned script asset. The following commands exercise the original native example.
+
 Use the [Rust extension example](../custom/extensions/README.md), a source-matched Map Kit and two packaged launcher copies. Run the following only for the reviewed example. The last command starts two real game processes and runs native code.
 
 ```powershell

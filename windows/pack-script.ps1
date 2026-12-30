@@ -1,0 +1,84 @@
+# PowerShell 7. Rehearse authored Lua, then package a new copy with the
+# ordinary Map Kit. No game is started and the DLL is only read as data.
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$Kit,
+    [Parameter(Mandatory)][string]$Client,
+    [Parameter(Mandatory)][string]$Project,
+    [Parameter(Mandatory)][string]$Script,
+    [Parameter(Mandatory)][string]$Output,
+    [ValidateRange(0,14400)][int]$LastFrame = 480
+)
+$ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\env.ps1"
+$tool = (Resolve-Path -LiteralPath (Join-Path $Kit 'coop-pack.exe')).Path
+$dll = (Resolve-Path -LiteralPath $Client).Path
+$inputPath = (Resolve-Path -LiteralPath $Project).Path
+$source = (Resolve-Path -LiteralPath $Script).Path
+$output = [IO.Path]::GetFullPath($Output, $pwd.Path)
+if ($output -notmatch '^[a-z]:\\[^:]+\.zip$' -or (Test-Path -LiteralPath $output)) {
+    throw 'Choose a new local ZIP filename.'
+}
+$root = if (Test-Path -LiteralPath $inputPath -PathType Container) { $inputPath }
+    elseif ($inputPath -match '\.json$') { Split-Path -Parent $inputPath }
+if ($root -and $output.StartsWith($root.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) {
+    throw 'Choose a ZIP outside the original project.'
+}
+if ($root -and (Test-Path -LiteralPath (Join-Path $root 'bin\shieldbattery_64.dll'))) {
+    throw 'The source includes a game client. Review its gameplay dependencies and select a clean data project.'
+}
+function Invoke-MapKitCommand {
+    $result = & $tool @args | ConvertFrom-Json
+    if ($LASTEXITCODE -or !$result.ok) { throw "Map Kit failed. $($result.error)" }
+    return $result
+}
+$requirement = (Invoke-MapKitCommand client $dll).client
+# Detect accidental use of a standard client. This cannot establish trust.
+if ($requirement.api -ne 'snapshot-v1' -or
+    ![Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($dll)).Contains('SCMOD_SCRIPT ready api=1')) {
+    throw 'Choose a reviewed game client built with build-client.ps1 -Lua.'
+}
+$work = [IO.Directory]::CreateTempSubdirectory('scmod-script-').FullName
+try {
+    $copy = Join-Path $work 'project'
+    $initial = Invoke-MapKitCommand init $inputPath $copy
+    $manifest = Join-Path $copy 'mod.json'
+    $mod = Get-Content -Raw -LiteralPath $manifest -Encoding utf8 | ConvertFrom-Json
+    if ($mod.client -and ($mod.client.sha256 -cne $requirement.sha256 -or $mod.client.api -cne $requirement.api)) {
+        throw 'The project requires a different client. Cannot replace its gameplay.'
+    }
+    $asset = Join-Path $copy 'assets\scmod\script.json'
+    if (Test-Path -LiteralPath $asset) { throw 'Start from the unscripted source project to avoid overwriting an existing script.' }
+    $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $asset))
+    $rehearsal = & cargo.exe run --locked --quiet --manifest-path "$coopRoot\custom\scripting\Cargo.toml" -- build $source $asset $LastFrame | ConvertFrom-Json
+    if ($LASTEXITCODE -or $rehearsal.api -ne 1) { throw 'Script rehearsal failed.' }
+    $mod | Add-Member -Force NoteProperty assets $true
+    $mod | Add-Member -Force NoteProperty client $requirement
+    $mod | ConvertTo-Json -Depth 32 | Set-Content -LiteralPath $manifest -Encoding utf8NoBOM
+    $archive = Join-Path $work 'script.zip'
+    $packed = Invoke-MapKitCommand pack $copy $archive
+    $verified = Invoke-MapKitCommand verify $archive --sha256 $packed.archiveSha256
+    if ($verified.mod.client.sha256 -cne $requirement.sha256 -or
+        $verified.campaignSha256 -cne $packed.campaignSha256 -or
+        ($initial.missions | ConvertTo-Json -Depth 32) -cne ($verified.missions | ConvertTo-Json -Depth 32)) {
+        throw 'The exported maps or client requirement changed.'
+    }
+    [IO.File]::Copy($archive, $output, $false)
+    [ordered]@{
+        output = $output
+        archiveSha256 = $verified.archiveSha256
+        packCode = $verified.campaignSha256.Substring(0, 10)
+        client = $verified.mod.client
+        missions = $verified.missions
+        art = $verified.art
+        checkedThroughFrame = $rehearsal.lastFrame
+        simulatedFirstWrite = $rehearsal.firstWrite
+        simulatedOverlayFrames = $rehearsal.overlayFrames
+    } | ConvertTo-Json -Depth 32
+} finally {
+    $resolved = [IO.Path]::GetFullPath($work)
+    if ((Split-Path -Parent $resolved) -eq [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetTempPath()) -and
+        (Split-Path -Leaf $resolved) -like 'scmod-script-*') {
+        Remove-Item -LiteralPath $resolved -Recurse -Force
+    }
+}

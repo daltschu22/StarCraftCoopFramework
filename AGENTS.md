@@ -6,6 +6,8 @@ Start with [HANDOFF.md](HANDOFF.md) for architecture, [PLAY.md](PLAY.md) for the
 
 ## Prepare a mod folder for sharing
 
+For authors who explicitly want Lua gameplay or an overlay, see [the optional script client](custom/scripting/README.md). Start with `cargo test --locked --manifest-path custom/scripting/Cargo.toml`. The standard launcher never interprets Lua. Preserve existing native behavior and use the scripted path only when the selected project and client are compatible.
+
 For an existing project, follow [the agent checklist](custom/AGENTS.md#share-an-existing-mod-folder) and [the mod guide](custom/MODS.md). Work on copies and keep the original folder intact. For projects that depend on a [separate client](custom/MODS.md#require-a-separate-game-client), preserve the client requirement, keep the binary separate and let each player approve it. See [the Rust example](custom/extensions/README.md) for new gameplay and overlays.
 
 1. For a project with sibling `campaign/` and `assets/`, copy those two folders and the optional `assets.json` checksum list into a clean directory. Select the parent folder. Keep the launcher, DLLs, runtime, profiles and game logs out of it. For a manifest project, copy `mod.json`, its referenced maps or campaign and its declared assets.

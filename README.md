@@ -56,6 +56,7 @@ The room stays open between missions. The host owns the save. Changing difficult
 
 ## Make a mod or campaign
 
+- **Try the [Lua scripting preview](custom/scripting/README.md)** — Start with an existing map and a Lua file. Use the same optional client across projects for resource changes, trigger counters and custom overlays. This development branch requires a separate client build. Existing mods need no migration.
 - **Start a mod** — Run `.\coop-pack.exe init MyMap.scx MyProject` in the extracted Map Kit. The [mod guide](custom/MODS.md) covers unit stats, weapon damage, starting resources, assets and testing.
 - **Link maps** — Follow the [two-mission example](custom/AGENTS.md#build-a-custom-campaign) to set mission order, briefings, branches and Easy variants.
 - **Adapt a map** — Check the [map readiness guide](custom/MAP-READINESS.md) for player slots, shared objectives and compatible endings.
