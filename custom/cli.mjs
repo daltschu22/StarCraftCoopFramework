@@ -13,7 +13,9 @@ import { compareLogs, testProject } from './playtest.mjs'
 const root = resolve(import.meta.dirname, '..')
 const reader = createRequire(import.meta.url)(join(root, 'lib/broodmap'))
 const helper = join(root, 'bin/coop-inspect.exe')
+const scriptKit = existsSync(join(root, 'custom/script.sha256'))
 const usage = [
+  ...(scriptKit ? ['coop-pack script <map-or-project-or-zip> [new.zip] --lua FILE --client DLL [--frames 480] [--units FIXTURE]'] : []),
   'coop-pack inspect <map-or-folder> [--solo] [--details] [--before original-map]',
   'coop-pack adapt <map> <edits.json> [new-map]',
   'coop-pack init <map-or-campaign-or-zip> <new-folder>',
@@ -101,6 +103,7 @@ async function main(args) {
   if (!cmd || ['help', '--help', '-h'].includes(cmd)) return { ok: true, usage }
   const pos = [], options = {}
   const valueOptions = {
+    script: ['--lua', '--client', '--units', '--frames'],
     repair: ['--client', '--sd-from'],
     triggers: ['--mission', '--difficulty', '--record'],
     playtest: ['--launcher', '--install', '--mission', '--difficulty', '--frames', '--encounter', '--client', '--trust-sha256'],
@@ -123,7 +126,7 @@ async function main(args) {
     return { ok: true, ...adapt(resolve(pos[0]), resolve(pos[1]), pos[2] && resolve(pos[2]), reader, helper) }
   }
   const counts = { inspect: [1], check: [1], verify: [1], pack: [2], init: [2], assets: [2], client: [1],
-    repair: [1, 2], triggers: [1], playtest: [1], 'compare-logs': [2] }
+    script: scriptKit ? [1, 2] : [], repair: [1, 2], triggers: [1], playtest: [1], 'compare-logs': [2] }
   if (!Object.hasOwn(counts, cmd) || !counts[cmd].includes(pos.length) || pos.some(p => !p)) {
     throw Error('Unexpected command or number of paths.')
   }
@@ -146,6 +149,10 @@ async function main(args) {
   const pack = openPack(input, reader, helper, options['--title'])
   try {
     if (cmd === 'playtest' || cmd === 'triggers') return await testProject(cmd, pack, options, reader, helper, assetReport)
+    if (cmd === 'script') {
+      const { scriptPack } = await import('./scripts.mjs')
+      return await scriptPack(pack, output, options, reader, helper, describe)
+    }
     if (cmd === 'repair') {
       const result = repair(pack, output, options, reader, helper, describe)
       if (output && !result.canPackage) return { ok: false, ...result, error: result.art.blockers.join(' ') }

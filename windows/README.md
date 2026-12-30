@@ -25,6 +25,19 @@ Use `-KitOnly` to build just the agent kit. The check needs the full preview and
 
 The [map kit guide](../custom/AGENTS.md) ships beside `coop-pack.exe`. The [preview player guide](../custom/PLAY.md) ships in the player ZIP. Custom saves in the preview use a separate local profile.
 
+### Build the Script Kit
+
+For the optional [Lua preview](../custom/scripting/README.md), install the Rust and C++ build tools listed below. Use PowerShell 7.3 or later. The build includes a standalone rehearsal tool, scripts, a sample portrait and notices. It leaves the normal Map Kit and launcher unchanged. The offline check uses Node 24 and Python 3 to drive the extracted kit. The kit itself provides its own runtime. Select a Lua DLL built with `build-client.ps1 -Lua`. This check reads the DLL without starting it.
+
+```powershell
+.\windows\build-custom.ps1 -KitOnly -Scripts
+$result = Get-Content -Raw .\local\script-kit.json | ConvertFrom-Json
+$kit = Join-Path (Split-Path $result.kit) 'verify-Coop-Script-Kit'
+node windows/check-script-kit.mjs $kit .\local\lua-client\shieldbattery_64.dll
+```
+
+With an extracted player, supply `-Base` as above and run `.\windows\get-runtime.ps1 -MapKitOnly -WithCargoAbout` once to prepare the pinned license tool. See [the author guide](../custom/scripting/QUICKSTART.md) for packaging and [live tests](../custom/scripting/README.md) for the two-player checks.
+
 ### Scenario mod checks
 
 Use Node 24 for source tests. Set the example installation path to your own StarCraft folder. The Node tests use generated data only. The custom check uses the prepared player and kit ZIPs from [the portable release checks](#portable-release). It opens real private rooms with synthetic game outcomes.

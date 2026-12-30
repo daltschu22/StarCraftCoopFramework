@@ -1,5 +1,5 @@
 # Fetch only the pinned build tools, portable Node and attribution sources.
-param([switch]$MapKitOnly)
+param([switch]$MapKitOnly, [switch]$WithCargoAbout)
 $ErrorActionPreference = 'Stop'
 $workspace = Split-Path -Parent $PSScriptRoot
 $local = (New-Item -ItemType Directory -Path "$workspace\local" -Force).FullName
@@ -15,7 +15,7 @@ tar.exe -xf $nodeZip -C $local node-v24.24.0-win-x64/node.exe node-v24.24.0-win-
 if ($LASTEXITCODE -or (Get-AuthenticodeSignature -LiteralPath "$local\node-v24.24.0-win-x64\node.exe").Status -ne 'Valid') {
     throw 'Portable Node verification failed'
 }
-if (!$MapKitOnly) {
+if (!$MapKitOnly -or $WithCargoAbout) {
     $about = (New-Item -ItemType Directory -Path "$local\about" -Force).FullName
     $tool = 'cargo-about-0.9.3-x86_64-pc-windows-msvc'
     $source = Get-CoopDownload "https://github.com/EmbarkStudios/cargo-about/releases/download/0.9.3/$tool.tar.gz" "about\$tool.tar.gz" '9e2942533ef1c592c4a70bdb384cae1550a3f5fc9ae40379b6662e3d2f16fe02'

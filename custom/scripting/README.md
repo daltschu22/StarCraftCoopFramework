@@ -4,6 +4,8 @@ Use a shared script client to try game rules, control [individual units](#work-w
 
 This branch targets trusted private games on Windows x64, build 13515. The launcher and Map Kit from v0.3.0 can open the new packs through their existing separate-client support. Only the explicit `-Lua` build interprets `assets/scmod/script.json`. That file contains executable Lua source. Review the script and the native build independently. Restricted Lua is experimental. The native game client has full user permissions. Never use a modified client on Battle.net.
 
+With an extracted Script Kit, follow the [quick start](QUICKSTART.md). It includes examples, `scmod-script.exe` for offline checks and `coop-pack.exe script` for creating a new ZIP. The [Windows guide](../../windows/README.md#build-the-script-kit) covers building and checking the kit. The steps below also work from a checkout with a regular Map Kit.
+
 ## Try a script without the game
 
 Use PowerShell 7.3 or later at the repository root with Rust and the [Windows build tools](../../windows/README.md#build-player-downloads). The author tool compiles Lua from locked sources.
@@ -235,7 +237,7 @@ $kit = (Get-Content .\local\custom.json -Raw | ConvertFrom-Json).kit
 
 The [encounter script](tests/encounter.lua) runs on a disposable map with a P6 Zergling near a P1 Marine. It changes the Marine's HP twice, delays its attacks, changes a P2 Zealot's shields and checks the values on later frames. The test repeats the encounter with a 12-tick stun. A [third run](tests/reaction.lua) uses `stagger.lua` to respond to actual HP loss during combat. Add `-ReactionOnly` to repeat just that run. The [fourth run](tests/hits.lua) checks the weapon-specific example. Use `-HitsOnly` to repeat it. The scripts record their observations in the fixture's unused resource counters for both roles to compare. Keep these diagnostics out of playable projects.
 
-On the local pair, both clients reported the following observations at frame 240 and agreed to retry at frame 312. These timings are specific to the encounter. The scripted stun uses a game status timer. It leaves sprite animations to the game.
+On the local pair, both clients reported the following observations at frame 240 and agreed to retry at frame 312. Each new game has its own seed. Compare the two players within one game and expect the timing to vary across runs. The scripted stun uses a game status timer. It leaves sprite animations to the game.
 
 | C01 Regular with P1 and P2 | First active frame observed | First Zergling movement | First damage to Marine |
 | --- | --- | --- | --- |

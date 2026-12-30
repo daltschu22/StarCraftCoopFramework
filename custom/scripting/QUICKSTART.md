@@ -1,0 +1,65 @@
+# Make a mod with the Script Kit
+
+This preview is for trusted private games on Windows x64. Extract the complete Script Kit and open PowerShell in its folder. It includes the map tools and a standalone script checker. Players use the v0.3.0 launcher and a separate matching **Lua game client**. Review the client and the Lua before running either. Never use a modified client on Battle.net.
+
+## Try the examples
+
+```powershell
+.\scmod-script.exe check .\examples\impact.lua 40 --units .\examples\impacts.json
+.\scmod-script.exe check .\examples\radio.lua 480 --images .\examples\ui
+.\scmod-script.exe check .\examples\transfer.lua 48 --units .\examples\actions.json
+```
+
+Expect the first unit edit at frame 34, 240 frames of animation in the second example and two accepted actions with two rejected in the third. Rehearsal starts at frame zero. It runs the script against the supplied state and cannot predict engine combat or camera placement.
+
+## Turn an existing map into a scripted ZIP
+
+Start from a compatible map, campaign, editable mod folder or verified kit ZIP. Set these paths for your files. Pick a ZIP name that does not exist, outside the project. This example grants P1 25 minerals and draws a timer.
+
+```powershell
+$source = 'C:\Maps\Signal.scx'
+$client = 'C:\Tools\Lua Client\shieldbattery_64.dll'
+$zip = 'C:\Share\Signal.zip'
+$lua = '.\examples\dispatch.lua'
+$plan = .\coop-pack.exe script $source --lua $lua --client $client | ConvertFrom-Json
+if (!$plan.ok -or !$plan.canPackage) { throw 'Inspect the script and art report.' }
+$plan.missions
+$plan.packCode
+$plan.script
+$plan.art.warnings
+$built = .\coop-pack.exe script $source $zip --lua $lua --client $client | ConvertFrom-Json
+if (!$built.ok -or $plan.campaignSha256 -ne $built.campaignSha256) { throw 'Review the changed project.' }
+.\coop-pack.exe verify $zip --sha256 $built.archiveSha256
+$built.packCode
+$built.mod.client
+```
+
+For a different rehearsal, pass `--frames` from 0 to 14400 and optionally `--units` with a fixture path. These options affect only rehearsal. When `canPackage` is false, inspect `art.blockers` and fix the source project before exporting. The kit includes the source in `assets/scmod/script.json` and pins the selected client's full SHA-256. It opens that DLL as data during packaging. It refuses a different declared game client or an existing script. Edit your Lua separately and rebuild from the unscripted base.
+
+## Add your own artwork
+
+Put your PNGs in `assets/scmod/ui` of the source mod. Set `"assets": true` in its `mod.json`. For a new copy, the following prepares the radio example from a map. Use the packaging steps above with the resulting project folder and `radio.lua`.
+
+```powershell
+$project = 'C:\Maps\RadioProject'
+.\coop-pack.exe init 'C:\Maps\Signal.scx' $project
+if ($LASTEXITCODE) { throw 'Choose a valid map and a new project folder.' }
+$null = New-Item -Type Directory -Path "$project\assets\scmod\ui" -Force
+Copy-Item -LiteralPath .\examples\ui\operator.png -Destination "$project\assets\scmod\ui"
+$mod = Get-Content -LiteralPath "$project\mod.json" -Raw -Encoding utf8 | ConvertFrom-Json
+$mod | Add-Member -Force NoteProperty assets $true
+[IO.File]::WriteAllText("$project\mod.json", ($mod | ConvertTo-Json -Depth 32))
+$source = $project
+$lua = '.\examples\radio.lua'
+$zip = 'C:\Share\Radio.zip'
+```
+
+The tool finds image files in the project automatically. Use lowercase filenames containing letters, digits, underscores or hyphens followed by `.png`. A sprite sheet must divide into equal cells. The example changes its four-frame portrait every six simulation frames. See the [full API and limits](https://github.com/daltschu22/StarCraftModFramework/blob/feature/mod-scripting/custom/scripting/README.md).
+
+## Test and share
+
+Use the same pack ZIP and exact reviewed game client on both PCs. Keep the DLL outside the pack with its notices. If both players already have that client, share only the new ZIP. In **Custom maps**, choose **Open file…**, then **Choose game client…**. Compare the full client hash and both pack and CO-OP codes. A changed pack gets its own save. Keep previous versions for existing campaigns.
+
+Use `coop-pack.exe playtest` on two-player projects with two isolated profiles to check synchronization before testing on separate PCs. For a one-human map, use **Play solo** and test both endings. The report shows both players' last checkpoint, asset reads, and any script drawing or button events logged by the client. A checkpoint alone cannot show that the mission is winnable. Follow the kit's AGENTS.md and MODS.md for the live test commands and manual checks.
+
+A project already using a different DLL may need that code for its mechanics. Keep it intact. Adding the scripting client will not translate another client's Rust code. Ordinary data packs and native mods can continue using their existing clients.

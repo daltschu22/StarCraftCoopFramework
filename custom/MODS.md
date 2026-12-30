@@ -116,6 +116,10 @@ if ($LASTEXITCODE -or $built.campaignSha256 -ne $plan.campaignSha256) { throw 'R
 - `--client` inspects the selected binary without running it. The kit preserves a declared requirement and rejects a different build. If the source has an undeclared `bin/shieldbattery_64.dll`, select that trusted client explicitly or confirm `--data-only` for projects that work with the standard client. Players still approve native code separately.
 - Repair never synthesizes missing sprites or replaces empty GRP masks. Test clicks and drag selection in both graphics modes. Review mask warnings with the author. A changed mod gets its own CO-OP code and save.
 
+## Author a scripted mod
+
+The optional [Script Kit preview](https://github.com/daltschu22/StarCraftModFramework/blob/feature/mod-scripting/custom/scripting/QUICKSTART.md) includes a standalone checker and examples for counters, combat, animated portraits and interactive controls. Follow `SCRIPTING.md` in the extracted kit. Rebuild from an unscripted source project after each edit. The ZIP contains the script as source and pins the hash of a separate Lua game client. Existing native mods keep their own clients.
+
 ## Require a separate game client
 
 Use the v0.3.0 or newer Map Kit for `coop-pack client` and the same launcher release on both PCs. The v0.2.0 launcher can only open data-only mods. Keep using a data-only project unless gameplay or an interface actually depends on custom native code.

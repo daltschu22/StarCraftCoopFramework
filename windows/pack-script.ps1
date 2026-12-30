@@ -1,5 +1,5 @@
 # PowerShell 7. Rehearse authored Lua, then package a new copy with the
-# ordinary Map Kit. No game is started and the DLL is only read as data.
+# Script Kit or the ordinary Map Kit. No game is started and the DLL is only read as data.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Kit,
@@ -32,6 +32,33 @@ function Invoke-MapKitCommand {
     $result = & $tool @args | ConvertFrom-Json
     if ($LASTEXITCODE -or !$result.ok) { throw "Map Kit failed. $($result.error)" }
     return $result
+}
+function Write-ScriptSummary($verified, $rehearsal) {
+    [ordered]@{
+        output = $output
+        archiveSha256 = $verified.archiveSha256
+        packCode = $verified.campaignSha256.Substring(0, 10)
+        client = $verified.mod.client
+        missions = $verified.missions
+        art = $verified.art
+        checkedThroughFrame = $rehearsal.lastFrame
+        simulatedFirstWrite = $rehearsal.firstWrite
+        simulatedFirstUnitWrite = $rehearsal.firstUnitWrite
+        simulatedOverlayFrames = $rehearsal.overlayFrames
+        images = $rehearsal.images
+        simulatedActionsAccepted = $rehearsal.actionsAccepted
+        simulatedActionsIgnored = $rehearsal.actionsIgnored
+    } | ConvertTo-Json -Depth 32
+}
+# Prefer the bundled author tool. Keep the Cargo path for older Map Kits.
+if ((Invoke-MapKitCommand --help).usage -match 'coop-pack script ') {
+    $extra = @()
+    if ($Units) { $extra = @('--units', (Resolve-Path -LiteralPath $Units).Path) }
+    $built = Invoke-MapKitCommand script $inputPath $output --lua $source --client $dll --frames $LastFrame @extra
+    $verified = Invoke-MapKitCommand verify $output --sha256 $built.archiveSha256
+    if ($built.campaignSha256 -cne $verified.campaignSha256) { throw 'Different pack after export.' }
+    Write-ScriptSummary $verified $built.script
+    return
 }
 $requirement = (Invoke-MapKitCommand client $dll).client
 # Detect accidental use of a standard client. This cannot establish trust.
@@ -70,21 +97,7 @@ try {
         throw 'The exported maps or client requirement changed.'
     }
     [IO.File]::Copy($archive, $output, $false)
-    [ordered]@{
-        output = $output
-        archiveSha256 = $verified.archiveSha256
-        packCode = $verified.campaignSha256.Substring(0, 10)
-        client = $verified.mod.client
-        missions = $verified.missions
-        art = $verified.art
-        checkedThroughFrame = $rehearsal.lastFrame
-        simulatedFirstWrite = $rehearsal.firstWrite
-        simulatedFirstUnitWrite = $rehearsal.firstUnitWrite
-        simulatedOverlayFrames = $rehearsal.overlayFrames
-        images = $rehearsal.images
-        simulatedActionsAccepted = $rehearsal.actionsAccepted
-        simulatedActionsIgnored = $rehearsal.actionsIgnored
-    } | ConvertTo-Json -Depth 32
+    Write-ScriptSummary $verified $rehearsal
 } finally {
     $resolved = [IO.Path]::GetFullPath($work)
     if ((Split-Path -Parent $resolved) -eq [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetTempPath()) -and

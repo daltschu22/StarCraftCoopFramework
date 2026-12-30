@@ -1,0 +1,115 @@
+// Included only in the optional author kit. Read the selected client as
+// data. Only the kit's own, checked rehearsal executable may run here.
+import { spawnSync } from 'node:child_process'
+import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync,
+  readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { basename, dirname, extname, join, resolve } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
+import { inspectArt } from './art.mjs'
+import { inspectClient } from './client.mjs'
+import { checkProjectFiles } from './repair.mjs'
+import { exportPack, fileDigest, initMod, loadPack, openPack } from './pack.mjs'
+
+const clientMarker = 'SCMOD_SCRIPT ready api=1 units=1 hits=1 images=1 actions=1'
+
+function local(file) {
+  if (!file || !/^[a-z]:\\/i.test(resolve(file)) || resolve(file).slice(2).includes(':')) {
+    throw Error('Choose a local drive path.')
+  }
+  return resolve(file)
+}
+
+function checkSource(pack, output) {
+  if (output && (existsSync(output) || !/\.zip$/i.test(local(output)))) {
+    throw Error('Choose a new local ZIP file.')
+  }
+  const ext = extname(pack.input).toLowerCase()
+  const folder = lstatSync(pack.input).isDirectory()
+  if (!folder && ext === '.zip') return
+  const root = realpathSync(folder ? pack.input : dirname(pack.input))
+  if (existsSync(join(root, 'bin', 'shieldbattery_64.dll'))) {
+    throw Error('Choose a clean data project. A bundled client may contain required gameplay.')
+  }
+  if (!folder && basename(pack.input).toLowerCase() !== 'mod.json' && existsSync(join(root, 'mod.json'))) {
+    throw Error('Select the enclosing mod to preserve its rules, assets and client requirement.')
+  }
+  checkProjectFiles(pack, root, folder || ext === '.json' ? output : undefined)
+}
+
+function rehearse(tool, source, project, options) {
+  const frames = options['--frames'] ?? '480'
+  if (!/^(0|[1-9][0-9]{0,4})$/.test(frames) || Number(frames) > 14400) {
+    throw Error('Use 0 to 14400 for --frames.')
+  }
+  const assets = join(project, 'assets', 'scmod')
+  const entry = join(assets, 'script.json')
+  if (existsSync(entry)) throw Error('An existing script cannot be replaced. Use the unscripted base project.')
+  mkdirSync(assets, { recursive: true })
+  const args = ['build', source, entry, frames]
+  if (options['--units']) args.push('--units', local(options['--units']))
+  const ui = join(assets, 'ui')
+  if (existsSync(ui)) args.push('--images', ui)
+  const child = spawnSync(tool, args, { cwd: dirname(tool), windowsHide: true, encoding: 'utf8',
+    timeout: 120000, maxBuffer: 4 * 1024 * 1024 })
+  if (child.error || child.status !== 0) {
+    const reason = (child.stderr ?? '').trim().slice(0, 2048)
+    throw Error('Script rehearsal failed. ' + (reason || 'Check the script kit and frame limit.'))
+  }
+  const r = JSON.parse(child.stdout)
+  if (r.api !== 1 || r.lastFrame !== Number(frames)) throw Error('Unexpected script rehearsal result.')
+  return { api: r.api, lastFrame: r.lastFrame, images: r.images, firstWrite: r.firstWrite,
+    firstUnitWrite: r.firstUnitWrite, overlayFrames: r.overlayFrames, weaponHits: r.weaponHits,
+    actionsAccepted: r.actionsAccepted, actionsIgnored: r.actionsIgnored }
+}
+
+export async function scriptPack(pack, output, options, reader, helper, describe) {
+  if (!options['--lua'] || !options['--client']) throw Error('Select a reviewed --lua source and --client DLL.')
+  const kit = resolve(import.meta.dirname, '..')
+  const tool = join(kit, 'scmod-script.exe')
+  const expected = readFileSync(join(kit, 'custom', 'script.sha256'), 'utf8').trim()
+  if (!lstatSync(tool).isFile() || !/^[a-f0-9]{64}$/.test(expected) || await fileDigest(tool) !== expected) {
+    throw Error('The kit rehearsal tool has changed. Extract the complete script kit again.')
+  }
+  checkSource(pack, output)
+  const { bytes, client } = inspectClient(local(options['--client']))
+  if (client.api !== 'snapshot-v1' || !bytes.includes(clientMarker)) {
+    throw Error('Select a matching script-capable client. The regular game client cannot run Lua.')
+  }
+  if (pack.mod?.client && !isDeepStrictEqual(pack.mod.client, client)) {
+    throw Error('This project already requires a different game client.')
+  }
+  const original = describe(pack)
+  if (original.needsEndings) throw Error('Check the mission endings before packaging.')
+  const work = mkdtempSync(join(tmpdir(), 'scmod-author-'))
+  try {
+    const project = join(work, 'project')
+    initMod(pack, project, reader, helper)
+    const file = join(project, 'mod.json')
+    const mod = JSON.parse(readFileSync(file, 'utf8'))
+    const script = rehearse(tool, local(options['--lua']), project, options)
+    writeFileSync(file, JSON.stringify({ ...mod, assets: true, client }) + '\n')
+    const revised = loadPack(project, reader, helper)
+    const details = describe(revised)
+    if (!isDeepStrictEqual(details.missions, original.missions) || !isDeepStrictEqual(revised.mod.client, client)) {
+      throw Error('The script build changed the maps or the client declaration.')
+    }
+    const art = inspectArt(revised.assets)
+    const report = { ...details, art, script, preview: !output, canPackage: !art.blockers.length,
+      packCode: revised.digest.slice(0, 10) }
+    if (!output) return { ok: true, ...report }
+    if (!report.canPackage) return { ok: false, ...report, error: art.blockers.join(' ') }
+    const zip = join(work, 'verified.zip')
+    exportPack(revised, zip, reader, helper)
+    const checked = openPack(zip, reader, helper)
+    try {
+      if (checked.digest !== revised.digest || !isDeepStrictEqual(describe(checked).missions, original.missions)) {
+        throw Error('Export changed the pack or mission identity.')
+      }
+    } finally { checked.dispose() }
+    const archiveSha256 = await fileDigest(zip)
+    copyFileSync(zip, output, constants.COPYFILE_EXCL)
+    if (await fileDigest(output) !== archiveSha256) throw Error('The new ZIP failed verification.')
+    return { ok: true, ...report, output, archiveSha256 }
+  } finally { rmSync(work, { recursive: true, force: true, maxRetries: 4 }) }
+}
