@@ -107,10 +107,10 @@ async fn pump(
                 host.check_process()?;
                 continue;
             }
-            cmd = input.recv() => match cmd {
-                Some(command) => Input::Local(command),
-                None => return Ok(()),
-            },
+            // The stdin reader sends the close reason, then drops its sender.
+            // Leave shutdown to the outer select so EOF can't win the race
+            // and replace a specific rejection with an empty close frame.
+            Some(command) = input.recv() => Input::Local(command),
             incoming = link.receive() => Input::Peer(incoming?),
         };
         match event {

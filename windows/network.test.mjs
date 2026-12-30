@@ -9,6 +9,7 @@ import { join, resolve } from 'node:path'
 import test from 'node:test'
 import { setTimeout as wait } from 'node:timers/promises'
 import { CampaignStore } from '../runtime/checkpoint.mjs'
+import { NativeStore } from '../runtime/native.mjs'
 import { Session } from '../runtime/session.mjs'
 import { probeRelay } from '../runtime/network.mjs'
 import { hostRoom, invitation, joinRoom } from '../runtime/room.mjs'
@@ -40,11 +41,14 @@ test('compact invitation pins the certificate before sending the room ticket', a
   await assert.rejects(joinRoom(protocol, room.invite), { code: 'ROOM_REJECTED' })
 })
 
-async function pair(t, guestProbe, hostProbe, mismatch = false) {
+async function pair(t, guestProbe, hostProbe, { mismatch = false, native = false } = {}) {
   const work = mkdtempSync(join(local, 'net-test-'))
   const events = [[], []]
   const errors = []
-  const stores = [0, 1].map(role => new CampaignStore(join(work, String(role))))
+  const stores = [pkg.host, pkg.guest].map((dir, role) => {
+    const profile = join(work, String(role))
+    return native ? new NativeStore(join(dir, 'bin', 'coop-desktop.exe'), profile) : new CampaignStore(profile)
+  })
   let invite
   const sides = stores.map((store, role) => new Session({
     work, store, protocol, relay, multiplayer: mismatch && role ? 'b'.repeat(64) : version,
@@ -131,8 +135,19 @@ test('route lost during a briefing prevents both game launches and preserves the
 })
 
 test('wrong builds notify both players before the network check', async t => {
-  const { errors, until, events } = await pair(t, undefined, undefined, true)
+  const { errors, until, events } = await pair(t, undefined, undefined, { mismatch: true })
   await until('failure')
   assert.deepEqual(errors, ['VERSION', 'VERSION'])
   assert.ok(events.every(list => !list.includes('network')))
+})
+
+test('native room preserves the rejection when the launcher closes its command pipe', async t => {
+  // Exercise both processes repeatedly. The close reason and command EOF can
+  // reach the Rust event loop in the same turn.
+  for (let i = 0; i < 12; i++) {
+    const { errors, until, events } = await pair(t, undefined, undefined, { mismatch: true, native: true })
+    await until('failure')
+    assert.deepEqual(errors, ['VERSION', 'VERSION'])
+    assert.ok(events.every(list => !list.includes('network')))
+  }
 })
