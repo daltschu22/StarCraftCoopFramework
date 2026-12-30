@@ -1,5 +1,10 @@
 //! The optional script client and offline author tool share this runtime.
 //! A script receives only frame-scoped functions and returns no engine pointers.
+// A protected Lua callback error unwinds through Rust frames on MSVC.
+// With panic=abort even a rejected argument can terminate the game.
+#[cfg(all(target_os = "windows", target_env = "msvc", panic = "abort"))]
+compile_error!("The Windows Lua runtime requires panic=unwind. Use the script build profile.");
+
 use mlua::{
     Error, Function, HookTriggers, Lua, LuaOptions, Result, StdLib, Value, VmState,
     chunk::ChunkMode,

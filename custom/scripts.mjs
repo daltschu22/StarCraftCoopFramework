@@ -11,7 +11,7 @@ import { inspectClient } from './client.mjs'
 import { checkProjectFiles } from './repair.mjs'
 import { exportPack, fileDigest, initMod, loadPack, openPack } from './pack.mjs'
 
-const clientMarker = 'SCMOD_SCRIPT ready api=1 units=1 hits=1 images=1 actions=1'
+const clientMarker = 'SCMOD_SCRIPT ready api=1 units=1 hits=1 images=1 actions=1 unwind=1'
 
 function local(file) {
   if (!file || !/^[a-z]:\\/i.test(resolve(file)) || resolve(file).slice(2).includes(':')) {
@@ -74,7 +74,7 @@ export async function scriptPack(pack, output, options, reader, helper, describe
   checkSource(pack, output)
   const { bytes, client } = inspectClient(local(options['--client']))
   if (client.api !== 'snapshot-v1' || !bytes.includes(clientMarker)) {
-    throw Error('Select a matching script-capable client. The regular game client cannot run Lua.')
+    throw Error('Select the current Lua client with callback error handling. Older previews and the regular client are unsupported.')
   }
   if (pack.mod?.client && !isDeepStrictEqual(pack.mod.client, client)) {
     throw Error('This project already requires a different game client.')

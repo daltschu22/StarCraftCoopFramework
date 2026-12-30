@@ -130,10 +130,26 @@ index 4372d9b..7e6c3a7 100644
  name = "winapi"
  version = "0.3.9"
 diff --git a/game/Cargo.toml b/game/Cargo.toml
-index 61955ee..97a3753 100644
+index 61955ee..ba4fbf3 100644
 --- a/game/Cargo.toml
 +++ b/game/Cargo.toml
-@@ -32,6 +32,7 @@ codegen-units = 256
+@@ -14,11 +14,13 @@ crate-type = ["cdylib"]
+ # opt-level 1 should enable basic optimizations but not heavy inlining that makes
+ # debugging / compiling rougher.
+ opt-level = 1
+-panic = "abort"
++# Lua reports callback errors through a protected call. On Windows MSVC
++# that path crosses C-unwind frames, even without a Rust panic.
++panic = "unwind"
+ 
+ [profile.release]
+ debug = 1
+-panic = "abort"
++panic = "unwind"
+ lto = "fat"
+ codegen-units = 1
+ 
+@@ -32,6 +34,7 @@ codegen-units = 256
  incremental = true
  
  [dependencies]

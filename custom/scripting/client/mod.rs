@@ -42,7 +42,7 @@ pub(crate) fn prepare() -> bool {
                 script,
                 handles: Handles::default(),
             });
-            info!("SCMOD_SCRIPT ready api=1 units=1 hits=1 images=1 actions=1");
+            info!("SCMOD_SCRIPT ready api=1 units=1 hits=1 images=1 actions=1 unwind=1");
             true
         }
         Err(_) => {

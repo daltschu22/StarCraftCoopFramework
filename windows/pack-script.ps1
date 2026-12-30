@@ -21,8 +21,12 @@ if ($output -notmatch '^[a-z]:\\[^:]+\.zip$' -or (Test-Path -LiteralPath $output
     throw 'Choose a new local ZIP filename.'
 }
 $root = if (Test-Path -LiteralPath $inputPath -PathType Container) { $inputPath }
-    elseif ($inputPath -match '\.json$') { Split-Path -Parent $inputPath }
-if ($root -and $output.StartsWith($root.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) {
+    elseif ($inputPath -match '\.(json|scm|scx)$') { Split-Path -Parent $inputPath }
+if ($root -and $inputPath -ne $root -and (Split-Path -Leaf $inputPath) -ne 'mod.json' -and
+    (Test-Path -LiteralPath (Join-Path $root 'mod.json'))) {
+    throw 'Select the enclosing mod to preserve its rules, assets and client requirement.'
+}
+if ($root -and ($inputPath -eq $root -or $inputPath -match '\.json$') -and $output.StartsWith($root.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) {
     throw 'Choose a ZIP outside the original project.'
 }
 if ($root -and (Test-Path -LiteralPath (Join-Path $root 'bin\shieldbattery_64.dll'))) {
@@ -62,7 +66,7 @@ if ((Invoke-MapKitCommand --help).usage -match 'coop-pack script ') {
 }
 $requirement = (Invoke-MapKitCommand client $dll).client
 # Detect accidental use of a standard client. This cannot establish trust.
-$marker = 'SCMOD_SCRIPT ready api=1 units=1 hits=1 images=1 actions=1'
+$marker = 'SCMOD_SCRIPT ready api=1 units=1 hits=1 images=1 actions=1 unwind=1'
 if ($requirement.api -ne 'snapshot-v1' -or
     ![Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($dll)).Contains($marker)) {
     throw 'Choose the script client built with this checkout using build-client.ps1 -Lua.'
