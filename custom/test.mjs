@@ -254,9 +254,49 @@ const sides = await Promise.all(copies.map(async (dir, role) => {
   const { summarize } = await load('runtime/game')
   const { gameSetup } = await load('runtime/mission')
   const { setup } = await load('runtime/native')
-  const { openCampaign, customOptions } = await load('custom/player')
-  return { Session, summarize, gameSetup, setup, runSolo, runtime, multiplayer, folder, openCampaign, customOptions }
+  const { openCampaign, customOptions, approveClient, checkClient, campaignCode } = await load('custom/player')
+  return { Session, summarize, gameSetup, setup, runSolo, runtime, multiplayer, folder,
+    openCampaign, customOptions, approveClient, checkClient, campaignCode }
 }))
+
+{
+  const side = sides[0]
+  const file = side.runtime.dllPath
+  const client = run(true, 'client', file).client
+  assert.equal(client.api, 'snapshot-v1')
+  assert.equal(client.sha256, createHash('sha256').update(readFileSync(file)).digest('hex'))
+  run(false, 'client', join(dirname(file), 'sb_init_64.dll'))
+  const project = join(work, 'Client project')
+  run(true, 'init', assetZip, project)
+  const manifest = join(project, 'mod.json')
+  const declared = { ...JSON.parse(readFileSync(manifest)), client }
+  writeFileSync(manifest, JSON.stringify(declared))
+  const zip = join(work, 'client.zip')
+  const result = run(true, 'pack', project, zip)
+  assert.notEqual(result.campaignSha256, bundled.campaignSha256)
+  assert.deepEqual(run(true, 'verify', zip).mod.client, client)
+  const profiles = sides.map((_, i) => join(work, 'client-profile-' + i))
+  const pair = sides.map((pc, i) => pc.openCampaign(i ? zip : project, pc.runtime, profiles[i]))
+  try {
+    const [a, b] = pair.map(c => c.pack)
+    assert.equal(a.digest, b.digest)
+    assert.equal(side.campaignCode(side.multiplayer, a), side.campaignCode(side.multiplayer, b))
+    assert.throws(() => side.checkClient(a), /approve/)
+    assert.throws(() => side.approveClient(a, 'stale', file), /Reopen/)
+    const approval = side.approveClient(a, a.digest, file)
+    side.checkClient(a, approval)
+    approval.bytes[0] ^= 1
+    assert.throws(() => side.checkClient(a, approval), /approve/)
+    declared.client.sha256 = 'f'.repeat(64)
+    writeFileSync(manifest, JSON.stringify(declared))
+    const changed = side.openCampaign(project, side.runtime, profiles[0])
+    try {
+      assert.notEqual(side.campaignCode(side.multiplayer, a), side.campaignCode(side.multiplayer, changed.pack))
+      assert.throws(() => side.approveClient(changed.pack, changed.pack.digest, file), /mismatch/)
+    } finally { changed.close() }
+  } finally { pair.forEach(c => c.close()) }
+  console.log('PASS client declarations, separate approval, changed bytes, pack and co-op identity')
+}
 
 {
   const side = sides[0]

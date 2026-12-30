@@ -8,7 +8,9 @@ For a solo scenario, gameplay edits or custom assets, start with [Build a scenar
 
 ## Share an existing mod folder
 
-Both players install the same mod-capable launcher once. The author sends only data. The recipient can use **Custom maps → Open folder…** on the parent directory. The map kit is optional for players.
+Both players install the same mod-capable launcher once. For ordinary projects the author sends only data. The recipient can use **Custom maps → Open folder…** on the parent directory. The map kit is optional for players.
+
+First check whether the project needs a custom client. If it does, follow [Require a separate game client](MODS.md#require-a-separate-game-client). Preserve the declaration on export and report the API, full checksum and required launcher version. Keep the DLL outside the mod and leave approval to each player. The v0.2.0 release supports data-only packs. Never drop a client requirement to make a pack pass validation.
 
 For a legacy project with a launcher beside its data, open PowerShell in this kit and set the two paths below. Use a new destination outside the original project. Copy the optional asset checksum file if present.
 

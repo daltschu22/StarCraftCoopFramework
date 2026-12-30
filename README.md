@@ -26,7 +26,9 @@ My Mod/
   assets.json     include if present
 ```
 
-Open **My Mod** on both PCs. Selecting only `campaign/` skips the assets. Only load trusted content. Features implemented in a custom client may need additional support.
+Open **My Mod** on both PCs. Selecting only `campaign/` skips the assets. Only load trusted content.
+
+For custom gameplay or overlays, see [Build a Rust game extension](custom/extensions/README.md) and [require a separate client](custom/MODS.md#require-a-separate-game-client). This feature needs a build from this source tree. The public v0.2.0 launcher supports data-only packs. Keep native code outside the pack and let each player approve the exact build.
 
 ### Copy this request to your coding agent
 

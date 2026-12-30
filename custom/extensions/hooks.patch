@@ -1,0 +1,29 @@
+diff --git a/game/src/lib.rs b/game/src/lib.rs
+--- a/game/src/lib.rs
++++ b/game/src/lib.rs
+@@ -79,4 +79,5 @@
+ mod machine_info;
+ mod mod_assets;
++mod extension;
+ mod netcode_v2;
+ mod offline_cookie;
+diff --git a/game/src/bw_scr.rs b/game/src/bw_scr.rs
+--- a/game/src/bw_scr.rs
++++ b/game/src/bw_scr.rs
+@@ -7136,4 +7136,7 @@
+         if !game.is_null() && !crate::rollback_live::logs_confirmed_sync_probes() {
+             let frame = (*game).frame_count;
++            if !game_thread::is_replay() {
++                crate::extension::step(&mut *game);
++            }
+             static LAST_PROBE_FRAME: AtomicU32 = AtomicU32::new(u32::MAX);
+             if crate::rollback::desync_evidence::is_sync_probe_point(frame)
+diff --git a/game/src/bw_scr/draw_overlay.rs b/game/src/bw_scr/draw_overlay.rs
+--- a/game/src/bw_scr/draw_overlay.rs
++++ b/game/src/bw_scr/draw_overlay.rs
+@@ -1039,4 +1039,5 @@
+                 self.shell.update_held_keys(letter_key_is_down);
+                 frame_output = self.shell.frame(&ctx, &host_frame, &mut views);
++                crate::extension::draw(&ctx);
+                 for hit in &frame_output.hit_rects {
+                     self.ui_rects.push(UiRect {

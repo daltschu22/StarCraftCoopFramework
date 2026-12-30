@@ -8,7 +8,7 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { maps } from '../windows/results.mjs'
-import { campaignCode, customOptions, openCampaign } from '../custom/player.mjs'
+import { approveClient, campaignCode, checkClient, customOptions, openCampaign } from '../custom/player.mjs'
 import { openPack } from '../custom/pack.mjs'
 import { NativeStore, request, setup } from './native.mjs'
 import { checkInstall, play } from './game.mjs'
@@ -36,6 +36,7 @@ const common = [
   'bin/sc1-coop-route.exe', 'bin/coop-desktop.exe', 'runtime/native.mjs', 'runtime/game.mjs', 'runtime/mission.mjs',
   'runtime/room.mjs', 'runtime/network.mjs', 'runtime/session.mjs', 'runtime/diagnostics.mjs', 'windows/results.mjs',
   'bin/coop-inspect.exe', 'custom/player.mjs', 'custom/pack.mjs', 'custom/scenario.mjs', 'custom/mod.mjs', 'custom/rules.mjs',
+  'custom/client.mjs',
   'route/maps.tsv', 'route/bridge.tsv', 'route/records.tsv', 'route/events.tsv', 'route/views.tsv', 'route/difficulty.tsv',
   'lib/broodmap/pkg/broodmap_wasm_bg.wasm',
 ]
@@ -75,6 +76,7 @@ export function localRuntime() {
     desktop: join(bin, 'coop-desktop.exe'),
     assetsSupported: readFileSync(join(bin, 'shieldbattery_64.dll')).includes('SC1_MOD_ASSETS'),
     dllPath: join(bin, 'shieldbattery_64.dll'),
+    manifest: JSON.parse(readFileSync(join(root, 'build.json'))),
   }
 }
 
@@ -199,7 +201,9 @@ async function main() {
     if (!closing) process.stdout.write(JSON.stringify({ type, ...fields }) + '\n')
   }
   const { version, multiplayer, preview } = await verifyPlayerBuild()
-  const profile = join(process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'),
+  // A paired HD audit isolates launcher data while StarCraft retains the
+  // player's normal Windows profile. No account files are copied or read.
+  const profile = join(process.env.COOP_TEST_PROFILE ?? process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'),
     preview ? 'StarCraft Co-op Preview' : 'StarCraft Co-op')
   const work = join(profile, 'Sessions')
   mkdirSync(work, { recursive: true })
@@ -213,7 +217,7 @@ async function main() {
     const previous = JSON.parse(readFileSync(config))
     if (typeof previous.install === 'string' && typeof previous.archive === 'string') settings = previous
   } catch {}
-  let room, custom
+  let room, custom, approval
   let sequence = Promise.resolve()
   if (settings.custom) {
     try { custom = openCampaign(settings.custom, runtime, profile) }
@@ -230,6 +234,8 @@ async function main() {
     send('home', { version: version.slice(0, 10), multiplayer: code.slice(0, 10),
       interfaces: solo ? [] : request(runtime.desktop, 'interfaces'), preview, solo,
       modVersion: mod?.version, modId: mod?.id, assetCount: source?.assets?.files.length ?? 0,
+      clientApi: mod?.client?.api, clientHash: mod?.client?.sha256, clientApproved: !!approval,
+      clientPack: mod?.client ? source.digest : undefined,
       units: mod?.rules?.units.length ?? 0, weapons: mod?.rules?.weapons.length ?? 0,
       minerals: mod?.rules?.resourceBonus?.minerals ?? 0, gas: mod?.rules?.resourceBonus?.gas ?? 0, hd: !!mod?.hd,
       custom: !!source, packName: source?.title, packCode: source?.digest.slice(0, 10),
@@ -274,10 +280,17 @@ async function main() {
       const next = input.file ? openCampaign(input.file, runtime, profile) : null
       custom?.close()
       custom = next
+      approval = undefined
       return home(true)
+    }
+    if (!room && action === 'client') {
+      if (!custom?.pack.mod?.client || input.pack !== custom.pack.digest) throw Error('Select a mod requiring a client.')
+      approval = input.file ? approveClient(custom.pack, input.pack, input.file) : undefined
+      return home()
     }
     if (room || !['host', 'join', 'check', 'solo'].includes(action)) return
     const solo = custom?.pack.mod?.mode === 'solo'
+    if (custom) checkClient(custom.pack, approval)
     if (action !== 'check' && solo !== (action === 'solo')) throw Error('Select the matching game mode.')
     log(action)
     const { install, archive } = input
@@ -310,7 +323,7 @@ async function main() {
     const prefs = { muted: Boolean(input.muted), views: requested.views, background: process.env.SB_GAME_BACKGROUND === '1' }
     if (Number.isInteger(input.width)) prefs.width = Math.max(640, Math.min(input.width - 96, 1600))
     if (Number.isInteger(input.height)) prefs.height = Math.max(480, Math.min(input.height - 128, 1000))
-    const selection = { install, archive, preferences: prefs, multiplayer, store, work, emit: send }
+    const selection = { install, archive, preferences: prefs, multiplayer, store, work, emit: send, approval }
     const options = custom ? customOptions(runtime, selection, custom.pack) : sessionOptions(runtime, selection)
     const logged = withGameLogs(options, profile, version, log)
     if (solo) {

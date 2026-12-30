@@ -99,6 +99,11 @@ static class CustomWindowCheck {
                     throw new Exception("Missing mod rules");
                 button("Back to setup").PerformClick();
                 if (button("Play solo") == null) throw new Exception("Lost solo setup");
+                select.Invoke(window, new object[] { Path.Combine(exercise, "client.zip") });
+                until("client approval", () => button("Choose game client…") != null);
+                if (button("Play solo") != null || button("Host campaign") != null ||
+                    button("Join a friend") != null || button("Check files").Enabled)
+                    throw new Exception("Client approval was bypassed");
                 select.Invoke(window, new object[] { Path.Combine(exercise, "scenario.zip") });
                 until("co-op mod", () => button("Join a friend") != null && button("Mod details") != null);
                 if (button("Play solo") != null || menu("Starting mission").Items.Count != 2)

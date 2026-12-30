@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { readMod, scanAssets, snapshotAssets } from './mod.mjs'
+import { readMod, scanAssets, snapshotAssets, stageDirectory } from './mod.mjs'
 import { applyRules, readRules } from './rules.mjs'
 import { sections } from './scenario.mjs'
 
@@ -26,6 +26,36 @@ test('manifest is explicit about build, player count and supported content', () 
   assert.equal(readMod({ ...mod, entry: 'campaign.json' }).players, 2)
   assert.equal(readMod({ ...mod, mode: 'solo', players: 1 }).players, 1)
   assert.equal(readMod(mod).assets, false)
+})
+
+test('client requirements are closed, versioned and optional for ordinary mods', () => {
+  const spec = { api: 'snapshot-v1', sha256: 'a'.repeat(64) }
+  assert.ok(!Object.hasOwn(readMod(mod), 'client'))
+  assert.deepEqual(readMod({ ...mod, client: spec }).client, spec)
+  for (const client of [null, 'client.dll', {}, { ...spec, file: 'client.dll' }, { ...spec, url: 'https://example.org' },
+    { ...spec, trusted: true }, { ...spec, api: 'future' }, { ...spec, sha256: '0'.repeat(63) },
+    { ...spec, sha256: ['a'.repeat(64)] }, { ...spec, sha256: 'A'.repeat(64) }]) {
+    assert.throws(() => readMod({ ...mod, client }))
+  }
+  const client = { ...spec, api: 'directory-v1' }
+  assert.throws(() => readMod({ ...mod, client }), /co-op mod with assets/)
+  assert.throws(() => readMod({ ...mod, client, assets: true, mode: 'solo', players: 1 }), /co-op mod with assets/)
+  assert.deepEqual(readMod({ ...mod, client, assets: true }).client, client)
+})
+
+test('directory clients see an isolated copy of declared data only', t => {
+  const parent = sandbox(t)
+  const folder = join(parent, 'input')
+  mkdirSync(folder)
+  const file = join(folder, 'data.bin')
+  writeFileSync(file, 'tested')
+  const original = scanAssets(folder)
+  writeFileSync(join(folder, 'extra.dll'), 'not part of the approved data')
+  const staged = stageDirectory(original, parent)
+  assert.deepEqual(readdirSync(staged.directory), ['data.bin'])
+  writeFileSync(file, 'different')
+  assert.equal(scanAssets(staged.directory).sha256, original.sha256)
+  assert.throws(() => stageDirectory(original, parent), /changed/)
 })
 
 test('rules normalize order and reject missing fields, unsupported operations and invalid ranges', () => {

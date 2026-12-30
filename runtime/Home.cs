@@ -23,6 +23,37 @@ internal sealed partial class CampaignWindow {
     bool Custom { get { return context != null && Yes(context, "custom"); } }
     bool Solo { get { return Custom && Yes(context, "solo"); } }
     bool Mod { get { return Custom && Str(context, "modId") != ""; } }
+    bool ClientRequired { get { return Mod && Str(context, "clientHash") != ""; } }
+    bool ClientPending { get { return ClientRequired && !Yes(context, "clientApproved"); } }
+
+    void ChooseClient() {
+        using (var dialog = new OpenFileDialog {
+            Title = "Select a trusted framework client",
+            Filter = "ShieldBattery x64 client|shieldbattery_64.dll",
+            CheckFileExists = true, RestoreDirectory = true
+        }) {
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            string warning = "This game client can run native code with your Windows account’s permissions. " +
+                "A matching checksum does not prove the file is safe.\n\n" +
+                dialog.FileName + "\n\nRequired SHA-256\n" + Str(context, "clientHash") +
+                "\n\nDo you trust the publisher and allow this client for the selected mod until you close or reload it?";
+            if (MessageBox.Show(this, warning, "Trust this game client?", MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            body.Enabled = false;
+            Send(new { action = "client", pack = Str(context, "clientPack"), file = dialog.FileName });
+        }
+    }
+
+    void ClientForm(Panel parent) {
+        Caption(parent, "Separate game client required", 25, 24, 470, 49, 25, Title, true);
+        Caption(parent, "This mod needs a custom ShieldBattery build. Choose its DLL separately from a publisher you trust.",
+            26, 83, 466, 84, 17, Dim);
+        Caption(parent, "SHA-256    /    " + Str(context, "clientApi"), 26, 183, 466, 31, 16, Accent, true);
+        CopyText(parent, Str(context, "clientHash"), 26, 219, 462, 67, Title, 15);
+        Caption(parent, "Native code can access your files. Check the full hash with the author before approving it.",
+            26, 303, 465, 77, 16, Gold);
+        ActionButton(parent, "Choose game client…", 24, 407, 475, 48, true, ChooseClient);
+    }
 
     void SelectSource(string file) {
         AcceptButton = null;
@@ -121,7 +152,12 @@ internal sealed partial class CampaignWindow {
         Caption(card, rules, 36, 220, 840, 36, 16, Dim);
         Caption(card, "Pack code    " + Str(context, "packCode"), 36, 261, 840, 30, 17, Gold, true, true);
         CopyText(card, Str(context, "packFile"), 36, 299, 842, 69, Dim, 15);
-        Caption(card, "Only open mods from authors you trust.", 36, 392, 575, 46, 16, Dim);
+        if (ClientRequired && !ClientPending) {
+            Caption(card, "Approved    /    " + Str(context, "clientApi") + "    /    " + Str(context, "clientHash").Substring(0, 12),
+                36, 392, 407, 46, 15, Gold, true);
+            ActionButton(card, "Forget client", 453, 392, 192, 48, false,
+                () => Send(new { action = "client", pack = Str(context, "clientPack"), file = "" }));
+        } else Caption(card, "Only open mods from authors you trust.", 36, 392, 575, 46, 16, Dim);
         AcceptButton = ActionButton(card, "Back to setup", 668, 392, 211, 48, true, () => Home());
     }
 
@@ -152,6 +188,8 @@ internal sealed partial class CampaignWindow {
                 27, 316, 460, 56, 16, Title);
             Caption(left, "Custom games don’t need the ModDB campaign pack.",
                 27, 411, 470, 39, 15, Dim);
+        } else if (ClientPending) {
+            ClientForm(left);
         } else if (Solo) {
             SoloForm(left);
         } else {
@@ -232,7 +270,7 @@ internal sealed partial class CampaignWindow {
         FileHint(notice);
         ActionButton(right, "Game settings", 26, 400, 150, 48, false, Settings);
         var check = ActionButton(right, "Check files", 184, 400, 163, 48, false, () => Request("check", ""));
-        check.Enabled = !choosing;
+        check.Enabled = !choosing && !ClientPending;
     }
 
     void FileHint(string notice = "") {
@@ -240,6 +278,9 @@ internal sealed partial class CampaignWindow {
         string hint = notice;
         if (hint == "") {
             if (String.IsNullOrWhiteSpace(install)) hint = "Choose your StarCraft installation with Browse.";
+            else if (ClientPending) hint = "Choose a trusted game client to continue.";
+            else if (ClientRequired) hint = "Custom client approved for this selection. Use Mod details to forget it.";
+            else if (Mod && Yes(context, "hd")) hint = "This mod requests HD. If units are invisible, check Remastered graphics on this PC.";
             else if (Custom) hint = Str(context, "warning") != "" ? Str(context, "warning") :
                 Solo ? "Check the files or start your solo game." :
                 "Compare the pack code with your friend, then click Check files.";

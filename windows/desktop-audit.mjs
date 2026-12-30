@@ -25,14 +25,19 @@ const pkg = preview ? { host: kit.app, kit: kit.kit, guest: join(dirname(kit.app
 assert.notEqual(pkg.host, pkg.guest)
 const work = mkdtempSync(join(local, 'desktop-'))
 const archive = join(local, 'CoopCampaign_v1.2.3.35.zip')
-const config = { install, archive, muted: true, width: 736, height: 608 }
+const hdAudit = test === 'project' && process.env.COOP_TEST_HD === '1'
+const config = { install, archive, muted: true, width: hdAudit ? 1196 : 736, height: hdAudit ? 764 : 608 }
 const active = new Set()
 function launch(index, profileName, dir = index === 0 ? pkg.host : pkg.guest, version = pkg.version) {
-  const env = { ...process.env, LOCALAPPDATA: join(work, profileName), SB_GAME_BACKGROUND: '1' }
+  const base = join(work, profileName)
+  const env = { ...process.env, SB_GAME_BACKGROUND: '1' }
+  delete env.COOP_TEST_PROFILE
+  if (hdAudit) env.COOP_TEST_PROFILE = base
+  else env.LOCALAPPDATA = base
   delete env.NODE_OPTIONS
   delete env.NODE_PATH
-  const profile = join(env.LOCALAPPDATA, preview ? 'StarCraft Co-op Preview' : 'StarCraft Co-op')
-  mkdirSync(env.LOCALAPPDATA, { recursive: true })
+  const profile = join(base, preview ? 'StarCraft Co-op Preview' : 'StarCraft Co-op')
+  mkdirSync(base, { recursive: true })
   const worker = spawn(join(dir, 'bin', 'node.exe'), ['--no-warnings', 'runtime/launcher.mjs'],
     { cwd: dir, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true, env })
   const lines = createInterface({ input: worker.stdout })[Symbol.asyncIterator]()
@@ -47,7 +52,7 @@ function launch(index, profileName, dir = index === 0 ? pkg.host : pkg.guest, ve
           const { value, done } = await lines.next()
           if (done) throw Error('Worker stopped waiting for ' + type)
           const msg = JSON.parse(value)
-          if (customTest && ['trigger', 'state', 'synced', 'objectives', 'assets', 'network', 'ready',
+          if (customTest && ['trigger', 'state', 'synced', 'objectives', 'assets', 'clientData', 'network', 'ready',
             'hosting', 'relay', 'briefing', 'slots', 'gameNetwork', 'playing'].includes(msg.type)) side.events.push(msg)
           if (msg.type === type && check(msg)) return msg
           if (msg.type === 'failure') throw Error('Worker rejected ' + type + ' on side ' + index +
@@ -57,6 +62,7 @@ function launch(index, profileName, dir = index === 0 ? pkg.host : pkg.guest, ve
     },
     async home() {
       const m = await side.wait('home')
+      assert.ok(existsSync(join(profile, 'Sessions')), 'The launcher must support the isolated audit profile')
       assert.equal(m.missions.length, 78)
       assert.equal(m.version, version.slice(0, 10))
       assert.match(m.multiplayer, /^[0-9a-f]{10}$/)
@@ -313,11 +319,12 @@ async function reconnect() {
   }
 }
 
-function project(folder, solo) {
+function project(folder, solo, client) {
   // This file normally gets an empty built-in array. A distinct, harmless
   // representation gives the game a known file to read from the snapshot.
   mkdirSync(join(folder, 'assets', 'rez'), { recursive: true })
   writeFileSync(join(folder, 'assets', 'rez', 'badnames.json'), '[ ]\n')
+  if (client) cpSync(resolve(local, '..', 'custom/extensions/example/supply.json'), join(folder, 'assets/supply.json'))
   const rules = {
     resourceBonus: { minerals: 250, gas: 75 },
     units: [{ id: 0, hitPoints: 65, shields: 0, armor: 1, buildTime: 360, minerals: 60, gas: 0 }],
@@ -325,24 +332,46 @@ function project(folder, solo) {
   }
   writeFileSync(join(folder, 'mod.json'), JSON.stringify({ format: 1, id: 'live-signal', title: 'Live signal',
     version: '1.0.0', gameBuild: 13515, mode: solo ? 'solo' : 'coop', players: solo ? 1 : 2,
-    entry: solo ? 'solo.scx' : 'campaign.json', assets: true, rules }))
+    entry: solo ? 'solo.scx' : 'campaign.json', assets: true, rules, client }))
 }
 
-function checkAssets(side, enabled, zip) {
+function checkAssets(side, enabled, zip, supply = false) {
   const root = join(side.profile, 'GameLogs')
   const attempt = readdirSync(root).sort().at(-1)
   const path = join(root, attempt, 'logs', 'coop.0.log')
   const native = readFileSync(path, 'utf8')
   assert.equal(side.events.some(e => e.type === 'assets'), enabled, 'asset confirmation')
-  assert.equal(native.includes('SC1_MOD_ASSETS 1 files'), enabled, 'asset snapshot')
+  assert.equal(native.includes('SC1_MOD_ASSETS ' + (supply ? 2 : 1) + ' files'), enabled, 'asset snapshot')
   assert.equal(native.includes('SC1_MOD_READ rez/badnames.json 4'), enabled, 'actual asset read')
   if (enabled) {
     const report = JSON.parse(execFileSync(join(pkg.kit, 'coop-pack.exe'), ['assets', zip, path], { windowsHide: true }))
-    assert.deepEqual(report.requested, ['rez/badnames.json'])
+    assert.deepEqual(report.requested, supply ? ['rez/badnames.json', 'supply.json'] : ['rez/badnames.json'])
+    if (supply) assert.equal(native.split('Supply drop at frame 96 for P1 (+25)').length, 2)
     assert.deepEqual(report.unobserved, [])
   }
   assert.ok(!existsSync(join(root, attempt, 'settings.json')))
   assert.ok(!existsSync(join(root, attempt, 'assets.pack')))
+}
+
+function trustedClient(args) {
+  if (!args.length) return
+  const [option, file, sha256] = args
+  assert.equal(args.length, 3)
+  assert.equal(option, '--trusted-client')
+  assert.match(sha256, /^[a-f0-9]{64}$/)
+  assert.equal(createHash('sha256').update(readFileSync(file)).digest('hex'), sha256)
+  return { file: resolve(file), sha256 }
+}
+
+async function approve(side, pack, trusted, inputs) {
+  if (!pack.clientHash && !trusted) return
+  assert.ok(trusted && pack.clientHash === trusted.sha256, 'Supply the separately trusted client and full hash')
+  assert.equal(pack.clientApproved, false)
+  side.send('check', inputs)
+  assert.match((await side.wait('failure')).message, /approve/)
+  side.send('client', { file: trusted.file, pack: pack.clientPack })
+  const approved = await side.wait('home')
+  assert.ok(approved.clientApproved && approved.clientPack === pack.clientPack)
 }
 
 // Smoke-test a trusted, user-provided project in isolated profiles. Do not
@@ -351,6 +380,7 @@ async function checkProject() {
   waitForPlayer()
   assert.ok(process.argv[4], 'Supply a local mod folder or kit ZIP')
   const source = resolve(process.argv[4])
+  const trusted = trustedClient(process.argv.slice(6))
   const sides = [launch(0, 'Host'), launch(1, 'Guest')]
   const [host, guest] = sides
   const inputs = { ...config, archive: '' }
@@ -359,6 +389,7 @@ async function checkProject() {
     s.send('select', { file: i && process.argv[5] ? resolve(process.argv[5]) : source })
     const pack = await s.wait('home')
     assert.ok(pack.custom && !pack.solo && pack.modId, 'Select a two-player mod')
+    await approve(s, pack, trusted, inputs)
     return pack
   }))
   assert.equal(packs[0].multiplayer, packs[1].multiplayer)
@@ -375,12 +406,14 @@ async function checkProject() {
   assert.ok(samples.every(s => s.frame === 240))
   for (const s of sides) {
     assert.ok(s.events.some(m => m.type === 'playing'))
-    if (packs[0].assetCount) assert.ok(s.events.some(m => m.type === 'assets'))
+    if (packs[0].assetCount) assert.equal(s.events.some(m => m.type === 'assets'), packs[0].clientApi !== 'directory-v1')
   }
   guest.send('leave')
   await host.wait('failure')
   await Promise.all(sides.map(s => s.close()))
-  if (packs[0].assetCount) {
+  if (packs[0].clientApi === 'directory-v1') {
+    console.log('Directory client messages per side', sides.map(s => s.events.filter(m => m.type === 'clientData').length))
+  } else if (packs[0].assetCount) {
     for (const s of sides) {
       const logs = join(s.profile, 'GameLogs')
       const path = join(logs, readdirSync(logs).sort().at(-1), 'logs', 'coop.0.log')
@@ -465,7 +498,8 @@ async function custom() {
     env: { ...process.env, COOP_QA_RELEASE: mode === 'release' ? '1' : '0' } }
   execFileSync('python', [resolve(local, '..', 'custom', 'test_maps.py'), folder, resume ? '--live-left' : '--live'], options)
   const mod = test === 'mod'
-  if (mod) project(folder, false)
+  const supply = mod && trustedClient(process.argv.slice(4))
+  if (mod) project(folder, false, supply && { api: 'snapshot-v1', sha256: supply.sha256 })
   const result = JSON.parse(execFileSync(join(pkg.kit, 'coop-pack.exe'), ['pack', folder, zip], options))
   assert.ok(result.ok && /^[a-f0-9]{64}$/.test(result.campaignSha256))
   assert.deepEqual(result.missions[0].branches, { 2: 'C02', 3: 'C03' })
@@ -492,6 +526,7 @@ async function custom() {
       assert.deepEqual(pack.missions.map(m => m.easyAvailable), [true, false, false])
       assert.deepEqual(pack.campaigns, initial.campaigns)
       assert.equal(pack.campaigns.length, reopen && !i ? 1 : 0)
+      await approve(side, pack, supply, inputs)
       side.send('check', inputs)
       assert.equal((await side.wait('checked')).maps, 3)
       return pack
@@ -542,7 +577,7 @@ async function custom() {
       const state = side.events.find(m => m.type === 'state' && m.frame === 240)
       assert.ok(state?.state.allies.every(Boolean) && state.players.every(p => p.mobile > 0))
       if (mod) {
-        assert.deepEqual(state.minerals, [250, 250])
+        assert.deepEqual(state.minerals, [supply && slots[0] === 1 ? 275 : 250, 250])
         assert.deepEqual(state.gas, [75, 75])
       }
       assert.ok(side.events.some(m => m.type === 'objectives' && m.text === 'Reach the relay.'))
@@ -555,7 +590,7 @@ async function custom() {
       assert.equal(m.kind, kind)
       assert.equal(m.next, rounds[i + 1]?.[0])
       assert.ok(sides[n].events.some(t => t.type === 'synced' && t.frame === 240))
-      checkAssets(sides[n], mod, zip)
+      checkAssets(sides[n], mod, zip, !!supply)
     }
     const { frame, samples, events, record } = reports[0]
     console.log('Custom', id, level, kind, 'frame', frame, 'events', events)

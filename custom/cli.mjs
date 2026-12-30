@@ -5,6 +5,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { exportPack, initMod, openPack, fileDigest } from './pack.mjs'
 import { inspect, readScenario } from './scenario.mjs'
 import { adapt, compareWith, details } from './author.mjs'
+import { inspectClient } from './client.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const reader = createRequire(import.meta.url)(join(root, 'lib/broodmap'))
@@ -13,6 +14,7 @@ const usage = [
   'coop-pack inspect <map-or-folder> [--solo] [--details] [--before original-map]',
   'coop-pack adapt <map> <edits.json> [new-map]',
   'coop-pack init <map-or-campaign-or-zip> <new-folder>',
+  'coop-pack client <trusted-build/bin/shieldbattery_64.dll>',
   'coop-pack assets <mod-folder-or-zip> <coop.0.log>',
   'coop-pack check <map-or-folder-or-campaign.json-or-mod.json-or-zip> [--title NAME]',
   'coop-pack pack <map-or-folder-or-campaign.json-or-mod.json> <new.zip> [--title NAME] [--playtest]',
@@ -105,12 +107,13 @@ async function main(args) {
   if (cmd === 'adapt' && [2, 3].includes(pos.length)) {
     return { ok: true, ...adapt(resolve(pos[0]), resolve(pos[1]), pos[2] && resolve(pos[2]), reader, helper) }
   }
-  if (!['inspect', 'check', 'verify', 'pack', 'init', 'assets'].includes(cmd) ||
+  if (!['inspect', 'check', 'verify', 'pack', 'init', 'assets', 'client'].includes(cmd) ||
       pos.length !== (['pack', 'init', 'assets'].includes(cmd) ? 2 : 1)) {
     throw Error('Unexpected command or number of paths.')
   }
   const [input, output] = pos.map(p => resolve(p))
   if (!/^[a-z]:\\/i.test(input) || input.slice(2).includes(':')) throw Error('Use a local file or folder.')
+  if (cmd === 'client') return { ok: true, client: inspectClient(input).client }
   if (cmd === 'inspect') {
     const directory = lstatSync(input).isDirectory()
     if (directory && (options['--before'] || options['--details'])) throw Error('Use a single map for details or comparison.')

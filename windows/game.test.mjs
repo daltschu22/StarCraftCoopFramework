@@ -22,6 +22,7 @@ const hash = 'a'.repeat(64)
 async function exercise(t, type) {
   const folder = mkdtempSync(join(tmpdir(), 'game-solo-'))
   const restored = process.env.SB_COOP_SLOTS
+  const previousAssets = process.env.SB_COOP_ASSETS
   const cancel = new AbortController()
   const observed = [], commands = new Map()
   const exit = Promise.withResolvers()
@@ -29,13 +30,17 @@ async function exercise(t, type) {
   t.after(() => {
     if (restored === undefined) delete process.env.SB_COOP_SLOTS
     else process.env.SB_COOP_SLOTS = restored
+    if (previousAssets === undefined) delete process.env.SB_COOP_ASSETS
+    else process.env.SB_COOP_ASSETS = previousAssets
     socket?.terminate()
     rmSync(folder, { recursive: true, force: true })
   })
   process.env.SB_COOP_SLOTS = '3,8'
+  process.env.SB_COOP_ASSETS = 'unrelated directory'
   const client = {
     launch({ args }) {
       assert.equal(process.env.SB_COOP_SLOTS, undefined)
+      assert.equal(process.env.SB_COOP_ASSETS, undefined)
       if (type === 'failure') throw Error('simulated startup failure')
       const [, token, port] = args.match(/" ([a-f0-9-]{36}) (\d+) "/)
       socket = new protocol.WebSocket('ws://127.0.0.1:' + port, { origin: 'BROODWARS',
@@ -81,6 +86,7 @@ async function exercise(t, type) {
     assert.ok(!observed.includes('playing'))
   }
   assert.equal(process.env.SB_COOP_SLOTS, '3,8')
+  assert.equal(process.env.SB_COOP_ASSETS, 'unrelated directory')
   assert.ok(!commands.has('netcodeV2Setup'))
 }
 

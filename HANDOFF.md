@@ -29,7 +29,9 @@ The desktop requires the Rust backend. The JavaScript store and room implementat
 
 ## Extending the framework
 
-Keep project-specific behavior in the data. A new rule needs a map representation or tested game integration. Test its limits, staged bytes, pack identity, player agreement, cancellation and the next ordinary launch. Exercise folder and ZIP imports using the [packaged checks](windows/README.md#scenario-mod-checks). A mod that depends on a custom DLL needs a specification or source for those behaviors.
+Keep project-specific behavior in data or an [optional extension module](custom/extensions/README.md). A new rule needs a map representation or tested game integration. Test its limits, staged bytes, pack identity, player agreement, cancellation and the next ordinary launch. Exercise folder and ZIP imports using the [packaged checks](windows/README.md#scenario-mod-checks).
+
+`custom/client.mjs` validates the optional client requirement. Its API and full SHA-256 enter the normalized mod identity, which separates rooms and saves. `runtime/launcher.mjs` keeps approval in memory for the current selection. `custom/player.mjs` stages just the approved client and bundled support files for each attempt. The stock game launch remains the default. Keep all native files outside data packs. The directory adapter is limited to legacy co-op clients and has no game-side snapshot receipt.
 
 Use private games only. Keep personal profiles, third-party assets, working copies, game archives, raw logs and invitations outside Git. [Build 13515 research](docs/BUILD-13515.md) records earlier experiments. Use the [audit](AUDIT.md) for current coverage.
 
