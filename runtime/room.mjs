@@ -121,17 +121,26 @@ export async function joinRoom(protocol, text) {
   return { ws, ip }
 }
 
+export function relayAddress(relay, ip) {
+  const endpoint = relay?.addrs?.[0]
+  const addr = typeof endpoint === 'string' ? endpoint.split(':') : null
+  if (!privateAddress(ip) || addr?.[0] !== ip || addr.length !== 2 || !/^\d{1,5}$/.test(addr[1]) ||
+      Number(addr[1]) < 1024 || Number(addr[1]) > 65535 || !Array.isArray(relay.addrs) || relay.addrs.length !== 1 ||
+      relay.serverName !== 'localhost' || relay.relayId !== 1 || typeof relay.cert !== 'string' ||
+      relay.cert.length > 4096 || !/^[A-Za-z0-9+/]+=*$/.test(relay.cert)) {
+    throw Error('Unexpected private relay address')
+  }
+  return { ip, port: Number(addr[1]), cert: relay.cert }
+}
+
 export function credential(setup, role, ip) {
   const relay = setup?.homeRelay
-  const addr = relay?.addrs?.[0]?.split(':')
-  if (!privateAddress(ip) || addr?.[0] !== ip || addr.length !== 2 || !/^\d{1,5}$/.test(addr[1]) ||
-      Number(addr[1]) < 1024 || Number(addr[1]) > 65535 || relay.addrs.length !== 1 ||
-      relay.serverName !== 'localhost' || relay.relayId !== 1 || setup.rollback !== false ||
-      setup.roster?.length !== 2 || !setup.roster.every((p, i) =>
+  relayAddress(relay, ip)
+  if (setup.rollback !== false || !Array.isArray(setup.roster) || setup.roster.length !== 2 || !setup.roster.every((p, i) =>
         p.slot === i && p.userId === 1001 + i && p.homeRelayId === 1) || ![0, 1].includes(role)) {
     throw Error('Unexpected private match configuration')
   }
-  for (const v of [setup.token, setup.clientPrivateKey, relay.cert]) {
+  for (const v of [setup.token, setup.clientPrivateKey]) {
     if (typeof v !== 'string' || v.length > 4096 || !/^[A-Za-z0-9+/]+=*$/.test(v)) {
       throw Error('Invalid private match credentials')
     }
@@ -153,7 +162,7 @@ export async function startRelay(program, ip) {
     const first = await Promise.race([once(lines, 'line'), once(child, 'exit').then(() => null)])
     if (!first) throw Error('The private relay could not start')
     const pair = JSON.parse(first[0])
-    return { child, credentials: [0, 1].map(i => credential(pair[i], i, ip)),
+    return { child, created: performance.now(), credentials: [0, 1].map(i => credential(pair[i], i, ip)),
       close() { child.stdin.end() } }
   } catch (error) {
     child.stdin.end()

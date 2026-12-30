@@ -34,7 +34,7 @@ async function digest(file) {
 const common = [
   'bin/shieldbattery_64.dll', 'bin/sb_init_64.dll', 'bin/coop-loopback.exe',
   'bin/sc1-coop-route.exe', 'runtime/game.mjs', 'runtime/mission.mjs',
-  'runtime/room.mjs', 'runtime/session.mjs', 'runtime/diagnostics.mjs', 'windows/results.mjs',
+  'runtime/room.mjs', 'runtime/network.mjs', 'runtime/session.mjs', 'runtime/diagnostics.mjs', 'windows/results.mjs',
   'bin/coop-inspect.exe', 'custom/player.mjs', 'custom/pack.mjs', 'custom/scenario.mjs',
   'route/maps.tsv', 'route/bridge.tsv', 'route/records.tsv', 'route/events.tsv', 'route/views.tsv', 'route/difficulty.tsv',
   'lib/broodmap/pkg/broodmap_wasm_bg.wasm',
@@ -200,33 +200,39 @@ async function main() {
     if (room || !['host', 'join', 'check'].includes(action)) return
     log(action)
     const { install, archive } = input
-    send('checking', {})
-    if (custom) {
-      checkInstall(install)
-      const fresh = openCampaign(custom.pack.input, runtime, profile)
-      if (fresh.pack.digest !== custom.pack.digest) {
-        fresh.close()
-        throw Error('Campaign changed. Reopen the custom map or pack on both PCs.')
-      }
-      custom.close()
-      custom = fresh
-    } else await verifyInputs(install, archive)
     const store = custom?.store ?? reference
-    settings = { install, archive: archive ?? '', custom: custom?.pack.input,
+    const requested = { install, archive: archive ?? '', custom: custom?.pack.input,
       muted: Boolean(input.muted), views: input.views !== false }
-    writeFileSync(config, JSON.stringify(settings))
-    if (action === 'check') return send('checked', { maps: store.catalog.size })
+    async function verify() {
+      send('checking', {})
+      if (custom) {
+        checkInstall(install)
+        const fresh = openCampaign(custom.pack.input, runtime, profile)
+        try {
+          if (fresh.pack.digest !== custom.pack.digest) {
+            throw Error('Campaign changed. Reopen the custom map or pack on both PCs.')
+          }
+        } finally { fresh.close() }
+      } else await verifyInputs(install, archive)
+      settings = requested
+      writeFileSync(config, JSON.stringify(settings))
+    }
+    if (action === 'check') {
+      await verify()
+      return send('checked', { maps: store.catalog.size })
+    }
+    send('connecting', { guest: action === 'join' })
     const running = execFileSync(join(process.env.SystemRoot, 'System32', 'tasklist.exe'),
       ['/FI', 'IMAGENAME eq StarCraft.exe', '/NH'], { encoding: 'utf8', windowsHide: true })
     if (/\bStarCraft\.exe\b/i.test(running)) throw Error('Close StarCraft before opening the co-op room.')
     // Respect ShieldBattery's local background-launch setting when running
     // paired desktop checks. A remote guest cannot change focus preferences.
-    const preferences = { muted: settings.muted, views: settings.views, background: process.env.SB_GAME_BACKGROUND === '1' }
+    const preferences = { muted: requested.muted, views: requested.views, background: process.env.SB_GAME_BACKGROUND === '1' }
     if (Number.isInteger(input.width)) preferences.width = Math.max(640, Math.min(input.width - 96, 1600))
     if (Number.isInteger(input.height)) preferences.height = Math.max(480, Math.min(input.height - 128, 1000))
     const selection = { install, archive, preferences, multiplayer, store, work, emit: send }
     const options = custom ? customOptions(runtime, selection, custom.pack) : sessionOptions(runtime, selection)
-    room = new Session({ ...options, capture: log.capture })
+    room = new Session({ ...options, capture: log.capture, verify })
     if (action === 'host') await room.host(input.ip, input)
     else await room.join(input.invite)
   }

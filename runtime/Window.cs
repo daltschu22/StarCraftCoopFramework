@@ -319,6 +319,15 @@ internal sealed partial class CampaignWindow : Form {
             case "checking": Busy("Checking local files", "Reading the selected game and map files."); break;
             case "checked": Home(Custom ? "StarCraft and the selected campaign verified." : "StarCraft and all 78 maps verified."); break;
             case "hosting": Hosting(Str(m, "invite")); break;
+            case "connecting":
+                Busy(Yes(m, "guest") ? "Joining your friend" : "Opening your room",
+                    "Connecting on your private network. StarCraft is still closed.");
+                break;
+            case "network":
+                Busy(Yes(m, "start") ? "Rechecking the game connection" : "Checking the game connection",
+                    Yes(m, "room") ? "Testing the game through your private room. No network settings need to change." :
+                    "Both PCs are testing the game relay. If direct UDP is unavailable, we’ll try the private room.");
+                break;
             case "loading":
                 role = Num(m, "role");
                 Busy("Preparing " + Str(m, "id"), "Checking the mission and reading its local briefing.");

@@ -1,0 +1,118 @@
+// Two isolated launchers, a real private TLS room and the real Rust QUIC
+// helper. A silent socket models UDP loss without changing the firewall.
+import assert from 'node:assert/strict'
+import { createSocket } from 'node:dgram'
+import { once } from 'node:events'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { join, resolve } from 'node:path'
+import test from 'node:test'
+import { setTimeout as wait } from 'node:timers/promises'
+import { CampaignStore } from '../runtime/checkpoint.mjs'
+import { Session } from '../runtime/session.mjs'
+import { probeRelay } from '../runtime/network.mjs'
+
+const root = resolve(import.meta.dirname, '..')
+const local = join(root, 'local')
+const pkg = JSON.parse(readFileSync(join(local, (process.env.COOP_PACKAGE ?? 'lab') + '-package.json')))
+const protocol = createRequire(import.meta.url)(join(pkg.host, 'lib', 'ws'))
+const relay = join(root, 'relay', 'target', 'x86_64-pc-windows-msvc', 'release', 'coop-loopback.exe')
+const ip = '127.0.0.1'
+const version = 'a'.repeat(64)
+
+async function pair(t, guestProbe, hostProbe, mismatch = false) {
+  const work = mkdtempSync(join(local, 'net-test-'))
+  const events = [[], []]
+  const errors = []
+  const stores = [0, 1].map(role => new CampaignStore(join(work, String(role))))
+  let invite
+  const sides = stores.map((store, role) => new Session({
+    work, store, protocol, relay, multiplayer: mismatch && role ? 'b'.repeat(64) : version,
+    probe: role ? guestProbe : hostProbe,
+    emit(type, data) {
+      if (type === 'hosting') invite = data.invite
+      if (type === 'failure') errors.push(data.code)
+      events[role].push(type + (type === 'verified' ? data.room ? 'Room' : 'Direct' : ''))
+    },
+    verify() { events[role].push('files') },
+    load: async () => ({ digest: version, briefHash: version, difficulty: 'regular' }),
+    launch: ({ signal }) => new Promise((_, reject) => {
+      events[role].push('launch')
+      signal.addEventListener('abort', () => reject(Error('Stopped test')), { once: true })
+    }),
+  }))
+  t.after(async () => {
+    await Promise.all(sides.map(s => s.close()))
+    stores.forEach(s => s.close())
+    rmSync(work, { recursive: true, force: true, maxRetries: 3 })
+  })
+  const [host, guest] = sides
+  await host.host(ip, { mission: 'BP01' })
+  await guest.join(invite)
+  async function until(event) {
+    for (let i = 0; i < 1500; i++) {
+      if (events.every(list => list.includes(event))) return
+      if (errors.length && event !== 'failure') break
+      await wait(10)
+    }
+    assert.fail(JSON.stringify({ event, events, errors }))
+  }
+  async function ready() {
+    await until('briefing')
+    await Promise.all(sides.map(s => s.ready(s.round)))
+  }
+  return { host, guest, events, errors, ready, until }
+}
+
+test('both clients verify before files and repeat before launch, renewing an old relay', async t => {
+  const { host, ready, until, events } = await pair(t)
+  await until('briefing')
+  const relay = host.link
+  relay.created -= 10 * 60 * 1000
+  await ready()
+  await until('launch')
+  assert.notEqual(host.link, relay)
+  for (const list of events) {
+    assert.ok(list.indexOf('verifiedDirect') < list.indexOf('files'))
+    assert.ok(list.lastIndexOf('verifiedDirect') > list.indexOf('ready'))
+    assert.ok(list.lastIndexOf('verifiedDirect') < list.indexOf('launch'))
+  }
+})
+
+test('unanswered UDP switches to a verified private room and stays there at Ready', async t => {
+  const sink = createSocket('udp4')
+  sink.bind(0, ip)
+  await once(sink, 'listening')
+  t.after(() => sink.close())
+  let probes = 0
+  const { ready, until, events } = await pair(t, (program, target, signal) =>
+    probeRelay(program, ++probes === 1 ? { ...target, port: sink.address().port } : target, signal))
+  await ready()
+  await until('launch')
+  for (const list of events) assert.equal(list.filter(e => e === 'verifiedRoom').length, 2)
+})
+
+test('no route leaves both players out of the mission without creating a save', async t => {
+  const { errors, host, until, events } = await pair(t, async () => false)
+  await until('failure')
+  assert.deepEqual(errors, ['ROOM_RELAY', 'ROOM_RELAY'])
+  assert.ok(events.every(list => !list.includes('files') && !list.includes('loading') && !list.includes('launch')))
+  assert.equal(host.store.list().length, 0)
+})
+
+test('route lost during a briefing prevents both game launches and preserves the attempt', async t => {
+  let calls = 0
+  const { errors, host, until, events, ready } = await pair(t, (...args) => ++calls === 1 && probeRelay(...args))
+  await ready()
+  await until('failure')
+  assert.deepEqual(errors, ['ROOM_RELAY', 'ROOM_RELAY'])
+  assert.ok(events.every(list => !list.includes('launch')))
+  assert.equal(host.store.list()[0].attempt, 0)
+})
+
+test('wrong builds notify both players before the network check', async t => {
+  const { errors, until, events } = await pair(t, undefined, undefined, true)
+  await until('failure')
+  assert.deepEqual(errors, ['VERSION', 'VERSION'])
+  assert.ok(events.every(list => !list.includes('network')))
+})

@@ -13,15 +13,48 @@ use rally_point_relay::consensus::{Authority, MakerSync};
 use rally_point_relay::key::SessionKey;
 use rally_point_relay::mesh::MeshState;
 use rally_point_relay::server;
-use rally_point_transport::{noq, quic};
+use rally_point_transport::{noq, quic, rustls};
 use ring::rand::{SecureRandom, SystemRandom};
 use ring::signature::{Ed25519KeyPair, KeyPair};
 use serde_json::json;
 use std::io::{IsTerminal, Write};
-use std::net::Ipv4Addr;
+use std::net::{Ipv4Addr, SocketAddrV4};
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::io::AsyncReadExt;
+
+fn private(ip: Ipv4Addr) -> bool {
+    let overlay = u32::from(ip) >> 22 == u32::from(Ipv4Addr::new(100, 64, 0, 0)) >> 22;
+    ip == Ipv4Addr::LOCALHOST || ip.is_private() || overlay
+}
+
+// Use the game's QUIC stack, ALPN and pinned relay CA on the live match
+// port. Stop before player authentication so neither game slot is taken.
+async fn check_connection() -> Result<(), ()> {
+    let mut input = Vec::new();
+    tokio::io::stdin()
+        .take(6144)
+        .read_to_end(&mut input)
+        .await
+        .map_err(|_| ())?;
+    let (addr, cert): (SocketAddrV4, String) = serde_json::from_slice(&input).map_err(|_| ())?;
+    if !private(*addr.ip()) || addr.port() < 1024 || cert.len() > 4096 {
+        return Err(());
+    }
+    let mut roots = rustls::RootCertStore::empty();
+    let ca = BASE64_STANDARD.decode(cert).map_err(|_| ())?;
+    roots.add(ca.into()).map_err(|_| ())?;
+    let config = quic::client_config(roots).map_err(|_| ())?;
+    let endpoint = noq::Endpoint::client((Ipv4Addr::UNSPECIFIED, 0).into()).map_err(|_| ())?;
+    let connection = endpoint
+        .connect_with(config, addr.into(), "localhost")
+        .map_err(|_| ())?
+        .await
+        .map_err(|_| ())?;
+    quic::verify_datagram_budget(&connection).map_err(|_| ())?;
+    connection.close(0u32.into(), b"preflight");
+    Ok(())
+}
 
 // Only the parent process receives this one-shot setup over its private pipe.
 // No persistent signing key, saved client credentials, or external coordinator.
@@ -33,6 +66,18 @@ async fn main() {
     }
     let mut args = std::env::args().skip(1);
     let command = args.next();
+    if command.as_deref() == Some("--check") {
+        if args.next().is_some()
+            || !matches!(
+                tokio::time::timeout(Duration::from_secs(4), check_connection()).await,
+                Ok(Ok(()))
+            )
+        {
+            std::process::exit(1);
+        }
+        println!("connected");
+        return;
+    }
     if command.as_deref() == Some("--identity") {
         let identity = rcgen::generate_simple_self_signed(vec!["room.coop.invalid".to_string()])
             .expect("room certificate");
@@ -48,11 +93,7 @@ async fn main() {
         .unwrap_or_else(|| "127.0.0.1".into())
         .parse()
         .expect("expected an IPv4 interface");
-    let private_overlay = u32::from(bind) >> 22 == u32::from(Ipv4Addr::new(100, 64, 0, 0)) >> 22;
-    if command.as_deref() != Some("--pair")
-        || args.next().is_some()
-        || !(bind == Ipv4Addr::LOCALHOST || bind.is_private() || private_overlay)
-    {
+    if command.as_deref() != Some("--pair") || args.next().is_some() || !private(bind) {
         eprintln!("Expected loopback or a private IPv4 address.");
         std::process::exit(2);
     }

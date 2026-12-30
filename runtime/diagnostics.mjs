@@ -12,6 +12,9 @@ const causes = {
   RELAY_CONNECT: 'The room connected, but StarCraft could not reach the game relay. Check UDP on the host’s LAN or VPN.',
   RELAY_SETUP: 'StarCraft could not configure the private game connection. Check that both PCs have the same launcher.',
   RELAY_STOPPED: 'The private game relay stopped. Have the host open a new room.',
+  HOST_RELAY: 'The host could not reach its own game relay. Check the host’s network and reopen the room.',
+  ROOM_RELAY: 'The game relay did not answer through the private room. Check both connection logs and reopen the room.',
+  NETWORK_TIMEOUT: 'The other launcher did not finish checking the game connection. Reopen the room on both PCs.',
   GRAPHICS: 'StarCraft lost the graphics device while loading. Restart StarCraft and check the display settings.',
   ROSTER: 'StarCraft could not assign the two players to the mission slots.',
   LOBBY: 'StarCraft could not create the game lobby. Check the selected map on both PCs.',
@@ -30,7 +33,7 @@ const causes = {
   MAP_MISMATCH: 'Different maps, difficulty, briefings or player slots.',
   PROFILE: 'Use two separate player profiles. Each PC needs its own local save folder.',
   ROOM_LOST: 'The room closed during sign-in. Check the host’s APP and CO-OP codes, then create a fresh invitation.',
-  LOCAL_FILES: 'The other player could not load the selected mission. Run Check files on both PCs.',
+  LOCAL_FILES: 'A game or campaign file check failed. Run Check files on both PCs.',
 }
 
 export function problem(code) {
@@ -97,7 +100,7 @@ function gameHistory(file) {
   return messages.slice(-40)
 }
 
-const events = new Set(['opened', 'host', 'join', 'hosting', 'connected', 'checking', 'checked', 'loading',
+const events = new Set(['opened', 'host', 'join', 'hosting', 'connected', 'network', 'verified', 'checking', 'checked', 'loading',
   'briefing', 'changing', 'difficulty', 'ready', 'relay', 'starting', 'process', 'gameSocket',
   'gameNetwork', 'gameStart', 'slots', 'playing', 'result', 'verifying', 'complete', 'departed',
   'leave', 'failure', 'closed'])
@@ -113,6 +116,8 @@ export function connectionLog(profile, version) {
     if (event === 'failure') {
       const code = Object.hasOwn(causes, data.code) ? data.code : 'OTHER'
       detail = ' ' + (data.peer ? 'peer ' : '') + code + ' ' + (causes[code] ?? '')
+    } else if (event === 'network' || event === 'verified') {
+      detail = (data.start ? ' before launch' : ' before briefing') + (data.room ? ' via room' : ' direct UDP')
     } else if (event === 'ready') {
       detail = ' local=' + Boolean(data.local) + ' partner=' + Boolean(data.peer)
     } else if (event === 'loading' && /^[A-Z]{1,2}\d{2,4}[a-z]?$/.test(data.id)) {

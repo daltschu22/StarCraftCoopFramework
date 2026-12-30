@@ -77,7 +77,7 @@ The log uses UTC and records the launcher build, host or guest role, startup ste
 
 Compare the **CO-OP** codes at the lower right on both PCs. They must match. Different **APP** codes are fine. If the CO-OP codes differ, use the same launcher download and a new invitation. The game check runs automatically. Build 13515 is the currently verified StarCraft client.
 
-Confirm the host chose a reachable private adapter. A guest Wi-Fi network with device isolation can prevent communication. The host uses a temporary TCP port for the room and a temporary UDP port for the game. Use only a trusted private network. The launcher makes no router or firewall changes.
+Confirm the host chose a reachable private adapter. A guest Wi-Fi network with device isolation can prevent communication. Both launchers test the game connection before the briefing and again when you’re ready. If direct UDP fails, they automatically try the encrypted room connection. Look for `verified before launch via room` in the log. If both checks fail, StarCraft stays closed and you keep your attempt. The launcher makes no router or firewall changes.
 
 ## Updating and removing the launcher
 

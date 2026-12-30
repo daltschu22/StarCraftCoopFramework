@@ -451,7 +451,7 @@ internal sealed partial class CampaignWindow {
         detail.Visible = false;
         var steps = Box(card, 37, 235, 841, 144, Field);
         Caption(steps, "When does StarCraft start?", 18, 15, 793, 33, 18, Title, true);
-        Caption(steps, "You’ll see the mission briefing when your friend joins. StarCraft launches automatically on both PCs once you both click Ready to play.",
+        Caption(steps, "Both PCs check the game connection before the briefing. After you both click Ready to play, the launcher checks again and starts StarCraft.",
             18, 52, 792, 70, 17, Dim);
         Button reveal = null;
         Action<bool> show = visible => {

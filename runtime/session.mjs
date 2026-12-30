@@ -5,7 +5,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { decide, maps } from '../windows/results.mjs'
 import { roles } from './mission.mjs'
-import { credential, hostRoom, joinRoom, startRelay } from './room.mjs'
+import { credential, hostRoom, joinRoom, relayAddress, startRelay } from './room.mjs'
+import { probeRelay, roomRoute } from './network.mjs'
 import { problem } from './diagnostics.mjs'
 
 const uuid = v => typeof v === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(v)
@@ -28,9 +29,11 @@ function consensus(id, attempt, reports, planner) {
 }
 
 export class Session {
-  constructor({ store, protocol, relay, planner, multiplayer, work, load, launch, emit, capture, views = true }) {
+  constructor({ store, protocol, relay, planner, multiplayer, work, load, launch, emit, capture, verify,
+    probe = probeRelay, views = true }) {
     ensure(validHash(multiplayer), 'Missing multiplayer compatibility information')
-    Object.assign(this, { store, protocol, relay, planner, multiplayer, work, load, launch, emit, capture })
+    Object.assign(this, { store, protocol, relay, planner, multiplayer, work, load, launch, emit, capture, verify, probe })
+    this.cancelProbe = new AbortController()
     this.catalog = store.catalog ?? maps
     this.wantViews = views === true
     this.phase = 'new'
@@ -74,10 +77,12 @@ export class Session {
     this.phase = 'handshake'
     this.emit('connected', {})
     this.handshake = setTimeout(() => this.fail(problem('ROOM_TIMEOUT')), 30000)
-    ws.on('message', (data, binary) => this.queue(async () => {
-      ensure(!binary, 'Unsupported room message')
-      await this.receive(JSON.parse(data))
-    }))
+    ws.on('message', (data, binary) => {
+      // Relay checks depend on these packets. They must not queue behind
+      // the control message waiting for the test to finish.
+      if (binary) return this.route?.deliver(data)
+      this.queue(() => this.receive(JSON.parse(data)))
+    })
     ws.on('close', (code, reason) => {
       if (this.closed) return
       if (this.phase === 'complete') {
@@ -107,15 +112,43 @@ export class Session {
       this.guest = m.installation
       ensure(typeof m.views === 'boolean')
       this.views = this.wantViews && m.views
-      const { campaign, mission } = this.selection
-      this.saved = campaign ? this.store.current(campaign) : this.store.create(mission)
-      if (this.saved.guest && this.saved.guest !== this.guest) throw problem('PLAYER_PAIR')
-      clearTimeout(this.handshake)
-      // A setup choice applies only to the first briefing. The checkpoint
-      // changes when both players actually start, just like a briefing edit.
-      return this.offer(this.selection.difficulty)
+      if (this.selection.campaign) this.saved = this.store.current(this.selection.campaign)
+      if (this.saved?.guest && this.saved.guest !== this.guest) throw problem('PLAYER_PAIR')
+      return this.checkNetwork(false)
     }
-    if (m.type === 'offer' && this.role === 1 && ['handshake', 'complete'].includes(this.phase)) {
+    if (m.type === 'probe' && this.role === 1) return this.checkGuest(m)
+    if (m.type === 'probed' && this.role === 0 && this.phase === 'network') {
+      const { check, start, room } = this.test
+      ensure(m.check === check && m.round === this.round && typeof m.ok === 'boolean')
+      if (!m.ok) {
+        if (room) throw problem('ROOM_RELAY')
+        return this.checkNetwork(start, true)
+      }
+      this.useRoom = room
+      clearTimeout(this.handshake)
+      this.emit('verified', { start, room })
+      if (start) return this.start(check)
+      this.phase = 'files'
+      this.send('verifyFiles', { check })
+      await this.checkFiles()
+      return
+    }
+    if (m.type === 'verifyFiles' && this.role === 1 && this.phase === 'network') {
+      ensure(this.test.ok && !this.test.start && m.check === this.test.check && m.round === this.round)
+      clearTimeout(this.handshake)
+      this.phase = 'files'
+      await this.checkFiles()
+      if (!this.closed) this.send('filesVerified', { check: m.check })
+      return
+    }
+    if (m.type === 'filesVerified' && this.role === 0 && this.phase === 'files') {
+      ensure(m.check === this.test.check && m.round === this.round)
+      if (this.closed) return
+      this.saved ??= this.store.create(this.selection.mission)
+      return this.offer(this.round ? undefined : this.selection.difficulty)
+    }
+    if (m.type === 'offer' && this.role === 1 && this.phase === 'files') {
+      ensure(this.test.ok && !this.test.start && m.check === this.test.check)
       if (m.version !== this.multiplayer) throw problem('VERSION')
       ensure(uuid(m.round) && m.round !== this.round && Number.isSafeInteger(m.attempt) && m.attempt > 0)
       ensure(this.catalog.has(m.id) && this.catalog.get(m.id).map_sha256 === m.digest, 'Different mission or map release')
@@ -124,7 +157,6 @@ export class Session {
         (!this.round || m.views === this.views), 'Different camera settings for this room')
       this.views = m.views
       if (this.round) ensure(m.id === this.next && m.attempt === this.attempt + 1)
-      clearTimeout(this.handshake)
       return this.prepare(m)
     }
     // A guest can click Ready just as the host changes difficulty.
@@ -144,10 +176,19 @@ export class Session {
       this.otherReady = true
       return this.maybeStart()
     }
-    if (m.type === 'start' && this.role === 1 && this.phase === 'briefing') {
-      ensure(this.isReady && this.otherReady && uuid(m.game) && Number.isInteger(m.seed) && m.seed >= 0 &&
+    if (m.type === 'start' && this.role === 1 && this.phase === 'network') {
+      ensure(this.test.ok && this.test.start && m.check === this.test.check &&
+        this.isReady && this.otherReady && uuid(m.game) && Number.isInteger(m.seed) && m.seed >= 0 &&
         m.seed < 2147483647, 'Invalid start request')
-      return this.run(m.game, m.seed, credential(m.slot, 1, this.ip))
+      clearTimeout(this.handshake)
+      const slot = credential(m.slot, 1, this.ip)
+      const target = relayAddress(slot.homeRelay, this.ip)
+      ensure(target.port === this.test.port && target.cert === this.test.cert, 'The game relay changed after verification')
+      if (this.route) {
+        this.route.releaseProbe()
+        slot.homeRelay.addrs = ['127.0.0.1:' + this.route.port]
+      }
+      return this.run(m.game, m.seed, slot)
     }
     ensure(this.phase === 'match' && m.game === this.game, 'Unexpected game or wrong session state')
     if (m.type === 'sample') return this.compare(1 - this.role, m)
@@ -184,7 +225,7 @@ export class Session {
     const requested = initialDifficulty ?? this.saved.difficulty
     const difficulty = this.allows(id, requested) ? requested : 'regular'
     const data = { id, digest, round: randomUUID(), attempt: attempt + 1, version: this.multiplayer, views: this.views, difficulty }
-    this.send('offer', data)
+    this.send('offer', { ...data, check: this.test.check })
     return this.prepare(data)
   }
 
@@ -247,21 +288,78 @@ export class Session {
     })
   }
 
-  async maybeStart() {
+  maybeStart() {
     this.emit('ready', { local: this.isReady, peer: this.otherReady })
     if (this.role || !this.isReady || !this.otherReady) return
-    this.emit('relay', {})
-    const link = await startRelay(this.relay, this.ip)
-    if (this.closed) return link.close()
-    this.link = link
-    link.child.once('exit', () => {
-      if (this.link === link && !this.closed) this.fail(problem('RELAY_STOPPED'))
-    })
+    return this.checkNetwork(true)
+  }
+
+  async checkFiles() {
+    if (!this.verify) return
+    try { await this.verify() } catch (error) { throw Object.assign(error, { code: 'LOCAL_FILES' }) }
+    this.verify = null
+  }
+
+  checking(check, start, room) {
+    this.phase = 'network'
+    this.route?.close()
+    this.route = null
+    this.test = { check, start, room }
+    clearTimeout(this.handshake)
+    this.handshake = setTimeout(() => this.fail(problem('NETWORK_TIMEOUT')), 30000)
+    this.emit('network', { start, room })
+  }
+
+  async checkNetwork(start, room = this.useRoom ?? false) {
+    const check = randomUUID()
+    this.checking(check, start, room)
+    // Credentials expire after ten minutes. Renew and recheck the new
+    // port if either player took a long break during the briefing.
+    if (!this.link || performance.now() - this.link.created > 7 * 60 * 1000) {
+      this.link?.close()
+      this.link = null
+      this.emit('relay', {})
+      const link = await startRelay(this.relay, this.ip).catch(() => { throw problem('HOST_RELAY') })
+      if (this.closed) return link.close()
+      this.link = link
+      link.child.once('exit', () => {
+        if (this.link === link && !this.closed) this.fail(problem('RELAY_STOPPED'))
+      })
+    }
+    const relay = this.link.credentials[1].homeRelay
+    const target = relayAddress(relay, this.ip)
+    if (room) this.route = await roomRoute(this.ws, check, target, e => this.fail(e))
+    if (this.closed) return
+    this.send('probe', { check, start, room, relay })
+    if (!await this.probe(this.relay, target, this.cancelProbe.signal)) throw problem('HOST_RELAY')
+  }
+
+  async checkGuest({ round, check, start, room, relay }) {
+    ensure(round === this.round && uuid(check) && typeof room === 'boolean' && typeof start === 'boolean')
+    const retry = this.phase === 'network' && this.test.ok === false && !this.test.room &&
+      room && start === this.test.start && check !== this.test.check
+    ensure(retry || (start ? this.phase === 'briefing' && this.isReady && this.otherReady :
+      this.phase === 'handshake' || this.phase === 'complete'))
+    const target = relayAddress(relay, this.ip)
+    this.checking(check, start, room)
+    Object.assign(this.test, target)
+    if (room) this.route = await roomRoute(this.ws, check, null, e => this.fail(e))
+    if (this.closed) return
+    const path = room ? { ...target, ip: '127.0.0.1', port: this.route.port } : target
+    const ok = await this.probe(this.relay, path, this.cancelProbe.signal)
+    if (this.closed) return
+    this.test.ok = ok
+    if (ok) this.emit('verified', { start, room })
+    this.send('probed', { check, ok })
+  }
+
+  start(check) {
+    const link = this.link
     this.saved = this.store.start(this.saved, this.guest, this.difficulty)
     this.active = true
     const game = this.saved.active
     const seed = randomInt(2147483647)
-    this.send('start', { game, seed, slot: link.credentials[1] })
+    this.send('start', { game, seed, slot: link.credentials[1], check })
     this.run(game, seed, link.credentials[0])
   }
 
@@ -329,11 +427,13 @@ export class Session {
 
   advance(round) {
     return this.queue(() => {
-      if (this.phase === 'complete' && !this.role && this.next && round === this.round) return this.offer()
+      if (this.phase === 'complete' && !this.role && this.next && round === this.round) return this.checkNetwork(false)
     })
   }
 
   release() {
+    this.route?.close()
+    this.route = null
     const link = this.link
     this.link = null
     link?.close()
@@ -355,6 +455,7 @@ export class Session {
   close(reason) {
     if (this.closed) return this.shutdown
     this.closed = true
+    this.cancelProbe.abort()
     clearTimeout(this.handshake)
     this.cancelGame?.abort()
     if (reason && this.ws?.readyState === 1) {

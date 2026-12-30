@@ -121,7 +121,7 @@ async function side(index) {
     multiplayer = version
     runtime = { client, reader, protocol, dllPath,
       planner: join(root, 'route', 'target', 'release', 'sc1-coop-route.exe'),
-      relay: join(root, 'relay', 'target', 'release', 'coop-loopback.exe'),
+      relay: join(root, 'relay', 'target', 'x86_64-pc-windows-msvc', 'release', 'coop-loopback.exe'),
       helper: join(local, 'runtime', 'bin', 'coop-map.exe') }
   }
   return { runtime, version, multiplayer, Session, CampaignStore, gameSetup, roles, play, sessionOptions, archive, playableDigest }
