@@ -56,6 +56,9 @@ const trial = JSON.parse(execFileSync(checker, [
 ], options))
 assert.equal(trial.firstUnitWrite, 34)
 assert.equal(trial.weaponHits, 2)
+assert.equal(trial.instructions.limit, 50000)
+assert.equal(trial.instructions.interval, 500)
+assert.ok(trial.instructions.peakFrame <= 40)
 const beacon = JSON.parse(execFileSync(checker, [
   'check', join(examples, 'beacon.lua'), '48', '--config', join(examples, 'beacon.json'),
   '--units', join(examples, 'beacon-field.json'), '--width', '2048', '--height', '2048',
@@ -66,6 +69,9 @@ const invalid = join(work, 'frame error.lua')
 writeFileSync(invalid, 'return function(f, g) if f == 96 then g.set_minerals(3, -1) end end')
 const short = pack('script', project, '--client', client, '--lua', invalid, '--frames', '95')
 assert.equal(short.script.lastFrame, 95)
+assert.equal(short.script.instructions.limit, 50000)
+assert.deepEqual(short.script.skippedAnimations, [])
+assert.deepEqual(short.script.warnings, [])
 const failed = join(work, 'failed.zip')
 reject(/Frame 96 failed.*integer counter/i, 'script', project, failed, '--client', client, '--lua', invalid)
 assert.equal(existsSync(failed), false)
@@ -161,6 +167,38 @@ reject(/--frames/, 'script', project, ...flags, '--frames', '14401')
 reject(/rehearsal failed/i, 'script', project, '--client', client, '--lua', join(examples, 'radio.lua'))
 assert.equal(pack('check', project).campaignSha256, base.campaignSha256)
 assert.equal(existsSync(join(project, 'assets')), false)
+
+// A standard row and an unrelated private table share this synthetic
+// directory. Only the known entry can be used for a pose.
+const poses = join(work, 'Animation project')
+pack('init', project, poses)
+const manifest = join(poses, 'mod.json')
+writeFileSync(manifest, JSON.stringify({ ...parse(manifest), assets: true }))
+const table = Buffer.alloc(40)
+table.writeUInt16LE(28)
+table[2] = 5
+table.write('SCPE', 6)
+table[14] = 2
+table.write('DATA', 18)
+table.set([42, 0, 6, 0, 77, 0, 18, 0, 255, 255, 0, 0], 28)
+mkdirSync(join(poses, 'assets', 'scripts'), { recursive: true })
+const asset = join(poses, 'assets', 'scripts', 'iscript.bin')
+writeFileSync(asset, table)
+const poseConfig = join(work, 'poses.json')
+const poseSource = join(work, 'poses.lua')
+const poseUnits = join(work, 'poses-units.json')
+writeFileSync(poseConfig, JSON.stringify({ requires: ['animations'] }))
+writeFileSync(poseSource, 'return function(f,g) if not g.play(1,0) or g.play(1,0,77) then invalid() end end')
+writeFileSync(poseUnits, JSON.stringify({ units: [{ slot: 1, kind: 0, hp: 30, max_hp: 40, x: 32, y: 32, script: 42 }] }))
+const poseArgs = ['script', poses, '--client', client, '--lua', poseSource,
+  '--config', poseConfig, '--units', poseUnits, '--frames', '0']
+const mixed = pack(...poseArgs).script
+assert.deepEqual(mixed.skippedAnimations, [77])
+assert.match(mixed.warnings[0], /iscript\.bin.*77/)
+assert.equal(mixed.firstUnitWrite, 0)
+table[14] = 18
+writeFileSync(asset, table)
+reject(/Invalid iscript\.bin/, ...poseArgs)
 
 const edit = join(work, 'HUD project')
 pack('init', project, edit)

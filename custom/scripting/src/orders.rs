@@ -189,7 +189,8 @@ pub(super) fn bind<'s, 'e: 's>(
                 };
                 let Some(u) = units.get(&key) else { return Ok(false) };
                 let mut e = effects.borrow_mut();
-                if !active(units,&e,key) || u.building || u.disabled || u.stun_ticks > 0 {
+                let stun = e.unit_writes.get(&key).map_or(u.stun_ticks, |edit| edit.stun_after(u.stun_ticks));
+                if !active(units,&e,key) || u.building || u.disabled || stun > 0 {
                     return Ok(false)
                 }
                 let (x,y) = point.unwrap_or((u.x,u.y));

@@ -123,7 +123,7 @@ if ($LASTEXITCODE -or $built.campaignSha256 -ne $plan.campaignSha256) { throw 'R
 | Map objectives, victory, defeat and branching | Use ordinary map triggers and campaign outcomes. A Lua script can share reserved death counters with these triggers. |
 | Replacement art, sounds, terrain and tables | Include the files under `assets/` using the paths StarCraft requests. Test both graphics modes you support. |
 | Per-unit health, weapon reactions, timers, menus or portraits | Use the Map Kit and the included Lua client. Draw commands allow a custom layout and clickable artwork. |
-| Unit orders, creation, movement, poses, map markers, timed audio, command filtering or weapon damage | Try the [Lua capabilities](https://github.com/daltschu22/StarCraftModFramework/blob/feature/mod-scripting/custom/scripting/README.md#choose-capabilities) on a small encounter. Survival floors cover the documented weapon path. Check direct kills separately. |
+| Unit orders, creation, movement, poses, map markers, timed audio, command filtering or weapon damage | Try the [Lua capabilities](https://github.com/daltschu22/StarCraftModFramework/blob/v0.4.1/custom/scripting/README.md#choose-capabilities) on a small encounter. Survival floors cover the documented weapon path. Check direct kills separately. |
 | Shared choices across two-player missions | Use `save` on matching launchers. Rehearse with `--saved` and test defeat, agreement and restart. |
 | Uncovered engine behavior, custom pathfinding or replacement native interfaces | Review a separate native integration. Keep the original client available until the port passes its live tests. |
 
@@ -131,9 +131,9 @@ Each pack selects one game client. A native module and the shared Lua client can
 
 ## Author a scripted mod
 
-The [Lua tools](https://github.com/daltschu22/StarCraftModFramework/blob/feature/mod-scripting/custom/scripting/QUICKSTART.md) are in the Map Kit. See `SCRIPTING.md` for examples and `LUA-API.md` for the commands and limits. Rebuild from an unscripted source project after each edit. The ZIP includes the script source and pins the full hash of the Lua client included with the matching launcher. Each player reviews the pack before choosing **Allow scripts**. A different native client still needs its own approval.
+The [Lua tools](https://github.com/daltschu22/StarCraftModFramework/blob/v0.4.1/custom/scripting/QUICKSTART.md) are in the Map Kit. See `SCRIPTING.md` for examples and `LUA-API.md` for the commands and limits. Rebuild from an unscripted source project after each edit. The ZIP includes the script source and pins the full hash of the Lua client included with the matching launcher. Each player reviews the pack before choosing **Allow scripts**. A different native client still needs its own approval.
 
-For `game.save` and `game.saved`, use matching launchers on both PCs. Add `"save"` to `requires` and let the Map Kit write `"campaignValues":1` in `mod.json`. This field requires co-op, assets and a `snapshot-v1` client. An earlier player may report an unknown field. Upgrade both launchers. Removing the field would prevent a safe start. See [campaign choices](https://github.com/daltschu22/StarCraftModFramework/blob/feature/mod-scripting/custom/scripting/README.md#keep-choices-across-missions) for the limits.
+For `game.save` and `game.saved`, use matching launchers on both PCs. Add `"save"` to `requires` and let the Map Kit write `"campaignValues":1` in `mod.json`. This field requires co-op, assets and a `snapshot-v1` client. An earlier player may report an unknown field. Upgrade both launchers. Removing the field would prevent a safe start. See [campaign choices](https://github.com/daltschu22/StarCraftModFramework/blob/v0.4.1/custom/scripting/README.md#keep-choices-across-missions) for the limits.
 
 ## Require a separate game client
 

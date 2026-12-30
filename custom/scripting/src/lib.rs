@@ -54,9 +54,26 @@ pub const ENTRY: &str = "scmod/script.json";
 pub const MAX_SOURCE: usize = 64 * 1024;
 const MAX_DOCUMENT: usize = 2 * 1024 * 1024;
 const MEMORY: usize = 2 * 1024 * 1024;
-const BUDGET: u32 = 100; // Interrupt every 500 Lua instructions.
+const HOOK_INTERVAL: u32 = 500;
+const BUDGET: u32 = 100;
 const MAX_WRITES: usize = 64;
 const MAX_DRAWS: usize = 128;
+
+/// Counts hook intervals, not wall time. These measurements stay outside
+/// Lua so that profiling cannot affect decisions in a synchronized game.
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Instructions {
+    pub limit: u32,
+    pub interval: u32,
+    pub load: u32,
+    pub peak: u32,
+    pub peak_frame: Option<u32>,
+}
+
+fn measured(budget: &AtomicU32) -> u32 {
+    BUDGET.saturating_sub(budget.load(Ordering::Relaxed)) * HOOK_INTERVAL
+}
 
 #[derive(Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -235,6 +252,7 @@ pub struct Script {
     lua: Lua,
     tick: Function,
     budget: Arc<AtomicU32>,
+    instructions: Instructions,
     last: Option<u32>,
     failed: bool,
     sizes: images::Sizes,
@@ -242,6 +260,10 @@ pub struct Script {
 }
 
 impl Script {
+    pub fn instructions(&self) -> Instructions {
+        self.instructions
+    }
+
     pub fn load(bytes: &[u8]) -> Result<Self> {
         Ok(Self::load_with_assets(bytes, |_| None::<&[u8]>)?.0)
     }
@@ -266,7 +288,7 @@ impl Script {
                 ));
             }
             hd.as_ref()
-                .map(|b| Animations::parse(b.as_ref()))
+                .map(|b| Animations::parse_pack(b.as_ref()))
                 .transpose()?
         } else {
             None
@@ -294,10 +316,13 @@ impl Script {
         let budget = Arc::new(AtomicU32::new(BUDGET));
         let remaining = budget.clone();
         lua.set_hook(
-            HookTriggers::new().every_nth_instruction(500),
+            HookTriggers::new().every_nth_instruction(HOOK_INTERVAL),
             move |_, _| {
                 if remaining.fetch_sub(1, Ordering::Relaxed) <= 1 {
-                    return Err(Error::runtime("Script instruction limit reached"));
+                    return Err(Error::runtime(format!(
+                        "Script instruction limit reached ({} instructions)",
+                        BUDGET * HOOK_INTERVAL
+                    )));
                 }
                 Ok(VmState::Continue)
             },
@@ -327,6 +352,13 @@ impl Script {
                 controls: actions::Controls::default(),
                 lua,
                 tick,
+                instructions: Instructions {
+                    limit: BUDGET * HOOK_INTERVAL,
+                    interval: HOOK_INTERVAL,
+                    load: measured(&budget),
+                    peak: 0,
+                    peak_frame: None,
+                },
                 budget,
                 last: None,
                 failed: false,
@@ -406,7 +438,14 @@ impl Script {
                 )?;
             }
             program::bind(scope, &game, &self.data, &self.logs, &effects)?;
-            units::bind(scope, &game, inputs.units, &effects, needs("soft-edits"))?;
+            units::bind(
+                scope,
+                &game,
+                inputs.units,
+                &effects,
+                needs("soft-edits"),
+                needs("stun-control"),
+            )?;
             if needs("orders") || needs("selection") {
                 orders::reads(scope, &game, &self.info, map, needs("selection"))?;
             }
@@ -524,6 +563,11 @@ impl Script {
         self.damage.commit(&result.damage, inputs.units)?;
         if let Some(values) = &mut self.campaign {
             values.commit(changes.into_inner())?;
+        }
+        let used = measured(&self.budget);
+        if self.last.is_none() || used > self.instructions.peak {
+            self.instructions.peak = used;
+            self.instructions.peak_frame = Some(frame);
         }
         self.last = Some(frame);
         self.failed = false;

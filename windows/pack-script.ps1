@@ -53,6 +53,9 @@ function Write-ScriptSummary($verified, $rehearsal) {
         simulatedFirstWrite = $rehearsal.firstWrite
         simulatedFirstUnitWrite = $rehearsal.firstUnitWrite
         simulatedOverlayFrames = $rehearsal.overlayFrames
+        instructions = $rehearsal.instructions
+        skippedAnimations = $rehearsal.skippedAnimations
+        scriptWarnings = $rehearsal.warnings
         images = $rehearsal.images
         commands = $rehearsal.commands
         saved = $rehearsal.saved

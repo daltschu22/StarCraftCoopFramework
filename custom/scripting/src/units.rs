@@ -103,10 +103,22 @@ pub struct UnitEdit {
     pub hp: Option<u32>,
     pub shields: Option<u32>,
     pub stun_ticks: u8,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub replace_stun: bool,
     pub delay: u8,
 }
 
 impl UnitEdit {
+    /// The same resolution applies to Lua reads, orders, fixtures and the
+    /// engine. Only an explicit set_stun may shorten a native timer.
+    pub fn stun_after(&self, current: u8) -> u8 {
+        if self.replace_stun {
+            self.stun_ticks
+        } else {
+            current.max(self.stun_ticks)
+        }
+    }
+
     pub fn apply(self, u: &mut UnitState) {
         if let Some(pose) = self.pose {
             u.animation = pose.animation
@@ -130,7 +142,7 @@ impl UnitEdit {
         if let Some(shields) = self.shields {
             u.shields = shields
         }
-        u.stun_ticks = u.stun_ticks.max(self.stun_ticks);
+        u.stun_ticks = self.stun_after(u.stun_ticks);
         u.ground_cooldown = u.ground_cooldown.max(self.delay);
         u.air_cooldown = u.air_cooldown.max(self.delay);
     }
@@ -146,6 +158,7 @@ pub(super) fn bind<'s, 'e: 's>(
     units: &'s Units,
     effects: &'s RefCell<Effects>,
     soft: bool,
+    stun_control: bool,
 ) -> Result<()> {
     // Lua instruction accounting does not include work performed inside
     // host functions. Bound full scans and copied records independently.
@@ -229,7 +242,11 @@ pub(super) fn bind<'s, 'e: 's>(
             Ok(Some(t))
         })?,
     )?;
-    for name in ["set_hp", "set_shields", "stun", "delay_attacks"] {
+    for name in ["set_hp", "set_shields", "stun", "delay_attacks", "set_stun"] {
+        if name == "set_stun" && !stun_control {
+            continue;
+        }
+        let soft = soft || name == "set_stun";
         game.set(
             name,
             scope.create_function(move |_, (key, v): (Value, Value)| {
@@ -238,6 +255,7 @@ pub(super) fn bind<'s, 'e: 's>(
                     let (lo, hi) = match name {
                         "set_hp" => (1, 8388607),
                         "set_shields" => (0, 65535),
+                        "set_stun" => (0, 255),
                         _ => (1, 255),
                     };
                     number(v.clone(), lo, hi, "unit edit")?;
@@ -245,7 +263,7 @@ pub(super) fn bind<'s, 'e: 's>(
                         || units.get(&handle).is_none_or(|unit| {
                             unit.invincible
                                 || (name == "set_shields" && unit.max_shields == 0)
-                                || (name == "stun" && unit.building)
+                                || (matches!(name, "stun" | "set_stun") && unit.building)
                         })
                     {
                         return Ok(mlua::MultiValue::from_vec(vec![Value::Boolean(false)]));
@@ -279,6 +297,10 @@ pub(super) fn bind<'s, 'e: 's>(
                         change.stun_ticks = change
                             .stun_ticks
                             .max(number(v, 1, 255, "stun ticks")? as u8)
+                    }
+                    "set_stun" if !unit.building => {
+                        change.stun_ticks = number(v, 0, 255, "stun ticks")? as u8;
+                        change.replace_stun = true;
                     }
                     _ => return Err(Error::runtime("Unit does not support this change")),
                 }

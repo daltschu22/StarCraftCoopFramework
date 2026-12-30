@@ -75,6 +75,44 @@ fn staged_counters_and_persistent_lua_locals() {
 }
 
 #[test]
+fn instruction_report_separates_load_and_peak_without_raising_the_limit() {
+    let mut script = load(
+        r#"
+        local x = 0
+        for i=1,2000 do x=x+i end
+        return function(f,g)
+            if f==7 then for i=1,5000 do x=x+i end end
+            if f==9 then while true do x=x+1 end end
+            g.set_gas(1,x)
+        end
+    "#,
+    )
+    .unwrap();
+    let initial = script.instructions();
+    assert_eq!((initial.interval, initial.limit), (500, 50_000));
+    assert!(initial.load >= 3000 && initial.load < 5000);
+    assert_eq!(initial.peak_frame, None);
+    script.step(0, |_| 0).unwrap();
+    assert_eq!(script.instructions().peak_frame, Some(0));
+    script.step(7, |_| 0).unwrap();
+    script.step(8, |_| 0).unwrap();
+    let usage = script.instructions();
+    assert_eq!(usage.load, initial.load);
+    assert_eq!(usage.peak_frame, Some(7));
+    assert_eq!(usage.peak % usage.interval, 0);
+    // The callback updates a captured variable (read, add, write, loop).
+    assert!(usage.peak.abs_diff(5000 * 4) <= usage.interval, "{usage:?}");
+    assert!(
+        script
+            .step(9, |_| 0)
+            .unwrap_err()
+            .to_string()
+            .contains("50000")
+    );
+    assert!(script.step(10, |_| 0).is_err());
+}
+
+#[test]
 fn invalid_source_limits_and_host_libraries() {
     for src in [
         "",

@@ -29,6 +29,21 @@ test('playtest reports script and texture observations without exposing raw line
   assert.equal(scriptReport('[ERROR] SCMOD_SCRIPT stopped at frame 4294967296.').stoppedAt, undefined)
 })
 
+test('script instruction reports keep the first frame with the highest valid count', () => {
+  const prefix = '[INFO] SCMOD_SCRIPT instructions limit=50000 interval=500 load=1000 '
+  const report = scriptReport([
+    prefix + 'peak=0 frame=0',
+    prefix + 'peak=32500 frame=17',
+    prefix + 'peak=32500 frame=18',
+    prefix + 'peak=32700 frame=19',
+    prefix + 'peak=50000 frame=21',
+    prefix + 'peak=49500 frame=4294967296',
+    prefix + 'peak=49000 frame=23 other text',
+    prefix + 'peak=12000 frame=24',
+  ].join('\n'))
+  assert.deepEqual(report.instructions, { limit: 50000, interval: 500, load: 1000, peak: 32500, peakFrame: 17 })
+})
+
 test('script diagnostics accept one bounded record without chat, tags or continuations', () => {
   const prefix = '[ERROR] SCMOD_SCRIPT detail '
   const error = 'scenario.lua:12 | Invalid unit'

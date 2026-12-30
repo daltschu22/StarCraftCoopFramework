@@ -13,7 +13,7 @@ const name = 'bin/lua/shieldbattery_64.dll'
 const manifest = JSON.parse(readFileSync(join(app, 'build.json')))
 const link = scriptClient(resolve(app, name))
 assert.equal(link.client.sha256, manifest[name], 'The player Lua client has changed')
-for (const feature of ['world', 'orders', 'animations', 'targeting', 'commands', 'sound', 'save']) {
+for (const feature of ['world', 'orders', 'animations', 'targeting', 'commands', 'sound', 'save', 'stun-control', 'partial-animations']) {
   assert.ok(link.capabilities.includes(feature), 'Missing Lua capability ' + feature)
 }
 const config = join(kit, 'custom', 'lua.json')
@@ -25,7 +25,7 @@ const guide = readFileSync(join(import.meta.dirname, '../custom/scripting/README
 const start = guide.indexOf('\n## Write your own behavior\n')
 const end = guide.indexOf('\n## Test a solo script\n')
 assert.ok(start > 0 && end > start, 'Missing Lua reference sections')
-const repo = new URL('https://github.com/daltschu22/StarCraftModFramework/blob/feature/mod-scripting/custom/scripting/')
+const repo = new URL('https://github.com/daltschu22/StarCraftModFramework/blob/v0.4.1/custom/scripting/')
 const api = '# Lua API for the Map Kit\n\nSee [SCRIPTING.md](SCRIPTING.md) to create a pack.\n' +
   guide.slice(start, end).replace(/\]\(((?:tests\/|\.\.\/)[^)]+)\)/g, (_, path) => '](' + new URL(path, repo).href + ')')
 for (const [, example] of api.matchAll(/\]\((examples\/[^)]+)\)/g)) {
@@ -52,6 +52,11 @@ if (mode) {
   }
   assert.equal(check(String.raw`.\examples\radio.lua 480 --images .\examples\ui`).overlayFrames, 240)
   assert.equal(check(String.raw`.\examples\stagger.lua 120 --units .\examples\units.json`).firstUnitWrite, 24)
+  const recovery = check(String.raw`.\examples\recovery.lua 13 --config .\examples\recovery.json --units .\examples\units.json`)
+  assert.equal(recovery.units['3'].stun_ticks, 0)
+  assert.equal(recovery.units['3'].target_x, 512)
+  assert.deepEqual(recovery.unitEvents.map(e => [e.frame, e.operation]), [[0, 'edit'], [13, 'edit'], [13, 'order']])
+  assert.equal(recovery.instructions.limit, 50000)
   assert.equal(check(String.raw`.\examples\impact.lua 40 --units .\examples\impacts.json`).firstUnitWrite, 34)
   const transfer = check(String.raw`.\examples\transfer.lua 48 --units .\examples\actions.json`)
   assert.deepEqual([transfer.actionsAccepted, transfer.actionsIgnored], [2, 2])

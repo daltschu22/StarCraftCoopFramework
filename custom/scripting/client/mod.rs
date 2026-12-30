@@ -85,6 +85,9 @@ pub(crate) fn prepare(setup: &crate::app_messages::GameSetupInfo) -> bool {
         },
     ) {
         Ok((script, images)) => {
+            if let Some(warning) = script.animations.as_ref().and_then(|table| table.warning()) {
+                warn!("SCMOD_SCRIPT {warning}");
+            }
             if script.needs("damage") && !crate::bw::get_bw().script_damage() {
                 error!("SCMOD_SCRIPT detail Weapon rules unavailable on this game build");
                 return false;
@@ -251,6 +254,14 @@ pub(super) fn step(game: &mut Frame, array: Option<bw_dat::UnitArray>, active: U
         send_game_msg_to_async(GameThreadMessage::Campaign("SCRIPT_ERROR", String::new()));
         return;
     };
+    // At most one log record per hook interval reached for the first time.
+    let usage = mission.script.instructions();
+    if usage.peak_frame == Some(frame) {
+        info!(
+            "SCMOD_SCRIPT instructions limit={} interval={} load={} peak={} frame={frame}",
+            usage.limit, usage.interval, usage.load, usage.peak
+        );
+    }
     for (key, value) in batch.writes {
         if let Some(cell) = counter(game, key) {
             *cell = value;
