@@ -4,13 +4,20 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 
 const [, , folder, dll] = process.argv
 if (!folder || !dll) throw Error('Pass an extracted Script Kit folder and a reviewed Lua client file.')
 const kit = resolve(folder)
 const client = resolve(dll)
 const root = resolve(import.meta.dirname, '..')
+const checker = join(kit, 'scmod-script.exe')
+// Check Rust diagnostic paths even when testing a build from another PC.
+for (const file of [checker, client]) {
+  const bytes = readFileSync(file).toString('latin1')
+  assert.ok(!/[a-z]:[\\/]users[\\/]/i.test(bytes),
+    basename(file) + ' contains a Windows profile path. Rebuild with the scripting build scripts.')
+}
 const work = mkdtempSync(join(root, 'local', 'desktop-script-kit-'))
 const project = join(work, 'campaign')
 const examples = join(kit, 'examples')
@@ -39,7 +46,7 @@ assert.ok(help.some(line => line.startsWith('coop-pack playtest ') && line.inclu
 reject(/--solo/, 'playtest', join(project, 'solo.scx'))
 reject(/1 to 600/, 'playtest', join(project, 'solo.scx'), '--solo', '--seconds', '601')
 reject(/two-player mission/, 'playtest', project, '--solo')
-const trial = JSON.parse(execFileSync(join(kit, 'scmod-script.exe'), [
+const trial = JSON.parse(execFileSync(checker, [
   'check', join(examples, 'impact.lua'), '40', '--units', join(examples, 'impacts.json'),
 ], options))
 assert.equal(trial.firstUnitWrite, 34)
@@ -53,7 +60,6 @@ reject(/Frame 96 failed.*integer counter/i, 'script', project, failed, '--client
 assert.equal(existsSync(failed), false)
 // Exercise the packaged process itself. Cargo test builds can have
 // different unwinding behavior from the Windows release executable.
-const checker = join(kit, 'scmod-script.exe')
 for (const statement of [
   'g.set_minerals(1, -1)', 'last(3, 1)', 'while true do end',
   'g.set_hp(12345, 100)', 'ui.text(12, 40, 0, 0xff00ff44, "bad")',

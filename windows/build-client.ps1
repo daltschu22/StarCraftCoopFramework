@@ -59,8 +59,12 @@ try {
         Copy-Item -LiteralPath $file.FullName -Destination $dest
     }
     Set-Location -LiteralPath $game
-    & cargo.exe build --locked --lib --release --target x86_64-pc-windows-msvc --target-dir $target
-    if ($LASTEXITCODE) { throw 'Client build failed.' }
+    if ($Lua) {
+        & "$PSScriptRoot\build-script-code.ps1" -ClientTarget $target
+    } else {
+        & cargo.exe build --locked --lib --release --target x86_64-pc-windows-msvc --target-dir $target
+        if ($LASTEXITCODE) { throw 'Client build failed.' }
+    }
     $null = New-Item -ItemType Directory -Path $output
     Copy-Item -LiteralPath "$target\x86_64-pc-windows-msvc\release\shieldbattery.dll" -Destination "$output\shieldbattery_64.dll"
     Copy-Item -LiteralPath "$stage\LICENSE" -Destination "$output\ShieldBattery-LICENSE.txt"

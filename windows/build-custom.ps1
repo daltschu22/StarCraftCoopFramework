@@ -82,8 +82,7 @@ if ($Scripts) {
     if (!(Test-Path -LiteralPath $about)) { throw 'Run windows\get-runtime.ps1 for the pinned cargo-about build.' }
     Push-Location -LiteralPath $scriptRoot
     try {
-        & cargo.exe build --locked --release --target $target --bin scmod-script --example portrait
-        if ($LASTEXITCODE) { throw 'Script author tool build failed.' }
+        & "$PSScriptRoot\build-script-code.ps1"
         & $about generate --locked --offline --fail -o "$kit\licenses\SCRIPT-NOTICES.txt" about.hbs
         if ($LASTEXITCODE) { throw 'Missing script tool notices.' }
     } finally {
