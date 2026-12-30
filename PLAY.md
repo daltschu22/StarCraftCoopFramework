@@ -71,6 +71,10 @@ The report tracks progress through mission scripts. It cannot restore a game. Wh
 
 ## If a connection fails
 
+On **both PCs**, click **Open connection log** on the error screen. You can also press **Win + R** and paste `%LOCALAPPDATA%\StarCraft Co-op\connection.log`. The log stays there after the room closes. Look for the last `failure` line on each PC. A line marked `peer` came from your friend’s launcher. If one side says `ROOM_CLOSED`, check the other side for the first error.
+
+The log uses UTC and records the launcher build, host or guest role, startup steps and known errors. It omits invitations, addresses and credentials. Nothing is uploaded. For troubleshooting, share just the last few relevant lines.
+
 Compare the **CO-OP** codes at the lower right on both PCs. They must match. Different **APP** codes are fine. If the CO-OP codes differ, use the same launcher download and a new invitation. The game check runs automatically. Build 13515 is the currently verified StarCraft client.
 
 Confirm the host chose a reachable private adapter. A guest Wi-Fi network with device isolation can prevent communication. The host uses a temporary TCP port for the room and a temporary UDP port for the game. Use only a trusted private network. The launcher makes no router or firewall changes.

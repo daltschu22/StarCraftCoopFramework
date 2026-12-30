@@ -119,11 +119,14 @@ With StarCraft closed, run the following separately. Each uses its own local Win
 ```powershell
 .\windows\audit-ui.ps1 -Mode lab -Live
 node windows/desktop-audit.mjs lab reconnect
+node windows/desktop-audit.mjs lab connection
 ```
 
 The live window check loads the application in each independent extraction, clicks through host and guest setup and passes the invitation over a local pipe. Both clients play T07 without orders. It checks the actual mission objectives, initial economy, synchronization and natural defeat, then uses the return and retry buttons. The two exported reports must agree on the army samples, trigger sequence, verdict and retry decision. At the next briefing the guest readies up, the host changes the difficulty to Easy, and the check requires both votes to clear without losing either report. The reconnect check interrupts T02 on Easy after a shared simulation sample, restarts the desktop workers, rejects a different guest and reopens the saved mission on Easy with the original guest. Use `release` in place of `lab` for the packaged version.
 
-The reconnect check uses loopback by default. To exercise the launcher's private-network settings on one computer, append the exact adapter name, for example `node windows/desktop-audit.mjs release reconnect "VirtualBox Host-Only Network"`. Choose an isolated adapter on your machine. The test requires one matching private IPv4 address, binds the room and relay to it and keeps the invitation inside the test. A pass still leaves the [two-PC check](../AUDIT.md#remaining-two-pc-check) open.
+The connection check rejects an invalid invitation, then starts BP01 with P3 and P7. It requires both clients to reach frame 240 and verifies that both connection logs survive room cleanup without including the invitation or address. Run `node --test windows/diagnostics.test.mjs` for error classification and log rotation.
+
+The reconnect and connection checks use loopback by default. To exercise the launcher's private-network settings on one computer, append the exact adapter name, for example `node windows/desktop-audit.mjs release reconnect "VirtualBox Host-Only Network"`. Choose an isolated adapter on your machine. The test requires one matching private IPv4 address, binds the room and relay to it and keeps the invitation inside the test. A pass still leaves the [two-PC check](../AUDIT.md#remaining-two-pc-check) open.
 
 ### Portable release
 

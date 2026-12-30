@@ -15,7 +15,7 @@ const [mode, test = 'files'] = process.argv.slice(2)
 const preview = mode === 'preview'
 const customTest = test === 'custom' || test === 'custom-resume'
 assert.ok(preview ? test === 'files' || customTest : ['release', 'lab'].includes(mode) &&
-  (['files', 'reconnect', 'compatibility'].includes(test) || customTest || mode === 'release' && test === 'upgrade'))
+  (['files', 'reconnect', 'connection', 'compatibility'].includes(test) || customTest || mode === 'release' && test === 'upgrade'))
 const local = resolve(import.meta.dirname, '..', 'local')
 const kit = preview && JSON.parse(readFileSync(join(local, 'custom.json')))
 const pkg = preview ? { host: kit.app, kit: kit.kit, guest: join(dirname(kit.app), 'verify-Coop-Player-Preview'),
@@ -49,7 +49,7 @@ function launch(index, profileName, dir = index === 0 ? pkg.host : pkg.guest, ve
           if (customTest && ['trigger', 'state', 'synced', 'objectives'].includes(msg.type)) side.events.push(msg)
           if (msg.type === type && check(msg)) return msg
           if (msg.type === 'failure') throw Error('Worker rejected ' + type + ' on side ' + index +
-            (customTest ? ' ' + msg.message : ''))
+            (customTest ? ' ' + msg.message : ' ' + (msg.code || 'unknown')))
         }
       } finally { clearTimeout(limit) }
     },
@@ -137,7 +137,9 @@ async function compatibility() {
       assert.deepEqual(x.brief, y.brief)
     } else {
       assert.match((await host.wait('failure')).message, /Different co-op versions/)
-      await guest.wait('failure')
+      const rejection = await guest.wait('failure')
+      assert.equal(rejection.code, 'VERSION')
+      assert.equal(rejection.peer, true)
     }
     await Promise.all([host.close(), guest.close()])
     rows.push([label, a.version, b.version, a.multiplayer, b.multiplayer,
@@ -206,6 +208,42 @@ async function upgrade() {
     console.log('PASS upgrade', prior.version.slice(0, 10), 'to', pkg.version.slice(0, 10), save.mission,
       briefs[0].difficulty, 'briefing, original identities, preferences and Easy save intact')
   }
+}
+
+async function connection() {
+  waitForPlayer()
+  const adapter = process.argv[4]
+  const sides = [launch(0, 'Host'), launch(1, 'Guest', pkg.installed ?? pkg.guest)]
+  const [host, guest] = sides
+  const [a] = await Promise.all(sides.map(side => side.home()))
+  const options = a.interfaces.filter(n => n.name === adapter)
+  if (adapter) assert.equal(options.length, 1, 'Choose an adapter with one private IPv4 address')
+  const ip = adapter ? options[0].ip : '127.0.0.1'
+  guest.send('join', { ...config, invite: 'SC1C1~invalid~secret' })
+  assert.equal((await guest.wait('failure')).code, 'INVITE')
+  guest.send('leave')
+  await guest.home()
+  host.send('host', { ...config, ip, mission: 'BP01' })
+  const { invite } = await host.wait('hosting')
+  guest.send('join', { ...config, invite })
+  const briefs = await Promise.all(sides.map(side => side.wait('briefing')))
+  assert.equal(briefs[0].round, briefs[1].round)
+  assert.deepEqual(briefs[1].slots, [3, 7])
+  sides.forEach((side, i) => side.send('ready', { round: briefs[i].round }))
+  await Promise.all(sides.map(side => side.wait('synced', m => m.frame >= 240)))
+  console.log('BP01 reached frame 240 on both players over', adapter ? 'the selected private adapter' : 'loopback')
+  guest.send('leave')
+  assert.equal((await host.wait('failure')).code, 'ROOM_CLOSED')
+  await Promise.all(sides.map(side => side.close()))
+  for (const side of sides) {
+    const log = readFileSync(join(side.profile, 'connection.log'), 'utf8')
+    for (const marker of ['connected', 'loading BP01', 'gameNetwork', 'playing',
+      side === host ? 'failure ROOM_CLOSED' : 'failure INVITE']) {
+      assert.ok(log.includes(marker), 'Missing connection event ' + marker)
+    }
+    assert.ok(!log.includes(ip) && !log.includes(invite.split('~')[3]) && !/SC1C1|secret/.test(log))
+  }
+  console.log('PASS BP01 P3/P7, retained connection logs on both sides after cleanup, invitation excluded')
 }
 
 async function reconnect() {
@@ -405,6 +443,7 @@ async function custom() {
 try {
   if (test === 'files') for (const index of [0, 1]) await files(index)
   else if (test === 'compatibility') await compatibility()
+  else if (test === 'connection') await connection()
   else if (test === 'upgrade') await upgrade()
   else if (customTest) await custom()
   else await reconnect()
