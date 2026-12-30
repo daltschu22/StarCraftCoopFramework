@@ -17,8 +17,10 @@ $env:CARGO_NET_OFFLINE = if ($Offline) { 'true' } else { 'false' }
 $env:CARGO_NET_GIT_FETCH_WITH_CLI = 'true'
 if (!$env:CARGO_BUILD_JOBS) { $env:CARGO_BUILD_JOBS = '2' }
 $env:Path = "$coopTools\about\cargo-about-0.9.3-x86_64-pc-windows-msvc;$env:Path"
-cargo about --version
-if ($LASTEXITCODE) { throw 'Run windows/get-runtime.ps1 before building for distribution.' }
+if ($Step -ne 'helpers' -or $Component -ne 'route') {
+    cargo about --version
+    if ($LASTEXITCODE) { throw 'Run windows/get-runtime.ps1 before building for distribution.' }
+}
 
 if ($Step -in 'all','helpers') {
     & "$PSScriptRoot\build-helpers.ps1" -Offline:$Offline -Component $Component

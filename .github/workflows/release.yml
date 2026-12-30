@@ -29,6 +29,8 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 60
     strategy:
+      # Keep successful sibling builds available when one runner needs a retry.
+      fail-fast: false
       matrix:
         include:
           - component: game
@@ -87,7 +89,7 @@ jobs:
           path: local/transfer
           key: >-
             windows-2025-v3-${{ matrix.component }}-${{ env.RUSTUP_TOOLCHAIN }}-${{
-              hashFiles('windows/player-build.ps1', 'windows/build-release.ps1', 'windows/env.ps1', 'windows/get-runtime.ps1', '.cargo/**') }}-${{
+              hashFiles('windows/player-build.ps1', 'windows/build-release.ps1', 'windows/env.ps1', 'windows/get-runtime.ps1', 'windows/download.ps1', '.cargo/**') }}-${{
               matrix.component == 'game' && hashFiles('coop-locators.patch', 'coop-session.patch') ||
               matrix.component == 'lua' && hashFiles('windows/build-client.ps1', 'windows/build-script-code.ps1',
                 'coop-locators.patch', 'coop-session.patch', 'custom/extensions/extension.rs', 'custom/extensions/hooks.patch',
@@ -122,7 +124,6 @@ jobs:
         env:
           COMPONENT: ${{ matrix.component }}
         run: |
-          .\windows\get-runtime.ps1
           if ($env:COMPONENT -eq 'game') {
             .\windows\player-build.ps1 -Step release-x64
           } elseif ($env:COMPONENT -eq 'lua') {

@@ -84,8 +84,12 @@ try {
     if ($Step -in 'all','launcher') {
         & "$PSScriptRoot\get-runtime.ps1"
     }
-    if (!(Test-Path -LiteralPath "$runtime\node.exe")) { throw 'Run the launcher step first.' }
-    $env:Path = "$runtime;$env:Path"
+    if ($Step -in 'all','launcher','package') {
+        if (!(Test-Path -LiteralPath "$runtime\node.exe")) { throw 'Run the launcher step first.' }
+        $env:Path = "$runtime;$env:Path"
+    } elseif ($Step -ne 'helpers' -or $Component -ne 'route') {
+        & "$PSScriptRoot\get-runtime.ps1" -NoticeToolOnly
+    }
     if ($Step -in 'all','launcher') {
         & "$PSScriptRoot\build-maps.ps1"
         & "$PSScriptRoot\build-ui.ps1"
