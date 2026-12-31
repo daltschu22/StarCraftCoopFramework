@@ -26,13 +26,15 @@ test('reject bad dimensions and missing identity before starting the game', () =
   assert.throws(() => largeMapRequest({ ...map(512, 512), hash: 'wrong' }, solo), /hash/)
 })
 
-test('solo and lockstep co-op derive the same request from the staged map', () => {
+test('solo and lockstep co-op derive the same request in classic and HD graphics', () => {
   const square = map(512, 512)
   assert.equal(largeMapRequest(square, { solo: false, rollback: false }), largeMapRequest(square, solo))
+  assert.equal(largeMapRequest(square, { ...solo, hd: true }), largeMapRequest(square, solo))
+  assert.equal(largeMapRequest(square, { solo: false, rollback: false, hd: true }), largeMapRequest(square, solo))
 })
 
-test('keep experimental layouts out of rollback, EUD, x86 and HD launches', () => {
-  for (const options of [{ solo: false }, { solo: false, rollback: true }, { ...solo, hd: true }, { ...solo, arch: 'x86' }]) {
+test('keep experimental layouts out of rollback, EUD and x86 launches', () => {
+  for (const options of [{ solo: false }, { solo: false, rollback: true }, { ...solo, arch: 'x86' }]) {
     assert.throws(() => largeMapRequest(map(320, 128), options), /Experimental/)
   }
   assert.throws(() => largeMapRequest(map(512, 512, true), solo), /Experimental/)

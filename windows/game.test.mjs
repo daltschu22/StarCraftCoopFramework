@@ -77,7 +77,7 @@ async function exercise(t, type, muted = true) {
     waitForExit() { return exit.promise },
   }
   const game = play({ protocol, setup, folder, client, install, solo: true, role: 0, signal: cancel.signal,
-    preferences: { muted, hd: large ? undefined : true }, assets: { path: join(folder, 'assets.pack'), sha256: hash },
+    preferences: { muted, hd: true }, assets: { path: join(folder, 'assets.pack'), sha256: hash },
     notify(event) { observed.push(event) } })
   const errors = {
     'large-failure': /simulated startup failure/,
@@ -94,13 +94,13 @@ async function exercise(t, type, muted = true) {
     assert.ok(observed.includes('playing') && !observed.includes('sample'))
     assert.equal(commands.get('settings').local.scenarioAssets.sha256, hash)
     const { scr } = commands.get('settings')
-    assert.equal(scr.hdGraphicsOn, !large)
+    assert.equal(scr.hdGraphicsOn, true)
     assert.equal(scr.musicOn, !muted)
     assert.equal(scr.soundOn, !muted)
     assert.equal(scr.fpsLimitOn, true)
     assert.equal(scr.fpsLimit, 90)
     const settings = JSON.parse(readFileSync(join(folder, 'settings.json')))
-    assert.equal(settings.HDPreferences, !large)
+    assert.equal(settings.HDPreferences, true)
     assert.equal(settings.MusicEnabled, !muted)
     assert.equal(settings.SfxEnabled, !muted)
     assert.equal(settings.FPSLimitEnabled, true)

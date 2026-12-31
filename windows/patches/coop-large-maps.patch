@@ -99,10 +99,10 @@ index 4dac1b2..21f2b74 100644
              players: Value::new(ctx, players),
 diff --git a/game/src/bw_scr/large_maps.rs b/game/src/bw_scr/large_maps.rs
 new file mode 100644
-index 0000000..d0d6c74
+index 0000000..3c59056
 --- /dev/null
 +++ b/game/src/bw_scr/large_maps.rs
-@@ -0,0 +1,492 @@
+@@ -0,0 +1,496 @@
 +//! One immutable layout per game process. The launcher supplies only the staged
 +//! map identity and dimensions. All engine offsets belong to the pinned x64 build.
 +use std::path::Path;
@@ -131,6 +131,10 @@ index 0000000..d0d6c74
 +// The renderer maintains a separate one-byte visibility mask per row.
 +// Keep it beside the resized lists, away from the next engine global.
 +const VIEW_ROWS: i32 = (2 * LIST_BYTES) as i32;
++// The HD minimap keeps a static copy of the map's tileset-indexed tiles
++// (originally 131,072 bytes = 65,536 u16). Relocate and expand it to 512x512.
++const HD_MINIMAP_TILES: i32 = (2 * LIST_BYTES + SIDE) as i32;
++const HD_MINIMAP_TILE_BYTES: usize = SIDE * SIDE * size_of::<u16>();
 +
 +#[derive(serde::Deserialize)]
 +#[serde(deny_unknown_fields)]
@@ -365,7 +369,7 @@ index 0000000..d0d6c74
 +                let storage = unsafe {
 +                    VirtualAlloc(
 +                        addr as *mut _,
-+                        LIST_BYTES * 2 + SIDE,
++                        LIST_BYTES * 2 + SIDE + HD_MINIMAP_TILE_BYTES,
 +                        MEM_COMMIT | MEM_RESERVE,
 +                        PAGE_READWRITE,
 +                    )
@@ -818,10 +822,10 @@ index 0000000..a3fe18d
 +}
 diff --git a/game/src/bw_scr/large_maps/layout.rs b/game/src/bw_scr/large_maps/layout.rs
 new file mode 100644
-index 0000000..0ea535c
+index 0000000..6b956e0
 --- /dev/null
 +++ b/game/src/bw_scr/large_maps/layout.rs
-@@ -0,0 +1,365 @@
+@@ -0,0 +1,370 @@
 +//! Remastered 1.23.10.13515 x64. Offsets are relative to the image
 +//! except ROWS, which is relative to the verified region query.
 +//! Each field includes its stock value. Never apply a partial layout.
@@ -1150,6 +1154,10 @@ index 0000000..0ea535c
 +// Offset, original address field, adjustment to the new head-list RVA.
 +// The tail list begins 4096 bytes later. Relative references subtract next IP.
 +pub(super) const SPRITE_ROWS: &[(usize, i32, i32)] = &[
++    // HD minimap tile cache (originally 65,536 u16 tiles at SC+0x1070150).
++    (0x365d9c, 0x00d0a3b0, super::HD_MINIMAP_TILES - 0x365da0),
++    (0x362244, 0x00d0df08, super::HD_MINIMAP_TILES - 0x362248),
++    (0x36255e, 0x00d0dbee, super::HD_MINIMAP_TILES - 0x362562),
 +    // Per-row rendering masks. The clear uses a relative address. Drawing
 +    // and the corresponding read use an image-relative array address.
 +    (0x24f3d5, 0xc27797, super::VIEW_ROWS - 0x24f3d9),
@@ -1177,6 +1185,7 @@ index 0000000..0ea535c
 +];
 +
 +pub(super) const SPRITE_LIMITS: &[(usize, i32, i32)] = &[
++    (0x365d95, 131072, 524288), // HD minimap tile cache copy size
 +    (0x24f3ce, 256, 512), // clear all rendering masks
 +    (1667853, 256, 512),
 +    (1680076, 256, 512),

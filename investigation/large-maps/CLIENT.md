@@ -2,7 +2,7 @@
 
 This branch adds experimental maps up to **512 × 512** to the x64 Remastered
 client for build 1.23.10.13515. Open a trusted solo or two-player map with
-**Open file…** and use classic graphics. Both players need the matching
+**Open file…** in classic or HD graphics. Both players need the matching
 framework build. No extra client, OpenBW installation or changes to
 `StarCraft.exe` on disk are required.
 
@@ -41,7 +41,7 @@ bytes, without a trailing zero.
 Use contiguous slots, fixed races, one in-bounds start per player,
 no triggers or briefing, and one map with standard rules. In co-op,
 assign both humans to the same allied force with shared vision and
-allied victory. Use the built-in client and classic graphics. Unmarked
+allied victory. Use the built-in client. Unmarked
 maps keep Use Map Settings, even with zero triggers. Older launchers
 cannot select this game type.
 
@@ -129,11 +129,14 @@ The simulation reader checks the dimensions on both sides.
 The [client patch](../../windows/patches/coop-large-maps.patch) validates
 the expected engine operands before applying the changes in memory. It
 expands the terrain buffers, the 512-pitch region grid, the 2,048-pitch
-walk grid, the foliage storage, both sprite row lists and the renderer's
-per-row visibility masks. Packed terrain
-uses the actual map width. Enlarging the inline region grid moves later
-Pathing fields by 0x60000 bytes. The region and split-region counts retain
-their existing limits. The client's own lookups use the same layout.
+walk grid, the foliage storage, both sprite row lists, the renderer's
+per-row visibility masks and the HD minimap's static tile cache (relocated
+from its 65,536-tile static array to 512 × 512 `u16` tiles alongside the
+sprite lists, with its copy length raised from 131,072 to 524,288 bytes).
+Packed terrain uses the actual map width. Enlarging the inline region grid
+moves later Pathing fields by 0x60000 bytes. The region and split-region
+counts retain their existing limits. The client's own lookups use the same
+layout.
 
 ### Large formations
 
@@ -226,15 +229,28 @@ dispatching mouse events. The packaged build omits the diagnostic code.
   placed a Supply Depot at (484, 480). It was complete by frame 760.
   The test used the command queue and the map's victory conditions.
   The launcher does not include the test driver.
-- An HD-requested pair finished the wall course in a development build.
-  Both renderers reported classic graphics at frame 240. This does not
-  verify HD rendering.
+- HD graphics on build 13515 initially crashed after minimap initialization
+  because the HD minimap terrain builder read past the end of its static
+  65,536-tile (`131,072`-byte) tile copy into adjacent `.data`. Relocating
+  and expanding that copy to `512 × 512` `u16` tiles resolved the crash:
+  - **Four Rivers 512.scx** solo melee ran in HD (`hd=true`, `switching=false`
+    through frame 540), visually verified with HD Command Center, SCVs,
+    minerals, fog and all 28 resource sites on the minimap.
+  - **tour.scx** (`512 × 512`) ran in HD through frame 240, visually verified
+    with an HD Marine at `(496, 496)` and the full revealed lake, waterways
+    and unexplored southwest block on the HD minimap.
+  - **320 × 128** solo control won in HD (`hd=true` through frame 300),
+    visually verified with a centered `80 × 32` HD minimap.
+  - **512 × 512 co-op boundary pair** and **far-corner `(486..507, 486..507)`
+    co-op pair** both ran in HD (`hd=true`, `switching=false` on host and
+    guest through frame 360), stayed synchronized at frame 240 and agreed
+    on `END` victory at frame 343.
 
 ## Known limits
 
-- The large layout is for classic graphics, non-EUD scenarios and solo
-  or lockstep co-op. Rollback sessions are rejected. Separately approved
-  clients, including Lua, keep their existing limits and approval rules.
+- The large layout is for non-EUD scenarios and solo or lockstep co-op.
+  Rollback sessions are rejected. Separately approved clients, including
+  Lua, keep their existing limits and approval rules.
 - Saves, replays, longer matches, reconnects and separate-PC
   synchronization remain unverified.
   A single sample per four-by-four block can miss small terrain features.

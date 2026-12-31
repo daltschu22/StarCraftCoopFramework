@@ -136,15 +136,15 @@ async function slowExit(exit, ms) {
 // Setup comes from the staged CHK. Each mission starts a fresh game, so
 // the built-in client can choose its storage before the first map read.
 // Separately approved clients keep their own map support and limits.
-export function largeMapRequest(map, { solo, arch = 'x86_64', separateClient, hd, rollback }) {
+export function largeMapRequest(map, { solo, arch = 'x86_64', separateClient, rollback }) {
   if (separateClient) return
   const { width, height, isEud } = map.mapData ?? {}
   if (![width, height].every(n => Number.isInteger(n) && n > 0 && n <= 512)) {
     throw Error('The built-in client supports map dimensions up to 512 × 512.')
   }
   if (width <= 256 && height <= 256) return
-  if ((!solo && rollback !== false) || arch !== 'x86_64' || isEud !== false || hd) {
-    throw Error('Experimental large maps require x64 solo or lockstep co-op without EUD or HD graphics.')
+  if ((!solo && rollback !== false) || arch !== 'x86_64' || isEud !== false) {
+    throw Error('Experimental large maps require x64 solo or lockstep co-op without EUD.')
   }
   if (!/^[a-f0-9]{64}$/.test(map.hash)) throw Error('Missing staged large map hash.')
   return JSON.stringify({ width, height, hash: map.hash })
@@ -180,9 +180,8 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
   const id = setup.map.id
   const appPath = checkInstall(install, arch)
   const largeMap = largeMapRequest(setup.map, {
-    solo, arch, separateClient, hd: preferences.testHd ?? preferences.hd, rollback: credentials?.rollback,
+    solo, arch, separateClient, rollback: credentials?.rollback,
   })
-  if (largeMap) preferences = { ...preferences, testHd: false }
   const expected = solo ? [setup.host.playerId + 1] : roles(id, custom?.catalog)
   const teams = setup.gameType === 'topVBottom'
   let teamSlots
