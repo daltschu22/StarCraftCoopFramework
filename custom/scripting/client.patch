@@ -377,7 +377,7 @@ diff --git a/game/src/app_messages.rs b/game/src/app_messages.rs
 index d2c5098..a1962aa 100644
 --- a/game/src/app_messages.rs
 +++ b/game/src/app_messages.rs
-@@ -522,6 +522,10 @@ pub enum GameType {
+@@ -522,6 +522,12 @@ pub enum GameType {
  #[derive(Clone, Debug, Deserialize)]
  #[serde(rename_all = "camelCase")]
  pub struct GameSetupInfo {
@@ -385,6 +385,8 @@ index d2c5098..a1962aa 100644
 +    pub scenario_difficulty: Option<String>,
 +    #[serde(default)]
 +    pub scenario_saved: Option<String>,
++    #[serde(default)]
++    pub scenario_resumed: bool,
      pub name: String,
      pub map: MapInfo,
      pub map_path: String,
@@ -398,8 +400,8 @@ index 0d334a6..bed7ff3 100644
                  // The app pings every few seconds for as long as the game runs.
 -                if !matches!(ws, WsMessage::Pong(_)) {
 +                // The launcher stores campaign values in its checkpoint.
-+                // Avoid copying the final proposal into diagnostic logs.
-+                if matches!(&ws, WsMessage::Text(s) if s.contains("SCRIPT_SAVED")) {
++                // Avoid copying checkpoint data into diagnostic logs.
++                if matches!(&ws, WsMessage::Text(s) if s.contains("SCRIPT_SAVED") || s.contains("SCRIPT_CHECKPOINT")) {
 +                    debug!("Sending campaign values ({REDACTED})");
 +                } else if !matches!(ws, WsMessage::Pong(_)) {
                      debug!("Sending message: {ws:?}");

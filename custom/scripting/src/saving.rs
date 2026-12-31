@@ -9,16 +9,23 @@ use std::collections::BTreeMap;
 #[derive(Default)]
 pub(super) struct Edits {
     count: usize,
+    checkpoint: bool,
     staged: BTreeMap<String, Scalar>,
 }
 
 pub(super) struct Campaign {
     initial: Values,
+    pub(super) resumed: bool,
+    last_checkpoint: Option<u32>,
     proposal: Values,
 }
 
 impl Script {
     pub fn start_values(&mut self, values: Values) -> Result<()> {
+        self.start_snapshot(values, false)
+    }
+
+    pub fn start_snapshot(&mut self, values: Values, resumed: bool) -> Result<()> {
         if !self.needs("save")
             || self.info.humans.len() != 2
             || self.last.is_some()
@@ -32,6 +39,8 @@ impl Script {
         self.campaign = Some(Campaign {
             initial: values.clone(),
             proposal: values,
+            resumed,
+            last_checkpoint: None,
         });
         Ok(())
     }
@@ -57,8 +66,12 @@ fn name(v: Value) -> Result<String> {
 }
 
 impl Campaign {
-    pub(super) fn commit(&mut self, edits: Edits) -> Result<()> {
-        self.proposal.merge(edits.staged).map_err(Error::runtime)
+    pub(super) fn commit(&mut self, edits: Edits, frame: u32) -> Result<bool> {
+        self.proposal.merge(edits.staged).map_err(Error::runtime)?;
+        if edits.checkpoint {
+            self.last_checkpoint = Some(frame);
+        }
+        Ok(edits.checkpoint)
     }
 
     pub(super) fn bind<'s, 'e: 's>(
@@ -66,7 +79,24 @@ impl Campaign {
         scope: &'s Scope<'s, 'e>,
         game: &Table,
         changes: &'s RefCell<Edits>,
+        frame: u32,
     ) -> Result<()> {
+        // Only schedule a snapshot. No I/O or peer-dependent feedback in Lua.
+        game.set(
+            "checkpoint",
+            scope.create_function(move |_, ()| {
+                let mut edits = changes.borrow_mut();
+                if edits.checkpoint
+                    || self
+                        .last_checkpoint
+                        .is_some_and(|last| frame.saturating_sub(last) < 720)
+                {
+                    return Ok(false);
+                }
+                edits.checkpoint = true;
+                Ok(true)
+            })?,
+        )?;
         game.set(
             "saved",
             scope.create_function(move |lua, k: Value| {

@@ -70,8 +70,9 @@ pub(crate) fn prepare(setup: &crate::app_messages::GameSetupInfo) -> bool {
             };
             script.context(info, Some(&map.hash))?;
             match (script.needs("save"), &setup.scenario_saved) {
-                (true, Some(raw)) => script.start_values(
+                (true, Some(raw)) => script.start_snapshot(
                     scmod_script::values::Values::parse(raw).map_err(std::io::Error::other)?,
+                    setup.scenario_resumed,
                 )?,
                 (false, None) => (),
                 _ => {
@@ -149,7 +150,7 @@ pub(super) fn step(game: &mut Frame, array: Option<bw_dat::UnitArray>, active: U
             score.wrapping_sub(row.score)
         );
     }
-    let events = impacts::drain(&mission.handles);
+    let (events, dropped) = impacts::drain(&mission.handles);
     let incoming = buttons::drain();
     let mut failure = None;
     let mut reason = String::new();
@@ -214,6 +215,7 @@ pub(super) fn step(game: &mut Frame, array: Option<bw_dat::UnitArray>, active: U
                 Inputs {
                     units: &roster.snapshot,
                     hits: &hits,
+                    dropped,
                     actions: &incoming,
                 },
                 &map,
@@ -290,6 +292,14 @@ pub(super) fn step(game: &mut Frame, array: Option<bw_dat::UnitArray>, active: U
         if let Some(cell) = counter(game, key) {
             *cell = value;
         }
+    }
+    if batch.checkpoint
+        && let Some(snapshot) = mission.script.proposal().and_then(|v| v.encode().ok())
+    {
+        send_game_msg_to_async(GameThreadMessage::Campaign(
+            "SCRIPT_CHECKPOINT",
+            format!("{frame} {snapshot}"),
+        ));
     }
     for cue in &batch.cues {
         if let scmod_script::Cue::Game { id, point } = cue {

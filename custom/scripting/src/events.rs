@@ -23,6 +23,7 @@ impl std::error::Error for HitOverflow {}
 pub struct Inputs<'a> {
     pub units: &'a Units,
     pub hits: &'a [Hit],
+    pub dropped: u32,
     pub actions: &'a [super::Action],
 }
 
@@ -31,6 +32,7 @@ impl<'a> Inputs<'a> {
         Self {
             units,
             hits: &[],
+            dropped: 0,
             actions: &[],
         }
     }
@@ -55,15 +57,29 @@ pub(super) fn bind<'s, 'e: 's>(
     scope: &'s Scope<'s, 'e>,
     game: &Table,
     hits: &'s [Hit],
+    dropped: u32,
 ) -> Result<()> {
+    // Apply the same global prefix before filtering in fixtures and live games.
+    let kept = hits.len().min(MAX_HITS);
+    let omitted = u64::from(dropped) + (hits.len() - kept) as u64;
+    let hits = &hits[..kept];
+    // Only scripts that explicitly checked this tick's loss count can
+    // consume an incomplete prefix. Never carry that choice across ticks.
+    let checked = std::rc::Rc::new(Cell::new(false));
+    let acknowledge = checked.clone();
+    game.set(
+        "hits_dropped",
+        scope.create_function(move |_, ()| {
+            acknowledge.set(true);
+            Ok(omitted)
+        })?,
+    )?;
     let scans = Cell::new(0);
     let copies = Cell::new(0);
     game.set(
         "hits",
         scope.create_function(move |lua, filter: Value| {
-            // Even a filtered query needs a complete frame. The client
-            // keeps only one extra impact to signal overflow.
-            if hits.len() > MAX_HITS {
+            if omitted != 0 && !checked.get() {
                 return Err(Error::external(HitOverflow));
             }
             if scans.get() >= 32 {

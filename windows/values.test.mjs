@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { CampaignStore } from '../runtime/checkpoint.mjs'
 import { NativeStore } from '../runtime/native.mjs'
+import { MatchHistory } from '../runtime/game.mjs'
 import { Session } from '../runtime/session.mjs'
 import { proposalsAgree, validateValues, valuesHash } from '../runtime/values.mjs'
 
@@ -24,8 +25,8 @@ const same = report => [report, structuredClone(report)]
 const bad = ['[]', 'null', '  {}', '{"k":1.0}', '{"k":-0}', '{"k":1,"k":2}', '{"Z":1,"A":2}', '{"A":{}}',
   '{"x":9007199254740992}', '{"x":"\\u0000"}', '{"v":"\\ud800"}', '{"__proto__":1}', '{"x":"\\u0041"}',
   JSON.stringify({ x: 'a'.repeat(513) }), JSON.stringify({ '1': 42 }), JSON.stringify({ ['a'.repeat(33)]: true }),
-  JSON.stringify(Object.fromEntries(Array.from({ length: 65 }, (_, i) => ['k' + (i + 100), i]))),
-  JSON.stringify(Object.fromEntries(Array.from({ length: 8 }, (_, i) => ['k' + i, '\\'.repeat(256)])))]
+  JSON.stringify(Object.fromEntries(Array.from({ length: 513 }, (_, i) => ['k' + (i + 100), i]))),
+  JSON.stringify(Object.fromEntries(Array.from({ length: 256 }, (_, i) => ['k' + (i + 100), '\\'.repeat(256)])))]
 
 test('canonical values and exact UTF-8 size, key and integer limits', () => {
   for (const raw of bad) {
@@ -200,3 +201,179 @@ for (const native of [false, true]) {
     } finally { sql.close(); db.close() }
   })
 }
+
+// Includes quotes, multi-byte text and enough data to span room frames.
+const large = JSON.stringify(Object.fromEntries(Array.from({ length: 500 },
+  (_, i) => ['k' + (i + 100), '川' + '"'.repeat(120)])))
+test('128 KiB is measured after JSON escaping, not in characters', () => {
+  const values = Object.fromEntries(Array.from({ length: 256 }, (_, i) => ['k' + (i + 100), 'a'.repeat(500)]))
+  values.last = ''
+  values.last = 'b'.repeat(131072 - Buffer.byteLength(JSON.stringify(values)))
+  assert.equal(Buffer.byteLength(validateValues(JSON.stringify(values))), 131072)
+  values.last += 'c'
+  assert.throws(() => validateValues(JSON.stringify(values)))
+})
+
+for (const native of [false, true]) {
+  const engine = native ? 'Rust' : 'JavaScript'
+  test(engine + ' stores only matched, synchronized snapshots and protects the opening on restart',
+    { skip: native && !desktop }, async t => {
+      t.after(() => db.close())
+      const db = stores(database(t), native)
+      const saved = db.start(db.create('C01'), 'guest', 'regular')
+      const seen = []
+      const host = new Session({ store: db, multiplayer: 'a'.repeat(64), emit: type => seen.push(type) })
+      Object.assign(host, { active: true, role: 0, saved, samples: [[], []], candidates: [[], []], lastCandidate: [-720, -720] })
+      const stamp = '0/123456789abcdef0'
+      host.candidate(0, 0, valuesHash(stock), stock)
+      host.candidate(1, 0, valuesHash(stock))
+      host.compare(0, { frame: 0, stamp })
+      assert.equal(db.recovery(saved), null)
+      host.compare(1, { frame: 0, stamp })
+      const expected = { frame: 0, values: stock }
+      assert.deepEqual(db.recovery(saved), expected)
+      for (const frame of [240, 480, 720]) for (const role of [0, 1]) host.compare(role, { frame, stamp })
+      host.candidate(1, 720, valuesHash(stock))
+      host.candidate(0, 720, valuesHash(final), final)
+      assert.equal(seen.at(-1), 'checkpointSkipped')
+      assert.throws(() => db.checkpoint(saved, expected, valuesHash(stock)))
+      assert.throws(() => db.checkpoint(saved, { frame: 720, values: stock }, valuesHash(final)))
+      assert.deepEqual(db.recovery(saved), expected)
+      assert.throws(() => db.start(saved, 'guest', 'regular', { ...expected, frame: 2 }))
+      assert.throws(() => db.start(saved, 'someone-else', 'regular', expected))
+      const resumed = db.start(saved, 'guest', 'regular', expected)
+      assert.throws(() => db.checkpoint(saved, { frame: 1440, values: final }, valuesHash(final)))
+      assert.equal(resumed.values, '{}')
+      assert.deepEqual(db.recovery(resumed), expected)
+      db.checkpoint(resumed, { frame: 0, values: large }, valuesHash(large))
+      const loss = { ...win(final), trace: 'loss' }
+      const retry = db.settle(resumed, { kind: 'RETRY', next: 'C01' }, loss, same(loss))
+      assert.equal(db.recovery(retry).values, large)
+      const restart = db.start(retry, 'guest', 'regular')
+      assert.equal(restart.values, '{}')
+      assert.equal(db.recovery(restart), null)
+      db.settle(restart, { kind: 'HOLD' })
+    })
+}
+
+// Exercise the same room state machine and wire serialization on two
+// isolated launchers. No game process or user profile is involved.
+test('drop, reopen, transfer a large snapshot, ready again and settle the win', async t => {
+  t.after(() => db.close())
+  const dir = database(t)
+  const db = stores(dir, !!desktop)
+  const events = [], messages = [], launches = []
+  const version = 'a'.repeat(64)
+  const game = db.start(db.create('C01'), 'guest', 'regular')
+  const first = win(large)
+  let saved = db.settle(game, { kind: 'NEXT', next: 'C02' }, first, same(first))
+  const check = '00000000-0000-0000-0000-000000000001'
+  const pair = () => [0, 1].map(role => {
+    const s = new Session({ store: role ? { values: true, catalog } : db, work: dir, multiplayer: version,
+      planner: () => ({ kind: 'END' }),
+      emit: (type, data) => events.push({ role, type, data }),
+      load: async () => ({ digest: version, briefHash: version, difficulty: 'regular', views: false }),
+      launch(args) {
+        const job = Promise.withResolvers()
+        launches[role] = { ...args, finish: job.resolve }
+        args.signal.addEventListener('abort', () => job.reject(Error('drop')))
+        return job.promise
+      } })
+    const channel = {
+      close() {},
+      post(op, fields) {
+        if (op !== 'send') return
+        const raw = JSON.stringify(fields.message)
+        assert.ok(Buffer.byteLength(raw) < 16384)
+        messages.push([1 - role, JSON.parse(raw)])
+      },
+    }
+    return Object.assign(s, { channel, guest: 'guest', saved: role ? undefined : saved, role,
+      views: false, selection: {}, phase: 'files', test: { ok: true, check } })
+  })
+  let sessions = pair()
+  const pump = async () => {
+    while (messages.length) {
+      const [to, m] = messages.shift()
+      await sessions[to].receive(m)
+    }
+  }
+  const open = async resume => {
+    const [host, guest] = sessions
+    await host.receive({ type: 'filesVerified', check })
+    await pump()
+    if (resume) {
+      assert.ok(events.some(e => e.type === 'recovery' && e.role === 0))
+      assert.ok(events.some(e => e.type === 'recovery' && e.role === 1))
+      await host.recover(check, true)
+      await pump()
+    }
+    for (const s of sessions) {
+      assert.equal(s.phase, 'briefing')
+      assert.equal(s.values, large)
+      assert.equal(s.resume?.values, resume)
+      await s.ready(s.round)
+    }
+    await pump()
+    assert.equal(host.phase, 'network')
+    guest.phase = 'network'
+    guest.test.start = true
+    host.start(check)
+    await pump()
+  }
+  await open()
+  for (const { notify } of launches) {
+    notify('sample', { frame: 0, stamp: '2/0123456789abcdef' })
+    notify('checkpoint', { frame: 0, values: stock })
+  }
+  await pump()
+  assert.ok(events.some(e => e.type === 'checkpointSaved'))
+  await Promise.all(sessions.map(s => s.close()))
+  saved = db.current(saved.id)
+  assert.equal(saved.values, large)
+  sessions = pair()
+  await open(stock)
+  for (const { finish, resume } of launches) {
+    assert.equal(resume.values, stock)
+    finish(win(large, large))
+  }
+  await new Promise(resolve => setImmediate(resolve))
+  await pump()
+  for (const s of sessions) assert.equal(s.phase, 'complete')
+  const sql = new DatabaseSync(join(dir, 'campaigns.sqlite3'))
+  try {
+    assert.equal(sql.prepare('SELECT count(*) AS n FROM mission_autosaves').get().n, 0)
+    assert.equal(sql.prepare('SELECT snapshot FROM campaign_values').get().snapshot, large)
+  } finally { sql.close() }
+  await Promise.all(sessions.map(s => s.close()))
+})
+
+test('snapshot transfer rejects gaps and interleaved messages', async () => {
+  const s = new Session({ store: { values: true, catalog }, multiplayer: 'a'.repeat(64) })
+  Object.assign(s, { role: 1, phase: 'files' })
+  const part = { type: 'snapshotPart', kind: 'offer', size: 16000, offset: 0, data: Buffer.alloc(9000).toString('base64') }
+  await assert.rejects(s.receive({ ...part, size: 999999999 }))
+  await assert.rejects(s.receive({ ...part, offset: 9000 }))
+  await s.receive(part)
+  await assert.rejects(s.receive(part))
+  await assert.rejects(s.receive({ type: 'offer' }), /Incomplete/)
+})
+
+test('native history compaction preserves early evidence and final verification', { skip: !desktop }, () => {
+  const custom = { catalog, records: new Map([['abcdef01', { record: 6, roles: '12' }]]) }
+  function mission(early) {
+    const h = new MatchHistory('C01', custom, desktop)
+    h.push('TRIG', '0 0 ' + early + ' abcdef01 0 0 1 64')
+    for (let i = 0; i < 54000; i++) h.push('TRIG', '0 1 2 abcdef01 0 0 1 64')
+    assert.ok(h.prefix)
+    assert.ok(h.rows.length < 4000)
+    const end = { frame: 1, state: { force: [0, 0], drop: [0, 0], result: [3, 3], centers: [0, 0], next: 0, objectives: [0, 0] } }
+    h.push('STATE', JSON.stringify(end), end)
+    h.push('DIALOG', 'victory')
+    return h.finish([3, 3], [[0, '10', '0123456789abcdef']])
+  }
+  const result = mission(1)
+  assert.equal(result.events, 54001)
+  assert.equal(result.trace, 'win')
+  assert.notEqual(result.digest, mission(2).digest)
+})

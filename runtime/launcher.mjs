@@ -306,6 +306,7 @@ async function main() {
     }
     if (action === 'difficulty') return room?.changeDifficulty?.(round, input.difficulty)
     if (action === 'ready') return room?.ready?.(round)
+    if (action === 'recover') return room?.recover?.(input.check, input.resume)
     if (action === 'advance') return room?.advance?.(round)
     if (action === 'return') return room?.returnToRoom()
     if (action === 'download') return room?.download?.(input.pack)

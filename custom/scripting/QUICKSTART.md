@@ -52,7 +52,7 @@ $built.packCode
 $built.mod.client
 ```
 
-For a different rehearsal, pass `--frames` from 0 to 14400 and optionally `--units` with a fixture path. These options affect only rehearsal. When `canPackage` is false, inspect `art.blockers` and fix the source project before exporting. The kit includes the source in `assets/scmod/script.json` and pins the selected client's full SHA-256. The release kit uses its own client metadata, so you can package without finding a DLL or installing StarCraft. It refuses a different declared game client or an existing script. Edit your Lua separately and rebuild from the unscripted base.
+For a different rehearsal, pass `--frames` from 0 to 518400 and optionally `--units` with a fixture path. These options affect only rehearsal. When `canPackage` is false, inspect `art.blockers` and fix the source project before exporting. The kit includes the source in `assets/scmod/script.json` and pins the selected client's full SHA-256. The release kit uses its own client metadata, so you can package without finding a DLL or installing StarCraft. It refuses a different declared game client or an existing script. Edit your Lua separately and rebuild from the unscripted base.
 
 ## Edit and replay a fight
 

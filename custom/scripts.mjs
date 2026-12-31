@@ -132,8 +132,8 @@ function development(pack, path) {
 
 function rehearse(tool, source, project, options, pack, supported, reader, helper) {
   const frames = options['--frames'] ?? '480'
-  if (!/^(0|[1-9][0-9]{0,4})$/.test(frames) || Number(frames) > 14400) {
-    throw Error('Use 0 to 14400 for --frames.')
+  if (!/^(0|[1-9][0-9]{0,5})$/.test(frames) || Number(frames) > 518400) {
+    throw Error('Use 0 to 518400 for --frames.')
   }
   const assets = join(project, 'assets', 'scmod')
   const entry = join(assets, 'script.json')
@@ -142,6 +142,7 @@ function rehearse(tool, source, project, options, pack, supported, reader, helpe
   const args = ['build', source, entry, frames]
   if (options['--units']) args.push('--units', local(options['--units']))
   if (options['--config']) args.push('--config', local(options['--config']))
+  if (options['--resumed']) args.push('--resumed', options['--resumed'])
   if (options['--saved']) args.push('--saved', local(options['--saved']))
   const mission = options['--mission'] ?? 'C01'
   const difficulty = options['--difficulty'] ?? 'regular'
@@ -164,7 +165,7 @@ function rehearse(tool, source, project, options, pack, supported, reader, helpe
   const ui = join(assets, 'ui')
   if (existsSync(ui)) args.push('--images', ui)
   const child = spawnSync(tool, args, { cwd: dirname(tool), windowsHide: true, encoding: 'utf8',
-    timeout: 120000, maxBuffer: 16 * 1024 * 1024 })
+    timeout: Number(frames) > 14400 ? 1800000 : 120000, maxBuffer: 16 * 1024 * 1024 })
   if (child.error || child.status !== 0) {
     const reason = (child.stderr ?? '').trim().slice(0, 2048)
     throw Error('Script rehearsal failed in ' + basename(source) + '. ' + (reason || 'Check the Map Kit and frame limit.'))
@@ -184,7 +185,8 @@ function rehearse(tool, source, project, options, pack, supported, reader, helpe
   }
   return { api: r.api, requires: r.requires, info: r.info, notes: r.notes.slice(-8),
     instructions: r.instructions, switches: r.switches, warnings: r.warnings, skippedAnimations: r.skippedAnimations,
-    ...(r.requires.includes('save') && { saved: r.saved, proposal: r.proposal }),
+    hitsDropped: r.hitsDropped,
+    ...(r.requires.includes('save') && { saved: r.saved, proposal: r.proposal, checkpoint: r.checkpoint, resumed: r.resumed }),
     soundFrames: r.soundFrames, soundCount: r.soundCount, commands: r.commands,
     lastFrame: r.lastFrame, images: r.images, firstWrite: r.firstWrite,
     firstUnitWrite: r.firstUnitWrite, overlayFrames: r.overlayFrames, weaponHits: r.weaponHits,

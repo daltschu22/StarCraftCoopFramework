@@ -119,6 +119,48 @@ fn readers_get_the_whole_frame_or_the_same_error_even_with_a_filter() {
 }
 
 #[test]
+fn overflow_keeps_the_same_prefix_and_reports_omissions_once_per_frame() {
+    let units = Units::new();
+    let mut hits = vec![impact(); MAX_HITS + 900];
+    hits[MAX_HITS - 1].weapon = 12;
+    hits[MAX_HITS].weapon = 13;
+    for live in [false, true] {
+        let mut s = code(
+            "return function(f,g) if f==1 then local omitted=g.hits_dropped() g.set_gas(1, #g.hits()*10000 + #g.hits(12)*1000 + #g.hits(13)*100 + omitted) else g.set_gas(1, g.hits_dropped()) end end",
+        );
+        let mut input = Inputs::new(&units);
+        input.hits = if live { &hits[..MAX_HITS] } else { &hits };
+        input.dropped = if live { 900 } else { 0 };
+        let result = s.step_with_inputs(1, |_| 0, input).unwrap();
+        assert_eq!(result.writes[&Counter::Gas(1)], 5121900);
+        assert_eq!(s.step(2, |_| 0).unwrap().writes[&Counter::Gas(1)], 0);
+    }
+    let mut hud = code("return function(f,g) g.set_gas(1,3) end");
+    let mut input = Inputs::new(&units);
+    input.hits = &hits;
+    hud.step_with_inputs(1, |_| 0, input).unwrap();
+    hud.step(2, |_| 0).unwrap();
+}
+
+#[test]
+fn acknowledging_a_truncated_tick_does_not_silence_the_next_one() {
+    let mut s = code("return function(f,g) if f==1 then g.hits_dropped() end g.hits(2) end");
+    let units = Units::new();
+    let hits = vec![impact(); MAX_HITS];
+    for frame in 1..=2 {
+        let mut input = Inputs::new(&units);
+        input.hits = &hits;
+        input.dropped = 1;
+        let result = s.step_with_inputs(frame, |_| 0, input);
+        if frame == 1 {
+            result.unwrap();
+        } else {
+            assert!(result.unwrap_err().downcast_ref::<HitOverflow>().is_some());
+        }
+    }
+}
+
+#[test]
 fn invalid_filters_and_query_limits_fail_the_batch() {
     let units = Units::new();
     for (source, n) in [

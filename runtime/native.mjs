@@ -36,7 +36,9 @@ export class NativeStore {
   list() { return this.call('list') }
   current(id) { return this.call('current', { id }) }
   create(mission) { return this.call('create', { mission }) }
-  start(saved, guest, level) { return this.call('start', { saved, guest, level }) }
+  start(saved, guest, level, resume) { return this.call('start', { saved, guest, level, resume }) }
+  recovery(saved) { return this.call('recovery', { saved }) }
+  checkpoint(saved, snapshot, peer) { this.call('checkpoint', { saved, snapshot, peer }) }
   agree(id, attempt, reports) {
     const decision = this.call('agree', { id, attempt, reports })
     if (decision.kind === 'RETRY') decision.next = id
@@ -55,11 +57,11 @@ export function setup(program, id, loaded, game, seed, map, solo = false) {
   return request(program, 'setup', { id, file: loaded.file, digest: loaded.digest, game, seed, custom, solo })
 }
 
-export function summary(program, id, rows, samples, result, custom) {
+export function summary(program, id, rows, samples, result, custom, compact = false) {
   const records = custom && Object.fromEntries([...custom.records].map(([key, row]) => [key, {
     roles: row.roles, record: Number(row.record), target: row.destination && [row.destination, row.position],
   }]))
-  return request(program, 'summary', { id, trace: { rows, samples, result },
+  return request(program, 'summary', { id, compact, trace: { rows, samples, result },
     records, mission: custom && mission(custom.catalog.get(id)) })
 }
 

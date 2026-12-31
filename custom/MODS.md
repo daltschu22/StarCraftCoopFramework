@@ -137,7 +137,7 @@ Each pack selects one game client. A native module and the shared Lua client can
 
 The [Lua tools](https://github.com/daltschu22/StarCraftModFramework/blob/v0.4.1/custom/scripting/QUICKSTART.md) are in the Map Kit. See `SCRIPTING.md` for examples and `LUA-API.md` for the commands and limits. Rebuild from an unscripted source project after each edit. The ZIP includes the script source and pins the full hash of the Lua client included with the matching launcher. Each player reviews the pack before choosing **Allow scripts**. A different native client still needs its own approval.
 
-For `game.save` and `game.saved`, use matching launchers on both PCs. Add `"save"` to `requires` and let the Map Kit write `"campaignValues":1` in `mod.json`. This field requires co-op, assets and a `snapshot-v1` client. An earlier player may report an unknown field. Upgrade both launchers. Removing the field would prevent a safe start. See [campaign choices](https://github.com/daltschu22/StarCraftModFramework/blob/v0.4.1/custom/scripting/README.md#keep-choices-across-missions) for the limits.
+For `game.save` and `game.saved`, use matching launchers on both PCs. Add `"save"` to `requires` and let the Map Kit write `"campaignValues":1` in `mod.json`. This field requires co-op, assets and a `snapshot-v1` client. An earlier player may report an unknown field. Upgrade both launchers. Removing the field would prevent a safe start. Use `game.checkpoint()` for optional mid-mission recovery. See [campaign choices and autosaves](https://github.com/daltschu22/StarCraftModFramework/blob/main/custom/scripting/README.md#keep-choices-across-missions) for the limits.
 
 ## Require a separate game client
 

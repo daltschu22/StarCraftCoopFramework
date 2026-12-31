@@ -45,7 +45,7 @@ $project = 'C:\Maps\Signal'
 .\windows\pack-script.ps1 -Kit $kit -Client $client -Project $project -Script $script -Output 'C:\Share\Signal-v1.zip'
 ```
 
-Use a map, campaign, data-only project or kit ZIP as the starting point. For the example choose an active P1. Leave the Lua source outside the project. The helper makes a copy, pins the client, rehearses through frame 480 by default, builds the ZIP and checks the mission descriptions and map hashes against the original. Use `-LastFrame` for a different end frame up to 14400. It refuses a conflicting declared client, an existing script document or an existing output ZIP. Check legacy projects for undeclared custom code first. A project that already depends on another client needs an explicit integration with its author.
+Use a map, campaign, data-only project or kit ZIP as the starting point. For the example choose an active P1. Leave the Lua source outside the project. The helper makes a copy, pins the client, rehearses through frame 480 by default, builds the ZIP and checks the mission descriptions and map hashes against the original. Use `-LastFrame` for a different end frame up to 518400. It refuses a conflicting declared client, an existing script document or an existing output ZIP. Check legacy projects for undeclared custom code first. A project that already depends on another client needs an explicit integration with its author.
 
 To iterate, edit the Lua, keep the same base project and choose another ZIP name. Check both codes. Editing a script changes pack identity, co-op compatibility and the custom save. Preserve earlier packs to continue old campaigns.
 
@@ -107,7 +107,7 @@ Pass `--config` to `coop-pack script` and `scmod-script check`. Keep the config 
 | `diagnostics` | `game.log(text)` stages a single-line author note, up to 512 characters. Excess calls return false after 8 notes per frame or 2,000 per mission. Local logs may contain authored text. |
 | `soft-edits` | The four health, shield, stun and cooldown edits return true when staged, false for inactive or invincible units and unsupported unit kinds. Wrong types and ranges still stop the script. |
 | `stun-control` | Replace or clear the native Maelstrom timer with `game.set_stun`. Requires the v0.4.1 client or later. |
-| `helpers` | Integer `min`, `max`, `abs`, `clamp`, `isqrt` and `distance`. Dense list `insert`, `remove`, `concat`, stable `sort` and `ipairs`. Ordered `pairs` visits integer keys in ascending order then strings in byte order. Text `format`, `sub` and `len` work in bytes. The `math`, `table` and `string` names are also available. Use `%s`, `%d`, `%i`, `%x`, `%X` or `%%`. Only scalars can be formatted or passed to `tostring`. Limit lists to 1,024 elements and strings returned by helpers to 4,096 bytes. |
+| `helpers` | Integer `min`, `max`, `abs`, `clamp`, `isqrt` and `distance`. Dense list `insert`, `remove`, `concat`, stable `sort` and `ipairs`. Ordered `pairs` visits integer keys in ascending order then strings in byte order. Text `format`, `sub` and `len` work in bytes. The `math`, `table` and `string` names are also available. Use `%s`, `%d`, `%i`, `%x`, `%X` or `%%`. Only scalars can be formatted or passed to `tostring`. Limit lists to 4,096 elements and strings returned by helpers to 4,096 bytes. |
 | `modules` | Declare `sources` as a dictionary of names and neighboring Lua filenames. Use `import("palette")` to get the module's return value once per mission. Declare `data` as a list of filenames under `assets/scmod/data/` and call `game.data("dispatch.json")`. The returned table persists locally within the script. |
 | `info` | `game.info()` returns a fresh table with `mission` (`C01` etc.), `difficulty` (`regular` or `easy`), `humans` (physical slots, starting at 1) and `solo`. An older launcher can use the kit's embedded table of staged map hashes. |
 | `hud` and `world` | Either enables 512 drawing commands per frame, including scope changes. Combined text stays under 64 KiB per frame. See below for the calls each enables. |
@@ -275,7 +275,9 @@ end
 
 This feed covers damage passing through the engine's weapon resolver. A scaled or protected hit can have positive raw damage and zero final loss. Misses, direct script health edits and map-trigger deletions produce no impact. Other damage paths can change HP without producing a hit.
 
-If more than 512 impacts occur between ticks, scripts that skip the hit list on that tick continue normally. Calling `game.hits()` or `game.hits(weapon)` on that tick stops the script with an error before returning any records. The limit counts all weapons, even with a filter. Each tick also allows up to 32 queries and 1,024 copied records in total. Exceeding either limit stops the script.
+Each tick retains the first 512 impacts in resolution order. A HUD or other script that skips the list continues through overflow. By default, reading an overflowing list with `game.hits()` or `game.hits(weapon)` stops the script before it can see partial results. A weapon filter applies after the global limit.
+
+For large battles, call `game.hits_dropped()` **before** reading hits on each tick. It returns the number omitted and opts that tick into reading the retained prefix. If the count is positive, use unit state to reconcile gameplay that needs every casualty. Each tick still permits 32 queries and 1,024 copied records. Exceeding either budget stops the script.
 
 ```powershell
 .\scmod-script.exe check .\examples\impact.lua 40 --units .\examples\impacts.json
@@ -369,6 +371,12 @@ Enable `commands` and supply a fixed list per type. For example, `{"requires":["
 
 This filters presentation. It does not remove a unit's underlying abilities or authorize commands. Test keyboard shortcuts, queued actions and any alternate cards separately. Use map technology and availability settings for gameplay restrictions.
 
+## Rehearse a long mission
+
+The offline checker accepts up to 3,400 units, a 4 MiB fixture and a final frame of 518400 (six hours at 24 simulation frames per second). The same frame limit applies to scheduled changes and player input. The checker simulates scripted effects. Measure movement, collisions, frame rate, sprite load and multiplayer sync in the game. A full offline roster does not establish live capacity.
+
+Use numeric loops or `ipairs` over the sorted roster, spread expensive work across ticks and watch `instructions.peak`. The checker reports total `weaponHits` and `hitsDropped`. Try a dense volley with at least 513 hits on one frame and compare both machines.
+
 ## Keep choices across missions
 
 Add `"save"` to `requires` for a two-player campaign. The Map Kit adds `"campaignValues":1` to the outer `mod.json`. Both players need a launcher with that feature and the exact approved client. The original v0.3.0 player reports an unknown mod field. Use matching launchers on both sides and keep the field intact. Solo and ordinary maps keep their original behavior.
@@ -392,9 +400,33 @@ end
 
 - `game.saved(key)` returns the value at mission start, or `nil` for a missing key. It stays the same for the whole attempt. Starting a new campaign at a later mission also starts empty. Plan a default for each key.
 - `game.save(key, value)` proposes a value for the next checkpoint. Unchanged keys carry over. The last write to a key wins. Use Lua locals for changes you need to read immediately.
-- Use up to 64 keys and 64 save calls per frame. Keys are case-sensitive ASCII names of 1–32 letters, digits or underscores, starting with a letter. Values are booleans, integers from −9007199254740991 through 9007199254740991, or single-line UTF-8 strings up to 512 bytes without control characters. The complete snapshot fits in 4096 bytes of compact JSON, including escaping. Use small flags or counts. A bad write stops the script.
+- Use up to 512 keys across the snapshot and 64 save calls per frame. Keys are case-sensitive ASCII names of 1–32 letters, digits or underscores, starting with a letter. Values are booleans, integers from −9007199254740991 through 9007199254740991, or single-line UTF-8 strings up to 512 bytes without control characters. The complete snapshot fits in 128 KiB of compact UTF-8 JSON, including escaping. Use small flags or counts. A bad write stops the script.
 - Both players see the same values. Store only shared game information. The host sends the starting snapshot in the private room. Both Ready votes must include its SHA-256. At the result, the two proposals and their starting hashes must match. Only a verified win with an agreed destination or ending commits the new snapshot, in the same host transaction as the checkpoint. A defeat, failed callback, disconnect before agreement or inconsistent report preserves the starting values.
 - Save identity follows the full pack. An edit to the script, maps, rules or assets starts a separate save. Keep the old ZIP and client to resume an earlier run. Room downloads contain the pack alone. The host retains the database.
+
+### Resume a mission from a summary
+
+Require `save` and `info`. Both players need the same launcher and matching Lua client. Use `game.checkpoint()` to request a shared autosave after a successful tick. It returns true when scheduled, false for duplicates or another request within 720 frames. A true return only means the script queued the request. Never use a disk write or a guest response to drive gameplay.
+
+```lua
+local wave = 0
+return function(frame, game)
+    if frame == 0 and game.info().resumed then
+        wave = game.saved("wave") or 0
+        -- Rebuild troops, resources and structures here, over several ticks.
+    end
+    if frame > 0 and frame % 1440 == 0 then
+        game.save("wave", wave)
+        game.checkpoint()
+    end
+end
+```
+
+The map starts fresh. Store stable counts, logical time and other state the mod can rebuild. Unit IDs and local Lua variables do not survive. On a resumed launch, `game.info().resumed` is true and `game.saved` reads the agreed autosave. A restart restores the mission's original opening values. The final proposal inherits the loaded snapshot. Reset mission-specific keys before victory if later missions should ignore them.
+
+The host writes one recovery point per campaign after both clients agree on the frame and values and match the corresponding simulation sample. An interrupted write, disconnect or loss keeps the last valid point. The host chooses **Continue from autosave** or **Restart mission** after the guest reconnects or when retrying. Continuing uses the saved difficulty. Starting a restart or committing a verified win clears the autosave.
+
+Use `--saved values.json --resumed true` to rehearse a recovery in the checker or Map Kit. Without `--resumed true`, the same file simulates the ordinary mission opening. The rehearsal's `checkpoint` field contains the last requested frame and values, or null. Save just the nested `values` object as the next fixture. Neither option changes the exported campaign.
 
 Try [reserves.lua](examples/reserves.lua) with [reserves.json](examples/reserves.json). This rehearsal of C02 gives each player 25 minerals. The `saved` and `proposal` objects show the opening and proposed closing values. `--saved` accepts a JSON object for rehearsal only. It never seeds a playable campaign or changes the exported ZIP.
 

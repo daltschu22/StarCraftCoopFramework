@@ -7,7 +7,7 @@ use scmod_script::{DamageRules, Handles, Hit, MAX_HITS};
 use std::cell::{Cell, RefCell};
 use std::mem::{size_of, take};
 
-static PENDING: Mutex<Vec<Impact>> = Mutex::new(Vec::new());
+static PENDING: Mutex<(Vec<Impact>, u32)> = Mutex::new((Vec::new(), 0));
 
 #[derive(Clone, Copy)]
 struct Strike {
@@ -156,9 +156,10 @@ impl Impact {
         }
         if self.hit.raw_hp256 != 0 || self.hit.shields256 != 0 {
             let mut queue = PENDING.lock();
-            // One extra entry marks overflow for game.hits() callers.
-            if queue.len() <= MAX_HITS {
-                queue.push(self);
+            if queue.0.len() < MAX_HITS {
+                queue.0.push(self);
+            } else {
+                queue.1 = queue.1.saturating_add(1);
             }
         }
     }
@@ -172,13 +173,13 @@ impl Impact {
     }
 }
 
-pub(super) fn drain(handles: &Handles) -> Vec<Impact> {
-    let mut events = take(&mut *PENDING.lock());
+pub(super) fn drain(handles: &Handles) -> (Vec<Impact>, u32) {
+    let (mut events, dropped) = take(&mut *PENDING.lock());
     // Resolve any units about to retire before refreshing the roster.
     for event in &mut events {
         event.resolve(handles);
     }
-    events
+    (events, dropped)
 }
 
 pub(super) fn resolved(events: Vec<Impact>, handles: &Handles) -> Vec<Hit> {
