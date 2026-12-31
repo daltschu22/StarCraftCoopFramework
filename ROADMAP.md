@@ -2,12 +2,12 @@
 
 **Goal** An author can build a campaign with custom art, units, dialogue and controls, then share one pack that runs in the standard launcher. A player can start alone or invite a friend and pick up where they left off.
 
-This plan starts from [v0.4.1](https://github.com/daltschu22/StarCraftModFramework/releases/tag/v0.4.1). The versions below are proposed milestones. Each one has a playable outcome and a way to verify it.
+This plan started from [v0.4.1](https://github.com/daltschu22/StarCraftModFramework/releases/tag/v0.4.1). The headings below identify work in the original plan. Published patch numbers have moved on independently. See the [release history](https://github.com/daltschu22/StarCraftModFramework/releases) for the contents of each download.
 
 | Priority | Milestone | What changes for people using the framework |
 | --- | --- | --- |
-| Now | [v0.4.2 · Reliability](#v042-reliability) | Busy battles, interrupted rooms and mission endings behave predictably. |
-| Next | [v0.5.0 · Mod development](#v050-mod-development) | Authors can edit a script, replay an encounter and share a verified pack without rebuilding unchanged artwork. |
+| In review | [v0.4.2 · Reliability](#v042-reliability) | Busy battles, interrupted rooms and mission endings behave predictably. |
+| Now | [v0.5.0 · Mod development](#v050-mod-development) | Authors can edit a script, replay an encounter and share a verified pack without rebuilding unchanged artwork. |
 | Deferred | [v0.6.0 · Campaigns](#v060-campaigns) | Solo players can save across missions. Authors can build branching campaigns and carry progress across compatible updates. |
 
 ## v0.4.2 Reliability
@@ -43,6 +43,8 @@ See the [development checks](AUDIT.md#reliability-checks-in-development) for the
 ## v0.5.0 Mod development
 
 **Target workflow** Change one Lua file, rehearse the same encounter, inspect the result, then export a single ZIP when ready to share.
+
+Follow the [edit and replay walkthrough](custom/scripting/QUICKSTART.md#edit-and-replay-a-fight), the [balance rules](custom/MODS.md#rules) and the [staged trigger report](custom/MODS.md#test-a-two-player-encounter). The [relay example](custom/scripting/examples/relay.lua) uses the included client.
 
 1. **Shorten the edit cycle.** Rebuild a disposable development copy from editable sources. Reuse unchanged assets after verifying their contents. Show the failing file, line, frame and peak instruction count. Measure elapsed time and bytes copied before and after a script-only edit.
 2. **Expand Lua around real gameplay.** Start with switches, map locations and nearby-unit queries. Add deterministic examples and declare new [capabilities](custom/scripting/README.md#choose-capabilities). Measure large list operations before changing the instruction budget.

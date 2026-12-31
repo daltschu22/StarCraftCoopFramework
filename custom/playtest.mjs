@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { isDeepStrictEqual } from 'node:util'
-import { encounter, triggerReport } from './author.mjs'
+import { encounter, stagedScenario, triggerReport } from './author.mjs'
 import { inspectClient } from './client.mjs'
 import { initMod, loadPack, stageCustom } from './pack.mjs'
 
@@ -364,7 +364,8 @@ export async function testProject(cmd, pack, options, reader, helper, assetRepor
   const { mission, difficulty, variant } = selection(pack, options)
   const summary = { mission, difficulty, slots: variant.slots, warnings: variant.warnings }
   if (cmd === 'triggers') {
-    return { ok: true, ...summary, ...triggerReport(variant, options['--record'], reader, helper) }
+    const data = stagedScenario(pack.maps.get(mission), difficulty, reader, helper)
+    return { ok: true, ...summary, ...triggerReport(variant, options['--record'], data) }
   }
   const solo = variant.slots.length === 1
   const limit = playtestLimit(variant.slots, options)

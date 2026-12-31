@@ -4,7 +4,8 @@ import { execFileSync } from 'node:child_process'
 import { constants, copyFileSync, existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, extname, join } from 'node:path'
-import { sections, actions, readScenario, inspect } from './scenario.mjs'
+import { sections, actions, readScenario, readText, inspect } from './scenario.mjs'
+import { stageCustom } from './pack.mjs'
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')
 function requireThat(ok, message) {
@@ -95,12 +96,63 @@ export function compareWith(before, data, reader, helper) {
   return { sourceSha256: hash, ...compare(source.data, data) }
 }
 
+// The source archive is also used to pin encounter recipes. Retain that
+// identity separately from the exact bytes inspected after applying rules.
+export function stagedScenario(map, difficulty, reader, helper) {
+  const work = mkdtempSync(join(tmpdir(), 'coop-inspect-'))
+  try {
+    const { file } = stageCustom(map, work, difficulty)
+    const { data } = readScenario(file, reader, helper)
+    requireThat(data, 'Use an ordinary map without EUD triggers.')
+    return data
+  } finally { rmSync(work, { recursive: true, force: true, maxRetries: 3 }) }
+}
+
+export function mapLocations(data, names = false) {
+  let area
+  const { parts } = sections(data, (key, bytes) => {
+    if (key === 'MRGN') area = bytes
+  })
+  if (!area) return []
+  requireThat(area.length % 20 === 0 && area.length <= 255 * 20, 'Invalid map location table.')
+  const text = readText(parts)
+  return Array.from({ length: area.length / 20 }, (_, i) => {
+    const p = i * 20
+    return { left: area.readInt32LE(p), top: area.readInt32LE(p + 4),
+      right: area.readInt32LE(p + 8), bottom: area.readInt32LE(p + 12), flags: area.readUInt16LE(p + 18),
+      ...(names && { id: i + 1, name: text(area.readUInt16LE(p + 16)).slice(0, 160) || 'Location ' + (i + 1) }) }
+  })
+}
+
+const conditionNames = ['None', 'Countdown Timer', 'Command', 'Bring', 'Accumulate', 'Kills',
+  'Command the Most', 'Command the Most At', 'Most Kills', 'Highest Score', 'Most Resources',
+  'Switch', 'Elapsed Time', 'Mission Briefing', 'Opponents', 'Deaths', 'Command the Least',
+  'Command the Least At', 'Least Kills', 'Lowest Score', 'Least Resources', 'Score', 'Always', 'Never']
+const actionNames = ['None', 'Victory', 'Defeat', 'Preserve Trigger', 'Wait', 'Pause Game', 'Unpause Game',
+  'Transmission', 'Play WAV', 'Display Text', 'Center View', 'Create Unit with Properties',
+  'Set Mission Objectives', 'Set Switch', 'Set Countdown Timer', 'Run AI Script', 'Run AI Script At',
+  'Leaderboard Control', 'Leaderboard Control At', 'Leaderboard Resources', 'Leaderboard Kills',
+  'Leaderboard Score', 'Kill Unit', 'Kill Unit At', 'Remove Unit', 'Remove Unit At', 'Set Resources',
+  'Set Score', 'Minimap Ping', 'Talking Portrait', 'Mute Unit Speech', 'Unmute Unit Speech',
+  'Leaderboard Computers', 'Leaderboard Goal Control', 'Leaderboard Goal Control At',
+  'Leaderboard Goal Resources', 'Leaderboard Goal Kills', 'Leaderboard Goal Score', 'Move Location',
+  'Move Unit', 'Leaderboard Greed', 'Set Next Scenario', 'Set Doodad State', 'Set Invincibility',
+  'Create Unit', 'Set Deaths', 'Order', 'Comment', 'Give Units', 'Modify Unit HP', 'Modify Unit Energy',
+  'Modify Unit Shields', 'Modify Unit Resources', 'Modify Unit Hangar Count', 'Pause Timer',
+  'Unpause Timer', 'Draw', 'Set Alliance', 'Disable Debug Mode', 'Enable Debug Mode']
+const actionAreas = new Set([7, 10, 11, 16, 18, 23, 25, 28, 34, 38, 39, 42, 43, 44, 46, 48, 49, 50, 51, 52, 53])
+
 // One-based map records. Raw owner/condition/action codes stay distinct
 // from the two human roles used in the live observer.
-export function triggerReport(variant, record, reader, helper) {
-  const { data } = readScenario(variant.path, reader, helper)
-  requireThat(data, 'Use an ordinary map without EUD triggers.')
+export function triggerReport(variant, record, data) {
   const { triggers } = sections(data)
+  const locations = mapLocations(data, true)
+  const referenced = new Set()
+  function area(id) {
+    if (!id) return
+    if (locations[id - 1]) referenced.add(id)
+    return locations[id - 1]?.name ?? 'Unknown location ' + id
+  }
   const selected = record === undefined ? undefined : Number(record)
   requireThat(selected === undefined || Number.isInteger(selected) && selected >= 1 &&
     selected <= triggers.length, 'Choose an existing one-based trigger record.')
@@ -119,12 +171,28 @@ export function triggerReport(variant, record, reader, helper) {
         unit: t.readUInt16LE(p + 24), modifier: t[p + 27], value: t.readUInt32LE(p + 20),
         location: t.readUInt32LE(p), string: t.readUInt32LE(p + 4), time: t.readUInt32LE(p + 12) })
     }
+    for (const c of conditions) {
+      c.name = conditionNames[c.kind] ?? 'Condition ' + c.kind
+      if ([3, 7, 17].includes(c.kind)) c.locationName = area(c.location)
+      if (c.kind === 11) c.switch = c.resource + 1
+    }
+    for (const a of ops) {
+      a.name = actionNames[a.kind] ?? 'Action ' + a.kind
+      if (actionAreas.has(a.kind)) a.locationName = area(a.location)
+      if ([38, 39, 46].includes(a.kind)) a.destinationName = area(a.value)
+      if (a.kind === 13) a.switch = a.value + 1
+    }
     list.push({ record: index + 1, disabled: !!(t[2368] & 8), tracked: observed.has(index + 1),
+      conditionNames: conditions.map(c => c.name), actionNames: ops.map(a => a.name),
+      locationIds: [...new Set([...conditions, ...ops].flatMap(op =>
+        [op.locationName && op.location, op.destinationName && op.value]).filter(Boolean))],
       ownerIndices: [...t.subarray(2372, 2399)].flatMap((v, i) => v ? [i] : []),
       conditions: selected ? conditions : conditions.map(c => c.kind),
       actions: selected ? ops : ops.map(a => a.kind) })
   }
-  return { sourceSha256: variant.hash, triggerCount: triggers.length, triggers: list }
+  return { sourceSha256: variant.hash, stagedSha256: variant.playHash,
+    locations: locations.filter(r => referenced.has(r.id) || (!selected && (r.name !== 'Location ' + r.id ||
+      r.left || r.top || r.right || r.bottom))), triggerCount: triggers.length, triggers: list }
 }
 
 // Change only a disposable map copy. Keep placement serials unique and

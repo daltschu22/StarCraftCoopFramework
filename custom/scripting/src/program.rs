@@ -5,7 +5,7 @@ use mlua::{Error, Function, Lua, Result, Scope, Table, Value, chunk::ChunkMode};
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub const CAPABILITIES: &str = "SCMOD_CAPS/1 diagnostics helpers modules soft-edits info hud world targeting orders appearance selection damage animations commands sound save stun-control partial-animations;";
+pub const CAPABILITIES: &str = "SCMOD_CAPS/1 diagnostics helpers modules soft-edits info hud world targeting orders appearance selection damage animations commands sound save stun-control partial-animations switches locations nearby;";
 pub const MAX_PROGRAM: usize = 256 * 1024;
 pub const MAX_FILE: usize = 128 * 1024;
 pub const DATA_PREFIX: &str = "scmod/data/";
@@ -115,8 +115,11 @@ pub(super) fn data<B: AsRef<[u8]>>(
     let mut size = 0;
     let mut count = 0;
     for k in keys {
-        let raw = get(&format!("{DATA_PREFIX}{k}"))
-            .ok_or_else(|| Error::runtime("Missing declared JSON data"))?;
+        let raw = get(&format!("{DATA_PREFIX}{k}")).ok_or_else(|| {
+            Error::runtime(format!(
+                "Missing declared JSON data assets/{DATA_PREFIX}{k}"
+            ))
+        })?;
         let raw = raw.as_ref();
         size += raw.len();
         if raw.len() > MAX_FILE || size > 512 * 1024 || result.contains_key(&k) {

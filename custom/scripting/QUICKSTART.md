@@ -54,6 +54,44 @@ $built.mod.client
 
 For a different rehearsal, pass `--frames` from 0 to 14400 and optionally `--units` with a fixture path. These options affect only rehearsal. When `canPackage` is false, inspect `art.blockers` and fix the source project before exporting. The kit includes the source in `assets/scmod/script.json` and pins the selected client's full SHA-256. The release kit uses its own client metadata, so you can package without finding a DLL or installing StarCraft. It refuses a different declared game client or an existing script. Edit your Lua separately and rebuild from the unscripted base.
 
+## Edit and replay a fight
+
+Use a kit whose `script` help lists `--dev`. Keep an editable base project, Lua source and fixtures separate from the build workspace. This example assumes a fresh `C:\Maps\Relay` folder containing a copy of a two-player map. For live play, put P1's rifle unit near a P6 guard of type 37 within 160 pixels of the center of location 1. Reserve switches 1, 2 and 256. Have a trigger set 256 at the start and another set 2 when switch 1 is set.
+
+```powershell
+$base = 'C:\Maps\RelayBase'
+.\coop-pack.exe init 'C:\Maps\Relay' $base
+if ($LASTEXITCODE) { throw 'Choose a valid source and a fresh project path.' }
+$mod = Get-Content "$base\mod.json" -Raw | ConvertFrom-Json
+$mod.assets = $true
+$mod | ConvertTo-Json -Depth 16 | Set-Content "$base\mod.json" -Encoding utf8
+New-Item -ItemType Directory -Path "$base\assets\scmod\ui" -Force
+Copy-Item .\examples\ui\operator.png "$base\assets\scmod\ui"
+Copy-Item .\examples\relay.lua 'C:\Maps\Fight.lua'
+$inputs = @('--lua', 'C:\Maps\Fight.lua', '--config', '.\examples\relay.json',
+            '--units', '.\examples\relay-field.json', '--frames', '48')
+$run = .\coop-pack.exe script $base @inputs --dev 'C:\Maps\RelayBuilds' | ConvertFrom-Json
+if (!$run.ok -or !$run.canPackage) { throw ($run.error, $run.art.blockers -join ' ') }
+$run.script.notes
+$run.script.instructions
+$run.development
+```
+
+Change `local pause = 13` to `17` in `Fight.lua` and repeat the command starting with `$run =`. The fixture hits at frame 8. Recovery moves from 21 to 25. Both players send gas once. For a live rehearsal, open the reported `development.folder` in the matching launcher. Each player reviews and approves scripts locally.
+
+Every successful run creates a new folder. Treat all builds as disposable and read-only. On volumes that support hard links, identical assets share storage **between builds** after byte comparison. Editing a generated asset can change older builds. Source assets are copied separately. `copiedBytes` and `reusedBytes` cover input assets only. `elapsedMs` covers the script build after source import. Delete the workspace when finished.
+
+Export from the same editable base and compare the verified pack code before sharing.
+
+```powershell
+$zip = 'C:\Maps\RelayFinal.zip'
+$built = .\coop-pack.exe script $base $zip @inputs | ConvertFrom-Json
+if (!$built.ok) { throw $built.error }
+$check = .\coop-pack.exe verify $zip --sha256 $built.archiveSha256 | ConvertFrom-Json
+if (!$check.ok -or $check.campaignSha256 -ne $run.campaignSha256) { throw 'The rehearsal and ZIP differ.' }
+$built.packCode
+```
+
 ## Add your own artwork
 
 Put your PNGs in `assets/scmod/ui` of the source mod. Set `"assets": true` in its `mod.json`. For a new copy, the following prepares the radio example from a map. Use the packaging steps above with the resulting project folder and `radio.lua`.

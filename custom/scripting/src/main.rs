@@ -16,6 +16,10 @@ use std::path::Path;
 #[serde(deny_unknown_fields)]
 struct Fixture {
     #[serde(default)]
+    switches: Vec<u16>,
+    #[serde(default)]
+    locations: Option<Vec<scmod_script::Location>>,
+    #[serde(default)]
     blocked: Vec<[i16; 2]>,
     #[serde(default)]
     allies: Vec<[u8; 2]>,
@@ -54,6 +58,8 @@ struct Delivery {
 
 #[derive(Default)]
 struct Rehearsal {
+    switches: [u8; 32],
+    locations: Option<Vec<scmod_script::Location>>,
     blocked: std::collections::BTreeSet<(i16, i16)>,
     allies: Vec<[u8; 2]>,
     selected: BTreeMap<u8, Vec<u32>>,
@@ -139,6 +145,8 @@ fn read_units(path: &str) -> Result<Rehearsal, Box<dyn std::error::Error>> {
         return Err("Unit fixture exceeds 256 KiB".into());
     }
     let Fixture {
+        switches,
+        locations,
         blocked,
         allies,
         selected,
@@ -158,7 +166,17 @@ fn read_units(path: &str) -> Result<Rehearsal, Box<dyn std::error::Error>> {
         }
         counters.insert(Counter::Gas(row.slot), row.gas);
     }
+    let mut bits = [0u8; 32];
+    for n in switches {
+        if !(1..=256).contains(&n) {
+            return Err("Switch numbers are 1 through 256".into());
+        }
+        let i = n - 1;
+        bits[usize::from(i / 8)] |= 1 << (i % 8);
+    }
     if (units.is_empty()
+        && bits == [0; 32]
+        && locations.is_none()
         && actions.is_empty()
         && counters.is_empty()
         && blocked.is_empty()
@@ -225,6 +243,8 @@ fn read_units(path: &str) -> Result<Rehearsal, Box<dyn std::error::Error>> {
         return Err("Invalid fixture terrain, alliance, selection or target".into());
     }
     Ok(Rehearsal {
+        switches: bits,
+        locations,
         blocked: blocked.into_iter().map(|[x, y]| (x / 8, y / 8)).collect(),
         allies,
         selected,
@@ -267,6 +287,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut saved = None;
     let (mut iscript, mut sd_iscript) = (None, None);
     let mut info = Context::default();
+    let mut map_locations: Vec<scmod_script::Location> = Vec::new();
     let mut preview = preview::Preview::default();
     let mut seen = std::collections::BTreeSet::new();
     while let [rest @ .., flag, value] = args {
@@ -278,6 +299,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         match flag.as_str() {
             "--units" if fixture.is_none() => fixture = Some(read_units(value)?),
+            "--locations" => {
+                map_locations = serde_json::from_slice(&config::read(Path::new(value), 65536)?)?
+            }
             "--images" if folder.is_none() => folder = Some(Path::new(value)),
             "--config" => config = Some(Path::new(value)),
             "--data" => data = Some(Path::new(value)),
@@ -308,6 +332,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         args = rest;
     }
     let Rehearsal {
+        switches,
+        locations,
         blocked,
         allies,
         selected,
@@ -316,6 +342,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         changes,
         actions,
     } = fixture.unwrap_or_default();
+    let locations = locations.unwrap_or(map_locations);
+    if locations.len() > 255 {
+        return Err("Expected at most 255 locations".into());
+    }
     let mut actions = actions.into_iter().peekable();
     let mut accepted = 0;
     let mut submitted = 0;
@@ -349,7 +379,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             return None;
         }
         config::read(&base.join(name), limit).ok()
-    })?;
+    })
+    .map_err(|e| format!("Script load failed: {}", diagnostic(&e)))?;
     script.context(info.clone(), None)?;
     if script.needs("save") || saved.is_some() {
         script.start_values(saved.get_or_insert_default().clone())?;
@@ -373,6 +404,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut simulation = simulation::Simulation::new(&units);
     let walkable = |x: i16, y: i16| !blocked.contains(&(x / 8, y / 8));
     let mut map = scmod_script::Battlefield {
+        switches,
+        locations,
         walkable: &walkable,
         ..Default::default()
     };
@@ -440,8 +473,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 },
                 &map,
             )
-            .map_err(|e| format!("Frame {frame} failed: {}", diagnostic(&e)))?;
+            .map_err(|e| {
+                let usage = script.instructions();
+                format!(
+                    "Frame {frame} failed: {} (peak {} instructions at frame {}, limit {})",
+                    diagnostic(&e),
+                    usage.peak,
+                    usage.peak_frame.unwrap_or(frame),
+                    usage.limit
+                )
+            })?;
         accepted += effects.accepted.len();
+        effects.apply_switches(&mut map.switches);
         simulation.apply(frame, &effects, &mut units, &mut counters)?;
         if frame == stop {
             preview.render(&info, &images, &effects.overlay)?
@@ -488,6 +531,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "{}",
         json!({
             "api": 1, "lastFrame": stop, "initialCounters": initial, "images": sizes,
+            "switches": (0..256usize).filter(|i| map.switches[i/8] & (1 << (i%8)) != 0).map(|i| i+1).collect::<Vec<_>>(),
             "instructions": script.instructions(), "warnings": warnings, "skippedAnimations": skipped,
             "saved": saved, "proposal": script.proposal(),
             "requires":doc.requires,"commands":doc.commands,"notes":notes,"info":info,"draw":preview.path,

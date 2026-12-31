@@ -58,10 +58,11 @@ test('directory clients see an isolated copy of declared data only', t => {
   assert.throws(() => stageDirectory(original, parent), /changed/)
 })
 
-test('rules normalize order and reject missing fields, unsupported operations and invalid ranges', () => {
+test('rules normalize order and reject empty edits, unsupported operations and invalid ranges', () => {
   for (const rules of [null, {}, { offset: 1 }, { units: [{}] }, { units: [unit, unit] },
     { units: [{ ...unit, hitPoints: 0 }] }, { units: [{ ...unit, id: 228 }] }, { units: [{ ...unit, gas: 65536 }] },
     { weapons: [{ ...weapon, id: 130 }] }, { weapons: [{ ...weapon, bonus: 2.4 }] }, { weapons: [weapon, weapon] },
+    { units: [{id: 1}] }, { weapons: [{id: 1}] }, { units: [{id: 1, gas: null}] },
     { resourceBonus: {} }, { resourceBonus: { minerals: -3 } }, { resourceBonus: { gas: 1000001 } }]) {
     assert.throws(() => readRules(rules))
   }
@@ -100,6 +101,28 @@ test('only specified UNIS and UNIx fields change, including final rows and fract
   }
   assert.throws(() => applyRules(chunk('UNIS', Buffer.alloc(4048)),
     readRules({ weapons: [{ ...weapon, id: 100 }] })), /Brood War/)
+})
+
+test('sparse changes preserve each difficulty, including zero costs, fractional HP and weapon upgrades', () => {
+  for (const [name, count] of [['UNIS', 100], ['UNIx', 130]]) {
+    const patch = readRules({ units: [{id: 0, hitPoints: 80}, {id: 1, gas: 0}], weapons: [{id: 1, damage: 12}] })
+    const staged = [2, 5].map(armor => {
+      const table = Buffer.alloc(3648 + count * 4, armor)
+      table[0] = table[1] = 0
+      const before = chunk(name, table)
+      const expected = Buffer.from(before)
+      expected.writeUInt32LE(80 * 256, 8 + 228)
+      expected.writeUInt16LE(0, 8 + 2736 + 2)
+      expected.writeUInt16LE(12, 8 + 3648 + 2)
+      const after = applyRules(before, patch)
+      assert.deepEqual(after, expected)
+      assert.deepEqual(before, chunk(name, table))
+      table[0] = 1
+      assert.throws(() => applyRules(chunk(name, table), patch), /defaults/)
+      return after
+    })
+    assert.notDeepEqual(...staged)
+  }
 })
 
 test('bonus trigger follows existing branch records and targets each human once', () => {
@@ -151,6 +174,14 @@ test('snapshot is canonical across Windows path case, detects edits and cleans u
   snapshot.dispose()
   assert.ok(!existsSync(snapshot.path))
   assert.deepEqual(readdirSync(dir).sort(), ['a', 'b'])
+})
+
+test('missing and unlisted assets are named even with equal counts or an empty directory', t => {
+  const folder = sandbox(t)
+  const index = { 'assets/anim/main_014.anim': '0'.repeat(64) }
+  assert.throws(() => scanAssets(folder, undefined, index), /assets\/anim\/main_014.anim/)
+  writeFileSync(join(folder, 'different.dds'), 'texture')
+  assert.throws(() => scanAssets(folder, undefined, index), /main_014.anim.*assets\/different.dds/)
 })
 
 test('unsupported, empty and executable payloads cannot be loaded as assets', t => {

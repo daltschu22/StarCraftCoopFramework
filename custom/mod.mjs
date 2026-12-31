@@ -93,9 +93,18 @@ export function scanAssets(root, write = () => {}, index) {
     }
   }
   visit(root, '')
+  if (index !== undefined) {
+    if (!index || typeof index !== 'object' || Array.isArray(index)) throw Error('Invalid assets.json file list.')
+    const actual = new Set(files.map(f => 'assets/' + f.name))
+    const missing = Object.keys(index).filter(name => !actual.has(name))
+    const extra = [...actual].filter(name => !Object.hasOwn(index, name))
+    if (missing.length || extra.length) {
+      const show = paths => paths.slice(0, 12).map(p => JSON.stringify(p.slice(0, 224))).join(', ')
+      throw Error([missing.length && 'Missing assets (' + missing.length + '): ' + show(missing),
+        extra.length && 'Absent from assets.json (' + extra.length + '): ' + show(extra)].filter(Boolean).join('. '))
+    }
+  }
   if (!files.length) throw Error('Add at least one file in assets/ or disable assets.')
-  if (index !== undefined && (!index || typeof index !== 'object' || Array.isArray(index) ||
-      Object.keys(index).length !== files.length)) throw Error('The file list in assets.json differs from assets/.')
   files.sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0)
   for (const { path, name, key, size } of files) {
     const data = readFileSync(path)

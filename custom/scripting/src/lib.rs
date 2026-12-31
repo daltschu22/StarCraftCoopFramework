@@ -27,7 +27,7 @@ mod damage;
 pub use damage::DamageRules;
 mod drawing;
 pub mod render;
-pub use context::{Context, Variant};
+pub use context::{Context, Location, Variant};
 pub use drawing::{Align, Anchor, Mark, Point};
 mod helpers;
 mod program;
@@ -168,6 +168,7 @@ pub enum Draw {
 
 #[derive(Default, Debug, PartialEq)]
 pub struct Effects {
+    pub switches: BTreeMap<u8, bool>,
     pub cues: Vec<Cue>,
     damage: DamageRules,
     pub orders: BTreeMap<u32, Command>,
@@ -425,7 +426,7 @@ impl Script {
                 .copied()
                 .unwrap_or_else(|| read.borrow_mut()(k))
         };
-        self.lua.scope(|scope| {
+        let callback = self.lua.scope(|scope| {
             let game = self.lua.create_table()?;
             let needs = |key: &str| self.needs(key);
             if let Some(values) = &self.campaign {
@@ -438,6 +439,14 @@ impl Script {
                 )?;
             }
             program::bind(scope, &game, &self.data, &self.logs, &effects)?;
+            context::bind(
+                scope,
+                &game,
+                map,
+                &effects,
+                needs("switches"),
+                needs("locations"),
+            )?;
             units::bind(
                 scope,
                 &game,
@@ -445,6 +454,7 @@ impl Script {
                 &effects,
                 needs("soft-edits"),
                 needs("stun-control"),
+                needs("nearby"),
             )?;
             if needs("orders") || needs("selection") {
                 orders::reads(scope, &game, &self.info, map, needs("selection"))?;
@@ -558,16 +568,19 @@ impl Script {
                 )?,
             )?;
             self.tick.call::<()>((frame, game, ui))
-        })?;
-        let mut result = effects.into_inner();
-        self.damage.commit(&result.damage, inputs.units)?;
-        if let Some(values) = &mut self.campaign {
-            values.commit(changes.into_inner())?;
-        }
+        });
+        // Include the failing tick in the author's profile, even when
+        // the hook itself interrupted a runaway loop.
         let used = measured(&self.budget);
         if self.last.is_none() || used > self.instructions.peak {
             self.instructions.peak = used;
             self.instructions.peak_frame = Some(frame);
+        }
+        callback?;
+        let mut result = effects.into_inner();
+        self.damage.commit(&result.damage, inputs.units)?;
+        if let Some(values) = &mut self.campaign {
+            values.commit(changes.into_inner())?;
         }
         self.last = Some(frame);
         self.failed = false;

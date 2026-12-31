@@ -141,6 +141,30 @@ export const hdSprite = /^anim\/main_\d+\.anim$/
 export function inspectArt(assets, writeAnimation) {
   const warnings = [], blockers = []
   const files = assets.files
+  const graphics = { classic: [], hd: [], shared: [], missing: [] }
+  for (const { key, name } of files) {
+    if (key.startsWith('sd/') || (/^unit\/.+\.grp$/.test(key) && !key.endsWith('.dds.grp'))) graphics.classic.push(name)
+    else if (/^(hd2|anim)\//.test(key) || key.endsWith('.dds.grp')) graphics.hd.push(name)
+    else if (/\.(png|dds|pcx|anim|grp|webm)$/.test(key)) graphics.shared.push(name)
+  }
+  const entry = files.find(f => f.key === 'scmod/script.json')
+  if (entry && entry.size <= 2 * 1024 * 1024) {
+    // Report only validated references. Never open a path from the document.
+    const supplied = new Set(files.map(f => f.key))
+    let doc
+    try { doc = JSON.parse(readFileSync(entry.path, 'utf8')) } catch {}
+    for (const [field, dir] of [['images', 'ui'], ['sounds', 'sound'], ['data', 'data']]) {
+      if (!Array.isArray(doc?.[field])) continue
+      for (const leaf of doc[field].slice(0, 64)) {
+        if (typeof leaf !== 'string' || !/^[a-z0-9_-]{1,80}\.(png|wav|ogg|json)$/.test(leaf)) continue
+        const path = 'scmod/' + dir + '/' + leaf
+        if (!supplied.has(path)) {
+          graphics.missing.push({ mode: 'both', path })
+          blockers.push('Missing script asset assets/' + path + '.')
+        }
+      }
+    }
+  }
   const hdAnimations = files.filter(f => hdSprite.test(f.key)).length
   const file = files.find(f => f.key === mainSD)
   let animation
@@ -158,6 +182,7 @@ export function inspectArt(assets, writeAnimation) {
       blockers.push(mainSD + ': ' + error.message)
     }
   } else if (hdAnimations) {
+    graphics.missing.push({ mode: 'classic', path: mainSD })
     blockers.push('Missing sd/mainsd.anim for custom animations. Supply matching Classic assets with --sd-from or review the HD-only pack manually.')
   }
   const budget = { remaining: 32_000_000 }
@@ -178,5 +203,5 @@ export function inspectArt(assets, writeAnimation) {
   }
   if (masks.empty.length) warnings.push('Empty GRP masks detected. Test single-click selection and orders on both players.')
   if (masks.invalid.length) warnings.push('Some GRP masks could not be parsed. Inspect them in the source editor.')
-  return { hdAnimations, animation, masks, warnings, blockers }
+  return { hdAnimations, animation, graphics, masks, warnings, blockers }
 }

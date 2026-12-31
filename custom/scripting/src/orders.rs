@@ -6,6 +6,8 @@ use serde::Serialize;
 use std::cell::{Cell, RefCell};
 
 pub struct Battlefield<'a> {
+    pub switches: [u8; 32],
+    pub locations: Vec<super::Location>,
     pub walkable: &'a dyn Fn(i16, i16) -> bool,
     pub fits: &'a dyn Fn(u32, i16, i16) -> bool,
     pub removable: &'a dyn Fn(u32) -> bool,
@@ -19,6 +21,8 @@ impl Default for Battlefield<'_> {
             row[i] = 1
         }
         Self {
+            switches: [0; 32],
+            locations: Vec::new(),
             walkable: &|_, _| true,
             fits: &|_, _, _| true,
             removable: &|_| true,

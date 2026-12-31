@@ -13,7 +13,7 @@ const name = 'bin/lua/shieldbattery_64.dll'
 const manifest = JSON.parse(readFileSync(join(app, 'build.json')))
 const link = scriptClient(resolve(app, name))
 assert.equal(link.client.sha256, manifest[name], 'The player Lua client has changed')
-for (const feature of ['world', 'orders', 'animations', 'targeting', 'commands', 'sound', 'save', 'stun-control', 'partial-animations']) {
+for (const feature of ['world', 'orders', 'animations', 'targeting', 'commands', 'sound', 'save', 'stun-control', 'partial-animations', 'switches', 'locations', 'nearby']) {
   assert.ok(link.capabilities.includes(feature), 'Missing Lua capability ' + feature)
 }
 const config = join(kit, 'custom', 'lua.json')

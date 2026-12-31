@@ -179,6 +179,23 @@ pub(super) fn step(game: &mut Frame, array: Option<bw_dat::UnitArray>, active: U
         let hits = impacts::resolved(events, &mission.handles);
         let removable = |id| roster.removable(id);
         let map = scmod_script::Battlefield {
+            // The pinned Game layout stores 256 trigger bits immediately
+            // before the 255 live locations. Copy only frame-local values.
+            switches: unsafe { (*game.0).unkeb50 },
+            locations: if mission.script.needs("locations") {
+                unsafe { &(*game.0).locations }
+                    .iter()
+                    .map(|loc| scmod_script::Location {
+                        left: loc.area.left,
+                        top: loc.area.top,
+                        right: loc.area.right,
+                        bottom: loc.area.bottom,
+                        flags: loc.flags,
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            },
             walkable: &|x, y| unsafe { crate::bw::get_bw().script_walkable(x, y) },
             fits: &|id, x, y| roster.fits(id, x, y),
             removable: &removable,
@@ -244,6 +261,13 @@ pub(super) fn step(game: &mut Frame, array: Option<bw_dat::UnitArray>, active: U
         }
         Some(batch)
     });
+    let usage = mission.script.instructions();
+    if usage.peak_frame == Some(frame) {
+        info!(
+            "SCMOD_SCRIPT instructions limit={} interval={} load={} peak={} frame={frame}",
+            usage.limit, usage.interval, usage.load, usage.peak
+        );
+    }
     let Some(batch) = batch else {
         impacts::publish(Default::default());
         *vm = None;
@@ -258,13 +282,9 @@ pub(super) fn step(game: &mut Frame, array: Option<bw_dat::UnitArray>, active: U
         send_game_msg_to_async(GameThreadMessage::Campaign("SCRIPT_ERROR", reason));
         return;
     };
-    // At most one log record per hook interval reached for the first time.
-    let usage = mission.script.instructions();
-    if usage.peak_frame == Some(frame) {
-        info!(
-            "SCMOD_SCRIPT instructions limit={} interval={} load={} peak={} frame={frame}",
-            usage.limit, usage.interval, usage.load, usage.peak
-        );
+    // Apply just the edited bits after the entire callback succeeds.
+    if !batch.switches.is_empty() {
+        batch.apply_switches(unsafe { &mut (*game.0).unkeb50 });
     }
     for (key, value) in batch.writes {
         if let Some(cell) = counter(game, key) {

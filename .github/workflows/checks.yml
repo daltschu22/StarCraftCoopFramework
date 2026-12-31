@@ -45,6 +45,8 @@ jobs:
           (Resolve-Path .\local\node-v24.24.0-win-x64).Path >> $env:GITHUB_PATH
       - name: Check relative documentation links
         run: node windows/check-links.mjs
+      - name: Check the Map Kit Lua command
+        run: node --check custom/scripts.mjs
       - name: Run source tests without a game installation
         run: >
           node --test custom/*.test.mjs windows/bundled.test.mjs windows/diagnostics.test.mjs

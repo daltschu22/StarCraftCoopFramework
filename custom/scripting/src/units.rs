@@ -159,31 +159,54 @@ pub(super) fn bind<'s, 'e: 's>(
     effects: &'s RefCell<Effects>,
     soft: bool,
     stun_control: bool,
+    nearby: bool,
 ) -> Result<()> {
     // Lua instruction accounting does not include work performed inside
     // host functions. Bound full scans and copied records independently.
-    let scans = Cell::new(0_u32);
+    let scans = std::rc::Rc::new(Cell::new(0_u32));
+    let scan = move |lua: &mlua::Lua, p: Value, kind: Value, circle: Option<(i64, i64, i64)>| {
+        if scans.get() >= 32 {
+            return Err(Error::runtime("Unit scan limit reached"));
+        }
+        scans.set(scans.get() + 1);
+        let player = if p.is_nil() { None } else { Some(slot(p)?) };
+        let kind = if kind.is_nil() {
+            None
+        } else {
+            Some(number(kind, 0, 227, "unit type")? as u16)
+        };
+        let effects = effects.borrow();
+        lua.create_sequence_from(units.iter().filter_map(|(id, u)| {
+            (player.is_none_or(|p| p == u.slot)
+                && kind.is_none_or(|t| t == u.kind)
+                && circle.is_none_or(|(x, y, r)| {
+                    let dx = i64::from(u.x) - x;
+                    let dy = i64::from(u.y) - y;
+                    dx * dx + dy * dy <= r * r
+                })
+                && !effects.endings.contains_key(id))
+            .then_some(*id)
+        }))
+    };
+    if nearby {
+        let scan = scan.clone();
+        game.set(
+            "nearby",
+            scope.create_function(
+                move |lua, (x, y, r, p, kind): (Value, Value, Value, Value, Value)| {
+                    let circle = (
+                        number(x, 0, 8192, "x")?,
+                        number(y, 0, 8192, "y")?,
+                        number(r, 0, 16384, "radius")?,
+                    );
+                    scan(lua, p, kind, Some(circle))
+                },
+            )?,
+        )?;
+    }
     game.set(
         "units",
-        scope.create_function(move |lua, (p, kind): (Value, Value)| {
-            if scans.get() >= 32 {
-                return Err(Error::runtime("Unit scan limit reached"));
-            }
-            scans.set(scans.get() + 1);
-            let player = if p.is_nil() { None } else { Some(slot(p)?) };
-            let kind = if kind.is_nil() {
-                None
-            } else {
-                Some(number(kind, 0, 227, "unit type")? as u16)
-            };
-            let effects = effects.borrow();
-            lua.create_sequence_from(units.iter().filter_map(|(id, u)| {
-                (player.is_none_or(|p| p == u.slot)
-                    && kind.is_none_or(|t| t == u.kind)
-                    && !effects.endings.contains_key(id))
-                .then_some(*id)
-            }))
-        })?,
+        scope.create_function(move |lua, (p, kind): (Value, Value)| scan(lua, p, kind, None))?,
     )?;
     let reads = Cell::new(0_u32);
     game.set(

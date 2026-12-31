@@ -1,6 +1,23 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { orderAnimation, inspectMask } from './art.mjs'
+import { orderAnimation, inspectMask, inspectArt } from './art.mjs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+test('art inventory separates HD and Classic and reports missing script files without following paths', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'art-test-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const path = join(dir, 'script.json')
+  writeFileSync(path, JSON.stringify({ images: ['face.png', '../bad.png'], sounds: ['ok.wav'], data: ['lines.json'] }))
+  const files = ['scmod/script.json', 'scmod/sound/ok.wav', 'anim/main_020.anim', 'hd2/field.dds', 'sd/field.dds']
+    .map(key => ({ key, name: key, path, size: 120 }))
+  const { graphics, blockers } = inspectArt({ files })
+  assert.deepEqual(graphics.hd, ['anim/main_020.anim', 'hd2/field.dds'])
+  assert.deepEqual(graphics.classic, ['sd/field.dds'])
+  assert.deepEqual(graphics.missing.map(r => r.path), ['scmod/ui/face.png', 'scmod/data/lines.json', 'sd/mainsd.anim'])
+  assert.equal(blockers.length, 3)
+})
 
 // Two reordered records, a reference and an obsolete unindexed record.
 function spriteFile() {

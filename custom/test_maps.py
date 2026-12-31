@@ -13,8 +13,9 @@ import zipfile
 
 root = Path(__file__).resolve().parents[1]
 base = root / "local"
+relay = sys.argv[2:] == ["--live-relay"]
 cards = sys.argv[2:] == ["--live-cards"]
-controls = cards or sys.argv[2:] == ["--live-controls"]
+controls = cards or relay or sys.argv[2:] == ["--live-controls"]
 live_solo = sys.argv[2:] == ["--live-solo"]
 live_pair = controls or live_solo or sys.argv[2:] in (["--live"], ["--live-left"])
 if live_pair:
@@ -106,6 +107,11 @@ def make(path, slots=(0, 1), forces=(0, 0), alliance=10, title="Relay", branch=F
         struct.pack_into("<IHHH", center, 0, 1 + len(units) // 36, 448, 272, 106)
         center[16] = slots[0]
         units += center
+    if relay:
+        guard = bytearray(36)
+        struct.pack_into("<IHHH", guard, 0, 1 + len(units) // 36, 352, 448, 37)
+        guard[16] = 5
+        units += guard
     if split:
         extra = units[-36:]
         struct.pack_into("<IHH", extra, 0, 3, 480, 448)
@@ -138,6 +144,15 @@ def make(path, slots=(0, 1), forces=(0, 0), alliance=10, title="Relay", branch=F
     triggers += victory
     if loss:
         triggers += trigger(2, when=18 if lose_first else 45, owner=0 if split else 18)
+    locations = bytearray(255 * 20)
+    if relay:
+        struct.pack_into("<IIIIHH", locations, 0, 192, 352, 448, 544, 1, 0)
+        # The map arms switch 256. A script setting switch 1 must be
+        # visible to a normal Switch condition before the map replies.
+        arm, reply = trigger(13, owner=0), trigger(13, owner=0)
+        arm[15], arm[340], arm[347] = 22, 255, 4
+        reply[15], reply[14], reply[340], reply[347] = 11, 2, 1, 4
+        triggers += arm + reply
     fields = [
         ("VER ", struct.pack("<H", 205 if path.suffix == ".scx" else 59)),
         ("TYPE", b"RAWB" if path.suffix == ".scx" else b"RAWS"),
@@ -145,10 +160,16 @@ def make(path, slots=(0, 1), forces=(0, 0), alliance=10, title="Relay", branch=F
         ("DIM ", struct.pack("<HH", 64, 64)), ("MTXM", b"\x20\0" * 4096),
         ("UNIT", units), ("THG2", b""), ("MASK", b"\xff" * 4096),
         ("STR ", header + body), ("SPRP", struct.pack("<HH", 1, 2)),
-        ("FORC", force), ("MRGN", bytes(255 * 20)), ("TRIG", b"" if no_triggers else triggers),
+        ("FORC", force), ("MRGN", locations), ("TRIG", b"" if no_triggers else triggers),
     ]
     if settings:
-        fields.append(("UNIx", b"\1" * 228 + bytes(4168 - 228)))
+        table = bytearray(b"\1" * 228 + bytes(4168 - 228))
+        if settings in ("regular", "easy"):
+            table[0] = 0
+            table[1596] = 2 if settings == "regular" else 4
+            for pos, value in [(228, 40 * 256), (1824, 360), (2280, 50)]:
+                struct.pack_into("<H", table, pos, value)
+        fields.append(("UNIx", table))
     if live_pair:
         # The map reader accepts a small diagnostic CHK. StarCraft also
         # needs editor settings for a playable map. Use the local editor
@@ -229,8 +250,8 @@ if __name__ == "__main__":
                 {"file": "fork.scx", "easy": "retry.scx", "next": "branch"},
                 {"file": "left.scx", "next": "end"}, {"file": "right.scx"}]}), encoding="utf8")
         sys.exit(0)
-    make(directory / "Signal.scx")
-    make(directory / "Training.scx", title="Training")
+    make(directory / "Signal.scx", settings="regular")
+    make(directory / "Training.scx", title="Training", settings="easy")
     make(directory / "Home.scm", slots=(2, 7), title="Home")
     make(directory / "Different.scx", forces=(0, 1))
     make(directory / "Solo.scx", slots=(0,))

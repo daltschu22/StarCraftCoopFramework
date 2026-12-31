@@ -1,0 +1,3 @@
+{
+  "requires": ["switches", "locations", "nearby", "stun-control", "soft-edits", "hud", "diagnostics"]
+}
