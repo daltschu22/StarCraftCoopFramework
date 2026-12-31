@@ -10,6 +10,7 @@ use std::{
     net::{Ipv4Addr, SocketAddrV4},
     path::Path,
     process::Stdio,
+    sync::{Arc, OnceLock},
     time::Duration,
 };
 use tokio::{
@@ -212,32 +213,46 @@ enum Out {
 pub struct Link {
     tx: mpsc::Sender<Out>,
     rx: mpsc::Receiver<Value>,
-    task: JoinHandle<Result<()>>,
+    task: JoinHandle<()>,
+    failure: Arc<OnceLock<String>>,
 }
 impl Link {
     pub fn new(ws: Wire) -> Self {
-        let (tx, commands) = mpsc::channel(32);
+        let (tx, mut commands) = mpsc::channel(32);
         let (events, rx) = mpsc::channel(64);
+        let failure = Arc::new(OnceLock::new());
+        let cause = failure.clone();
         let task = tokio::spawn(async move {
-            let result = pump(ws, commands, events).await;
-            #[cfg(test)]
-            if let Err(error) = &result {
-                eprintln!("Room transport stopped {error:?}");
+            // Publish the cause before dropping either channel. A local
+            // command can notice the shutdown before receive() does.
+            if let Err(error) = pump(ws, &mut commands, &events).await {
+                let _ = cause.set(error.to_string());
             }
-            result
         });
-        Self { tx, rx, task }
+        Self {
+            tx,
+            rx,
+            task,
+            failure,
+        }
+    }
+    fn closed(&self) -> anyhow::Error {
+        anyhow::anyhow!(
+            "{}",
+            self.failure.get().map_or("ROOM_CLOSED", String::as_str)
+        )
     }
     async fn post(&self, item: Out) -> Result<()> {
         timeout(WAIT, self.tx.send(item))
-            .await?
-            .map_err(|_| anyhow::anyhow!("ROOM_CLOSED"))
+            .await
+            .context("ROOM_TIMEOUT")?
+            .map_err(|_| self.closed())
     }
     pub async fn send(&self, v: Value) -> Result<()> {
         self.post(Out::Text(v)).await
     }
     pub async fn receive(&mut self) -> Result<Value> {
-        self.rx.recv().await.context("ROOM_CLOSED")
+        self.rx.recv().await.ok_or_else(|| self.closed())
     }
     pub async fn route(&self, id: Uuid, relay: Option<&Relay>) -> Result<u16> {
         let route = Route::new(id, relay).await?;
@@ -252,8 +267,11 @@ impl Link {
         self.post(Out::Release).await
     }
     pub async fn close(mut self, code: &str) {
-        let _ = self.post(Out::Close(code.to_owned())).await;
-        let _ = timeout(Duration::from_secs(1), &mut self.task).await;
+        let _ = timeout(Duration::from_secs(1), async {
+            let _ = self.tx.send(Out::Close(code.to_owned())).await;
+            let _ = (&mut self.task).await;
+        })
+        .await;
     }
 }
 impl Drop for Link {
@@ -263,8 +281,8 @@ impl Drop for Link {
 }
 async fn pump(
     mut ws: Wire,
-    mut commands: mpsc::Receiver<Out>,
-    events: mpsc::Sender<Value>,
+    commands: &mut mpsc::Receiver<Out>,
+    events: &mpsc::Sender<Value>,
 ) -> Result<()> {
     let mut route: Option<Route> = None;
     let mut alive = true;
@@ -279,7 +297,8 @@ async fn pump(
                 Some(Out::Release)=>if let Some(r)=&mut route{r.client=None},
                 Some(Out::Close(code))=>{
                     let frame=(!code.is_empty()).then(||CloseFrame{code:CloseCode::Library(4000),reason:code.into()});
-                    ws.close(frame).await?;return Ok(())
+                    room::write(ws.close(frame)).await?;
+                    return Ok(())
                 }
                 None=>return Ok(())
             },
@@ -287,22 +306,26 @@ async fn pump(
                 Message::Text(s)=>{
                     let v:Value=serde_json::from_str(&s)?;
                     ensure!(v["type"]!="peerClose","Invalid control message");
-                    events.try_send(v).map_err(|_|anyhow::anyhow!("Room overloaded"))?;
+                    timeout(WAIT, events.send(v)).await.context("ROOM_TIMEOUT")??;
                 }
-                Message::Binary(bytes)=>if let Some(r)=&route{r.deliver(&bytes).await?},
-                Message::Ping(_)=>ws.flush().await?,
+                Message::Binary(bytes)=>if let Some(r)=&route{
+                    timeout(WAIT, r.deliver(&bytes)).await.context("ROOM_TIMEOUT")??;
+                },
+                Message::Ping(_)=>room::write(ws.flush()).await?,
                 Message::Pong(_)=>alive=true,
                 Message::Close(Some(c)) if u16::from(c.code)==4000=>{
-                    let _=events.try_send(json!({"type":"peerClose","code":c.reason.as_str()}));return Ok(());
+                    let reason = json!({"type":"peerClose","code":c.reason.as_str()});
+                    timeout(WAIT, events.send(reason)).await.context("ROOM_TIMEOUT")??;
+                    return Ok(());
                 }
                 _=>bail!("ROOM_CLOSED"),
             },
             datagram=async {match &mut route{Some(r)=>r.read(&mut buf).await,None=>std::future::pending().await}}=>{
-                if let Some(data)=datagram?{timeout(WAIT,ws.send(data)).await??;}
+                if let Some(data)=datagram?{room::write(ws.send(data)).await?;}
             },
             _=heartbeat.tick()=>{
                 ensure!(alive,"ROOM_TIMEOUT");alive=false;
-                timeout(WAIT,ws.send(Message::Ping(Default::default()))).await??;
+                room::write(ws.send(Message::Ping(Default::default()))).await?;
             }
         }
     }
@@ -310,6 +333,52 @@ async fn pump(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    async fn pair() -> Result<(Wire, Wire)> {
+        let host = room::Host::bind(LOCAL).await?;
+        let invite = room::Invitation::parse(&host.invite.encode())?;
+        tokio::try_join!(host.accept(), room::join(&invite))
+    }
+
+    #[tokio::test]
+    async fn silent_peer_preserves_timeout_for_reads_and_writes() -> Result<()> {
+        let (ws, _silent) = pair().await?;
+        tokio::time::pause();
+        let mut link = Link::new(ws);
+        let error = timeout(Duration::from_secs(35), link.receive())
+            .await?
+            .unwrap_err();
+        assert_eq!(error.to_string(), "ROOM_TIMEOUT");
+        assert_eq!(link.reset().await.unwrap_err().to_string(), "ROOM_TIMEOUT");
+        link.close("").await;
+        Ok(())
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn stalled_socket_write_has_a_deadline() {
+        let error = room::write(std::future::pending()).await.unwrap_err();
+        assert_eq!(error.to_string(), "ROOM_TIMEOUT");
+    }
+
+    #[tokio::test]
+    async fn delayed_reader_gets_queued_messages_and_the_peer_close_reason() -> Result<()> {
+        let (a, b) = pair().await?;
+        let (a, mut b) = (Link::new(a), Link::new(b));
+        for i in 0..80 {
+            a.send(json!({"sequence":i})).await?;
+        }
+        a.close("ROOM_TIMEOUT").await;
+        for i in 0..80 {
+            assert_eq!(b.receive().await?["sequence"], i);
+        }
+        assert_eq!(
+            b.receive().await?,
+            json!({"type":"peerClose","code":"ROOM_TIMEOUT"})
+        );
+        assert_eq!(b.receive().await.unwrap_err().to_string(), "ROOM_CLOSED");
+        Ok(())
+    }
+
     #[tokio::test]
     #[ignore = "requires compiled local relay"]
     async fn quic_before_and_after_room_route_change() -> Result<()> {

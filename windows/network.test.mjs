@@ -9,6 +9,7 @@ import { join, resolve } from 'node:path'
 import test from 'node:test'
 import { setTimeout as wait } from 'node:timers/promises'
 import { CampaignStore } from '../runtime/checkpoint.mjs'
+import { setupFailure } from '../runtime/diagnostics.mjs'
 import { NativeStore } from '../runtime/native.mjs'
 import { Session } from '../runtime/session.mjs'
 import { probeRelay } from '../runtime/network.mjs'
@@ -139,6 +140,20 @@ test('wrong builds notify both players before the network check', async t => {
   await until('failure')
   assert.deepEqual(errors, ['VERSION', 'VERSION'])
   assert.ok(events.every(list => !list.includes('network')))
+})
+
+test('native room reports a script hit overflow to both players and holds the checkpoint', async t => {
+  const { host, guest, errors, until, ready } = await pair(t, undefined, undefined, { native: true })
+  await ready()
+  await until('launch')
+  guest.fail(setupFailure('The mod script failed. HIT_LIMIT'))
+  await until('failure')
+  await Promise.all([host.close(), guest.close()])
+  assert.deepEqual(errors, ['SCRIPT_HIT_LIMIT', 'SCRIPT_HIT_LIMIT'])
+  const saved = host.store.list()[0]
+  assert.equal(saved.mission, 'BP01')
+  assert.equal(saved.attempt, 1)
+  assert.equal(host.store.current(saved.id).active, null)
 })
 
 test('native room preserves the rejection when the launcher closes its command pipe', async t => {

@@ -46,7 +46,7 @@ pub use mixer::{MIX_RATE, Mixer};
 mod sound;
 pub use sound::{Clip, Cue, MAX_SOUND_BYTES, SOUND_PREFIX, Sounds};
 mod units;
-pub use events::{Hit, Inputs, MAX_HITS};
+pub use events::{Hit, HitOverflow, Inputs, MAX_HITS};
 pub use orders::{Battlefield, Command, Ending, Order, Spawn, creatable};
 pub use units::{Handles, UnitEdit, UnitState, Units};
 

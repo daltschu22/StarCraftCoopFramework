@@ -78,6 +78,34 @@ function stores(dir, native) {
 
 for (const native of [false, true]) {
   const name = native ? 'Rust' : 'JavaScript'
+  test(name + ' staying through result comparison commits once after peer confirmation',
+    { skip: native && !desktop }, async t => {
+      const db = stores(database(t), native)
+      try {
+        const saved = db.start(db.create('C01'), 'guest', 'regular')
+        const events = [], sent = []
+        const session = new Session({ store: db, multiplayer: '1'.repeat(64),
+          planner: () => ({ kind: 'NEXT', next: 'C02' }),
+          launch: async () => win(stock), emit: type => events.push(type) })
+        Object.assign(session, { active: true, saved, id: 'C01', role: 0, round: 'round',
+          attempt: saved.attempt, values: '{}', valuesHash: valuesHash('{}'), reports: [null, null] })
+        session.send = (type, data) => sent.push({ type, round: session.round, ...data })
+        session.run(saved.active, 1, {})
+        await session.job
+        await session.pending
+        assert.deepEqual(events, ['starting', 'verifying'])
+        await session.receive({ ...sent[0], report: win(stock) })
+        assert.equal(db.current(saved.id).mission, 'C01')
+        assert.equal(sent[1].type, 'confirm')
+        await session.receive(sent[1])
+        await assert.rejects(session.receive(sent[1]), /wrong session state/)
+        await session.close()
+        assert.deepEqual(events, ['starting', 'verifying', 'complete'])
+        assert.deepEqual(sent.map(m => m.type), ['report', 'confirm', 'saved'])
+        assert.equal(db.current(saved.id).mission, 'C02')
+        assert.equal(db.current(saved.id).values, stock)
+      } finally { db.close() }
+    })
   test(name + ' disconnect before peer confirmation leaves the last committed choices intact',
     { skip: native && !desktop }, async t => {
       const dir = database(t)

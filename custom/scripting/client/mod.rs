@@ -152,6 +152,7 @@ pub(super) fn step(game: &mut Frame, array: Option<bw_dat::UnitArray>, active: U
     let events = impacts::drain(&mission.handles);
     let incoming = buttons::drain();
     let mut failure = None;
+    let mut reason = String::new();
     if !mission.script.commands.is_empty() {
         let requested = std::mem::take(&mut mission.script.commands);
         if unsafe { crate::bw::get_bw().script_cards(&requested) }.is_none() {
@@ -201,6 +202,9 @@ pub(super) fn step(game: &mut Frame, array: Option<bw_dat::UnitArray>, active: U
                 &map,
             )
             .map_err(|e| {
+                if e.downcast_ref::<scmod_script::HitOverflow>().is_some() {
+                    reason = "HIT_LIMIT".into();
+                }
                 failure = Some(scmod_script::diagnostic(&e));
             })
             .ok()?;
@@ -251,7 +255,7 @@ pub(super) fn step(game: &mut Frame, array: Option<bw_dat::UnitArray>, active: U
                 .as_deref()
                 .unwrap_or("The unit snapshot changed during the callback")
         );
-        send_game_msg_to_async(GameThreadMessage::Campaign("SCRIPT_ERROR", String::new()));
+        send_game_msg_to_async(GameThreadMessage::Campaign("SCRIPT_ERROR", reason));
         return;
     };
     // At most one log record per hook interval reached for the first time.

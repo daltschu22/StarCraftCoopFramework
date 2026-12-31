@@ -256,17 +256,24 @@ pub async fn join(inv: &Invitation) -> Result<Wire> {
     .await
     .context("ROOM_UNREACHABLE")?
 }
+pub(crate) async fn write(
+    operation: impl Future<Output = tokio_tungstenite::tungstenite::Result<()>>,
+) -> Result<()> {
+    timeout(TIMEOUT, operation)
+        .await
+        .context("ROOM_TIMEOUT")??;
+    Ok(())
+}
 pub async fn send(ws: &mut Wire, v: &Value) -> Result<()> {
     let text = serde_json::to_string(v)?;
     ensure!(text.len() <= 16384, "Oversized room message");
-    timeout(TIMEOUT, ws.send(Message::Text(text.into()))).await??;
-    Ok(())
+    write(ws.send(Message::Text(text.into()))).await
 }
 pub async fn receive(ws: &mut Wire) -> Result<Value> {
     loop {
         match ws.next().await.context("ROOM_CLOSED")?? {
             Message::Text(t) => return Ok(serde_json::from_str(&t)?),
-            Message::Ping(_) => ws.flush().await?,
+            Message::Ping(_) => write(ws.flush()).await?,
             Message::Pong(_) => (),
             _ => bail!("ROOM_CLOSED"),
         }

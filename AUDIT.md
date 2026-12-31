@@ -118,6 +118,24 @@ The [separate T03 shortcut check](evidence/shortcut-13515-x86_64.tsv) destroyed 
 
 [The local room audit](windows/room-audit.mjs) uses the private invitation, actual relay, two installation profiles and separate temporary SQLite databases. Each launcher independently opens the pack, verifies the briefing, checks its in-game mapping and sends simulation samples. At the end, they compare the full shared observation digest, result, terminal frame, and local Rust decisions. Only the host commits a confirmed decision. Interrupting a room before consensus leaves that mission available to retry. Saves are mission checkpoints. They do not include units or mid-mission progress.
 
+### Reliability checks in development
+
+These checks used development builds on one Windows PC. They cover different parts of the result and recovery paths.
+
+| Check | Observation |
+| --- | --- |
+| [Lua input tests](custom/scripting/tests/events.rs) | A HUD drew at 512 and 513 impacts and again on the following tick. A reader saw all 512 entries. At 513, two independent runtimes returned the same error before producing a batch, including for a weapon with no matching hits. The packaged checker also identified the injected overflow at frame 20 and the call on line 2. |
+| [Live combat on build 13515](windows/check-script-units.ps1) | Two local clients ran C01 Regular twice with the same starting units. P1 and P2 both recorded a Ghost hit at frame 13, shield damage at 19, a Marine hit at 34 and a kill at 56. Both drew the HUD in the HUD-only run. In each run the players agreed on state at frame 240 and retried at 312. |
+| [Room error test](windows/network.test.mjs) | With two native room processes and simulated game callbacks, a guest reporting `SCRIPT_HIT_LIMIT` gave both players the same error and held BP01 at attempt one. |
+| [Windows result confirmation](runtime/Window.cs) | A controlled window test exercised Cancel and window close with both answers, before and during completion. Staying sent no leave command. A result arriving while the dialog was open remained visible. [Both checkpoint stores](windows/values.test.mjs) committed once after agreement and preserved the previous choices on early disconnect. |
+| [Game bridge](windows/game.test.mjs) | A simulated client and the generated settings file both kept the 90 FPS limit with audio on and off. |
+| [Room transport](native/src/network.rs) and [relay](relay/src/main.rs) | Tests covered an unanswered heartbeat, a stalled write, delayed delivery of 80 messages and the close reason, relay task exit and panic, and normal pipe shutdown. The local QUIC checks passed direct and room fallback routes. Stopping the test relay at the BP01 briefing gave both launchers `RELAY_STOPPED`. Both returned to setup and entered a new room at attempt one. |
+| [Download and reconnect](windows/desktop-audit.mjs) | Two preview launchers passed mid-transfer cancellation, clean retry, cached rejoin and fresh consent after a pack change. In a separate live T02 test on build 13515, P1 and P2 switched to Easy and synchronized at frame 240. The guest left. The host recorded one `HOLD`, rejected a different guest and reopened the Easy briefing for the original pair. |
+
+The impact boundary used generated inputs. The timeout tests used a controlled clock. Testing on separate computers and sustained traffic over a slow VPN remains open.
+
+The [download checks](windows/README.md#check-an-update-without-starting-a-game) passed on a local Windows build with APP code `767e59d48a`. The inventory covered 75 files and all 25 source inputs matched the checkout. All 59 Node tests passed with the fresh package. This build was not published.
+
 ### Windows release results
 
 #### v0.3.0

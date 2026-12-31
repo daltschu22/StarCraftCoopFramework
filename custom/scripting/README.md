@@ -270,7 +270,9 @@ end
 | `raw_hp256` | HP loss offered to the engine after shields and armor, before script rules. Can exceed remaining HP. |
 | `fatal` | The target died during the impact. A later impact in the same frame could also have removed the target before the callback. |
 
-This feed covers damage passing through the engine's weapon resolver. A scaled or protected hit can have positive raw damage and zero final loss. Misses, direct script health edits and map-trigger deletions produce no impact. Other damage paths can change HP without producing a hit. Per frame the client accepts 512 impacts and scripts can make 32 queries and copy up to 1,024 records in total. Exceeding a limit stops the script.
+This feed covers damage passing through the engine's weapon resolver. A scaled or protected hit can have positive raw damage and zero final loss. Misses, direct script health edits and map-trigger deletions produce no impact. Other damage paths can change HP without producing a hit.
+
+If more than 512 impacts occur between ticks, scripts that skip the hit list on that tick continue normally. Calling `game.hits()` or `game.hits(weapon)` on that tick stops the script with an error before returning any records. The limit counts all weapons, even with a filter. Each tick also allows up to 32 queries and 1,024 copied records in total. Exceeding either limit stops the script.
 
 ```powershell
 .\scmod-script.exe check .\examples\impact.lua 40 --units .\examples\impacts.json
@@ -430,7 +432,9 @@ $kit = $player.kit
 .\windows\check-script-units.ps1 -Kit $kit -Client $client -TrustSha256 $hash -Install 'C:\Program Files (x86)\StarCraft'
 ```
 
-The [encounter script](tests/encounter.lua) runs on a disposable map with a P6 Zergling near a P1 Marine. It changes the Marine's HP twice, delays its attacks, changes a P2 Zealot's shields and checks the values on later frames. The test repeats the encounter with a 12-tick stun. A [third run](tests/reaction.lua) uses `stagger.lua` to respond to actual HP loss during combat. Add `-ReactionOnly` to repeat just that run. The [fourth run](tests/hits.lua) checks the weapon-specific example. Use `-HitsOnly` to repeat it. The scripts record their observations in the fixture's unused resource counters for both roles to compare. Keep these diagnostics out of playable projects.
+The [encounter script](tests/encounter.lua) runs on a disposable map with a P6 Zergling near a P1 Marine. It changes the Marine's HP twice, delays its attacks, changes a P2 Zealot's shields and checks the values on later frames. The test repeats the encounter with a 12-tick stun. A [third run](tests/reaction.lua) uses `stagger.lua` to respond to actual HP loss during combat. Add `-ReactionOnly` to repeat just that run. The [fourth run](tests/hits.lua) checks the weapon-specific example. These scripts record their observations in the fixture's unused resource counters for both roles to compare.
+
+The fifth run uses the same starting units as the fourth and checks that both players draw a HUD during combat. Use `-HitsOnly` to repeat these last two runs. The [runtime tests](tests/events.rs) supply exactly 512 and 513 impacts in a tick. The live encounter checks ordinary combat. Keep these diagnostics out of playable projects.
 
 On the local pair, both clients reported the following observations at frame 240 and agreed to retry at frame 312. Each new game has its own seed. Compare the two players within one game and expect the timing to vary across runs. The scripted stun uses a game status timer. It leaves sprite animations to the game.
 

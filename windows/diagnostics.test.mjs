@@ -24,7 +24,11 @@ test('preserve startup causes, never user or network data', t => {
   ].join('\r\n'))
   log.capture(folder)
   log(secret)
+  const overflow = setupFailure('The mod script failed. HIT_LIMIT')
+  assert.equal(overflow.code, 'SCRIPT_HIT_LIMIT')
+  assert.match(overflow.message, /512 weapon impacts/)
   for (const [extra, code] of [
+    ['The mod script failed. Check the game log.', 'SCRIPT_ERROR'],
     ['netcode v2 relay could not be dialed: dial timed out', 'UDP_TIMEOUT'],
     ['binding the client UDP socket failed', 'UDP_BIND'],
     ['The graphics device was lost while loading', 'GRAPHICS'],

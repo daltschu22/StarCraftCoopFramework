@@ -156,8 +156,7 @@ impl Impact {
         }
         if self.hit.raw_hp256 != 0 || self.hit.shields256 != 0 {
             let mut queue = PENDING.lock();
-            // The extra entry marks an overflow. Stop the script on the
-            // next tick instead of returning a truncated set of hits.
+            // One extra entry marks overflow for game.hits() callers.
             if queue.len() <= MAX_HITS {
                 queue.push(self);
             }

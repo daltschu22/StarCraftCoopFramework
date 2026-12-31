@@ -1,4 +1,6 @@
-use scmod_script::{Counter, Document, Hit, Inputs, MAX_HITS, Script, Units};
+use scmod_script::{
+    Counter, Document, Hit, HitOverflow, Inputs, MAX_HITS, Script, Units, diagnostic,
+};
 use std::process::Command;
 
 fn code(source: &str) -> Script {
@@ -70,14 +72,60 @@ end"#,
 }
 
 #[test]
-fn invalid_filters_and_too_many_impacts_fail_the_batch() {
+fn hud_keeps_drawing_through_an_overflow() {
+    let mut hud = code("return function(f,g,ui) ui.text(5,5,12,0xffffffff,'Ready') end");
+    let units = Units::new();
+    for (frame, n) in [(1, 512), (2, 513), (3, 0)] {
+        let hits = vec![impact(); n];
+        let mut input = Inputs::new(&units);
+        input.hits = &hits;
+        let effects = hud.step_with_inputs(frame, |_| 0, input).unwrap();
+        assert_eq!(effects.overlay.len(), 1);
+    }
+}
+
+#[test]
+fn readers_get_the_whole_frame_or_the_same_error_even_with_a_filter() {
+    assert_eq!(MAX_HITS, 512);
+    let units = Units::new();
+    let mut hits = vec![impact(); MAX_HITS];
+    let mut reader = code("return function(f,g) g.set_gas(1,#g.hits()) end");
+    let mut input = Inputs::new(&units);
+    input.hits = &hits;
+    let effects = reader.step_with_inputs(1, |_| 0, input).unwrap();
+    assert_eq!(effects.writes[&Counter::Gas(1)], 512);
+
+    hits.push(Hit {
+        weapon: 2,
+        ..impact()
+    });
+    for query in ["g.hits()", "g.hits(0)", "g.hits(2)", "g.hits(129)"] {
+        let mut errors = Vec::new();
+        for _ in 0..2 {
+            let mut s = code(&format!("return function(f,g) g.set_gas(1,1) {query} end"));
+            let mut input = Inputs::new(&units);
+            input.hits = &hits;
+            let error = s
+                .step_with_inputs(2, |_| 0, input)
+                .err()
+                .expect("partial batch");
+            assert!(error.downcast_ref::<HitOverflow>().is_some());
+            errors.push(diagnostic(&error));
+            assert!(s.step(3, |_| 0).is_err());
+        }
+        assert_eq!(errors[0], errors[1]);
+        assert!(errors[0].contains("512 weapon impacts"), "{}", errors[0]);
+    }
+}
+
+#[test]
+fn invalid_filters_and_query_limits_fail_the_batch() {
     let units = Units::new();
     for (source, n) in [
         ("g.hits(-1)", 0),
         ("g.hits(130)", 0),
         ("g.hits('0')", 0),
         ("for i=1,33 do g.hits() end", 0),
-        ("g.hits()", MAX_HITS + 1),
         ("for i=1,9 do g.hits() end", 128),
     ] {
         let mut s = code(&format!("return function(f,g) g.set_gas(1,1) {source} end"));

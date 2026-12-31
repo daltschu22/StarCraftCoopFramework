@@ -6,6 +6,20 @@ use std::cell::Cell;
 
 pub const MAX_HITS: usize = 512;
 
+#[derive(Debug)]
+pub struct HitOverflow;
+
+impl std::fmt::Display for HitOverflow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "game.hits() unavailable: more than {MAX_HITS} weapon impacts in one frame"
+        )
+    }
+}
+
+impl std::error::Error for HitOverflow {}
+
 pub struct Inputs<'a> {
     pub units: &'a Units,
     pub hits: &'a [Hit],
@@ -42,14 +56,16 @@ pub(super) fn bind<'s, 'e: 's>(
     game: &Table,
     hits: &'s [Hit],
 ) -> Result<()> {
-    if hits.len() > MAX_HITS {
-        return Err(Error::runtime("Too many weapon impacts in one frame"));
-    }
     let scans = Cell::new(0);
     let copies = Cell::new(0);
     game.set(
         "hits",
         scope.create_function(move |lua, filter: Value| {
+            // Even a filtered query needs a complete frame. The client
+            // keeps only one extra impact to signal overflow.
+            if hits.len() > MAX_HITS {
+                return Err(Error::external(HitOverflow));
+            }
             if scans.get() >= 32 {
                 return Err(Error::runtime("Hit scan limit reached"));
             }

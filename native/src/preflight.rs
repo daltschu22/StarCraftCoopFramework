@@ -44,6 +44,7 @@ async fn next(link: &mut Link) -> Result<Message> {
             "HOST_RELAY" => "HOST_RELAY",
             "RELAY_STOPPED" => "RELAY_STOPPED",
             "NETWORK_TIMEOUT" => "NETWORK_TIMEOUT",
+            "ROOM_TIMEOUT" => "ROOM_TIMEOUT",
             _ => "ROOM_CLOSED",
         }),
         msg => Ok(msg),
@@ -205,6 +206,18 @@ mod tests {
         let invite = room::Invitation::parse(&host.invite.encode())?;
         let (a, b) = tokio::try_join!(host.accept(), room::join(&invite))?;
         Ok((Link::new(a), Link::new(b)))
+    }
+
+    #[tokio::test]
+    async fn peer_timeout_survives_preflight() -> Result<()> {
+        let (a, mut b) = pair().await?;
+        a.close("ROOM_TIMEOUT").await;
+        let error = Guest::check(&mut b, Path::new("no-helper"), IP, 1, Phase::Entry)
+            .await
+            .err()
+            .unwrap();
+        assert_eq!(error.to_string(), "ROOM_TIMEOUT");
+        Ok(())
     }
 
     #[tokio::test]

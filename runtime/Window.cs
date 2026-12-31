@@ -236,8 +236,8 @@ internal sealed partial class CampaignWindow : Form {
         body.ResumeLayout();
     }
 
-    void Busy(string title, string description) {
-        Page("busy", "WORKING");
+    void Busy(string title, string description, string name = "busy") {
+        Page(name, "WORKING");
         var panel = Box(body, 0, 0, 916, 481, Surface);
         Caption(panel, title, 52, 141, 800, 53, 30, Title, true);
         Caption(panel, description, 54, 197, 800, 74, 17, Dim);
@@ -330,11 +330,19 @@ internal sealed partial class CampaignWindow : Form {
     }
 
     void ClosingWindow(object sender, FormClosingEventArgs args) {
-        if ((screen == "match" || screen == "starting") && args.CloseReason == CloseReason.UserClosing &&
-            !ConfirmLeave()) args.Cancel = true;
+        if (args.CloseReason == CloseReason.UserClosing && !ConfirmLeave()) args.Cancel = true;
     }
 
     bool ConfirmLeave() {
+        if (screen == "verifying" || screen == "result") {
+            var answer = MessageBox.Show(this,
+                "Leave the room now? If you leave before both players agree on the result, the host keeps the previous checkpoint.",
+                "Still comparing results", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
+                MessageBoxDefaultButton.Button2);
+            // The worker can finish or report a failure while the dialog is open.
+            return answer == DialogResult.Yes && (screen == "verifying" || screen == "result");
+        }
+        if (screen != "match" && screen != "starting") return true;
         if (Solo) return MessageBox.Show(this, "Close this solo game and return to setup?",
             "End scenario?", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning,
             MessageBoxDefaultButton.Button2) == DialogResult.OK;
@@ -344,7 +352,7 @@ internal sealed partial class CampaignWindow : Form {
     }
 
     void LeaveRoom() {
-        if ((screen == "match" || screen == "starting") && !ConfirmLeave()) return;
+        if (!ConfirmLeave()) return;
         StopVoice();
         Send(new { action = "leave" });
         status.Text = Solo ? "CLOSING GAME" : "CLOSING ROOM";
@@ -404,12 +412,11 @@ internal sealed partial class CampaignWindow : Form {
             case "difficulty": SetDifficulty(m, true); break;
             case "ready": UpdateReady(Yes(m, "local"), Yes(m, "peer")); break;
             case "starting":
-                if (Solo) Busy("Launching solo game", "Starting StarCraft with the selected mod. Keep this window open.");
+                if (Solo) Busy("Launching solo game", "Starting StarCraft with the selected mod. Keep this window open.", "starting");
                 else {
                     StartReport(m);
-                    Busy("Launching " + Str(m, "id"), "Starting a fresh game for both commanders. Keep this window open.");
+                    Busy("Launching " + Str(m, "id"), "Starting a fresh game for both commanders. Keep this window open.", "starting");
                 }
-                screen = "starting";
                 break;
             case "playing":
                 if (Solo) {
@@ -442,7 +449,9 @@ internal sealed partial class CampaignWindow : Form {
                 ReportResult(m);
                 Result(m);
                 break;
-            case "verifying": Busy("Comparing results", "Waiting for both commanders to leave the game and confirm the result."); break;
+            case "verifying":
+                Busy("Comparing results", "Waiting for both commanders to leave the game and confirm the result.", "verifying");
+                break;
             case "complete":
                 ReportDecision(m);
                 Complete(m);

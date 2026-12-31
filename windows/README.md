@@ -168,6 +168,10 @@ The first command checks tools and existing checkout revisions. The second prepa
 
 ### GitHub Actions
 
+Pull requests run `.github/workflows/checks.yml` without release caches. The jobs run locked Rust tests for the desktop, Lua runtime and relay, compile the Windows UI and run Node tests including checkpoint compatibility across Rust and JavaScript. Run `node windows/check-links.mjs` from the repository root to check relative links and Markdown headings against files in the Git index.
+
+**Local checks** need additional inputs. The [scenario checks](#scenario-mod-checks) cover packaged launchers, game installation checks, downloads and live pairs. The [Script Kit checks](#build-the-script-kit) use the matching client. Report local and separate-PC results individually.
+
 **A merged pull request to `main` publishes a Windows release.** The workflow checks GitHub’s merged PR record against the pushed commit. Merge commits, squash merges and rebase merges work. A direct push without a merged PR skips the build. Merge only when the change is ready to ship.
 
 The workflow queues merges, increments the patch number of the highest stable version tag (for example, `v0.4.1` becomes `v0.4.2`) and ignores prerelease suffixes when selecting the base. It tests the exact merge commit, stages the four downloads in a draft, compares their GitHub SHA-256 digests with the tested files, then publishes the release as Latest. Failed checks leave the current release in place. A rerun recognizes an already tagged commit and can resume its own interrupted upload. Check the [workflow runs](https://github.com/daltschu22/StarCraftModFramework/actions/workflows/release.yml) and [published assets](https://github.com/daltschu22/StarCraftModFramework/releases) after merging.

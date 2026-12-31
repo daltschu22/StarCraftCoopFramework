@@ -19,7 +19,7 @@ const protocol = createRequire(import.meta.url)(join(host, 'lib', 'ws'))
 const setup = { map: { id: 'C01' }, users: users.slice(0, 1), host: { playerId: 2, userId: users[0].id } }
 const hash = 'a'.repeat(64)
 
-async function exercise(t, type) {
+async function exercise(t, type, muted = true) {
   const folder = mkdtempSync(join(tmpdir(), 'game-solo-'))
   const restored = process.env.SB_COOP_SLOTS
   const previousAssets = process.env.SB_COOP_ASSETS
@@ -67,7 +67,7 @@ async function exercise(t, type) {
     waitForExit() { return exit.promise },
   }
   const game = play({ protocol, setup, folder, client, install, solo: true, role: 0, signal: cancel.signal,
-    preferences: { muted: true, hd: true }, assets: { path: join(folder, 'assets.pack'), sha256: hash },
+    preferences: { muted, hd: true }, assets: { path: join(folder, 'assets.pack'), sha256: hash },
     notify(event) { observed.push(event) } })
   const errors = {
     failure: /simulated startup failure/, cancel: /Solo game closed/,
@@ -80,9 +80,18 @@ async function exercise(t, type) {
     assert.ok(commands.has('cleanup_and_quit'))
     assert.ok(observed.includes('playing') && !observed.includes('sample'))
     assert.equal(commands.get('settings').local.scenarioAssets.sha256, hash)
-    assert.equal(commands.get('settings').scr.hdGraphicsOn, true)
+    const { scr } = commands.get('settings')
+    assert.equal(scr.hdGraphicsOn, true)
+    assert.equal(scr.musicOn, !muted)
+    assert.equal(scr.soundOn, !muted)
+    assert.equal(scr.fpsLimitOn, true)
+    assert.equal(scr.fpsLimit, 90)
     const settings = JSON.parse(readFileSync(join(folder, 'settings.json')))
-    assert.ok(settings.HDPreferences && !settings.MusicEnabled)
+    assert.equal(settings.HDPreferences, true)
+    assert.equal(settings.MusicEnabled, !muted)
+    assert.equal(settings.SfxEnabled, !muted)
+    assert.equal(settings.FPSLimitEnabled, true)
+    assert.equal(settings.FPSLimit, scr.fpsLimit)
   } else {
     await assert.rejects(game, errors[type])
     assert.ok(!observed.includes('playing'))
@@ -91,6 +100,8 @@ async function exercise(t, type) {
   assert.equal(process.env.SB_COOP_ASSETS, 'unrelated directory')
   assert.ok(!commands.has('netcodeV2Setup'))
 }
+
+test('solo game bridge - unmuted', { timeout: 20000 }, t => exercise(t, 'success', false))
 
 for (const type of ['success', 'cancel', 'failure', 'relay', 'changed', 'missing', 'rejected', 'proposal']) {
   test('solo game bridge - ' + type, { timeout: 20000 }, t => exercise(t, type))
