@@ -109,7 +109,7 @@ node --test windows/game.test.mjs windows/large-maps.test.mjs windows/network.te
 For a one-human map, [run one isolated game](../custom/MODS.md#test-a-solo-scenario) with `playtest --solo` and a time limit. For two-player missions, the [Map Kit playtest guide](../custom/MODS.md#test-a-two-player-encounter) covers the packaged commands for trigger inspection, placing units in a copy, running a live pair and comparing existing game logs. Only `playtest` starts StarCraft.
 
 For experimental x64 maps above 256 tiles on either axis, see the [native large-map tests](../investigation/large-maps/CLIENT.md). They use the built-in client with classic graphics.
-The [solo melee example](../investigation/large-maps/CLIENT.md#solo-melee) uses a 512 × 512 map with three computer opponents and engine-managed starting bases and results.
+The [native melee examples](../investigation/large-maps/CLIENT.md#native-melee) cover solo play against up to seven computers and two-player Top vs Bottom with shared vision. The game supplies starting bases and calculates the results.
 
 ### Test a native extension
 
