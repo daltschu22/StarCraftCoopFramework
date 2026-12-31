@@ -388,6 +388,11 @@ internal sealed partial class CampaignWindow {
             Caption(card, "Applies to five co-op campaign missions. Both players must enable this to see the original camera moves.",
                 57, 315, 803, 52, 16, Dim);
         }
+        CheckBox automatic = null;
+        if (Yes(context, "updates")) {
+            automatic = Place(card, new CheckBox { Text = "Check GitHub for launcher updates on startup", ForeColor = Title,
+                Font = Face(15, true), Checked = Yes(context, "autoUpdates"), Cursor = Cursors.Hand }, 196, 397, 458, 44);
+        }
         ActionButton(card, "Cancel", 36, 395, 140, 48, false, () => { install = prior; Home(verified); });
         AcceptButton = ActionButton(card, "Save settings", 671, 395, 209, 48, true, () => {
             install = LocalFiles.Normalize(install);
@@ -398,7 +403,9 @@ internal sealed partial class CampaignWindow {
             }
             mute = silent.Checked;
             if (views != null) storyViews = views.Checked;
-            Send(new { action = "preferences", muted = mute, views = storyViews, install });
+            if (automatic != null) context["autoUpdates"] = automatic.Checked;
+            Send(new { action = "preferences", muted = mute, views = storyViews, install,
+                autoUpdates = Yes(context, "autoUpdates") });
             Home(prior == install ? verified : "");
         });
     }

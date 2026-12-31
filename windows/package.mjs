@@ -7,7 +7,7 @@ import { createReadStream, copyFileSync, existsSync, lstatSync, mkdirSync, mkdte
   readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { portable } from './portable.mjs'
-import { verifyCheckout } from './probe.mjs'
+import { unpackDependency, verifyCheckout } from './probe.mjs'
 import { scriptClient } from '../custom/scripts.mjs'
 import './dependencies.mjs'
 
@@ -34,7 +34,7 @@ const source = join(staging, 'Campaign Co-op')
 const files = new Map()
 const binaries = JSON.parse(readFileSync(join(root, 'windows/player-binaries.json')))
 function include(name, file = join(root, name), expected) {
-  assert.ok(!files.has(name) && /^[A-Za-z0-9 _./-]+$/.test(name) && !name.includes('..'))
+  assert.ok(!files.has(name) && /^[A-Za-z0-9 @_./-]+$/.test(name) && !name.includes('..'))
   assert.ok(lstatSync(file).isFile(), 'Missing package input ' + name)
   files.set(name, { file, expected })
 }
@@ -90,7 +90,7 @@ for (const notice of ['STORMLIB-NOTICES.txt', 'RELAY-NOTICES.txt', 'DESKTOP-NOTI
   assert.ok(lstatSync(file).size > 1024)
   include('licenses/' + notice, file)
 }
-for (const name of ['checkpoint', 'diagnostics', 'game', 'launcher', 'mission', 'native', 'network', 'room', 'session', 'sharing', 'values']) include('runtime/' + name + '.mjs')
+for (const name of ['checkpoint', 'diagnostics', 'game', 'launcher', 'mission', 'native', 'network', 'room', 'session', 'sharing', 'update', 'values']) include('runtime/' + name + '.mjs')
 for (const name of ['maps', 'events', 'records', 'bridge', 'views', 'difficulty']) include('route/' + name + '.tsv')
 include('windows/results.mjs')
 include('evidence/identity.json')
@@ -102,6 +102,24 @@ if (releaseTag) {
   const tagFile = join(staging, 'release.txt')
   writeFileSync(tagFile, releaseTag + '\n')
   include('release.txt', tagFile)
+}
+// Ship the offline Sigstore verifier only with the Windows player. These
+// four JS packages have no other dependencies. Never run npm install scripts.
+if (release) {
+  include('lib/trusted-root.json', join(root, 'windows', 'trusted-root.json'))
+  for (const [name, version, integrity] of [
+    ['bundle', '5.0.1', '7q8DOObFzN+/eQrvL2O0cylDp95ssgBCAomQxSYfGAMO9+q4xceRbg0L3L0G2/8NyideoYCs7HuVxWKCdn/maQ=='],
+    ['core', '4.0.2', 'wf6WUZeztW4jUqCqFoofr9kcIKbDjhgIU1nddbb8H7Iwug36vOJkcvS5/6inmjjlLqgsHiHkfYh0ty0WQNBVTA=='],
+    ['protobuf-specs', '0.5.2', 'SQqvFMt4V78fdjcDdYX6HbiVSOR4QK3ZgwCa2KOsopAgPIHy1rU5UDUmzLl02r5oyyaYcYHR1hpwDRk/yUe+Mw=='],
+    ['verify', '4.1.5', 'GssxV7495zrTbCud6fGqrhODBndKNpN/pgDzzvJYkPmoBQSpHGID1G3kcqNnXkstV8jlvrU9aPIZ/Ht/6YSM9A=='],
+  ]) {
+    const dir = await unpackDependency('@sigstore/' + name, version, integrity)
+    for (const path of readdirSync(dir, { recursive: true }).sort()) {
+      if (path === 'package.json' || path === 'LICENSE' || path.endsWith('.js')) {
+        include('lib/node_modules/@sigstore/' + name + '/' + path.replaceAll('\\', '/'), join(dir, path))
+      }
+    }
+  }
 }
 function library(name, version, paths) {
   for (const path of ['package.json', ...paths]) {
@@ -168,6 +186,7 @@ for (const role of ['host', 'guest']) {
     "import {verifyPlayerBuild, localRuntime} from './runtime/launcher.mjs'",
     'const build = await verifyPlayerBuild()', 'const {protocol, client, reader} = localRuntime()',
     'if (!protocol.WebSocket || !client.launch || !reader.summarizeMapJson) throw Error("Runtime is incomplete")',
+    ...(release ? ["import { updateVerifier } from './runtime/update.mjs'", 'updateVerifier()'] : []),
     'console.log(JSON.stringify(build))',
   ].join('\n')
   const actual = run(join(dir, 'bin', 'node.exe'), ['--no-warnings', '--input-type=module', '-e', script],

@@ -193,6 +193,14 @@ For player-facing highlights, add a `## Release notes` section to the PR descrip
 
 The workflow queues merges, increments the patch number of the highest stable version tag (for example, `v0.4.1` becomes `v0.4.2`) and ignores prerelease suffixes when selecting the base. It tests the exact merge commit, stages the four downloads in a draft, compares their GitHub SHA-256 digests with the tested files, then publishes the release as Latest. Failed checks leave the current release in place. A rerun recognizes an already tagged commit and can resume its own interrupted upload. Check the [workflow runs](https://github.com/daltschu22/StarCraftModFramework/actions/workflows/release.yml) and [published assets](https://github.com/daltschu22/StarCraftModFramework/releases) after merging.
 
+#### Launcher updates
+
+For stable desktop releases, [the update worker](../runtime/update.mjs) checks GitHub Releases. The GitHub Actions release job on `main` uses [actions/attest](https://github.com/actions/attest) to sign the exact versioned EXE name and SHA-256. It verifies the attestation and appends its base64 bundle as a comment in the existing checksums file. Preserve that line when copying a release. Tag-only drafts lack this proof and require manual installation. No long-lived signing secret is needed. The EXE itself remains unsigned by Windows Authenticode.
+
+The bundled Sigstore verifier requires the GitHub Actions issuer, repository ID, `release.yml` on `main` and matching SLSA subject. It uses the public Sigstore [trusted root](trusted-root.json) offline. When rotating trust material, refresh it with `gh attestation trusted-root`, select only the public Sigstore entry with `https://rekor.sigstore.dev`, and review changes before shipping. For an independent check run `gh attestation verify PATH_TO_EXE --repo daltschu22/StarCraftModFramework --signer-workflow daltschu22/StarCraftModFramework/.github/workflows/release.yml --source-ref refs/heads/main`.
+
+To check a real upgrade, start a prior update-capable stable release under an isolated Windows profile. Review **Updates**, cancel a download, retry, and confirm the new title version and saved settings. Reopen the old shortcut offline and repeat with **Shift** held to exercise fallback. Confirm that entering a private room hides the button. Untagged branch artifacts, previews and desktop audit workers skip these checks.
+
 #### Test a branch before merging
 
 Run [Build Windows release](https://github.com/daltschu22/StarCraftModFramework/actions/workflows/release.yml) manually and leave **version** empty for a candidate from the selected branch or tag. **Campaign-Coop-Windows-x64** contains the EXE, player ZIP and SHA-256 list. The separate **Coop-Map-Kit** artifact contains the authoring ZIP and its checksum. Both artifacts remain available for 14 days.

@@ -5,14 +5,14 @@ On **Home**, use **Custom maps & mods** for your own games or **Open story campa
 ## Start on both PCs
 
 1. Install **StarCraft** through the [Battle.net desktop app](https://us.forums.blizzard.com/en/starcraft/t/sc-and-sc-r-installation-guide/27) on 64-bit Windows. The [free edition](https://shieldbattery.net/faq) works. Close the game.
-2. Run the same version of `StarCraftCoopLauncher-<version>.exe` on both PCs. You only need one launcher download. If the previous pack reopens, click **Home** to choose another game or join a friend.
+2. Run the same version of `StarCraftCoopLauncher-<version>.exe` on both PCs. You only need one launcher download. See [updating the launcher](#updating-and-removing-the-launcher) for later releases. If the previous pack reopens, click **Home** to choose another game or join a friend.
 3. Connect both PCs to the same private network or VPN with IPv4 support.
 
 ## If a download is blocked
 
 If Chrome says **Virus detected**, leave the file blocked. Open **Windows Security → Virus & threat protection → [Protection history](https://support.microsoft.com/en-us/windows/security/windows-security/protection-history-in-the-windows-security-app)** or the alert history in your antivirus. Report the detection name, filename and [release version](https://github.com/daltschu22/StarCraftModFramework/releases) without sharing personal paths. Keep your antivirus and firewall on.
 
-The launcher is unsigned. The release’s `Checksums-<version>.txt` can confirm that a file matches the download. A matching hash alone can’t tell you whether a file is safe.
+The Windows EXE has no Authenticode signature. The release’s `Checksums-<version>.txt` can confirm that a file matches the download. A matching hash alone can’t tell you whether a file is safe.
 
 ## Choose your maps
 
@@ -131,7 +131,15 @@ Confirm the host chose a reachable private adapter. A guest Wi-Fi network with d
 
 ## Updating and removing the launcher
 
-Close both games and launchers. Each player downloads the new EXE or launcher ZIP from [GitHub Releases](https://github.com/daltschu22/StarCraftModFramework/releases/latest). Open the new EXE or extract the launcher ZIP into a fresh folder. Use the same Windows profiles as before. To remove the app, delete your launcher download and any extracted launcher folder. The single-file edition stores verified copies under `%LOCALAPPDATA%\StarCraft Co-op\Builds`. You can remove that Builds folder after closing the launcher.
+On **Home**, choose **Updates** or the highlighted **Update** button. Review the release notes, then choose **Update and restart** or **Later**. Each player updates their own PC. Finish the game and leave the room first. No download starts until you choose to update.
+
+The launcher checks GitHub for a stable release when it opens. Turn off **Check GitHub for launcher updates on startup** in **Game settings** to check manually. You can keep playing offline. The check sends no maps, saves or invitations.
+
+Both the EXE and ZIP editions download a new portable EXE. The launcher verifies its release signature and file hash before asking Windows to run it. If Windows [blocks a file](#if-a-download-is-blocked), leave it blocked. Your original files stay in place. The same shortcut opens the updated launcher next time. Hold **Shift** while opening the original to skip the saved update.
+
+**No Updates button?** Close the launcher and get the EXE or ZIP from [GitHub Releases](https://github.com/daltschu22/StarCraftModFramework/releases/latest). Open the new EXE or extract the ZIP into a fresh folder. Use the same Windows profile.
+
+To uninstall, close the launcher and delete the original download, any extracted player folder and the `Builds` and `Updates` folders under `%LOCALAPPDATA%\StarCraft Co-op`.
 
 Keep the rest of `%LOCALAPPDATA%\StarCraft Co-op` to preserve your settings, player identity and host checkpoints. Share the GitHub Releases link with your friend. Keep your profile and used invitations private.
 
