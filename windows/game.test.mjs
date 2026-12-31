@@ -18,7 +18,7 @@ const { host } = JSON.parse(readFileSync(join(local, mode + '-package.json')))
 const protocol = createRequire(import.meta.url)(join(host, 'lib', 'ws'))
 const hash = 'a'.repeat(64)
 
-async function exercise(t, type, muted = true) {
+async function exercise(t, type, muted = true, extendedZoom) {
   const large = type.startsWith('large')
   const width = large ? 512 : 128
   const map = { id: 'C01', hash, mapData: { width, height: width, isEud: false } }
@@ -77,7 +77,7 @@ async function exercise(t, type, muted = true) {
     waitForExit() { return exit.promise },
   }
   const game = play({ protocol, setup, folder, client, install, solo: true, role: 0, signal: cancel.signal,
-    preferences: { muted, hd: true }, assets: { path: join(folder, 'assets.pack'), sha256: hash },
+    preferences: { muted, hd: true, extendedZoom }, assets: { path: join(folder, 'assets.pack'), sha256: hash },
     notify(event) { observed.push(event) } })
   const errors = {
     'large-failure': /simulated startup failure/,
@@ -93,6 +93,8 @@ async function exercise(t, type, muted = true) {
     assert.ok(commands.has('cleanup_and_quit'))
     assert.ok(observed.includes('playing') && !observed.includes('sample'))
     assert.equal(commands.get('settings').local.scenarioAssets.sha256, hash)
+    assert.equal(commands.get('settings').local.extendedZoom, extendedZoom === true)
+    assert.ok(!('extendedZoom' in commands.get('setupGame')))
     const { scr } = commands.get('settings')
     assert.equal(scr.hdGraphicsOn, true)
     assert.equal(scr.musicOn, !muted)
@@ -117,6 +119,7 @@ async function exercise(t, type, muted = true) {
 }
 
 test('solo game bridge - unmuted', { timeout: 20000 }, t => exercise(t, 'success', false))
+test('solo game bridge - extended zoom stays local', { timeout: 20000 }, t => exercise(t, 'success', true, true))
 
 for (const type of ['large', 'large-failure', 'large-regions', 'large-init', 'success', 'cancel', 'failure', 'relay', 'changed', 'missing', 'rejected', 'proposal']) {
   test('solo game bridge - ' + type, { timeout: 20000 }, t => exercise(t, type))

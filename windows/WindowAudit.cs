@@ -123,9 +123,12 @@ static partial class WindowAudit {
                         Path.Combine(args[0], "CoopCampaignbw") : args[0];
                     Func<string, CheckBox> option = text => All(view).OfType<CheckBox>().Single(x => x.Text == text);
                     const string camera = "Move the camera to story scenes";
+                    const string zoom = "Allow extended zoom out";
                     button("Game settings").PerformClick();
                     box("StarCraft folder").Text = Path.Combine(args[1], "x86_64", "StarCraft.exe");
                     if (!option(camera).Checked) throw new Exception("Missing story cameras");
+                    if (option(zoom).Checked) throw new Exception("Extended zoom should start off");
+                    option(zoom).Checked = true;
                     option(camera).Checked = false;
                     option("Mute briefing and game audio").Checked = true;
                     button("Save settings").PerformClick();
@@ -136,8 +139,12 @@ static partial class WindowAudit {
                     if (!String.Equals((string)foundPack.GetValue(view), args[0], StringComparison.OrdinalIgnoreCase))
                         throw new Exception("Incorrect campaign folder or ZIP path");
                     button("Game settings").PerformClick();
-                    if (!option("Mute briefing and game audio").Checked || option(camera).Checked)
+                    if (!option("Mute briefing and game audio").Checked || option(camera).Checked || !option(zoom).Checked)
                         throw new Exception("Setup preferences were reset");
+                    option(zoom).Checked = false;
+                    button("Cancel").PerformClick();
+                    button("Game settings").PerformClick();
+                    if (!option(zoom).Checked) throw new Exception("Cancel changed extended zoom");
                     button("Cancel").PerformClick();
                     if (args.Length == 3 && (args[2] == "--host" || args[2] == "--guest"))
                         PlayTogether(view, button, box, args[2] == "--host");

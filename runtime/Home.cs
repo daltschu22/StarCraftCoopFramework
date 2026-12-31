@@ -395,8 +395,11 @@ internal sealed partial class CampaignWindow {
         locate.BackColor = Surface;
         Box(card, 36, 174, 844, 1, Hairline);
         var silent = Place(card, new CheckBox { Text = "Mute briefing and game audio", ForeColor = Title,
-            Font = Face(17, true), Checked = mute, Cursor = Cursors.Hand }, 38, 181, 819, 32);
-        Caption(card, Mod ? "Applies to this mod on this PC." : "Applies to this PC.", 57, 212, 796, 25, 15, Dim);
+            Font = Face(17, true), Checked = mute, Cursor = Cursors.Hand }, 38, 181, 390, 32);
+        Caption(card, Mod ? "Applies to this mod on this PC." : "Applies to this PC.", 57, 212, 371, 25, 15, Dim);
+        var zoom = Place(card, new CheckBox { Text = "Allow extended zoom out", ForeColor = Title,
+            Font = Face(17, true), Checked = Yes(context, "extendedZoom"), Cursor = Cursors.Hand }, 448, 181, 431, 32);
+        Caption(card, "Scroll down to 50% or up to 100%. Home resets zoom.", 467, 212, 412, 25, 15, Dim);
         CheckBox views = null;
         if (Custom) {
             Caption(card, "Camera movement", 36, 248, 812, 32, 17, Title, true);
@@ -429,7 +432,8 @@ internal sealed partial class CampaignWindow {
             if (automatic != null) context["autoUpdates"] = automatic.Checked;
             bool askChanged = ask.Checked != AskBeforeLua;
             context["askBeforeLua"] = ask.Checked;
-            Send(new { action = "preferences", muted = mute, views = storyViews, install,
+            context["extendedZoom"] = zoom.Checked;
+            Send(new { action = "preferences", muted = mute, views = storyViews, extendedZoom = zoom.Checked, install,
                 askBeforeLua = ask.Checked, autoUpdates = Yes(context, "autoUpdates") });
             if (askChanged && AutoAllowLua) AllowScripts(false);
             else if (askChanged && ask.Checked && BundledLua && !ClientPending) ForgetClient();

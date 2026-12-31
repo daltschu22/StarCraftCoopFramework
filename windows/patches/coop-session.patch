@@ -1,8 +1,73 @@
+diff --git a/game/scr-analysis/src/lib.rs b/game/scr-analysis/src/lib.rs
+index 2dbe9319..dc00a759 100644
+--- a/game/scr-analysis/src/lib.rs
++++ b/game/scr-analysis/src/lib.rs
+@@ -1233,6 +1233,10 @@ impl<'e> Analysis<'e> {
+         self.0.game_screen_height_ratio()
+     }
+ 
++    pub fn clamp_zoom(&mut self) -> Option<VirtualAddress> {
++        self.0.clamp_zoom()
++    }
++
+     pub fn zoom(&mut self) -> Option<Operand<'e>> {
+         self.0.zoom()
+     }
 diff --git a/game/src/bw_scr.rs b/game/src/bw_scr.rs
-index 90d86599..efa0d7e5 100644
+index 90d86599..56e0cfe7 100644
 --- a/game/src/bw_scr.rs
 +++ b/game/src/bw_scr.rs
-@@ -7141,6 +7141,11 @@ unsafe fn step_game_logic_hook(
+@@ -214,6 +214,7 @@ pub struct BwScr {
+     /// How much of the window is vertically used by game screen (0.0 ..= 1.0)
+     /// Usually ~0.8 so that the ui console doesn't cover bottom of the map.
+     game_screen_height_ratio: Option<Value<f32>>,
++    clamp_zoom: Option<VirtualAddress>,
+     /// How far the game view is zoomed in: 1.0 is the default, and less than that is zoomed out.
+     zoom: Value<f32>,
+     /// The zoom the game is easing the view to. `None` where the analysis did not find it.
+@@ -487,6 +488,8 @@ pub struct BwScr {
+     // State
+     exe_build: u32,
+     disable_hd: AtomicBool,
++    extended_zoom: AtomicBool,
++    zoom_wheel: AtomicI32,
+     sdf_cache: Arc<InitSdfCache>,
+     is_replay_seeking: AtomicBool,
+     /// Whether the replay has been sent to the frame its setup asked it to start at.
+@@ -5145,6 +5148,10 @@ impl bw::Bw for BwScr {
+         self.visualize_network_stalls
+             .store(visualize_network_stalls, Ordering::Release);
+         self.disable_hd.store(disable_hd, Ordering::Release);
++        self.extended_zoom.store(
++            settings.local.get("extendedZoom").and_then(|x| x.as_bool()) == Some(true),
++            Ordering::Release,
++        );
+         if disable_hd && settings.scr.get("hdGraphicsOn").and_then(|x| x.as_bool()) == Some(true) {
+             // Obviously would be nice to have to have the app settings to notice this but
+             // this check is trivial to add, and better than spending time on wondering why the
+@@ -5838,9 +5845,11 @@ impl bw::Bw for BwScr {
+                 }
+             };
+             let first_dialog = self.resolve_first_dialog();
+-            render_state
++            let handled = render_state
+                 .overlay
+-                .window_proc(window, msg, wparam, lparam, first_dialog)
++                .window_proc(window, msg, wparam, lparam, first_dialog);
++            drop(render_state);
++            handled.or_else(|| self.player_zoom_input(msg, wparam))
+         }
+     }
+ 
+@@ -6813,6 +6822,7 @@ mod hooks {
+         !0 => NetFormatTurnRate(*mut scr::NetFormatTurnRateResult, bool) ->
+             *mut scr::NetFormatTurnRateResult;
+         !0 => UpdateGameScreenSize(f32);
++        !0 => ClampZoom(f32) -> f32;
+         // The default middle-mouse-down/up UI event handlers. Each takes the event and returns a
+         // value the dispatcher ignores. Down is hooked to swap in the custom-sensitivity grab pan
+         // callback after the original installs the built-in one; up to restore the cursor position.
+@@ -7141,6 +7151,11 @@ unsafe fn step_game_logic_hook(
                  && let Some(probe) = bw.rollback_sync_probe(None)
              {
                  debug!("Sync probe: {probe}");
@@ -34,6 +99,37 @@ index 9a7f657f..734c4e96 100644
              send_game_results();
              match replacement_at_spawn(name) {
                  Some(replaced) => replace_at_spawn(raw, replaced, event_handler),
+diff --git a/game/src/bw_scr/draw_overlay.rs b/game/src/bw_scr/draw_overlay.rs
+index c049d524..c77d2f9a 100644
+--- a/game/src/bw_scr/draw_overlay.rs
++++ b/game/src/bw_scr/draw_overlay.rs
+@@ -179,6 +179,13 @@ fn message_scan_code(lparam: isize) -> u16 {
+     ((lparam >> 16) & 0x1ff) as u16
+ }
+ 
++pub(super) fn chat_textbox_open(first: Option<Dialog>) -> bool {
++    bw::iter_dialogs(first)
++        .find(|d| d.as_control().string() == "TextBox")
++        .and_then(|d| d.children().find(|c| c.id() == 7))
++        .is_some_and(|c| !c.is_hidden())
++}
++
+ /// A look at a place that waits for a seek to land: centered before it, the view would be moved
+ /// for a game the seek is about to replace.
+ struct PendingLookAt {
+@@ -838,11 +845,7 @@ impl OverlayState {
+             clear_selection: false,
+             follow_unit: None,
+         };
+-        let chat_textbox_open = bw::iter_dialogs(bw.dialogs.first())
+-            .find(|x| x.as_control().string() == "TextBox")
+-            .and_then(|chat_dlg| chat_dlg.children().find(|x| x.id() == 7))
+-            .map(|entry_textbox_ctrl| !entry_textbox_ctrl.is_hidden())
+-            .unwrap_or(false);
++        let chat_textbox_open = chat_textbox_open(bw.dialogs.first());
+         let host_frame = HostFrame {
+             mode: if bw.is_replay {
+                 Mode::Replay
 diff --git a/game/src/bw_scr/file_hook.rs b/game/src/bw_scr/file_hook.rs
 index c57d6631..48e6188e 100644
 --- a/game/src/bw_scr/file_hook.rs
@@ -58,11 +154,207 @@ index c57d6631..48e6188e 100644
          let read_len = out.len().min(buffer.len());
          (out[..read_len]).copy_from_slice(&buffer[..read_len]);
          self.pos += read_len as u32;
+diff --git a/game/src/bw_scr/first_person.rs b/game/src/bw_scr/first_person.rs
+index 5a1ed41d..6a251a7f 100644
+--- a/game/src/bw_scr/first_person.rs
++++ b/game/src/bw_scr/first_person.rs
+@@ -72,6 +72,32 @@ pub struct ZoomAnimation {
+ /// The game's zoom with nobody having changed it.
+ const DEFAULT_ZOOM: f32 = 1.0;
+ 
++thread_local! {
++    // Only relax the game's normal 100% player limit for the duration of
++    // our own checked resize. Other callers (including replays) stay native.
++    static PLAYER_ZOOM: std::cell::Cell<Option<f32>> = const { std::cell::Cell::new(None) };
++}
++
++pub(super) fn player_zoom_limit(request: f32, native: f32) -> f32 {
++    if native == DEFAULT_ZOOM && PLAYER_ZOOM.get() == Some(request) {
++        request
++    } else {
++        native
++    }
++}
++
++fn wheel_zoom(zoom: f32, steps: i32, view: (u32, u32), map: (u32, u32)) -> f32 {
++    if zoom <= 0.0 || zoom > DEFAULT_ZOOM || steps == 0 || view.0 == 0 || view.1 == 0 {
++        return zoom;
++    }
++    // Recover the default view from the current, rounded map-pixel dimensions.
++    // Stop at the last whole step that still fits on both axes of a small map.
++    let fits = |visible: u32, extent: u32| (visible as f32 * zoom).round() / extent.max(1) as f32;
++    let floor = fits(view.0, map.0).max(fits(view.1, map.1));
++    let minimum = (floor * 10.0).ceil().clamp(5.0, 10.0);
++    ((zoom * 10.0).round() + steps as f32).clamp(minimum, 10.0) / 10.0
++}
++
+ /// Command ids of the right click and targeted order commands, the original ones with 16-bit unit
+ /// ids and the extended ones with 32-bit ids.
+ const RIGHT_CLICK: u8 = 0x14;
+@@ -340,17 +366,17 @@ impl BwScr {
+         }
+     }
+ 
+-    /// Puts the game's zoom back to its default at once, ending any easing of it.
++    /// Apply a local zoom at once, ending any easing of the previous view.
+     ///
+     /// The view is left wherever the game puts it for the new zoom; the caller moves it.
+-    unsafe fn first_person_reset_zoom(&self) {
++    unsafe fn set_view_zoom(&self, requested: f32) {
+         unsafe {
+             if let Some(animation) = &self.zoom_animation {
+                 animation.completion.write(1.0);
+                 animation.active.write(0);
+                 animation.mode.write(0);
+             }
+-            (self.update_game_screen_size)(DEFAULT_ZOOM);
++            (self.update_game_screen_size)(requested);
+             if let Some(animation) = &self.zoom_animation {
+                 // The game may not allow the default on this map; the wheel steps from wherever
+                 // the zoom ended up.
+@@ -361,6 +387,60 @@ impl BwScr {
+         }
+     }
+ 
++    /// Let menus and overlays take their input first. Only active players opting in
++    /// get a wider view. Leave observer and replay controls to the game.
++    pub(super) unsafe fn player_zoom_input(&self, msg: u32, wparam: usize) -> Option<isize> {
++        use winapi::um::winuser::{VK_HOME, WHEEL_DELTA, WM_KEYDOWN, WM_MOUSEWHEEL};
++        let reset = msg == WM_KEYDOWN && wparam == VK_HOME as usize;
++        if !(reset || msg == WM_MOUSEWHEEL)
++            || !self.extended_zoom.load(Ordering::Acquire)
++            || self.clamp_zoom.is_none()
++            || !self.has_game_started()
++            || self.game_results_sent.load(Ordering::Relaxed)
++            || self.is_replay_or_obs()
++        {
++            return None;
++        }
++        unsafe {
++            if reset && super::draw_overlay::chat_textbox_open(self.resolve_first_dialog()) {
++                return None;
++            }
++            let zoom = self.zoom.resolve();
++            let width = self.game_screen_width_bwpx.resolve();
++            let height = self.game_screen_height_bwpx.resolve();
++            let requested = if reset {
++                self.zoom_wheel.store(0, Ordering::Relaxed);
++                DEFAULT_ZOOM
++            } else {
++                // High-resolution wheels may send a notch in several messages.
++                let delta = (wparam >> 16) as i16 as i32 + self.zoom_wheel.load(Ordering::Relaxed);
++                self.zoom_wheel
++                    .store(delta % i32::from(WHEEL_DELTA), Ordering::Relaxed);
++                wheel_zoom(
++                    zoom,
++                    delta / i32::from(WHEEL_DELTA),
++                    (width, height),
++                    (
++                        self.map_width_pixels.resolve(),
++                        self.map_height_pixels.resolve(),
++                    ),
++                )
++            };
++            if requested != zoom {
++                let (x, y) = self.screen_position();
++                let center = bw::Point {
++                    x: (x + width / 2) as i16,
++                    y: (y + height / 2) as i16,
++                };
++                let previous = PLAYER_ZOOM.replace(Some(requested));
++                self.set_view_zoom(requested);
++                PLAYER_ZOOM.set(previous);
++                self.center_screen(&center);
++            }
++            Some(0)
++        }
++    }
++
+     /// Moves the camera to the shown player's camera, unless the viewer has taken it over.
+     /// Called before the replay frame is drawn so the frame shows the moved camera.
+     ///
+@@ -396,7 +476,7 @@ impl BwScr {
+                 return Some(followed);
+             }
+             if followed.frame.reset_zoom {
+-                self.first_person_reset_zoom();
++                self.set_view_zoom(DEFAULT_ZOOM);
+             }
+             let Some(zoom) = self.first_person_zoom((*target).width) else {
+                 return Some(followed);
+@@ -969,6 +1049,24 @@ mod test {
+     use super::*;
+     use crate::first_person::track::Footprint;
+ 
++    #[test]
++    fn extended_zoom_stops_at_normal_half_and_small_map_edges() {
++        let map = (2048, 2048);
++        assert_eq!(wheel_zoom(1.0, -1, (640, 383), map), 0.9);
++        assert_eq!(wheel_zoom(0.9, 0, (711, 426), map), 0.9);
++        assert_eq!(wheel_zoom(0.9, -7, (711, 426), map), 0.5);
++        assert_eq!(wheel_zoom(0.5, 1, (1280, 766), map), 0.6);
++        assert_eq!(wheel_zoom(0.6, 8, (1067, 638), map), 1.0);
++        assert_eq!(wheel_zoom(1.0, -7, (854, 383), (1024, 2048)), 0.9);
++        assert_eq!(wheel_zoom(1.0, -7, (640, 383), (2048, 512)), 0.8);
++        assert_eq!(player_zoom_limit(0.5, 1.0), 1.0);
++        PLAYER_ZOOM.set(Some(0.5));
++        assert_eq!(player_zoom_limit(0.5, 1.0), 0.5);
++        assert_eq!(player_zoom_limit(0.4, 1.0), 1.0);
++        assert_eq!(player_zoom_limit(0.5, 1.2), 1.2);
++        PLAYER_ZOOM.set(None);
++    }
++
+     #[test]
+     fn a_view_is_outlined_only_for_a_viewer_who_may_know_where_it_is() {
+         let visions = |show_entire_map, players| bw::ReplayVisions {
+diff --git a/game/src/bw_scr/init.rs b/game/src/bw_scr/init.rs
+index 4dac1b24..d8769547 100644
+--- a/game/src/bw_scr/init.rs
++++ b/game/src/bw_scr/init.rs
+@@ -511,6 +511,7 @@ impl BwScr {
+             .game_screen_height_bwpx()
+             .ok_or("game_screen_height_bwpx")?;
+         let game_screen_height_ratio = analysis.game_screen_height_ratio();
++        let clamp_zoom = analysis.clamp_zoom();
+         let zoom = analysis.zoom().ok_or("zoom")?;
+         let zoom_animation = (|| {
+             Some(first_person::ZoomAnimation {
+@@ -886,6 +887,7 @@ impl BwScr {
+             bottom_overpan,
+             cursor_scale_factor: Value::new(ctx, cursor_scale_factor),
+             game_screen_height_ratio: game_screen_height_ratio.map(move |x| Value::new(ctx, x)),
++            clamp_zoom,
+             replay_bfix: replay_bfix.map(move |x| Value::new(ctx, x)),
+             replay_gcfg: replay_gcfg.map(move |x| Value::new(ctx, x)),
+             anti_troll: anti_troll.map(move |x| Value::new(ctx, x)),
+@@ -1009,6 +1011,8 @@ impl BwScr {
+             lobby_game_init_command_seen: AtomicBool::new(false),
+             deferred_lobby_game_init: Mutex::new(None),
+             disable_hd: AtomicBool::new(false),
++            extended_zoom: AtomicBool::new(false),
++            zoom_wheel: AtomicI32::new(0),
+             shader_replaces: ShaderReplaces::new(),
+             renderer_state: Mutex::new(RendererState {
+                 shader_inputs: Vec::with_capacity(0x30),
 diff --git a/game/src/bw_scr/patching.rs b/game/src/bw_scr/patching.rs
-index 605e2fdd..efec10aa 100644
+index 605e2fdd..8f595c8b 100644
 --- a/game/src/bw_scr/patching.rs
 +++ b/game/src/bw_scr/patching.rs
-@@ -1019,7 +1019,11 @@ impl BwScr {
+@@ -661,6 +661,13 @@ impl BwScr {
+                 address,
+             );
+ 
++            if let Some(clamp) = self.clamp_zoom {
++                exe.hook_closure_address(
++                    ClampZoom,
++                    move |zoom, orig| super::first_person::player_zoom_limit(zoom, orig(zoom)),
++                    clamp.0 as usize - base,
++                );
++            }
+             let address = self.update_game_screen_size as usize - base;
+             exe.hook_closure_address(
+                 UpdateGameScreenSize,
+@@ -1019,7 +1026,11 @@ impl BwScr {
              let address = self.step_triggers.0 as usize - base;
              exe.hook_closure_address(
                  StepTriggers,
