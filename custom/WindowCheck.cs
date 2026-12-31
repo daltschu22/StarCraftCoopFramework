@@ -88,7 +88,7 @@ static class CustomWindowCheck {
                 invitation.Clear();
                 if (join.Enabled || window.AcceptButton != null) throw new Exception("Accepted an empty invitation");
                 Console.WriteLine("PASS join from the first screen without a local pack");
-                button("StarCraft campaigns").PerformClick();
+                button("Open story campaigns").PerformClick();
                 if (menu("Episode").Items.Count != 6) throw new Exception("Missing reference episodes");
                 if (button("Choose map ZIP…") == null || button("Installed maps…") == null ||
                     button("Open folder…") != null || menu("Starting difficulty").Text != "Regular" ||
@@ -198,8 +198,8 @@ static class CustomWindowCheck {
                     throw new Exception("Wrong co-op mod controls");
                 if (hasNetwork && sharing().Checked) throw new Exception("Sharing persisted across projects");
                 button("Home").PerformClick();
-                until("back to home", () => button("StarCraft campaigns") != null);
-                button("StarCraft campaigns").PerformClick();
+                until("back to home", () => button("Open story campaigns") != null);
+                button("Open story campaigns").PerformClick();
                 int count = 0;
                 for (int i = 0; i < 6; ++i) {
                     menu("Episode").SelectedIndex = i;

@@ -22,6 +22,6 @@ Keep the window open between missions. Both wins advance, both losses retry, and
 
 ## Play the reference campaign
 
-Choose **Home → StarCraft campaigns** to return to the [StarCraft and Brood War co-op campaign](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update). Select `CoopCampaign_v1.2.3.35.zip` or the installed map folder. The launcher retains the co-op fixes, difficulty choices and optional camera corrections for these maps. Thanks to R4Z0R84, TyrZ and Radio_Free_Zerg for their original conversion, and to TheHuntress and Smackstar for the balance work.
+Choose **Home → Open story campaigns** to return to the [StarCraft and Brood War co-op campaign](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update). Select `CoopCampaign_v1.2.3.35.zip` or the installed map folder. The launcher retains the co-op fixes, difficulty choices and optional camera corrections for these maps. Thanks to R4Z0R84, TyrZ and Radio_Free_Zerg for their original conversion, and to TheHuntress and Smackstar for the balance work.
 
 This unsigned Windows preview is for private games. Use files from authors you trust. Keep the launcher separate from Battle.net. Only the reference campaign has been exercised with the original campaign audit. Verify custom missions with an actual pair before relying on progression.

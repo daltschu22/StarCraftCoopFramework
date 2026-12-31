@@ -56,18 +56,15 @@ static partial class WindowAudit {
                     type.GetMethod("StartLauncher", flags).Invoke(view, null);
                     Func<string, Button> button = text => All(view).OfType<Button>().FirstOrDefault(b => b.Text == text);
                     Func<string, TextBox> box = name => All(view).OfType<TextBox>().First(b => b.AccessibleName == name);
-                    WaitFor(() => button("StarCraft campaigns") != null || button("Check files") != null, "home");
-                    var log = button("Open latest log");
-                    if (button("StarCraft campaigns") != null && button("Check files") == null) {
-                        if (button("Open file…") == null || button("Open folder…") == null ||
-                            button("Join private room").Enabled || button("Home").Visible)
-                            throw new Exception("Missing first-run actions");
-                        var menu = (ContextMenuStrip)type.GetField("logsMenu", flags).GetValue(view);
-                        if (!menu.Items.Cast<ToolStripItem>().Select(i => i.Text).SequenceEqual(new[] { "Game logs", "Open latest log" }))
-                            throw new Exception("Missing log commands");
-                        log = button("Logs  ▾");
-                        button("StarCraft campaigns").PerformClick();
-                    }
+                    WaitFor(() => button("Open story campaigns") != null, "home");
+                    if (button("Open file…") == null || button("Open folder…") == null ||
+                        button("Join private room").Enabled || button("Home").Visible)
+                        throw new Exception("Missing first-run actions");
+                    var menu = (ContextMenuStrip)type.GetField("logsMenu", flags).GetValue(view);
+                    if (!menu.Items.Cast<ToolStripItem>().Select(i => i.Text).SequenceEqual(new[] { "Game logs", "Open latest log" }))
+                        throw new Exception("Missing log commands");
+                    var log = button("Logs  ▾");
+                    button("Open story campaigns").PerformClick();
                     if (log == null || !log.Visible || !log.Enabled) throw new Exception("Missing home log button");
                     var logFile = (string)type.GetMethod("ConnectionLogPath", flags).Invoke(view, null);
                     if (!File.Exists(logFile) || !File.ReadAllText(logFile).Contains("setup opened"))
@@ -79,10 +76,26 @@ static partial class WindowAudit {
                         File.Exists(Path.Combine((string)foundGame.GetValue(view), "x86_64", "StarCraft.exe")) &&
                         (!adjacent || String.Equals((string)foundPack.GetValue(view), campaign, StringComparison.OrdinalIgnoreCase));
                     if (!discovered()) throw new Exception("First-run discovery failed");
-                    box("Campaign ZIP or folder").Text = "";
-                    box("StarCraft folder").Text = "";
-                    button("Find files").PerformClick();
+                    if (All(view).OfType<TextBox>().Any(b => b.AccessibleName == "StarCraft folder") ||
+                        button("Browse…") != null || button("Find StarCraft") != null)
+                        throw new Exception("Game location belongs in Game settings only");
+                    box("Campaign ZIP or folder").Clear();
+                    button("Game settings").PerformClick();
+                    box("StarCraft folder").Clear();
+                    button("Find StarCraft").PerformClick();
+                    if (String.IsNullOrEmpty((string)foundGame.GetValue(view)) || button("Browse…") == null)
+                        throw new Exception("Missing game location controls");
+                    button("Cancel").PerformClick();
+                    if (box("Campaign ZIP or folder").Text != "") throw new Exception("Settings changed the map selection");
+                    button("Find maps").PerformClick();
                     if (!discovered()) throw new Exception("Rediscovery failed");
+                    if (adjacent && !folder) {
+                        box("Campaign ZIP or folder").Clear();
+                        button("Home").PerformClick();
+                        type.GetMethod("SelectSource", flags).Invoke(view, new object[] { campaign });
+                        if (button("Choose map ZIP…") == null || !discovered())
+                            throw new Exception("The community ZIP should open story setup from Home");
+                    }
                     var menus = All(view).OfType<ComboBox>().ToArray();
                     var episodes = menus.Single(m => m.AccessibleName == "Episode");
                     var missions = menus.Single(m => m.AccessibleName == "Starting mission");
@@ -108,25 +121,24 @@ static partial class WindowAudit {
                     WaitFor(() => button("Check files") != null, "return");
                     box("Campaign ZIP or folder").Text = Directory.Exists(args[0]) ?
                         Path.Combine(args[0], "CoopCampaignbw") : args[0];
-                    box("StarCraft folder").Text = Path.Combine(args[1], "x86_64", "StarCraft.exe");
                     Func<string, CheckBox> option = text => All(view).OfType<CheckBox>().Single(x => x.Text == text);
-                    bool settings = button("Game settings") != null;
-                    string camera = settings ? "Move the camera to story scenes" : "Restore story camera moves";
-                    if (settings) button("Game settings").PerformClick();
+                    const string camera = "Move the camera to story scenes";
+                    button("Game settings").PerformClick();
+                    box("StarCraft folder").Text = Path.Combine(args[1], "x86_64", "StarCraft.exe");
                     if (!option(camera).Checked) throw new Exception("Missing story cameras");
                     option(camera).Checked = false;
                     option("Mute briefing and game audio").Checked = true;
-                    if (settings) button("Save settings").PerformClick();
+                    button("Save settings").PerformClick();
                     button("Check files").PerformClick();
                     WaitFor(() => All(view).OfType<Label>().Any(l => l.Text.Contains("78 maps verified")), "verified inputs");
                     if (!String.Equals((string)foundGame.GetValue(view), args[1], StringComparison.OrdinalIgnoreCase))
                         throw new Exception("Executable path was not converted to the installation folder");
                     if (!String.Equals((string)foundPack.GetValue(view), args[0], StringComparison.OrdinalIgnoreCase))
                         throw new Exception("Incorrect campaign folder or ZIP path");
-                    if (settings) button("Game settings").PerformClick();
+                    button("Game settings").PerformClick();
                     if (!option("Mute briefing and game audio").Checked || option(camera).Checked)
                         throw new Exception("Setup preferences were reset");
-                    if (settings) button("Cancel").PerformClick();
+                    button("Cancel").PerformClick();
                     if (args.Length == 3 && (args[2] == "--host" || args[2] == "--guest"))
                         PlayTogether(view, button, box, args[2] == "--host");
                     if (args.Length > 2 && args[2] == "--report") {

@@ -125,6 +125,14 @@ internal sealed partial class CampaignWindow {
     }
 
     void SelectSource(string file) {
+        // A player can also drop the community ZIP on Home. Its normal
+        // campaign check still verifies the entire archive before play.
+        if (startPage && !Custom &&
+            String.Equals(Path.GetFileName(file), LocalFiles.Pack, StringComparison.OrdinalIgnoreCase) && LocalFiles.PackFound(file)) {
+            archive = file;
+            StoryCampaigns();
+            return;
+        }
         AcceptButton = null;
         body.Enabled = false;
         Send(new { action = "select", file });
@@ -132,7 +140,7 @@ internal sealed partial class CampaignWindow {
 
     void OpenCustom() {
         using (var dialog = new OpenFileDialog {
-            Title = "Open a map, campaign.json, mod.json or pack ZIP",
+            Title = "Open a map, ZIP, mod.json or campaign.json",
             Filter = "Custom maps and packs|*.scm;*.scx;*.zip;*.json|StarCraft maps|*.scm;*.scx|Campaigns|*.zip;*.json",
             CheckFileExists = true, RestoreDirectory = true
         }) {
@@ -279,19 +287,18 @@ internal sealed partial class CampaignWindow {
             tips.SetToolTip(reload, "Check for edits to this project. Reloading clears script and native client permissions.");
             ActionButton(right, "Change map", 190, 233, 157, 40, false, StartOver);
         } else {
-            Caption(right, "StarCraft campaigns", 22, 18, 326, 45, 23, Title, true);
-            FileChoice(right, false, 77);
-            FindFiles(right, 76);
-            FileChoice(right, true, 157);
-            var link = ActionButton(right, "Get maps on ModDB  ↗", 162, 156, 185, 29, false, () => {
+            Caption(right, "STORY CAMPAIGNS", 24, 20, 324, 32, 15, Accent, true, true);
+            Caption(right, "Community map pack", 22, 52, 326, 41, 23, Title, true);
+            Caption(right, "Keep the ModDB download zipped or use maps you already installed.", 24, 94, 325, 54, 16, Dim);
+            var link = ActionButton(right, "Get maps on ModDB  ↗", 25, 149, 190, 30, false, () => {
                 try { Process.Start(new ProcessStartInfo(PackPage) { UseShellExecute = true }); }
                 catch { MessageBox.Show(this, "Open this page to download the maps.\r\n" + PackPage, "Map pack download"); }
             });
             link.Font = Face(14, true);
             link.ForeColor = Accent;
             link.BackColor = Surface;
-            link.TextAlign = ContentAlignment.MiddleRight;
-            Caption(right, "Use the original ZIP or installed maps.", 26, 271, 320, 30, 14, Dim);
+            link.TextAlign = ContentAlignment.MiddleLeft;
+            FileChoice(right, true, 191);
         }
         Box(right, 26, 311, 321, 1, Hairline);
         fileStatus = Caption(right, "", 25, 322, 323, 65, 15, Dim);
@@ -300,24 +307,11 @@ internal sealed partial class CampaignWindow {
         check.Enabled = !ClientPending;
     }
 
-    void FindFiles(Panel parent, int y) {
-        var find = ActionButton(parent, "Find files", 246, y, 101, 27, false, () => {
-            install = LocalFiles.Game(install);
-            archive = LocalFiles.Archive(archive, install);
-            Home();
-        });
-        find.Font = Face(14, true);
-        find.ForeColor = Accent;
-        find.BackColor = Surface;
-        find.TextAlign = ContentAlignment.MiddleRight;
-        tips.SetToolTip(find, "Look for StarCraft and the campaign maps installed on this PC.");
-    }
-
     void FileHint(string notice = "") {
         if (fileStatus == null || fileStatus.IsDisposed) return;
         string hint = notice;
         if (hint == "") {
-            if (String.IsNullOrWhiteSpace(install)) hint = "Choose your StarCraft folder in Game settings.";
+            if (!LocalFiles.GameFound(install)) hint = "Choose your StarCraft folder in Game settings.";
             else if (BundledLua) hint = ClientPending ? "Review the script request to continue." :
                 "Scripts allowed for this pack. Revoke access in Mod details.";
             else if (ClientPending) hint = "This pack can’t run with the included clients.";
@@ -326,10 +320,10 @@ internal sealed partial class CampaignWindow {
             else if (Custom) hint = Str(context, "warning") != "" ? Str(context, "warning") :
                 Solo ? "Check the files or start your solo game." :
                 "If your friend already has this pack, compare the pack codes.";
-            else if (LocalFiles.PackFound(archive)) hint = "Map ZIP found. Click Check files to verify StarCraft and all 78 maps.";
-            else if (LocalFiles.MapFolder(archive) != "") hint = "Installed maps found. Click Check files to verify all 78 maps.";
-            else if (String.IsNullOrWhiteSpace(archive)) hint = "Get the maps from ModDB, then select the download with Choose map ZIP.";
-            else hint = "Check files to verify the selected game and campaign maps.";
+            else if (LocalFiles.PackFound(archive)) hint = "Map ZIP found. Check files to verify StarCraft and all 78 missions.";
+            else if (LocalFiles.MapFolder(archive) != "") hint = "Installed maps found. Check files to verify StarCraft and all 78 missions.";
+            else if (String.IsNullOrWhiteSpace(archive)) hint = "Choose the downloaded ZIP or select your installed map folders.";
+            else hint = "Check files to verify StarCraft and the selected maps.";
         }
         fileStatus.Text = hint;
         fileStatus.ForeColor = notice == "" ? Dim : Accent;
@@ -344,8 +338,9 @@ internal sealed partial class CampaignWindow {
         Caption(card, "Game settings", 33, 20, 835, 48, 27, Title, true);
         var folder = Box(card, 10, 83, 370, 77, Surface);
         FileChoice(folder, false, 0);
-        var hint = Caption(card, "Choose the StarCraft installation containing the x86_64 folder.", 395, 86, 477, 66, 16, Dim);
-        var locate = ActionButton(folder, "Find files", 241, 0, 106, 26, false, () => {
+        var hint = Caption(card, LocalFiles.GameFound(install) ? "Choose the StarCraft installation containing the x86_64 folder." :
+            "StarCraft wasn’t found. Use Find StarCraft or browse to its installation folder.", 395, 86, 477, 66, 16, Dim);
+        var locate = ActionButton(folder, "Find StarCraft", 226, 0, 121, 26, false, () => {
             string found = LocalFiles.Game("");
             if (found != "") folder.Controls.OfType<TextBox>().Single().Text = found;
             hint.Text = found != "" ? "Found StarCraft on this PC." : "Couldn’t find StarCraft. Choose its folder with Browse.";
@@ -384,7 +379,7 @@ internal sealed partial class CampaignWindow {
 
     void FileChoice(Panel parent, bool pack, int y) {
         string label = pack ? "Campaign ZIP or folder" : "StarCraft folder";
-        Caption(parent, pack ? "Campaign maps" : label, 26, y, pack ? 136 : 215, 27, 15, Title, true);
+        Caption(parent, label, 24, y, 210, 27, 15, Title, true);
         string value = pack ? archive : install;
         bool displaying = false;
         var path = Place(parent, new TextBox {
@@ -413,11 +408,29 @@ internal sealed partial class CampaignWindow {
             FileHint();
         };
         preview();
+        if (pack) {
+            var find = ActionButton(parent, "Find maps", 246, y, 101, 27, false, () => {
+                var found = LocalFiles.Archive(archive, install);
+                if (found == "") {
+                    fileStatus.Text = "No maps found. Choose a map ZIP or select your installed maps.";
+                    fileStatus.ForeColor = Dim;
+                    tips.SetToolTip(fileStatus, fileStatus.Text);
+                    return;
+                }
+                path.Text = found;
+                preview();
+            });
+            find.Font = Face(14, true);
+            find.ForeColor = Accent;
+            find.BackColor = Surface;
+            find.TextAlign = ContentAlignment.MiddleRight;
+            tips.SetToolTip(find, "Look beside the launcher and in your StarCraft Maps folders.");
+        }
         var browse = ActionButton(parent, pack ? "Choose map ZIP…" : "Browse…", pack ? 26 : 256,
             pack ? y + 68 : y + 28, pack ? 156 : 91, pack ? 37 : 33, false, () => {
             if (pack) {
                 using (var dialog = new OpenFileDialog {
-                    Title = "Choose the original CoopCampaign_v1.2.3.35.zip",
+                    Title = "Choose the original " + LocalFiles.Pack,
                     Filter = "ZIP archive (*.zip)|*.zip", CheckFileExists = true, RestoreDirectory = true
                 }) {
                     if (File.Exists(archive)) dialog.InitialDirectory = Path.GetDirectoryName(archive);
@@ -625,6 +638,10 @@ internal sealed partial class CampaignWindow {
     }
 
     void Request(string op, string invite) {
+        if (String.IsNullOrWhiteSpace(install)) {
+            Settings();
+            return;
+        }
         var area = Screen.FromControl(this).WorkingArea;
         install = LocalFiles.Normalize(install);
         var existing = LocalFiles.MapFolder(archive);

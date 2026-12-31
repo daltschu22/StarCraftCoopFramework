@@ -332,8 +332,8 @@ jobs:
 
           1. Install StarCraft through Battle.net on both 64-bit Windows PCs. Close the game and connect to the same private LAN or VPN.
           2. Open the same maps on both PCs or have the host offer a custom pack through the room.
-             - **Open file…** or **Open folder…**. To share a missing pack, check **Offer this pack to my guest if missing**.
-             - **StarCraft campaigns** → **Choose map ZIP…**. Select [the ModDB pack](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update) without extracting it. One pack covers both difficulties.
+             - Use **Open file…** for a map or ZIP and **Open folder…** for an unpacked mod or campaign. To share a missing pack, check **Offer this pack to my guest if missing**.
+             - **Open story campaigns** → **Choose map ZIP…**. Select [the ModDB pack](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update) without extracting it. One pack covers both difficulties.
           3. The host chooses a mission, difficulty and network, then clicks **Open private room**. Use **Copy invitation** and share it privately.
           4. Your friend pastes the code under **Join a friend** and clicks **Join private room**. If offered a pack, confirm its name, size and code before **Download and join**. After the connection check and briefing, both players click **Ready to play**.
 

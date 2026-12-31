@@ -1,6 +1,6 @@
 # StarCraft Mod Framework for Windows
 
-These steps apply to the launcher with **Play a map or mod** on its home screen. If you have v0.3.0, follow [its guide](https://github.com/daltschu22/StarCraftModFramework/blob/v0.3.0/PLAY.md) and share the map files yourself.
+On **Home**, use **Custom maps & mods** for your own games or **Open story campaigns** for the two-player StarCraft and Brood War missions. If you have v0.3.0, follow [its guide](https://github.com/daltschu22/StarCraftModFramework/blob/v0.3.0/PLAY.md) and share the map files yourself.
 
 ## Start on both PCs
 
@@ -18,7 +18,7 @@ The launcher is unsigned. The release’s `Checksums.txt` can confirm that a fil
 
 ### Mods and solo scenarios
 
-On the home screen choose **Open file…** for a trusted mod ZIP, `mod.json` or a single map. **Open folder…** also accepts a project containing `mod.json`. Select the outer mod to include its assets and gameplay rules. Opening the inner map or `campaign.json` directly skips them.
+Under **Custom maps & mods**, choose **Open file…** for a single map, a trusted ZIP or `mod.json`. Leave ZIPs compressed. For an unpacked mod, choose **Open folder…** and select the whole project. Opening just the inner map or `campaign.json` skips the mod’s assets and gameplay rules.
 
 If your friend has a data project with `campaign/` and `assets/` side by side, ask for just those folders and the optional `assets.json` checksum list. Both players select their parent with **Open folder…**.
 
@@ -33,11 +33,11 @@ Open **Mod details** to review the version, game build, number of assets, change
 - **One human** — Choose **Play solo**. You need only one PC and a supported StarCraft installation. Finish the game or use **End solo game**. No room or co-op checkpoint is required.
 - **Two humans** — Compare pack and CO-OP codes with your friend and follow the host and guest instructions below. Changes to a mod create a separate save. Reopen the earlier version to resume its campaign.
 
-Audio preferences are separate for each mod. Switch back with **Home → StarCraft campaigns**, or reopen your earlier custom campaign. Private game logs remain available after you leave. A mod cannot add an executable plugin or replace the launcher.
+Audio preferences are separate for each mod. Switch back with **Home → Open story campaigns**, or reopen your earlier custom campaign. Private game logs remain available after you leave. A mod cannot add an executable plugin or replace the launcher.
 
 ### Custom map or campaign
 
-Open the same files on both PCs or [download a pack from the host](#download-a-pack-from-the-host). You can also drop a file or folder on **Play a map or mod**.
+Open the same files on both PCs or [download a pack from the host](#download-a-pack-from-the-host). You can also drop a file or folder on **Custom maps & mods**.
 
 - **One file** — Choose **Open file…** for a trusted `.scm`, `.scx` or custom campaign ZIP.
 - **A campaign folder** — Copy the whole folder, including any `campaign.json` and subfolders. Choose **Open folder…** and select that folder. You can also use **Open file…** to select `campaign.json` inside it.
@@ -61,14 +61,14 @@ The pack includes all its missions, rules and declared assets, which can include
 
 For these six campaigns, both players need [StarCraft Cooperative Campaign v1.2.3 (Bug Fix Update) from ModDB](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update). **Do not extract** `CoopCampaign_v1.2.3.35.zip`. The launcher applies the mission fixes and offers Regular and Easy from this one pack. You can skip the separate difficulty add-ons.
 
-1. Select **StarCraft campaigns** on the home screen. If a mod is open, click **Home** first.
-2. Click **Choose map ZIP…** and select the downloaded file. You can also put the ZIP beside the EXE and click **Find files**.
+1. Choose **Open story campaigns** under **StarCraft & Brood War campaigns**. If a mod is open, click **Home** first.
+2. Click **Choose map ZIP…** and select the downloaded file. If the ZIP is beside the launcher, click **Find maps**. You can also drop the original `CoopCampaign_v1.2.3.35.zip` on **Custom maps & mods** to go straight to story setup.
 3. Click **Check files**. Once both PCs show **StarCraft and all 78 maps verified**, one player can [host](#host) and the other can [join](#guest).
 
 ## Other setup options
 
-- **StarCraft wasn't found.** Click **Game settings → Browse…** and select the StarCraft folder that contains `x86_64`. A common location is `C:\Program Files (x86)\StarCraft`.
-- **The maps are already installed.** Choose **Home → StarCraft campaigns** if a custom campaign is open. Click **Installed maps…** and select the parent folder containing both `CoopCampaign` and `CoopCampaignbw`. You can skip the map ZIP if the files match.
+- **StarCraft wasn't found.** Open **Game settings** and click **Find StarCraft** or **Browse…** to select the StarCraft folder containing `x86_64`. Click **Save settings**. This location applies to every map, mod and campaign.
+- **The maps are already installed.** Choose **Home → Open story campaigns** if a custom campaign is open. Click **Installed maps…** and select the parent folder containing both `CoopCampaign` and `CoopCampaignbw`. You can skip the map ZIP if the files match.
 - **You downloaded the launcher ZIP.** Use **Extract All** on `StarCraftCoopLauncher.zip` from [GitHub Releases](https://github.com/daltschu22/StarCraftModFramework/releases/latest). Keep the extracted files together. Open `Campaign Co-op.exe` in the extracted folder.
 
 After changing a path, choose **Check files** again.
