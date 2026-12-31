@@ -289,6 +289,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -337,38 +338,23 @@ jobs:
           base="https://github.com/$GITHUB_REPOSITORY"
           download="$base/releases/download/$TAG"
           if [[ "$MODE" == "publish" ]]; then
-            CHANGES="[Changes in pull request #$PR]($base/pull/$PR)"
+            CHANGES=$(python3 ../.github/scripts/release.py changes)
+          elif [[ -z "${CHANGES//[[:space:]]/}" ]]; then
+            subject=$(git log -1 --format=%s "$GITHUB_SHA")
+            CHANGES="- $subject ([commit]($base/commit/$GITHUB_SHA))"
           fi
-          if [[ -z "$CHANGES" ]]; then CHANGES="[View the changes in this build]($base/commits/$TAG)."; fi
           notes=$(cat <<EOF
-          **Both players should [download $launcher_exe]($download/$launcher_exe).** Close the old launcher and run the new EXE on both PCs. Keep your map files and use the same Windows accounts to resume your saves.
-
-          **APP** \`$APP\` · **CO-OP** \`$COOP\` (StarCraft campaigns)
-
-          Check the bottom right of the launcher. **APP** identifies this release. Both players need matching **CO-OP** codes. Custom maps have their own CO-OP code.
-
           ### What changed
 
           $CHANGES
 
-          ### Play a mod
+          ### Downloads
 
-          From **Home**, use **Open folder…** on the parent of \`campaign/\` and \`assets/\`. Include \`assets.json\` if present. You can also open \`mod.json\`, a kit ZIP or a single map. A Lua pack built with the matching Map Kit uses the included client. Choose **Allow scripts** only for a mod you trust. [Mod guide]($base/blob/$TAG/custom/MODS.md) · [Agent checklist]($base/blob/$TAG/custom/AGENTS.md#share-an-existing-mod-folder)
+          [Windows launcher (EXE)]($download/$launcher_exe) · [Launcher ZIP]($download/$launcher_zip) · [Map Kit for authors]($download/$kit_zip) · [SHA-256 checksums]($download/$checksums)
 
-          ### Play together
+          **APP** \`$APP\` · **CO-OP** \`$COOP\` (StarCraft campaigns)
 
-          1. Install StarCraft through Battle.net on both 64-bit Windows PCs. Close the game and connect to the same private LAN or VPN.
-          2. Open the same maps on both PCs or have the host offer a custom pack through the room.
-             - Use **Open file…** for a map or ZIP and **Open folder…** for an unpacked mod or campaign. To share a missing pack, check **Offer this pack to my guest if missing**.
-             - **Open story campaigns** → **Choose map ZIP…**. Select [the ModDB pack](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update) without extracting it. One pack covers both difficulties.
-          3. The host chooses a mission, difficulty and network, then clicks **Open private room**. Use **Copy invitation** and share it privately.
-          4. Your friend pastes the code under **Join a friend** and clicks **Join private room**. If offered a pack, confirm its name, size and code before **Download and join**. After the connection check and briefing, both players click **Ready to play**.
-
-          ### Optional downloads
-
-          - **$launcher_zip** contains the same launcher in a folder. Players only need one launcher download.
-          - [$kit_zip]($download/$kit_zip) is for authors. Start with the [two-mission example]($base/blob/$TAG/custom/AGENTS.md#build-a-custom-campaign).
-          - **$checksums** lists the SHA-256 checksums for all three downloads.
+          Both players need matching **CO-OP** codes. Custom maps have their own code.
 
           The launcher is unsigned. If Windows flags a download, leave it blocked. [Setup and troubleshooting]($base/blob/$TAG/PLAY.md#if-a-download-is-blocked)
           EOF
