@@ -26,7 +26,7 @@ export function sections(data, visit) {
   return { parts, triggers, briefing }
 }
 
-function readText(parts) {
+export function readText(parts) {
   const wide = parts.has('STRx')
   const bytes = parts.get(wide ? 'STRx' : 'STR ')
   const size = wide ? 4 : 2

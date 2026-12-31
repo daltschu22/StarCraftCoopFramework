@@ -121,9 +121,16 @@ pub(super) fn load<B: AsRef<[u8]>>(
 fn lookup(value: Value, sizes: &Sizes) -> Result<(String, [u32; 2])> {
     if let Value::String(s) = value
         && s.as_bytes().len() <= 80
-        && let Some((name, size)) = sizes.get_key_value(&*s.to_str()?)
     {
-        return Ok((name.clone(), *size));
+        let key = s.to_str()?;
+        if let Some((name, size)) = sizes.get_key_value(&*key) {
+            return Ok((name.clone(), *size));
+        }
+        if image_name(&key) {
+            return Err(Error::runtime(format!(
+                "Expected a declared PNG name from scmod/ui/. Missing assets/{IMAGE_PREFIX}{key}"
+            )));
+        }
     }
     Err(Error::runtime(
         "Expected a declared PNG name from scmod/ui/",

@@ -1,11 +1,11 @@
 # Fetch only the pinned build tools, portable Node and attribution sources.
-param([switch]$MapKitOnly, [switch]$WithCargoAbout, [switch]$NoticeToolOnly)
+param([switch]$MapKitOnly, [switch]$WithCargoAbout, [switch]$NoticeToolOnly, [switch]$NodeOnly)
 $ErrorActionPreference = 'Stop'
 $workspace = Split-Path -Parent $PSScriptRoot
 $local = (New-Item -ItemType Directory -Path "$workspace\local" -Force).FullName
 . "$PSScriptRoot\download.ps1"
 
-if (!$MapKitOnly -or $WithCargoAbout) {
+if (!$NodeOnly -and (!$MapKitOnly -or $WithCargoAbout)) {
     $about = (New-Item -ItemType Directory -Path "$local\about" -Force).FullName
     $tool = 'cargo-about-0.9.3-x86_64-pc-windows-msvc'
     $source = Get-CoopDownload $local "https://github.com/EmbarkStudios/cargo-about/releases/download/0.9.3/$tool.tar.gz" "about\$tool.tar.gz" '9e2942533ef1c592c4a70bdb384cae1550a3f5fc9ae40379b6662e3d2f16fe02'
@@ -19,6 +19,7 @@ tar.exe -xf $nodeZip -C $local node-v24.24.0-win-x64/node.exe node-v24.24.0-win-
 if ($LASTEXITCODE -or (Get-AuthenticodeSignature -LiteralPath "$local\node-v24.24.0-win-x64\node.exe").Status -ne 'Valid') {
     throw 'Portable Node verification failed'
 }
+if ($NodeOnly) { return }
 
 $storm = Get-CoopDownload $local 'https://codeload.github.com/ladislav-zezula/StormLib/zip/refs/tags/v9.40' 'StormLib-v9.40.zip' 'd8422b3dcb4a73b90764d3f3e810e99407d21b9445935b11635c52a87bdc8608'
 $bzip = Get-CoopDownload $local 'https://sourceware.org/pub/bzip2/bzip2-1.0.5.tar.gz' 'bzip2-1.0.5.tar.gz' 'f7bf5368309d76e5daf3a89d4d1bea688dac7780742e7a0ae1af19be9316fe22'

@@ -28,7 +28,7 @@ $base = & $tool triggers $project --mission C01 --record 1 | ConvertFrom-Json
 if (!$base.ok) { throw 'Could not read the diagnostic mission.' }
 $placements = @(@{slot=6; type=37; x=352; y=448})
 if ($ReactionOnly -and $HitsOnly) { throw 'Select only one focused encounter.' }
-$modes = if ($ReactionOnly) { 'reaction' } elseif ($HitsOnly) { 'hits' } else { 'control','stun','reaction','hits' }
+$modes = if ($ReactionOnly) { 'reaction' } elseif ($HitsOnly) { 'hits','hud' } else { 'control','stun','reaction','hits','hud' }
 $results = foreach ($mode in $modes) {
     if ((Get-Process -Name StarCraft -ErrorAction SilentlyContinue) -or
         (Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object CommandLine -Match 'desktop-audit|ui-audit|audit.mjs|sweep.mjs')) {
@@ -36,12 +36,15 @@ $results = foreach ($mode in $modes) {
     }
     $path = Join-Path $folder.FullName "$mode.lua"
     $units = $placements
-    if ($mode -eq 'hits') {
+    if ($mode -in 'hits','hud') {
         $units += @(@{slot=2; type=1; x=256; y=496}, @{slot=6; type=37; x=864; y=448})
     }
     @{ sourceSha256=$base.sourceSha256; units=$units } |
         ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $recipe -Encoding utf8NoBOM
-    if ($mode -in 'reaction','hits') {
+    if ($mode -eq 'hud') {
+        # Repeat the same starting placements without reading or changing combat.
+        [IO.File]::WriteAllText($path, "return function(frame, game, ui) ui.text(20,20,16,0xffffffff,'Encounter') end")
+    } elseif ($mode -in 'reaction','hits') {
         $name = if ($mode -eq 'hits') { 'impact' } else { 'stagger' }
         $example = Get-Content -LiteralPath "$coopRoot\custom\scripting\examples\$name.lua" -Raw -Encoding utf8
         $test = Get-Content -LiteralPath "$coopRoot\custom\scripting\tests\$mode.lua" -Raw -Encoding utf8
@@ -62,11 +65,17 @@ $results = foreach ($mode in $modes) {
     }
     $states = foreach ($side in $run.players) {
         if ($side.lastSynced -ne 240 -or $side.lastState.frame -ne 240 -or !$side.snapshotConfirmed -or
+            !$side.script.ready -or $side.script.stopped -or
             $side.assets.requested -notcontains 'scmod/script.json') { throw 'Missing synchronized state or script receipt.' }
+        if ($mode -eq 'hud' -and !$side.script.painted) { throw 'Missing HUD draw on a player.' }
         $side.lastState | ConvertTo-Json -Depth 8 -Compress
     }
     if ($states[0] -cne $states[1]) { throw 'Differing unit observations.' }
     $state = $run.players[0].lastState
+    if ($mode -eq 'hud') {
+        Write-Host 'PASS both players drew the HUD and stayed in sync through combat.'
+        continue
+    }
     if ($mode -eq 'hits') {
         $first, $shot = $state.minerals
         $shield, $encoded = $state.gas

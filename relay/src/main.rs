@@ -21,7 +21,8 @@ use std::io::{IsTerminal, Write};
 use std::net::{Ipv4Addr, SocketAddrV4};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tokio::io::AsyncReadExt;
+use tokio::io::{AsyncRead, AsyncReadExt};
+use tokio::task::JoinHandle;
 
 fn private(ip: Ipv4Addr) -> bool {
     let overlay = u32::from(ip) >> 22 == u32::from(Ipv4Addr::new(100, 64, 0, 0)) >> 22;
@@ -54,6 +55,20 @@ async fn check_connection() -> Result<(), ()> {
     quic::verify_datagram_budget(&connection).map_err(|_| ())?;
     connection.close(0u32.into(), b"preflight");
     Ok(())
+}
+
+// The desktop monitors the process. A finished server, including a panicked
+// task, must be visible to it even while the parent pipe is still open.
+async fn wait_for_parent(mut input: impl AsyncRead + Unpin, mut relay: JoinHandle<()>) -> bool {
+    let mut signal = [0_u8; 1];
+    tokio::select! {
+        _ = &mut relay => false,
+        _ = input.read(&mut signal) => {
+            relay.abort();
+            let _ = relay.await;
+            true
+        }
+    }
 }
 
 // Only the parent process receives this one-shot setup over its private pipe.
@@ -170,8 +185,35 @@ async fn main() {
     });
     println!("{}", serde_json::to_string(&pair).unwrap());
     std::io::stdout().flush().unwrap();
-    // Closing the parent's stdin pipe ends the match and releases the UDP socket.
-    let mut signal = [0_u8; 1];
-    let _ = tokio::io::stdin().read(&mut signal).await;
-    relay.abort();
+    if !wait_for_parent(tokio::io::stdin(), relay).await {
+        // A pending Tokio stdin read can otherwise block runtime shutdown.
+        std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn server_exit_or_panic_ends_the_wait_with_the_parent_still_connected() {
+        for panic in [false, true] {
+            let (_parent, input) = tokio::io::duplex(1);
+            let task = tokio::spawn(async move {
+                assert!(!panic, "simulated relay failure");
+            });
+            let closed = tokio::time::timeout(Duration::from_secs(2), wait_for_parent(input, task))
+                .await
+                .unwrap();
+            assert!(!closed);
+        }
+    }
+
+    #[tokio::test]
+    async fn closing_the_parent_pipe_stops_the_server_normally() {
+        let task = tokio::spawn(std::future::pending());
+        let handle = task.abort_handle();
+        assert!(wait_for_parent(tokio::io::empty(), task).await);
+        assert!(handle.is_finished());
+    }
 }

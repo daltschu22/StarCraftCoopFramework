@@ -170,6 +170,16 @@ const mod = join(work, 'Project')
 const co = run(true, 'init', out, mod)
 assert.equal(co.mod.entry, 'campaign.json')
 assert.equal(co.mod.mode, 'coop')
+const balance = join(work, 'Balance')
+mkdirSync(balance)
+for (const name of ['Signal.scx', 'Training.scx']) copyFileSync(file(name), join(balance, name))
+writeFileSync(join(balance, 'campaign.json'), JSON.stringify({ format: 1, title: 'Balance',
+  missions: [{ file: 'Signal.scx', easy: 'Training.scx' }] }))
+writeFileSync(join(balance, 'mod.json'), JSON.stringify({ ...co.mod, rules: { units: [{ id: 0, hitPoints: 70 }] } }))
+const changes = run(true, 'check', balance).missions[0].variants
+assert.equal(changes.length, 2)
+assert.notEqual(changes[0].stagedSha256, changes[1].stagedSha256)
+for (const v of changes) assert.notEqual(v.sha256, v.stagedSha256)
 const scenario = { ...co.mod, rules: { resourceBonus: { gas: 50 } } }
 const description = join(mod, 'mod.json')
 const modZip = join(work, 'scenario.zip')
@@ -177,6 +187,15 @@ writeFileSync(description, JSON.stringify(scenario))
 const modded = run(true, 'pack', mod, modZip)
 assert.notEqual(modded.campaignSha256, co.campaignSha256)
 assert.equal(run(true, 'verify', modZip).campaignSha256, modded.campaignSha256)
+const stagedMaps = modded.missions[0].variants
+assert.equal(new Set(stagedMaps.map(v => v.stagedSha256)).size, 2)
+for (const variant of stagedMaps) {
+  const staged = run(true, 'triggers', modZip, '--difficulty', variant.difficulty)
+  assert.equal(staged.stagedSha256, variant.stagedSha256)
+  assert.equal(staged.sourceSha256, variant.sha256)
+  assert.deepEqual(staged.triggers.at(-1).conditionNames, ['Always'])
+  assert.deepEqual(staged.triggers.at(-1).actionNames, ['Set Resources'])
+}
 const assets = join(mod, 'assets', 'rez')
 const data = join(assets, 'badnames.json')
 mkdirSync(assets, { recursive: true })

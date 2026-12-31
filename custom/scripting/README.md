@@ -91,7 +91,7 @@ The versioned document contains `api` (1), `source` (the UTF-8 Lua text) and an 
 
 ### Measure the instruction budget
 
-Read `instructions` in the JSON from `scmod-script.exe check` or `script.instructions` from `coop-pack.exe script`. The report separates the initial `load` from `peak`, the highest count in a successful frame, and `peakFrame`, the first frame to reach it. The existing hook samples in blocks of 500 instructions. A short callback can show zero. Leave headroom below the 50,000 limit for busy frames. A failed frame reports the cause separately and stops the script.
+Read `instructions` in the JSON from `scmod-script.exe check` or `script.instructions` from `coop-pack.exe script`. The report separates the initial `load` from `peak`, the highest count in a callback, and `peakFrame`, the first frame to reach it. The hook samples in blocks of 500 instructions. A short callback can show zero. Leave headroom below the 50,000 limit for busy frames. A failed callback contributes to the peak and the error includes its frame and Lua line when available.
 
 Use `--units` to exercise the busiest encounter, including hits and actions. An empty fixture can skip most of the work. Compare with `script.instructions` in each player's asset report after a private playtest. These counts measure Lua instructions. Native calls, rendering time and memory have separate costs. The script cannot read these measurements.
 
@@ -101,6 +101,9 @@ Pass `--config` to `coop-pack script` and `scmod-script check`. Keep the config 
 
 | Requirement | Calls and behavior |
 | --- | --- |
+| `switches` | `game.switch(1..256)` reads a trigger switch. `game.set_switch(id, boolean)` stages a change visible immediately to Lua. The last write wins and commits only after a successful tick. Reserve these switches in your map. |
+| `locations` | `game.location(1..255)` returns a fresh copy of `left`, `top`, `right`, `bottom` in map pixels and `flags`. Bounds keep their editor order, including inverted locations. Unused rows default to zero. |
+| `nearby` | `game.nearby(x,y,radius[,slot[,type]])` lists active unit IDs in ascending order, including centers exactly on the radius. Coordinates are integers from 0 to 8192 and radius is 0 to 16384 pixels. Pass `nil` for any slot. Shares the 32 scans per tick with `game.units`. Pending removals are excluded. |
 | `diagnostics` | `game.log(text)` stages a single-line author note, up to 512 characters. Excess calls return false after 8 notes per frame or 2,000 per mission. Local logs may contain authored text. |
 | `soft-edits` | The four health, shield, stun and cooldown edits return true when staged, false for inactive or invincible units and unsupported unit kinds. Wrong types and ranges still stop the script. |
 | `stun-control` | Replace or clear the native Maelstrom timer with `game.set_stun`. Requires the v0.4.1 client or later. |
@@ -270,7 +273,11 @@ end
 | `raw_hp256` | HP loss offered to the engine after shields and armor, before script rules. Can exceed remaining HP. |
 | `fatal` | The target died during the impact. A later impact in the same frame could also have removed the target before the callback. |
 
-This feed covers damage passing through the engine's weapon resolver. A scaled or protected hit can have positive raw damage and zero final loss. Misses, direct script health edits and map-trigger deletions produce no impact. Other damage paths can change HP without producing a hit. Each frame keeps the first 512 impacts in resolution order. `game.hits_dropped()` counts the remaining impacts for this frame. Overflow leaves combat, damage rules and the script running. Weapon filters apply to the retained list. Scripts still have 32 queries and 1,024 copied records per frame. Exceeding either query budget stops the script. Use unit state to reconcile gameplay that needs every casualty.
+This feed covers damage passing through the engine's weapon resolver. A scaled or protected hit can have positive raw damage and zero final loss. Misses, direct script health edits and map-trigger deletions produce no impact. Other damage paths can change HP without producing a hit.
+
+Each tick retains the first 512 impacts in resolution order. A HUD or other script that skips the list continues through overflow. By default, reading an overflowing list with `game.hits()` or `game.hits(weapon)` stops the script before it can see partial results. A weapon filter applies after the global limit.
+
+For large battles, call `game.hits_dropped()` **before** reading hits on each tick. It returns the number omitted and opts that tick into reading the retained prefix. If the count is positive, use unit state to reconcile gameplay that needs every casualty. Each tick still permits 32 queries and 1,024 copied records. Exceeding either budget stops the script.
 
 ```powershell
 .\scmod-script.exe check .\examples\impact.lua 40 --units .\examples\impacts.json
@@ -433,6 +440,16 @@ Use the same options with `coop-pack script` in the Map Kit. For a live campaign
 
 Use `--graphics classic` or `--graphics hd` on a Map Kit `playtest` with the matching launcher. These overrides apply only to the local test. They do not edit the pack or saved preferences. The report lists the pack preference in `hdRequested` and the override in `testGraphics`. Check `players[].script.graphics` for the actual mode when the script draws at or after frame 96. A missing observation or unsupported HD installation cannot confirm the mode. Developers can also run the [pose exercise](../../windows/check-script-systems.ps1) from the source checkout.
 
+### Rehearse a relay encounter
+
+The [relay script](examples/relay.lua) combines a weapon reaction, timed stun, portrait and one supply button per commander. Reserve the guard's stun timer for this script. Use the matching Map Kit to rebuild packs when the included Lua client changes.
+
+```powershell
+.\scmod-script.exe check .\examples\relay.lua 48 --config .\examples\relay.json --units .\examples\relay-field.json --images .\examples\ui
+```
+
+The [fixture](examples/relay-field.json) provides initially set `switches` and an ordered `locations` array starting at location 1. The checker carries Lua switch writes between ticks. It does not run map triggers. Without a fixture override, `coop-pack script` reads the selected mission's staged location table. The live client reads the current bounds each frame, including changes made by triggers.
+
 ## Test a solo script
 
 Run [the solo playtest](../MODS.md#test-a-solo-scenario) with the reviewed client and a project that specifies one human. Inspect `outcome` on completion. A script that fails during a live game can report `players[0].script.stoppedAt` even when the launcher stops the game. Rehearse through that frame with matching fixture data. For the [solo regression test](../../windows/check-script-solo.ps1), use the current Script Kit with a newly built client. The test covers a P3 victory with a script, a plain defeat, early cancellation and a deliberate script error at frame 96.
@@ -460,7 +477,9 @@ $kit = $player.kit
 .\windows\check-script-units.ps1 -Kit $kit -Client $client -TrustSha256 $hash -Install 'C:\Program Files (x86)\StarCraft'
 ```
 
-The [encounter script](tests/encounter.lua) runs on a disposable map with a P6 Zergling near a P1 Marine. It changes the Marine's HP twice, delays its attacks, changes a P2 Zealot's shields and checks the values on later frames. The test repeats the encounter with a 12-tick stun. A [third run](tests/reaction.lua) uses `stagger.lua` to respond to actual HP loss during combat. Add `-ReactionOnly` to repeat just that run. The [fourth run](tests/hits.lua) checks the weapon-specific example. Use `-HitsOnly` to repeat it. The scripts record their observations in the fixture's unused resource counters for both roles to compare. Keep these diagnostics out of playable projects.
+The [encounter script](tests/encounter.lua) runs on a disposable map with a P6 Zergling near a P1 Marine. It changes the Marine's HP twice, delays its attacks, changes a P2 Zealot's shields and checks the values on later frames. The test repeats the encounter with a 12-tick stun. A [third run](tests/reaction.lua) uses `stagger.lua` to respond to actual HP loss during combat. Add `-ReactionOnly` to repeat just that run. The [fourth run](tests/hits.lua) checks the weapon-specific example. These scripts record their observations in the fixture's unused resource counters for both roles to compare.
+
+The fifth run uses the same starting units as the fourth and checks that both players draw a HUD during combat. Use `-HitsOnly` to repeat these last two runs. The [runtime tests](tests/events.rs) supply exactly 512 and 513 impacts in a tick. The live encounter checks ordinary combat. Keep these diagnostics out of playable projects.
 
 On the local pair, both clients reported the following observations at frame 240 and agreed to retry at frame 312. Each new game has its own seed. Compare the two players within one game and expect the timing to vary across runs. The scripted stun uses a game status timer. It leaves sprite animations to the game.
 

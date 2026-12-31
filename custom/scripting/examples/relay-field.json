@@ -1,0 +1,14 @@
+{
+  "locations": [{"left":192, "top":352, "right":448, "bottom":544}],
+  "switches": [256],
+  "units": [
+    {"slot":1, "kind":0, "x":256, "y":448, "hp":40, "max_hp":40},
+    {"slot":2, "kind":65, "x":768, "y":448, "hp":100, "max_hp":100},
+    {"slot":6, "kind":37, "x":352, "y":448, "hp":35, "max_hp":35}
+  ],
+  "changes": [{"frame":8, "id":3, "hp":29, "source":1, "weapon":0}],
+  "actions": [
+    {"slot":1, "id":101, "issued":10, "frame":14},
+    {"slot":2, "id":102, "issued":22, "frame":26}
+  ]
+}

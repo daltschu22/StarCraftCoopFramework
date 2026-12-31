@@ -65,7 +65,7 @@ if (release) {
   const lua = join(local, 'lua-release')
   const dll = join(lua, 'shieldbattery_64.dll')
   const { client, capabilities } = scriptClient(dll)
-  assert.ok(['world', 'orders', 'save'].every(s => capabilities.includes(s)), 'Rebuild the Lua client')
+  assert.ok(['world', 'orders', 'save', 'switches', 'locations', 'nearby'].every(s => capabilities.includes(s)), 'Rebuild the Lua client')
   assert.ok(!readFileSync(gameDll).includes('SCMOD_SCRIPT ready'), 'Expected the standard game client')
   assert.ok(!/[a-z]:[\\/]users[\\/]/i.test(readFileSync(dll, 'latin1')), 'Lua client contains a profile path')
   include('bin/lua/shieldbattery_64.dll', dll, client.sha256)

@@ -149,7 +149,7 @@ export function loadPack(path, reader, helper, titleOverride) {
         fields(m, ['file', 'title', 'easy', 'objectives', 'briefing', 'next'])
         const regular = load(m.file)
         const easy = m.easy === undefined ? null : load(m.easy)
-        if (easy && (regular.hash === easy.hash || String(regular.slots) !== String(easy.slots) ||
+        if (easy && (regular.hash === easy.hash || regular.playHash === easy.playHash || String(regular.slots) !== String(easy.slots) ||
             regular.team !== easy.team || String(regular.races) !== String(easy.races))) {
           throw Error('Easy must be a different map with the same human slots, races and team.')
         }
@@ -247,12 +247,12 @@ export function openPack(input, reader, helper, title) {
   }
 }
 
-function writeProject(pack, folder) {
+function writeProject(pack, folder, copyAssets = exportAssets) {
   mkdirSync(folder)
   const write = (name, value) => writeFileSync(join(folder, name), JSON.stringify(value, null, 2) + '\n', { flag: 'wx' })
   if (pack.mod) write('mod.json', pack.mod)
   if (!pack.mod || pack.mod.entry === 'campaign.json') write('campaign.json', pack.spec)
-  if (pack.assets) exportAssets(pack.assets, folder)
+  if (pack.assets) copyAssets(pack.assets, folder)
   for (const variant of pack.all.values()) {
     const file = join(folder, variant.name)
     mkdirSync(dirname(file), { recursive: true })
@@ -262,7 +262,7 @@ function writeProject(pack, folder) {
 
 // Create an editable mod, including only referenced files. Validate the
 // copy before moving it into place. Never write into an existing project.
-export function initMod(pack, output, reader, helper) {
+export function initMod(pack, output, reader, helper, copyAssets) {
   if (!/^[a-z]:\\/i.test(output) || output.slice(2).includes(':') || existsSync(output)) {
     throw Error('Choose a new local project folder.')
   }
@@ -270,7 +270,7 @@ export function initMod(pack, output, reader, helper) {
   try {
     const folder = join(work, 'project')
     const entry = isMap(pack.input) ? basename(pack.input) : 'campaign.json'
-    writeProject({ ...pack, mod: pack.mod ?? starter(pack.title, pack.digest, entry) }, folder)
+    writeProject({ ...pack, mod: pack.mod ?? starter(pack.title, pack.digest, entry) }, folder, copyAssets)
     const check = loadPack(folder, reader, helper)
     if (pack.mod && pack.digest !== check.digest) throw Error('The copied mod differs from its source.')
     renameSync(folder, output)

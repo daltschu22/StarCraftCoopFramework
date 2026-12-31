@@ -1,8 +1,82 @@
 //! Mission inputs belong to the shared setup. They never depend on which
 //! machine is hosting or on display settings.
-use super::{Document, Script};
-use mlua::{Error, Result, Table};
+use super::{Battlefield, Document, Effects, Script, number};
+use mlua::{Error, Result, Scope, Table, Value};
 use serde::{Deserialize, Serialize};
+use std::cell::RefCell;
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Location {
+    pub left: i32,
+    pub top: i32,
+    pub right: i32,
+    pub bottom: i32,
+    #[serde(default)]
+    pub flags: u16,
+}
+
+impl Effects {
+    pub fn apply_switches(&self, bits: &mut [u8; 32]) {
+        for (&index, &set) in &self.switches {
+            let mask = 1 << (index % 8);
+            let byte = &mut bits[usize::from(index / 8)];
+            if set { *byte |= mask } else { *byte &= !mask }
+        }
+    }
+}
+
+pub(super) fn bind<'s, 'e: 's>(
+    scope: &'s Scope<'s, 'e>,
+    game: &Table,
+    map: &'s Battlefield<'_>,
+    effects: &'s RefCell<Effects>,
+    switches: bool,
+    locations: bool,
+) -> Result<()> {
+    if switches {
+        let index = |v| Ok::<_, Error>((number(v, 1, 256, "switch")? - 1) as u8);
+        game.set(
+            "switch",
+            scope.create_function(move |_, v: Value| {
+                let i = index(v)?;
+                Ok(effects
+                    .borrow()
+                    .switches
+                    .get(&i)
+                    .copied()
+                    .unwrap_or(map.switches[usize::from(i / 8)] & (1 << (i % 8)) != 0))
+            })?,
+        )?;
+        game.set(
+            "set_switch",
+            scope.create_function(move |_, (v, set): (Value, Value)| {
+                let Value::Boolean(set) = set else {
+                    return Err(Error::runtime("Expected a switch boolean"));
+                };
+                effects.borrow_mut().switches.insert(index(v)?, set);
+                Ok(())
+            })?,
+        )?;
+    }
+    if locations {
+        game.set(
+            "location",
+            scope.create_function(move |lua, v: Value| {
+                let id = number(v, 1, 255, "location")? as usize;
+                let r = map.locations.get(id - 1).copied().unwrap_or_default();
+                let t = lua.create_table_with_capacity(0, 5)?;
+                t.raw_set("left", r.left)?;
+                t.raw_set("top", r.top)?;
+                t.raw_set("right", r.right)?;
+                t.raw_set("bottom", r.bottom)?;
+                t.raw_set("flags", r.flags)?;
+                Ok(t)
+            })?,
+        )?;
+    }
+    Ok(())
+}
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]

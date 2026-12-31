@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { addUnits } from './author.mjs'
+import { addUnits, mapLocations, triggerReport } from './author.mjs'
 import { sections } from './scenario.mjs'
 import { observations, compareObservations, scriptReport, playtestLimit, clientPermission } from './playtest.mjs'
 
@@ -101,6 +101,31 @@ test('solo tests require an explicit choice and keep time limits separate from c
   assert.throws(() => playtestLimit([3, 8], solo))
   assert.throws(() => playtestLimit([3, 8], { '--seconds': '10' }))
   assert.throws(() => playtestLimit([3, 8], { '--frames': '241' }))
+})
+
+test('staged trigger reports retain numeric codes, named locations and both ends of an order', () => {
+  const area = Buffer.alloc(40)
+  area.writeInt32LE(432)
+  area.writeUInt16LE(1, 16)
+  const trigger = Buffer.alloc(2400)
+  trigger[0] = 1
+  trigger[15] = 3
+  trigger[320] = 1
+  trigger[340] = 2
+  trigger[346] = 46
+  const data = Buffer.concat([section('STR ', Buffer.from('\x01\0\x04\0Ridge\0')),
+    section('MRGN', area), section('TRIG', trigger)])
+  const variant = { hash: 'original', playHash: 'played', records: new Map() }
+  const list = triggerReport(variant, undefined, data)
+  assert.deepEqual(list.triggers[0].locationIds, [1, 2])
+  assert.deepEqual(list.triggers[0].conditions, [3])
+  assert.deepEqual(list.triggers[0].conditionNames, ['Bring'])
+  const one = triggerReport(variant, '1', data)
+  assert.equal(one.triggers[0].actions[0].locationName, 'Ridge')
+  assert.equal(one.triggers[0].actions[0].destinationName, 'Location 2')
+  assert.equal(one.locations[0].left, 432)
+  assert.equal(mapLocations(data)[0].name, undefined)
+  assert.throws(() => mapLocations(section('MRGN', Buffer.alloc(21))), /location table/)
 })
 
 function section(name, bytes) {

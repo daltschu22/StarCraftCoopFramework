@@ -63,7 +63,9 @@ Omit `rules` to keep the map's settings. For a one-human map, use `"mode": "solo
 
 ## Rules
 
-Use whole numbers and the game's zero-based unit and weapon IDs. Each unit or weapon ID may occur once per table. Supply every field in a row. Omit unused tables.
+Use whole numbers and the game's zero-based unit and weapon IDs. Each unit or weapon ID may occur once per table. Include at least one field to change. For example, `"rules": {"units":[{"id":0,"hitPoints":70}],"weapons":[{"id":0,"damage":8}]}` preserves armor, costs, upgrade bonuses and other stored settings separately for each variant.
+
+For a partial unit edit, enable that unit's custom settings in the editor and export every affected map first. A default unit uses the game's entire stat row. Unused fields in the map can be empty or stale, so the kit requires all six values if the default flag is still set. Check both staged hashes after editing. The launcher rejects variants that become identical.
 
 | Setting | Values and effect |
 | --- | --- |
@@ -74,6 +76,8 @@ Use whole numbers and the game's zero-based unit and weapon IDs. Each unit or we
 The kit edits the existing `UNIS` and `UNIx` tables on temporary copies. Export the appropriate settings in the editor first. These limits describe the fields the kit accepts. Verify actual unit behavior in a private game. Fixed placements, upgrades, a unit's shield capability and trigger actions can all affect what you see.
 
 ## Art, audio and other game data
+
+Inspect `art.graphics` in the kit report. `classic`, `hd` and `shared` group likely presentation files by path. `missing` lists known requirements such as the Classic animation table and declared Lua assets. An absent HD override can still use the game's original art. Check the result in both graphics modes. Checksum list failures identify missing or unlisted paths. Get the author's confirmation before changing a checksum list.
 
 Set `"assets": true` and create `assets/` beside the manifest. Mirror the game's resource paths. For example, a request for `unit/terran/example.grp` looks for `assets/sd/unit/terran/example.grp` on an SD read, then `assets/unit/terran/example.grp`. That example illustrates the directory structure. Use a path the game actually opens. Paths with an explicit resolution prefix such as `hd2/` use that prefix. Set `"hd": true` to request HD graphics for this game. This requires the appropriate installation and account access.
 
@@ -192,7 +196,7 @@ $info.triggers | Select-Object -First 10
 .\coop-pack.exe triggers $project --mission C01 --record 1
 ```
 
-Record numbers start at 1. The listing includes owner indices, condition and action codes, and whether each record can be identified in the live report. Use `--record` to see fields such as player, unit, amount and location. These are raw CHK values. Duplicate triggers can be untracked.
+Record numbers start at 1. The kit stages the selected difficulty with rules applied. Use `sourceSha256` for the encounter recipe and compare `stagedSha256` with the playable variant. The listing includes owner indices, condition and action names alongside numeric codes, location IDs and a table of named bounds. Use `--record` to see raw CHK fields, switch numbers and named locations, including a move's destination. Duplicate triggers can be untracked.
 
 For a live test, close other games and use a trusted, freshly extracted Windows launcher ZIP. Use the matching launcher for Lua and saved values. `--launcher` points at the folder containing `build.json`. `--install` points at your StarCraft installation. The command starts two real games over loopback with temporary profiles. It leaves the campaign save alone. Start with the unmodified mission.
 

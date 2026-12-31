@@ -1,12 +1,13 @@
 // Map Kit only. Read any explicitly selected alternate client as
 // data. Only the kit's own, checked rehearsal executable may run here.
 import { spawnSync } from 'node:child_process'
-import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync,
-  readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { constants, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync,
+  readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { inspectArt } from './art.mjs'
+import { stagedScenario, mapLocations } from './author.mjs'
 import { clientRequirement, inspectClient } from './client.mjs'
 import { checkProjectFiles } from './repair.mjs'
 import { exportPack, fileDigest, initMod, loadPack, openPack } from './pack.mjs'
@@ -80,7 +81,56 @@ function variants(pack, work) {
   return result
 }
 
-function rehearse(tool, source, project, options, pack, supported) {
+// Each successful rehearsal gets its own folder. Only generated asset
+// copies can share storage. Never hard-link to an author's editable files.
+function development(pack, path) {
+  if (!path) return
+  const root = local(path)
+  const folder = lstatSync(pack.input).isDirectory()
+  if (folder || extname(pack.input).toLowerCase() === '.json') {
+    checkProjectFiles(pack, realpathSync(folder ? pack.input : dirname(pack.input)), root)
+  }
+  if (!existsSync(root)) mkdirSync(root)
+  if (!lstatSync(root).isDirectory()) throw Error('Choose a local development folder without links.')
+  const previous = readdirSync(root).filter(s => /^build-\d{13}-[a-zA-Z0-9]{6}$/.test(s)).sort().at(-1)
+  const stats = { copiedBytes: 0, reusedBytes: 0, reusedFiles: 0 }
+  function reuse(name, size, source, target) {
+    if (!previous) return false
+    let dir = root
+    try {
+      const parts = name.split('/')
+      const leaf = parts.pop()
+      for (const part of [previous, 'assets', ...parts]) {
+        dir = join(dir, part)
+        if (!lstatSync(dir).isDirectory()) return false
+      }
+      const prior = join(dir, leaf)
+      const stat = lstatSync(prior)
+      if (!stat.isFile() || stat.size !== size || !readFileSync(prior).equals(readFileSync(source))) return false
+      linkSync(prior, target)
+      return true
+    } catch {
+      // Missing files or volumes without hard links fall back to copying.
+      return false
+    }
+  }
+  function copyAssets(assets, folder) {
+    for (const { path, name, size } of assets.files) {
+      const dest = join(folder, 'assets', name)
+      mkdirSync(dirname(dest), { recursive: true })
+      if (reuse(name, size, path, dest)) {
+        stats.reusedBytes += size
+        stats.reusedFiles++
+      } else {
+        copyFileSync(path, dest, constants.COPYFILE_EXCL)
+        stats.copiedBytes += size
+      }
+    }
+  }
+  return { root, stats, copyAssets }
+}
+
+function rehearse(tool, source, project, options, pack, supported, reader, helper) {
   const frames = options['--frames'] ?? '480'
   if (!/^(0|[1-9][0-9]{0,5})$/.test(frames) || Number(frames) > 518400) {
     throw Error('Use 0 to 518400 for --frames.')
@@ -100,6 +150,10 @@ function rehearse(tool, source, project, options, pack, supported) {
   if (!variant) throw Error('Select a mission and difficulty available in this pack.')
   args.push('--mission', mission, '--difficulty', difficulty, '--humans', variant.slots.join(','),
     '--width', String(variant.width), '--height', String(variant.height))
+  const locations = join(dirname(project), 'locations.json')
+  const scenario = stagedScenario(pack.maps.get(mission), difficulty, reader, helper)
+  writeFileSync(locations, JSON.stringify(mapLocations(scenario)), { flag: 'wx' })
+  args.push('--locations', locations)
   const iscript = join(project, 'assets', 'scripts', 'iscript.bin')
   const sdScript = join(project, 'assets', 'sd', 'scripts', 'iscript.bin')
   if (existsSync(iscript)) args.push('--iscript', iscript)
@@ -114,7 +168,7 @@ function rehearse(tool, source, project, options, pack, supported) {
     timeout: Number(frames) > 14400 ? 1800000 : 120000, maxBuffer: 16 * 1024 * 1024 })
   if (child.error || child.status !== 0) {
     const reason = (child.stderr ?? '').trim().slice(0, 2048)
-    throw Error('Script rehearsal failed. ' + (reason || 'Check the Map Kit and frame limit.'))
+    throw Error('Script rehearsal failed in ' + basename(source) + '. ' + (reason || 'Check the Map Kit and frame limit.'))
   }
   const r = JSON.parse(child.stdout)
   if (r.api !== 1 || r.lastFrame !== Number(frames)) throw Error('Unexpected script rehearsal result.')
@@ -130,7 +184,7 @@ function rehearse(tool, source, project, options, pack, supported) {
     writeFileSync(entry, JSON.stringify(doc))
   }
   return { api: r.api, requires: r.requires, info: r.info, notes: r.notes.slice(-8),
-    instructions: r.instructions, warnings: r.warnings, skippedAnimations: r.skippedAnimations,
+    instructions: r.instructions, switches: r.switches, warnings: r.warnings, skippedAnimations: r.skippedAnimations,
     hitsDropped: r.hitsDropped,
     ...(r.requires.includes('save') && { saved: r.saved, proposal: r.proposal, checkpoint: r.checkpoint, resumed: r.resumed }),
     soundFrames: r.soundFrames, soundCount: r.soundCount, commands: r.commands,
@@ -140,6 +194,7 @@ function rehearse(tool, source, project, options, pack, supported) {
 }
 
 export async function scriptPack(pack, output, options, reader, helper, describe) {
+  const start = performance.now()
   if (!options['--lua']) throw Error('Select a reviewed --lua source.')
   const kit = resolve(import.meta.dirname, '..')
   const tool = join(kit, 'scmod-script.exe')
@@ -154,13 +209,14 @@ export async function scriptPack(pack, output, options, reader, helper, describe
   }
   const original = describe(pack)
   if (original.needsEndings) throw Error('Check the mission endings before packaging.')
-  const work = mkdtempSync(join(tmpdir(), 'scmod-author-'))
+  const dev = development(pack, options['--dev'])
+  const work = mkdtempSync(join(dev?.root ?? tmpdir(), 'scmod-author-'))
   try {
     const project = join(work, 'project')
-    initMod(pack, project, reader, helper)
+    initMod(pack, project, reader, helper, dev?.copyAssets)
     const file = join(project, 'mod.json')
     const mod = JSON.parse(readFileSync(file, 'utf8'))
-    const script = rehearse(tool, local(options['--lua']), project, options, pack, new Set(capabilities))
+    const script = rehearse(tool, local(options['--lua']), project, options, pack, new Set(capabilities), reader, helper)
     if (script.requires.includes('save')) mod.campaignValues = 1
     else if (mod.campaignValues) throw Error('The campaign requires a script with the save capability.')
     writeFileSync(file, JSON.stringify({ ...mod, assets: true, client }) + '\n')
@@ -172,7 +228,15 @@ export async function scriptPack(pack, output, options, reader, helper, describe
     const art = inspectArt(revised.assets)
     const report = { ...details, art, script, preview: !output, canPackage: !art.blockers.length,
       packCode: revised.digest.slice(0, 10) }
-    if (!output) return { ok: true, ...report }
+    function finish() {
+      if (dev) {
+        const folder = join(dev.root, 'build-' + Date.now() + '-' + work.slice(-6))
+        renameSync(project, folder)
+        report.development = { folder, ...dev.stats, elapsedMs: Math.round(performance.now() - start) }
+      }
+      return { ok: true, ...report }
+    }
+    if (!output) return finish()
     if (!report.canPackage) return { ok: false, ...report, error: art.blockers.join(' ') }
     const zip = join(work, 'verified.zip')
     exportPack(revised, zip, reader, helper)
@@ -185,6 +249,6 @@ export async function scriptPack(pack, output, options, reader, helper, describe
     const archiveSha256 = await fileDigest(zip)
     copyFileSync(zip, output, constants.COPYFILE_EXCL)
     if (await fileDigest(output) !== archiveSha256) throw Error('The new ZIP failed verification.')
-    return { ok: true, ...report, output, archiveSha256 }
+    return { ...finish(), output, archiveSha256 }
   } finally { rmSync(work, { recursive: true, force: true, maxRetries: 4 }) }
 }

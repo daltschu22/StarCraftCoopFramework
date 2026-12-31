@@ -16,7 +16,7 @@ import { fileDigest } from '../custom/pack.mjs'
 const [mode, test = 'files'] = process.argv.slice(2)
 const preview = mode === 'preview'
 const valuesTest = test === 'values' || test === 'values-resume'
-const customTest = valuesTest || ['custom', 'custom-resume', 'mod', 'solo', 'project', 'download'].includes(test)
+const customTest = valuesTest || ['custom', 'custom-resume', 'mod', 'solo', 'project', 'encounter', 'download'].includes(test)
 assert.ok(preview ? test === 'files' || customTest : ['release', 'lab'].includes(mode) &&
   (['files', 'reconnect', 'connection', 'compatibility'].includes(test) || customTest || mode === 'release' && test === 'upgrade'))
 const local = resolve(import.meta.dirname, '..', 'local')
@@ -420,15 +420,16 @@ async function approve(side, pack, trusted, inputs) {
 
 // Smoke-test a trusted, user-provided project in isolated profiles. Do not
 // print its title, filenames, logs or invitation. Never take code from a guest.
-async function checkProject() {
+async function checkProject(example) {
   waitForPlayer()
   assert.ok(process.argv[4], 'Supply a local mod folder or kit ZIP')
-  const source = resolve(process.argv[4])
-  const sharePack = process.argv[5] === '--download'
-  const through = Number(process.env.COOP_TEST_FRAMES ?? 240)
+  const source = example?.zip ?? resolve(process.argv[4])
+  const sharePack = !!example || process.argv[5] === '--download'
+  const through = Number(process.env.COOP_TEST_FRAMES ?? (example?.clicks ? 960 : 240))
   assert.ok(Number.isInteger(through) && through >= 240 && through <= 1920 && through % 240 === 0)
-  const trusted = trustedClient(process.argv.slice(6))
-  const sides = [launch(0, 'Host'), launch(1, 'Guest')]
+  const trusted = example?.trusted ?? trustedClient(process.argv.slice(6))
+  const profile = name => example ? join('run-' + example.pause, name) : name
+  const sides = [launch(0, profile('Host')), launch(1, profile('Guest'))]
   const [host, guest] = sides
   const inputs = { ...config, archive: '' }
   const packs = await Promise.all(sides.map(async (s, i) => {
@@ -466,6 +467,7 @@ async function checkProject() {
   assert.equal(briefs[0].round, briefs[1].round)
   for (const s of sides) s.send('ready', { round: briefs[0].round })
   console.log('Starting C01 regular, slots', briefs[0].slots.join(','))
+  if (example?.clicks) console.log('Click Send 25 gas once in each game before frame', through)
   const samples = await Promise.all(sides.map(s => s.wait('synced', m => m.frame >= through)))
   assert.ok(samples.every(s => s.frame === through))
   for (const s of sides) {
@@ -478,17 +480,76 @@ async function checkProject() {
   if (packs[0].clientApi === 'directory-v1') {
     console.log('Directory client messages per side', sides.map(s => s.events.filter(m => m.type === 'clientData').length))
   } else if (packs[0].assetCount) {
+    const observations = []
     for (const s of sides) {
       const logs = join(s.profile, 'GameLogs')
       const path = join(logs, readdirSync(logs).sort().at(-1), 'logs', 'coop.0.log')
       const audit = JSON.parse(execFileSync(join(pkg.kit, 'coop-pack.exe'), ['assets', source, path],
         { windowsHide: true, maxBuffer: 4 * 1024 * 1024 }))
       assert.ok(audit.ok && audit.opened > 0, 'No asset requests observed in this game')
+      if (example) {
+        assert.ok(audit.script.ready && audit.script.painted && !audit.script.stopped && audit.script.animated === 1)
+        const log = readFileSync(path, 'utf8')
+        const notes = [...log.matchAll(/\[INFO\] SCMOD_NOTE frame=(\d+) (Relay interrupted|Guard recovered|Relay acknowledged)\r?$/gm)]
+        const frames = Object.fromEntries(notes.map(([, frame, name]) => [name, Number(frame)]))
+        assert.equal(frames['Guard recovered'] - frames['Relay interrupted'], example.pause, JSON.stringify(frames))
+        assert.ok(frames['Relay acknowledged'] >= frames['Relay interrupted'], 'Map did not observe the script switch')
+        const state = s.events.find(e => e.type === 'state' && e.frame === through)
+        assert.ok(state)
+        if (example.clicks) {
+          assert.deepEqual(state.gas, [25, 25])
+          assert.deepEqual(audit.script.recentActions.map(a => a.slot).sort(), [1, 2])
+        }
+        observations.push({ frames, actions: audit.script.recentActions, gas: state.gas })
+      }
       console.log(s === host ? 'Host' : 'Guest', 'opened', audit.opened, 'of', audit.total, 'assets by frame', through)
+    }
+    if (example) {
+      assert.deepEqual(observations[0], observations[1])
+      console.log('Both players observed', observations[0])
     }
   }
   console.log('PASS both clients synchronized through frame', through)
   console.log('Check later objectives and custom mechanics manually.')
+}
+
+// Generate fresh, private C01 test maps. Only the checked-in example and
+// the launcher's explicitly selected bundled client are used for this test.
+async function relayExample() {
+  assert.equal(mode, 'release')
+  const clicks = process.argv[6] === '--clicks'
+  const trusted = trustedClient(process.argv.slice(4, clicks ? -1 : undefined))
+  assert.ok(trusted?.bundled, 'Pass --bundled-lua and the reviewed SHA-256')
+  const base = join(work, 'campaign')
+  const source = join(work, 'source')
+  const lua = join(work, 'relay.lua')
+  const kit = pkg.kit ?? JSON.parse(readFileSync(join(local, 'release-kit.json'))).kit
+  pkg.kit = kit
+  const example = name => join(kit, 'examples', name)
+  const run = (...args) => {
+    const r = JSON.parse(execFileSync(join(kit, 'coop-pack.exe'), args, { windowsHide: true }))
+    assert.ok(r.ok, r.error)
+    return r
+  }
+  execFileSync('python', [join(local, '../custom/test_maps.py'), base, '--live-relay'], { windowsHide: true })
+  const project = run('init', base, source)
+  mkdirSync(join(source, 'assets/scmod/ui'), { recursive: true })
+  cpSync(example('ui/operator.png'), join(source, 'assets/scmod/ui/operator.png'))
+  writeFileSync(join(source, 'mod.json'), JSON.stringify({ ...project.mod, assets: true }))
+  assert.equal(run('triggers', source).locations[0].name, 'Relay')
+  const script = readFileSync(example('relay.lua'), 'utf8')
+  const args = ['--lua', lua, '--config', example('relay.json'), '--units', example('relay-field.json'), '--frames', '48']
+  for (const pause of [13, 17]) {
+    writeFileSync(lua, script.replace('pause = 13', 'pause = ' + pause))
+    const plan = run('script', source, ...args, '--dev', join(work, 'dev'))
+    assert.equal(plan.mod.client.sha256, trusted.sha256)
+    assert.equal(plan.script.notes.find(n => n.text === 'Guard recovered').frame, 8 + pause)
+    if (pause === 17) assert.equal(plan.development.copiedBytes, 0)
+    const zip = join(work, 'Relay-' + pause + '.zip')
+    const built = run('script', source, zip, ...args)
+    assert.equal(run('verify', zip, '--sha256', built.archiveSha256).campaignSha256, plan.campaignSha256)
+    await checkProject({ zip, pause, trusted, clicks })
+  }
 }
 
 // Two shipped desktop workers, no game. Only the host starts with the pack.
@@ -821,6 +882,7 @@ try {
   else if (test === 'solo') await solo()
   else if (test === 'download') await download()
   else if (test === 'project') await checkProject()
+  else if (test === 'encounter') await relayExample()
   else if (customTest) await custom()
   else await reconnect()
 } finally {

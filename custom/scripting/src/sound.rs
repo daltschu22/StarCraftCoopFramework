@@ -173,7 +173,7 @@ pub(super) fn load<B: AsRef<[u8]>>(
             ));
         }
         let bytes = lookup(&format!("{SOUND_PREFIX}{name}"))
-            .ok_or_else(|| Error::runtime(format!("Missing sound {name}")))?;
+            .ok_or_else(|| Error::runtime(format!("Missing sound assets/{SOUND_PREFIX}{name}")))?;
         let data = bytes.as_ref();
         encoded = encoded
             .checked_sub(data.len())

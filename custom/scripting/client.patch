@@ -749,15 +749,19 @@ index 5e5ff09..0e8b7fa 100644
          let game_type = match info.bw_game_type() {
              Some(s) => s,
              None => {
-@@ -1215,6 +1218,17 @@ impl GameState {
+@@ -1215,6 +1218,21 @@ impl GameState {
          use crate::game_thread::GameThreadMessage::*;
          match message {
              WindowMove(..) | WindowShown => (),
-+            Campaign("SCRIPT_ERROR", _) => {
++            Campaign("SCRIPT_ERROR", reason) => {
++                let extra = match reason.as_str() {
++                    "HIT_LIMIT" => "The mod script failed. HIT_LIMIT",
++                    _ => "The mod script failed. Check the game log.",
++                };
 +                let message = SetupProgress {
 +                    status: crate::app_messages::SetupProgressInfo {
 +                        state: GAME_STATUS_ERROR,
-+                        extra: Some("The mod script failed. Check the game log.".into()),
++                        extra: Some(extra.into()),
 +                    },
 +                };
 +                return app_socket::send_message(&self.ws_send, "/game/setupProgress", message)

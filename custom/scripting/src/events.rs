@@ -6,6 +6,20 @@ use std::cell::Cell;
 
 pub const MAX_HITS: usize = 512;
 
+#[derive(Debug)]
+pub struct HitOverflow;
+
+impl std::fmt::Display for HitOverflow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "game.hits() unavailable: more than {MAX_HITS} weapon impacts in one frame"
+        )
+    }
+}
+
+impl std::error::Error for HitOverflow {}
+
 pub struct Inputs<'a> {
     pub units: &'a Units,
     pub hits: &'a [Hit],
@@ -49,15 +63,25 @@ pub(super) fn bind<'s, 'e: 's>(
     let kept = hits.len().min(MAX_HITS);
     let omitted = u64::from(dropped) + (hits.len() - kept) as u64;
     let hits = &hits[..kept];
+    // Only scripts that explicitly checked this tick's loss count can
+    // consume an incomplete prefix. Never carry that choice across ticks.
+    let checked = std::rc::Rc::new(Cell::new(false));
+    let acknowledge = checked.clone();
     game.set(
         "hits_dropped",
-        scope.create_function(move |_, ()| Ok(omitted))?,
+        scope.create_function(move |_, ()| {
+            acknowledge.set(true);
+            Ok(omitted)
+        })?,
     )?;
     let scans = Cell::new(0);
     let copies = Cell::new(0);
     game.set(
         "hits",
         scope.create_function(move |lua, filter: Value| {
+            if omitted != 0 && !checked.get() {
+                return Err(Error::external(HitOverflow));
+            }
             if scans.get() >= 32 {
                 return Err(Error::runtime("Hit scan limit reached"));
             }

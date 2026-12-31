@@ -21,7 +21,10 @@ function table(list = [], max, schema) {
     if (ids.has(id)) throw Error('Duplicate rule for id ' + id)
     ids.add(id)
     const item = { id }
-    for (const [key, [limit, min]] of Object.entries(schema)) item[key] = number(row[key], key, limit, min)
+    for (const [key, [limit, min]] of Object.entries(schema)) {
+      if (Object.hasOwn(row, key)) item[key] = number(row[key], key, limit, min)
+    }
+    if (Object.keys(item).length === 1) throw Error('Specify at least one field for id ' + id + '.')
     return item
   }).sort((a, b) => a.id - b.id)
 }
@@ -48,18 +51,23 @@ function settings(data, count, { units, weapons }) {
   // UNIS and UNIx store columns for 228 units followed by two weapon arrays.
   if (data.length !== 3648 + count * 4) throw Error('Unexpected unit settings size.')
   for (const u of units) {
+    // One flag selects the entire engine row. The unused bytes in a
+    // default row may be zero, stale, or overridden by a custom units.dat.
+    if (data[u.id] && Object.keys(u).length !== 7) {
+      throw Error('Unit ' + u.id + ' uses game defaults. Export its custom settings in the editor or supply all six fields.')
+    }
     data[u.id] = 0
-    data.writeUInt32LE(u.hitPoints * 256, 228 + u.id * 4)
-    data.writeUInt16LE(u.shields, 1140 + u.id * 2)
-    data[1596 + u.id] = u.armor
-    data.writeUInt16LE(u.buildTime, 1824 + u.id * 2)
-    data.writeUInt16LE(u.minerals, 2280 + u.id * 2)
-    data.writeUInt16LE(u.gas, 2736 + u.id * 2)
+    if (u.hitPoints !== undefined) data.writeUInt32LE(u.hitPoints * 256, 228 + u.id * 4)
+    if (u.shields !== undefined) data.writeUInt16LE(u.shields, 1140 + u.id * 2)
+    if (u.armor !== undefined) data[1596 + u.id] = u.armor
+    if (u.buildTime !== undefined) data.writeUInt16LE(u.buildTime, 1824 + u.id * 2)
+    if (u.minerals !== undefined) data.writeUInt16LE(u.minerals, 2280 + u.id * 2)
+    if (u.gas !== undefined) data.writeUInt16LE(u.gas, 2736 + u.id * 2)
   }
   for (const w of weapons) {
     if (w.id >= count) continue
-    data.writeUInt16LE(w.damage, 3648 + w.id * 2)
-    data.writeUInt16LE(w.bonus, 3648 + (count + w.id) * 2)
+    if (w.damage !== undefined) data.writeUInt16LE(w.damage, 3648 + w.id * 2)
+    if (w.bonus !== undefined) data.writeUInt16LE(w.bonus, 3648 + (count + w.id) * 2)
   }
 }
 

@@ -106,11 +106,12 @@ export function summarize(id, rows, result, samples, custom, desktop) {
 
 function configure(send, role, setup, credentials, folder, preferences, assets) {
   const { muted = false, width = 1280, height = 800, x = 40, y = 40 } = preferences
+  const fpsLimit = 90
   const hd = preferences.testHd ?? (assets?.directory ? preferences.hd : preferences.hd || undefined)
   const settingsFilePath = join(folder, 'settings.json')
   writeFileSync(settingsFilePath, JSON.stringify({
     WindowMode: 0, MusicEnabled: !muted, SfxEnabled: !muted, HDPreferences: hd,
-    FPSLimitEnabled: true, FPSLimit: muted ? 30 : 90, SoundInBackground: false,
+    FPSLimitEnabled: true, FPSLimit: fpsLimit, SoundInBackground: false,
   }))
   send('localUser', users[role])
   send('blockedUsers', [])
@@ -121,7 +122,7 @@ function configure(send, role, setup, credentials, folder, preferences, assets) 
     scr: { displayMode: 0, musicOn: !muted, soundOn: !muted, selectedSkin: 'default',
       unitPortraits: assets?.directory && hd ? 2 : undefined,
       hdGraphicsOn: hd,
-      showBonusSkins: false, fpsLimitOn: true, fpsLimit: muted ? 30 : 90 },
+      showBonusSkins: false, fpsLimitOn: true, fpsLimit },
     settingsFilePath, language: 'en',
   })
   if (credentials) send('netcodeV2Setup', credentials)

@@ -1,4 +1,6 @@
-use scmod_script::{Counter, Document, Hit, Inputs, MAX_HITS, Script, Units};
+use scmod_script::{
+    Counter, Document, Hit, HitOverflow, Inputs, MAX_HITS, Script, Units, diagnostic,
+};
 use std::process::Command;
 
 fn code(source: &str) -> Script {
@@ -70,6 +72,53 @@ end"#,
 }
 
 #[test]
+fn hud_keeps_drawing_through_an_overflow() {
+    let mut hud = code("return function(f,g,ui) ui.text(5,5,12,0xffffffff,'Ready') end");
+    let units = Units::new();
+    for (frame, n) in [(1, 512), (2, 513), (3, 0)] {
+        let hits = vec![impact(); n];
+        let mut input = Inputs::new(&units);
+        input.hits = &hits;
+        let effects = hud.step_with_inputs(frame, |_| 0, input).unwrap();
+        assert_eq!(effects.overlay.len(), 1);
+    }
+}
+
+#[test]
+fn readers_get_the_whole_frame_or_the_same_error_even_with_a_filter() {
+    assert_eq!(MAX_HITS, 512);
+    let units = Units::new();
+    let mut hits = vec![impact(); MAX_HITS];
+    let mut reader = code("return function(f,g) g.set_gas(1,#g.hits()) end");
+    let mut input = Inputs::new(&units);
+    input.hits = &hits;
+    let effects = reader.step_with_inputs(1, |_| 0, input).unwrap();
+    assert_eq!(effects.writes[&Counter::Gas(1)], 512);
+
+    hits.push(Hit {
+        weapon: 2,
+        ..impact()
+    });
+    for query in ["g.hits()", "g.hits(0)", "g.hits(2)", "g.hits(129)"] {
+        let mut errors = Vec::new();
+        for _ in 0..2 {
+            let mut s = code(&format!("return function(f,g) g.set_gas(1,1) {query} end"));
+            let mut input = Inputs::new(&units);
+            input.hits = &hits;
+            let error = s
+                .step_with_inputs(2, |_| 0, input)
+                .err()
+                .expect("partial batch");
+            assert!(error.downcast_ref::<HitOverflow>().is_some());
+            errors.push(diagnostic(&error));
+            assert!(s.step(3, |_| 0).is_err());
+        }
+        assert_eq!(errors[0], errors[1]);
+        assert!(errors[0].contains("512 weapon impacts"), "{}", errors[0]);
+    }
+}
+
+#[test]
 fn overflow_keeps_the_same_prefix_and_reports_omissions_once_per_frame() {
     let units = Units::new();
     let mut hits = vec![impact(); MAX_HITS + 900];
@@ -77,7 +126,7 @@ fn overflow_keeps_the_same_prefix_and_reports_omissions_once_per_frame() {
     hits[MAX_HITS].weapon = 13;
     for live in [false, true] {
         let mut s = code(
-            "return function(f,g) if f==1 then g.set_gas(1, #g.hits()*10000 + #g.hits(12)*1000 + #g.hits(13)*100 + g.hits_dropped()) else g.set_gas(1, g.hits_dropped()) end end",
+            "return function(f,g) if f==1 then local omitted=g.hits_dropped() g.set_gas(1, #g.hits()*10000 + #g.hits(12)*1000 + #g.hits(13)*100 + omitted) else g.set_gas(1, g.hits_dropped()) end end",
         );
         let mut input = Inputs::new(&units);
         input.hits = if live { &hits[..MAX_HITS] } else { &hits };
@@ -91,6 +140,24 @@ fn overflow_keeps_the_same_prefix_and_reports_omissions_once_per_frame() {
     input.hits = &hits;
     hud.step_with_inputs(1, |_| 0, input).unwrap();
     hud.step(2, |_| 0).unwrap();
+}
+
+#[test]
+fn acknowledging_a_truncated_tick_does_not_silence_the_next_one() {
+    let mut s = code("return function(f,g) if f==1 then g.hits_dropped() end g.hits(2) end");
+    let units = Units::new();
+    let hits = vec![impact(); MAX_HITS];
+    for frame in 1..=2 {
+        let mut input = Inputs::new(&units);
+        input.hits = &hits;
+        input.dropped = 1;
+        let result = s.step_with_inputs(frame, |_| 0, input);
+        if frame == 1 {
+            result.unwrap();
+        } else {
+            assert!(result.unwrap_err().downcast_ref::<HitOverflow>().is_some());
+        }
+    }
 }
 
 #[test]

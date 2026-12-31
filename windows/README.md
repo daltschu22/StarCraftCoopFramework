@@ -56,6 +56,14 @@ With an extracted player, supply `-Base` as above and run `.\windows\get-runtime
 
 ### Scenario mod checks
 
+For a live edit and replay test, prepare the matching player and Map Kit with `prepare-downloads.ps1`. Use a reviewed checkout and the verified bundled Lua client hash. Close other games and sweeps before starting.
+
+```powershell
+node windows/desktop-audit.mjs release encounter --bundled-lua $hash
+```
+
+This runs C01 Regular twice on loopback using the kit's relay example. Both launchers independently approve the included Lua client and the guest downloads each ZIP through the room. The audit checks portrait animation, a weapon reaction near location 1, a trigger reading a Lua switch and recovery after 13 then 17 frames. Append `--clicks` and click **Send 25 gas** once in each game in both runs. This also compares action delivery and both gas balances at frame 960. The command uses disposable test profiles and maps.
+
 After preparing the Windows downloads, run `node windows/desktop-audit.mjs release download` with the test installation configured. The two extracted launchers exercise opt-out, consent, mid-transfer cancellation, retry, file filtering, cache reuse and an updated pack. The checks stop at the briefing. Append `--bundled-lua SHA256` with the verified included client’s hash to test separate Lua permission. Use `--trusted-client PATH SHA256` for an independently reviewed alternate build. For a development player substitute `preview` for `release`. Run `node --test windows/sharing.test.mjs` for malformed transfers and cleanup.
 
 For a real private pair with an existing trusted two-player project, use `node windows/desktop-audit.mjs release project "C:\Maps\Signal.zip" --download`. Only the host opens the source. The guest accepts the room transfer, verifies the archive and starts C01. For trusted matching Lua content, append `--bundled-lua SHA256`. If the mod requires a separate DLL, append `--trusted-client PATH SHA256` only after independently reviewing that build. The test stops at frame 240 by default. Set `$env:COOP_TEST_FRAMES = '1440'` to check a longer opening. Use multiples of 240 through 1920 and clear the variable afterwards. Do not publish raw logs or private packs.
@@ -167,6 +175,10 @@ Open a 64-bit Visual Studio developer PowerShell at the repository root. Install
 The first command checks tools and existing checkout revisions. The second prepares the pinned sibling checkout and a release worktree at `local/sb-play` when absent. It verifies dependencies, builds the x64 launcher and native components and packages both launcher formats in `local/releases`. It builds the matching Map Kit in `local/author-download`. An existing sibling checkout must already be at the pinned revision with both patches applied. Only gameplay checks require local copies of the game and map archive.
 
 ### GitHub Actions
+
+Pull requests run `.github/workflows/checks.yml` without release caches. The jobs run locked Rust tests for the desktop, Lua runtime and relay, compile the Windows UI and run Node tests including checkpoint compatibility across Rust and JavaScript. Run `node windows/check-links.mjs` from the repository root to check relative links and Markdown headings against files in the Git index.
+
+**Local checks** need additional inputs. The [scenario checks](#scenario-mod-checks) cover packaged launchers, game installation checks, downloads and live pairs. The [Script Kit checks](#build-the-script-kit) use the matching client. Report local and separate-PC results individually.
 
 **A merged pull request to `main` publishes a Windows release.** The workflow checks GitHub’s merged PR record against the pushed commit. Merge commits, squash merges and rebase merges work. A direct push without a merged PR skips the build. Merge only when the change is ready to ship.
 
