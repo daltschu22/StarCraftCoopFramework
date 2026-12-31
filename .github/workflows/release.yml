@@ -220,6 +220,8 @@ jobs:
           .\windows\player-build.ps1 -Step source
 
       - name: Verify runtime dependencies and compile the launcher
+        env:
+          COOP_RELEASE_TAG: ${{ needs.plan.outputs.tag }}
         run: .\windows\player-build.ps1 -Step launcher
 
       - name: Assemble the player and scripting components from this run

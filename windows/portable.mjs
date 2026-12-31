@@ -26,10 +26,21 @@ export function portable(summary, staging) {
   assert.notEqual(dirname(archive), staging, 'Prepare the single-file executable outside the release folder')
   const exe = existsSync(final) ? final : join(staging, filename)
   if (exe !== final) {
+    const sources = [src]
+    const tag = (process.env.COOP_RELEASE_TAG || '').trim()
+    if (tag) {
+      const match = /^v([0-9]+\.[0-9]+\.[0-9]+)(?:-[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)?$/.exec(tag)
+      assert.ok(match, 'Invalid COOP_RELEASE_TAG ' + tag)
+      const numeric = match[1] + '.0'
+      const versionFile = join(staging, 'ReleaseVersion.cs')
+      writeFileSync(versionFile,
+        `using System.Reflection;\n[assembly: AssemblyVersion("${numeric}")]\n[assembly: AssemblyFileVersion("${numeric}")]\n[assembly: AssemblyInformationalVersion("${tag}")]\n`)
+      sources.push(versionFile)
+    }
     run(compiler, [...flags, '/target:winexe', '/out:' + exe,
       '/reference:System.IO.Compression.dll,System.Windows.Forms.dll,System.Web.Extensions.dll',
       '/win32icon:' + join(root, 'local', 'runtime', 'campaign.ico'),
-      '/resource:' + archive + ',campaign.zip', '/resource:' + manifest + ',build.json', src])
+      '/resource:' + archive + ',campaign.zip', '/resource:' + manifest + ',build.json', ...sources])
   }
   const audit = join(staging, 'portable-audit.exe')
   run(compiler, [...flags, '/target:exe', '/out:' + audit, join(root, 'windows', 'PortableAudit.cs')])

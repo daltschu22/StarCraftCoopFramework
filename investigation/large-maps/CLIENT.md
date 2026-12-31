@@ -253,7 +253,8 @@ dispatching mouse events. The packaged build omits the diagnostic code.
   Lua, keep their existing limits and approval rules.
 - Saves, replays, longer matches, reconnects and separate-PC
   synchronization remain unverified.
-  A single sample per four-by-four block can miss small terrain features.
+  Classic minimaps inspect each four-by-four tile block to preserve narrow
+  walls, rivers, bridges and explored corridors; HD minimaps render every tile.
   The engine still has finite region and split-region tables. Test each map.
 - An untimed solo scene reached frame 240 with 19 units and the expected
   resources. This was a visual and startup check, separate from the

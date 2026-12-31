@@ -99,10 +99,10 @@ index 4dac1b2..21f2b74 100644
              players: Value::new(ctx, players),
 diff --git a/game/src/bw_scr/large_maps.rs b/game/src/bw_scr/large_maps.rs
 new file mode 100644
-index 0000000..3c59056
+index 0000000..bc70b62
 --- /dev/null
 +++ b/game/src/bw_scr/large_maps.rs
-@@ -0,0 +1,496 @@
+@@ -0,0 +1,495 @@
 +//! One immutable layout per game process. The launcher supplies only the staged
 +//! map identity and dimensions. All engine offsets belong to the pinned x64 build.
 +use std::path::Path;
@@ -536,7 +536,6 @@ index 0000000..3c59056
 +    }
 +
 +    pub(super) fn apply(&self, base: usize, mut write: impl FnMut(usize, &[u8])) {
-+        minimap::apply(self.mission.width, &mut write);
 +        let seeds = if self.larger_area() { SEEDS } else { &[] };
 +        for (origin, sites) in [
 +            (EXPECTED_QUERY, ROWS),
@@ -1198,13 +1197,17 @@ index 0000000..6b956e0
 +];
 diff --git a/game/src/bw_scr/large_maps/minimap.rs b/game/src/bw_scr/large_maps/minimap.rs
 new file mode 100644
-index 0000000..3b47924
+index 0000000..e3561d4
 --- /dev/null
 +++ b/game/src/bw_scr/large_maps/minimap.rs
-@@ -0,0 +1,93 @@
+@@ -0,0 +1,298 @@
 +//! The regular minimap has a 128-pixel control and renderers for two,
 +//! one or half a pixel per tile. Large maps select the no-op fallback.
-+//! Use the existing half-size terrain and fog renderers at quarter scale.
++//! Register quarter-scale terrain and fog callbacks that inspect each
++//! 4x4 tile block so narrow walls, rivers, bridges and explored corridors
++//! remain visible in Classic graphics.
++use std::sync::OnceLock;
++
 +use super::LargeMap;
 +
 +pub(in crate::bw_scr) const BEFORE_ALLOCATION: usize = 3551971;
@@ -1215,10 +1218,42 @@ index 0000000..3b47924
 +const WORLD_STEP: usize = 17236244;
 +const TERRAIN_FN: usize = 17236248;
 +const FOG_FN: usize = 17236256;
-+const TERRAIN: usize = 3544320;
-+const FOG: usize = 3545072;
++
++// Verified globals read by SC:R's stock half-scale minimap terrain (0x361500)
++// and fog (0x3617f0) routines on x64 build 13515.
++const TERRAIN: usize = 0x361500;
++const FOG: usize = 0x3617f0;
++const PALETTE: usize = 0x106fe50;
++const TILES_PTR: usize = 0xed3b98;
++const VX4_PTR: usize = 0xed3b90;
++const VR4_PTR: usize = 0xed3ba8;
++const TERRAIN_BUF_PTR: usize = 0x1070130;
++const DIRTY_FLAG: usize = 0x1070138;
++const TILE_FLAGS_PTR: usize = 0xe7e460;
++const RGBA_BUF_PTR: usize = 0x106ff68;
++const EXPLORED_MASK: usize = 0x10908e4;
++const VISIBLE_MASK: usize = 0x10908e0;
++const OBS_FLAG1: usize = 0x1095864;
++const OBS_FLAG2: usize = 0x1095860;
++const OBS_VISION_MASK: usize = 0x109585c;
++const IS_REPLAY_FN: usize = 0x3a4ba0;
++const FOG_LUT: usize = 0x1090200;
++const PALETTE_RGBA: usize = 0xe7e040;
++
 +const SIDE: u16 = 128;
 +const STEP: u16 = 4;
++const UNWALKABLE: u32 = 0x0080_0000;
++const FEATURE_MASK: u32 = 0x0046_0000; // mid/high ground, ramps or creep
++
++struct State {
++    base: usize,
++    map_w: usize,
++    map_h: usize,
++    out_w: usize,
++    out_h: usize,
++}
++
++static STATE: OnceLock<State> = OnceLock::new();
 +
 +pub(super) fn verify(
 +    check: impl Fn(usize, &[u8]) -> Result<(), &'static str>,
@@ -1246,27 +1281,189 @@ index 0000000..3b47924
 +            0x89, 5, 0xc0, 0xcc, 0xd0, 0, 0x66, 0x89, 5, 0xbd, 0xcc, 0xd0, 0,
 +        ],
 +    )?;
++    // Verify the stock terrain and fog routines reference the exact globals
++    // our 4x4 block callbacks read.
 +    check(TERRAIN, &[0x48, 0x83, 0xec, 0x48])?;
++    check(TERRAIN + 0x28, &[0x48, 0x8d, 0x05, 0x21, 0xe9, 0xd0, 0x00])?;
++    check(TERRAIN + 0x2f, &[0x48, 0x8b, 0x15, 0x62, 0x26, 0xb7, 0x00])?;
++    check(TERRAIN + 0x3b, &[0x48, 0x8b, 0x05, 0x66, 0x26, 0xb7, 0x00])?;
++    check(TERRAIN + 0x47, &[0x48, 0x8b, 0x05, 0x42, 0x26, 0xb7, 0x00])?;
++    check(TERRAIN + 0x5a, &[0x48, 0x8d, 0x0d, 0xc7, 0xeb, 0xd0, 0x00])?;
 +    check(FOG, &[0x40, 0x56, 0x41, 0x54, 0x41, 0x56, 0x41, 0x57])?;
-+    check(3544403, &[0x0f, 0xb7, 0x81, 0xe4, 0, 0, 0])?;
-+    check(3545152, &[0x0f, 0xb7, 0x80, 0xe4, 0, 0, 0])?;
-+    check(3573987, &[0x48, 0x83, 0xc2, 4])?;
-+    check(3545373, &[0x48, 0x83, 0xc6, 8])?;
++    check(FOG + 0x28, &[0x48, 0x8b, 0x35, 0x41, 0xcc, 0xb1, 0x00])?;
++    check(FOG + 0x2f, &[0x4c, 0x8b, 0x35, 0x42, 0xe7, 0xd0, 0x00])?;
++    check(FOG + 0x36, &[0x4c, 0x8b, 0x3d, 0x03, 0xe9, 0xd0, 0x00])?;
++    check(FOG + 0x3d, &[0xc7, 0x05, 0x01, 0xe9, 0xd0, 0x00, 1, 0, 0, 0])?;
++    check(FOG + 0xa6, &[0x23, 0x05, 0x48, 0xf0, 0xd2, 0x00])?;
++    check(FOG + 0xac, &[0x23, 0x0d, 0x3e, 0xf0, 0xd2, 0x00])?;
++    check(FOG + 0xb2, &[0x83, 0x3d, 0xbb, 0x3f, 0xd3, 0x00, 0x00])?;
++    check(FOG + 0xca, &[0xe8, 0xe1, 0x32, 0x04, 0x00])?;
++    check(FOG + 0xda, &[0x83, 0x3d, 0x8f, 0x3f, 0xd3, 0x00, 0x00])?;
++    check(FOG + 0xe3, &[0x8b, 0x15, 0x83, 0x3f, 0xd3, 0x00])?;
++    check(FOG + 0x134, &[0x0f, 0xb6, 0x84, 0x11, 0x00, 0x02, 0x09, 0x01])?;
++    check(FOG + 0x13c, &[0x8b, 0x84, 0x82, 0x40, 0xe0, 0xe7, 0x00])?;
 +    Ok(())
 +}
 +
-+pub(super) fn apply(width: u16, write: &mut impl FnMut(usize, &[u8])) {
-+    // Each output row consumes ceil(width/4) samples, advancing four
-+    // source tiles per sample. Skip the rest of the four input rows.
-+    // The unmodified loops still scale this count by their element size.
-+    let skip = STEP * (width - width.div_ceil(STEP));
-+    let [lo, hi] = skip.to_le_bytes();
-+    // mov eax, skip, padded to the size of the original width load.
-+    for site in [3544403, 3545152] {
-+        write(site, &[0xb8, lo, hi, 0, 0, 0x90, 0x90]);
++#[inline]
++unsafe fn tile_color(
++    tiles: *const u16,
++    vx4: *const u32,
++    vr4: *const u8,
++    palette: *const u8,
++    index: usize,
++) -> u8 {
++    unsafe {
++        let tile = (*tiles.add(index) & 0x7fff) as usize;
++        let mini = (*vx4.add(tile * 16)) & !1;
++        let px = *vr4.add(((mini << 5) + 0x37) as usize);
++        *palette.add(px as usize)
 +    }
-+    write(3573990, &[8]); // four u16 terrain tiles
-+    write(3545376, &[16]); // four u32 tile flags
++}
++
++unsafe extern "C" fn render_terrain() {
++    let Some(s) = STATE.get() else {
++        return;
++    };
++    unsafe {
++        let tiles = *((s.base + TILES_PTR) as *const *const u16);
++        let vx4 = *((s.base + VX4_PTR) as *const *const u32);
++        let vr4 = *((s.base + VR4_PTR) as *const *const u8);
++        let out = *((s.base + TERRAIN_BUF_PTR) as *const *mut u8);
++        if tiles.is_null() || vx4.is_null() || vr4.is_null() || out.is_null() {
++            return;
++        }
++        let tile_flags = *((s.base + TILE_FLAGS_PTR) as *const *const u32);
++        let palette = (s.base + PALETTE) as *const u8;
++        let step = STEP as usize;
++        for oy in 0..s.out_h {
++            let y0 = oy * step;
++            let y1 = (y0 + step).min(s.map_h);
++            for ox in 0..s.out_w {
++                let x0 = ox * step;
++                let x1 = (x0 + step).min(s.map_w);
++                let fallback = tile_color(tiles, vx4, vr4, palette, y0 * s.map_w + x0);
++                let color = if tile_flags.is_null() {
++                    fallback
++                } else {
++                    let mut total = 0u8;
++                    let mut blocked = 0u8;
++                    let mut first_blocked = None;
++                    let mut first_walkable = None;
++                    let mut first_feature = None;
++                    for ty in y0..y1 {
++                        let row = ty * s.map_w;
++                        for tx in x0..x1 {
++                            total += 1;
++                            let idx = row + tx;
++                            let f = *tile_flags.add(idx);
++                            if f & UNWALKABLE != 0 {
++                                blocked += 1;
++                                if first_blocked.is_none() {
++                                    first_blocked = Some(idx);
++                                }
++                            } else {
++                                if first_walkable.is_none() {
++                                    first_walkable = Some(idx);
++                                }
++                                if first_feature.is_none() && (f & FEATURE_MASK != 0) {
++                                    first_feature = Some(idx);
++                                }
++                            }
++                        }
++                    }
++                    let chosen = if blocked == 0 {
++                        first_feature
++                    } else if blocked == total {
++                        None
++                    } else if blocked <= total - blocked {
++                        // Preserve thin walls, cliffs, rivers and shoreline edges.
++                        first_blocked
++                    } else {
++                        // Preserve narrow walkable bridges and passages through water/walls.
++                        first_walkable
++                    };
++                    match chosen {
++                        Some(idx) => tile_color(tiles, vx4, vr4, palette, idx),
++                        None => fallback,
++                    }
++                };
++                *out.add(oy * s.out_w + ox) = color;
++            }
++        }
++    }
++}
++
++unsafe extern "C" fn render_fog() {
++    let Some(s) = STATE.get() else {
++        return;
++    };
++    unsafe {
++        let tile_flags = *((s.base + TILE_FLAGS_PTR) as *const *const u32);
++        let rgba_out = *((s.base + RGBA_BUF_PTR) as *const *mut u32);
++        let terrain = *((s.base + TERRAIN_BUF_PTR) as *const *const u8);
++        *((s.base + DIRTY_FLAG) as *mut u32) = 1;
++        if tile_flags.is_null() || rgba_out.is_null() || terrain.is_null() || s.out_h == 0 || s.out_w == 0 {
++            return;
++        }
++        let obs_flag1 = *((s.base + OBS_FLAG1) as *const u32);
++        let observer_mode = if obs_flag1 != 0 {
++            true
++        } else {
++            let is_replay: unsafe extern "C" fn() -> u32 =
++                std::mem::transmute(s.base + IS_REPLAY_FN);
++            is_replay() != 0
++        };
++        let obs_flag2 = *((s.base + OBS_FLAG2) as *const u32);
++        let obs_mask = *((s.base + OBS_VISION_MASK) as *const u32) & 0xff;
++        let vis_mask = *((s.base + VISIBLE_MASK) as *const u32);
++        let exp_mask = *((s.base + EXPLORED_MASK) as *const u32);
++        let fog_lut = (s.base + FOG_LUT) as *const u8;
++        let pal_rgba = (s.base + PALETTE_RGBA) as *const u32;
++        let step = STEP as usize;
++        for oy in 0..s.out_h {
++            let y0 = oy * step;
++            let y1 = (y0 + step).min(s.map_h);
++            for ox in 0..s.out_w {
++                let x0 = ox * step;
++                let x1 = (x0 + step).min(s.map_w);
++                // Fog and exploration bits are 0 when revealed, so bitwise AND
++                // across the 4x4 block reveals the pixel if any tile in it is revealed.
++                let mut flags = u32::MAX;
++                for ty in y0..y1 {
++                    let row = ty * s.map_w;
++                    for tx in x0..x1 {
++                        flags &= *tile_flags.add(row + tx);
++                    }
++                }
++                let (vis, exp) = if observer_mode {
++                    if obs_flag2 != 0 {
++                        (1usize, 0usize)
++                    } else {
++                        let inv = !flags;
++                        if inv & (obs_mask << 8) == 0 {
++                            (0, 0)
++                        } else if inv & obs_mask == 0 {
++                            (0, 1)
++                        } else {
++                            (1, 0)
++                        }
++                    }
++                } else {
++                    (
++                        usize::from((flags & vis_mask) == 0),
++                        usize::from((flags & exp_mask) == 0),
++                    )
++                };
++                let pos = oy * s.out_w + ox;
++                let tbyte = *terrain.add(pos) as usize;
++                let lut_idx = (((vis << 1) | exp) << 8) + tbyte;
++                let pal_idx = *fog_lut.add(lut_idx) as usize;
++                let rgba = *pal_rgba.add(pal_idx) | 0xff00_0000;
++                *rgba_out.add(pos) = rgba;
++            }
++        }
++    }
 +}
 +
 +impl LargeMap {
@@ -1276,6 +1473,13 @@ index 0000000..3b47924
 +    pub(in crate::bw_scr) unsafe fn init_minimap(&self, base: usize) {
 +        let w = self.mission.width.div_ceil(STEP);
 +        let h = self.mission.height.div_ceil(STEP);
++        let _ = STATE.set(State {
++            base,
++            map_w: usize::from(self.mission.width),
++            map_h: usize::from(self.mission.height),
++            out_w: usize::from(w),
++            out_h: usize::from(h),
++        });
 +        unsafe {
 +            let control = *((base + CONTROL) as *const *mut u8);
 +            let rect = control.add(8).cast::<i16>();
@@ -1289,8 +1493,8 @@ index 0000000..3b47924
 +            *((base + HEIGHT) as *mut u16) = h;
 +            *((base + TILE_DIVISOR) as *mut u16) = STEP;
 +            *((base + WORLD_STEP) as *mut u16) = STEP * 32;
-+            *((base + TERRAIN_FN) as *mut usize) = base + TERRAIN;
-+            *((base + FOG_FN) as *mut usize) = base + FOG;
++            *((base + TERRAIN_FN) as *mut usize) = render_terrain as *const () as usize;
++            *((base + FOG_FN) as *mut usize) = render_fog as *const () as usize;
 +            info!("Large map minimap {w}x{h} at {x},{y}");
 +        }
 +    }
