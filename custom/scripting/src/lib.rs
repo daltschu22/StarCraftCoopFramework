@@ -179,6 +179,7 @@ pub struct Effects {
     owner: Option<u8>,
     pub notes: Vec<String>,
     pub accepted: Vec<Action>,
+    pub checkpoint: bool,
     pub writes: BTreeMap<Counter, u32>,
     pub unit_writes: BTreeMap<u32, UnitEdit>,
     pub overlay: Vec<Draw>,
@@ -429,12 +430,16 @@ impl Script {
             let game = self.lua.create_table()?;
             let needs = |key: &str| self.needs(key);
             if let Some(values) = &self.campaign {
-                values.bind(scope, &game, &changes)?;
+                values.bind(scope, &game, &changes, frame)?;
             }
             if needs("info") {
                 game.set(
                     "info",
-                    scope.create_function(|lua, ()| self.info.info(lua))?,
+                    scope.create_function(|lua, ()| {
+                        let info = self.info.info(lua)?;
+                        info.raw_set("resumed", self.campaign.as_ref().is_some_and(|c| c.resumed))?;
+                        Ok(info)
+                    })?,
                 )?;
             }
             program::bind(scope, &game, &self.data, &self.logs, &effects)?;
@@ -467,7 +472,7 @@ impl Script {
             if needs("damage") {
                 damage::bind(scope, &game, inputs.units, &effects)?
             }
-            events::bind(scope, &game, inputs.hits)?;
+            events::bind(scope, &game, inputs.hits, inputs.dropped)?;
             for (name, field) in [
                 ("minerals", Counter::Minerals as fn(u8) -> Counter),
                 ("gas", Counter::Gas as fn(u8) -> Counter),
@@ -562,7 +567,7 @@ impl Script {
         let mut result = effects.into_inner();
         self.damage.commit(&result.damage, inputs.units)?;
         if let Some(values) = &mut self.campaign {
-            values.commit(changes.into_inner())?;
+            result.checkpoint = values.commit(changes.into_inner(), frame)?;
         }
         let used = measured(&self.budget);
         if self.last.is_none() || used > self.instructions.peak {

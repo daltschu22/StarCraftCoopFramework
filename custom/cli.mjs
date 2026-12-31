@@ -18,7 +18,7 @@ const bundledLua = scriptKit && existsSync(join(root, 'custom/lua.json'))
 const scriptClientArg = bundledLua ? '[--client DLL]' : '--client DLL'
 const permission = '[' + (bundledLua ? '--allow-scripts | ' : '') + '--client file --trust-sha256 hex]'
 const usage = [
-  ...(scriptKit ? ['coop-pack script <map-or-project-or-zip> [new.zip] --lua FILE ' + scriptClientArg + ' [--config FILE] [--frames 480] [--units FIXTURE] [--mission C01] [--difficulty regular|easy] [--saved VALUES.json]'] : []),
+  ...(scriptKit ? ['coop-pack script <map-or-project-or-zip> [new.zip] --lua FILE ' + scriptClientArg + ' [--config FILE] [--frames 480] [--units FIXTURE] [--mission C01] [--difficulty regular|easy] [--saved VALUES.json] [--resumed true|false]'] : []),
   'coop-pack inspect <map-or-folder> [--solo] [--details] [--before original-map]',
   'coop-pack adapt <map> <edits.json> [new-map]',
   'coop-pack init <map-or-campaign-or-zip> <new-folder>',
@@ -108,7 +108,7 @@ async function main(args) {
   if (!cmd || ['help', '--help', '-h'].includes(cmd)) return { ok: true, usage }
   const pos = [], options = {}
   const valueOptions = {
-    script: ['--lua', '--client', '--units', '--frames', '--config', '--mission', '--difficulty', '--saved'],
+    script: ['--lua', '--client', '--units', '--frames', '--config', '--mission', '--difficulty', '--saved', '--resumed'],
     repair: ['--client', '--sd-from'],
     triggers: ['--mission', '--difficulty', '--record'],
     playtest: ['--launcher', '--install', '--seconds', '--mission', '--difficulty', '--frames', '--encounter', '--client', '--trust-sha256', '--graphics'],

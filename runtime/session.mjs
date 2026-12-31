@@ -150,6 +150,37 @@ export class Session {
     return this.pending
   }
 
+  // Keep the 16 KiB transport limit. Only the two existing, validated
+  // messages carrying snapshots can be split, and only in their own phases.
+  sendSnapshot(type, fields) {
+    const bytes = Buffer.from(JSON.stringify(fields))
+    if (bytes.length <= 12000) return this.send(type, fields)
+    ensure(this.store.values && bytes.length <= 600 * 1024, 'Oversized campaign payload')
+    for (let offset = 0; offset < bytes.length; offset += 9000) {
+      const part = bytes.subarray(offset, offset + 9000)
+      this.send('snapshotPart', { kind: type, offset, size: bytes.length, data: part.toString('base64') })
+    }
+  }
+
+  snapshotPart(m) {
+    const kind = this.phase === 'files' && this.role ? 'offer' : this.phase === 'match' ? 'report' : null
+    ensure(this.store.values && kind && kind === m.kind && this.round === m.round &&
+      Number.isInteger(m.size) && m.size > 12000 && m.size <= 600 * 1024 &&
+      typeof m.data === 'string' && m.data.length <= 12000, 'Unexpected campaign payload')
+    const buffer = this.incoming ??= { bytes: Buffer.alloc(m.size), offset: 0 }
+    const part = Buffer.from(m.data, 'base64')
+    ensure(m.offset === buffer.offset && buffer.bytes.length === m.size &&
+      part.length === Math.min(9000, m.size - m.offset) && part.toString('base64') === m.data,
+      'Invalid campaign payload sequence')
+    part.copy(buffer.bytes, buffer.offset)
+    buffer.offset += part.length
+    if (buffer.offset !== m.size) return
+    this.incoming = undefined
+    const fields = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(buffer.bytes))
+    ensure(fields && !Object.hasOwn(fields, 'type') && (kind === 'offer' || !Object.hasOwn(fields, 'round')))
+    return this.receive({ round: this.round, ...fields, type: kind })
+  }
+
   send(type, fields = {}) {
     if (this.channel) return this.channel.post('send', { message: { type, round: this.round, ...fields } })
     ensure(this.ws?.readyState === 1, 'Room disconnected')
@@ -209,6 +240,8 @@ export class Session {
   }
 
   async receive(m) {
+    if (m.type === 'snapshotPart') return this.snapshotPart(m)
+    ensure(!this.incoming, 'Incomplete campaign payload')
     if (this.role === 1 && m.type === 'packPreparing' && this.phase === 'handshake') {
       ensure(!this.offered && this.sharing && m.platform === this.sharing.base)
       this.transferPhase('downloadPreparing')
@@ -295,7 +328,19 @@ export class Session {
       ensure(m.check === this.test.check && m.round === this.round)
       if (this.closed) return
       this.saved ??= this.store.create(this.selection.mission)
+      const recovery = this.store.values && this.store.recovery(this.saved)
+      if (recovery) {
+        this.phase = 'recovery'
+        this.recovery = recovery
+        this.send('recovery', { check: this.test.check })
+        return this.emit('recovery', { id: this.saved.mission, frame: recovery.frame,
+          difficulty: this.saved.difficulty, check: this.test.check })
+      }
       return this.offer(this.round ? undefined : this.selection.difficulty)
+    }
+    if (m.type === 'recovery' && this.role === 1 && this.phase === 'files') {
+      ensure(this.store.values && m.check === this.test.check && m.round === this.round)
+      return this.emit('recovery', { guest: true })
     }
     if (m.type === 'offer' && this.role === 1 && this.phase === 'files') {
       ensure(this.test.ok && !this.test.start && m.check === this.test.check)
@@ -314,12 +359,12 @@ export class Session {
     if (m.type === 'ready' && this.role === 0 && this.retired?.has(m.round)) return
     ensure(this.round && m.round === this.round, 'Unexpected message from an earlier mission')
     if (m.type === 'difficulty' && this.role === 1 && this.phase === 'briefing') {
-      ensure(uuid(m.replacement) && m.replacement !== this.round && !this.retired.has(m.replacement) &&
+      ensure(!this.resume && uuid(m.replacement) && m.replacement !== this.round && !this.retired.has(m.replacement) &&
         this.allows(this.id, m.difficulty) && m.difficulty !== this.difficulty, 'Invalid difficulty change')
       return this.replaceBriefing(m.replacement, m.difficulty)
     }
     if (m.type === 'ready' && this.phase === 'briefing') {
-      ensure(m.valuesHash === this.valuesHash, 'The campaign values differ. Rejoin the room.')
+      ensure(m.valuesHash === this.valuesHash && m.resumeHash === this.resumeHash, 'The campaign values differ. Rejoin the room.')
       if (this.otherReady || m.difficulty !== this.difficulty || m.brief !== this.loaded.briefHash ||
           m.map !== this.loaded.digest || JSON.stringify(m.slots) !== JSON.stringify(roles(this.id, this.catalog))) {
         throw problem('MAP_MISMATCH')
@@ -343,6 +388,10 @@ export class Session {
       return this.run(m.game, m.seed, slot)
     }
     ensure(this.phase === 'match' && m.game === this.game, 'Unexpected game or wrong session state')
+    if (m.type === 'checkpoint' && !this.role) {
+      ensure(this.store.values && validHash(m.digest) && !this.reports[1])
+      return this.candidate(1, m.frame, m.digest)
+    }
     if (m.type === 'sample') return this.compare(1 - this.role, m)
     if (m.type === 'report') {
       ensure(!this.reports[1 - this.role] && m.report && typeof m.report.trace === 'string')
@@ -372,18 +421,34 @@ export class Session {
     return validDifficulty(level) && (level === 'regular' || this.catalog.get(id)?.easy !== null)
   }
 
-  offer(initialDifficulty) {
+  recover(check, resume) {
+    return this.queue(() => {
+      if (this.role || this.phase !== 'recovery' || this.test.check !== check || typeof resume !== 'boolean') return
+      const snapshot = resume ? this.recovery : undefined
+      this.recovery = undefined
+      return this.offer(resume || this.round ? undefined : this.selection.difficulty, snapshot)
+    })
+  }
+
+  offer(initialDifficulty, resume) {
     const { mission: id, digest, attempt } = this.saved
     ensure(validDifficulty(this.saved.difficulty), 'Unsupported saved difficulty')
     const requested = initialDifficulty ?? this.saved.difficulty
     const difficulty = this.allows(id, requested) ? requested : 'regular'
     const data = { id, digest, round: randomUUID(), attempt: attempt + 1, version: this.multiplayer, views: this.views, difficulty }
     if (this.store.values) data.values = validateValues(this.saved.values)
-    this.send('offer', { ...data, check: this.test.check })
+    if (resume) data.resume = resume
+    this.sendSnapshot('offer', { ...data, check: this.test.check })
     return this.prepare(data)
   }
 
-  async prepare({ id, round, attempt, difficulty, values }) {
+  async prepare({ id, round, attempt, difficulty, values, resume }) {
+    if (resume !== undefined) {
+      ensure(this.store.values && resume && Number.isInteger(resume.frame) && resume.frame >= 0 &&
+        resume.frame <= 0xffffffff && Object.keys(resume).length === 2, 'Invalid autosave')
+    }
+    this.resume = resume
+    this.resumeHash = resume && valuesHash(resume.values)
     // The store changes when a guest accepts a download. Always use the
     // selected pack's contract, never a flag supplied by the other PC.
     if (this.store.values) {
@@ -405,7 +470,7 @@ export class Session {
     if (this.closed) return
     this.phase = 'briefing'
     this.emit('briefing', { id, attempt, role: this.role, slots: roles(id, this.catalog), round, difficulty,
-      easyAvailable: this.allows(id, 'easy'),
+      resumed: !!resume, easyAvailable: this.allows(id, 'easy'),
       title: this.catalog.get(id).title, brief: this.loaded.brief, folder: this.loaded.voices, views: this.loaded.views })
   }
 
@@ -420,7 +485,7 @@ export class Session {
 
   changeDifficulty(round, difficulty) {
     return this.queue(() => {
-      if (this.role || this.phase !== 'briefing' || round !== this.round ||
+      if (this.role || this.resume || this.phase !== 'briefing' || round !== this.round ||
           !this.allows(this.id, difficulty) || difficulty === this.difficulty) return
       const replacement = randomUUID()
       this.send('difficulty', { replacement, difficulty })
@@ -448,7 +513,7 @@ export class Session {
       if (this.phase !== 'briefing' || round !== this.round || this.isReady) return
       this.isReady = true
       this.send('ready', { brief: this.loaded.briefHash, map: this.loaded.digest, slots: roles(this.id, this.catalog),
-        difficulty: this.difficulty, valuesHash: this.valuesHash })
+        difficulty: this.difficulty, valuesHash: this.valuesHash, resumeHash: this.resumeHash })
       return this.maybeStart()
     })
   }
@@ -533,7 +598,7 @@ export class Session {
 
   start(check) {
     const link = this.link
-    this.saved = this.store.start(this.saved, this.guest, this.difficulty)
+    this.saved = this.store.start(this.saved, this.guest, this.difficulty, this.resume)
     this.active = true
     ensure(this.saved.values === this.values, 'Campaign values changed after the briefing.')
     const game = this.saved.active
@@ -546,12 +611,19 @@ export class Session {
     this.phase = 'match'
     this.game = game
     this.samples = [[], []]
+    this.candidates = [[], []]
+    this.lastCandidate = [-720, -720]
     this.cancelGame = new AbortController()
     this.exitGame = new AbortController()
     this.emit('starting', { id: this.id, role: this.role, slots: roles(this.id, this.catalog), difficulty: this.difficulty })
     const notify = (type, data) => {
       if (this.closed) return
-      if (type === 'sample') {
+      if (type === 'checkpoint') {
+        ensure(this.store.values && this.phase === 'match' && game === this.game)
+        const digest = valuesHash(data.values)
+        if (this.role) this.send('checkpoint', { game, frame: data.frame, digest })
+        else this.candidate(0, data.frame, digest, data.values)
+      } else if (type === 'sample') {
         this.compare(this.role, data)
         this.send('sample', { game, ...data })
       } else if (type === 'objectives') {
@@ -563,14 +635,56 @@ export class Session {
       } else this.emit(type, data)
     }
     const job = this.launch({ role: this.role, folder: this.folder, id: this.id, loaded: this.loaded,
-      game, seed, credentials, values: this.values, notify, signal: this.cancelGame.signal, returnSignal: this.exitGame.signal })
+      game, seed, credentials, values: this.values, resume: this.resume, notify, signal: this.cancelGame.signal, returnSignal: this.exitGame.signal })
     this.job = job
     job.then(report => this.queue(() => {
       this.reports[this.role] = report
-      this.send('report', { report, game })
+      this.sendSnapshot('report', { report, game })
       this.emit('verifying', {})
       this.reconcile()
     })).catch(error => this.fail(error))
+  }
+
+  candidate(index, frame, digest, values) {
+    ensure(Number.isInteger(frame) && frame <= 0xffffffff && frame >= this.lastCandidate[index] + 720,
+      'Invalid autosave frame')
+    this.lastCandidate[index] = frame
+    const pending = this.candidates[index]
+    // At most 12 outstanding samples, one checkpoint per three intervals.
+    if (pending.length === 5) pending.shift()
+    pending.push({ frame, digest, values })
+    this.flushCheckpoints()
+  }
+
+  flushCheckpoints() {
+    if (this.role || !this.store.values || !this.active) return
+    const [host, guest] = this.candidates
+    while (host.length && guest.length) {
+      const a = host[0], b = guest[0]
+      if (a.frame !== b.frame) {
+        if (a.frame < b.frame) host.shift()
+        else guest.shift()
+        continue
+      }
+      // Never commit ahead of shared simulation evidence. The snapshot
+      // may arrive before the sync sample from that same frame.
+      if (Math.min(...this.samples.map(s => s.length)) <= Math.floor(a.frame / 240)) return
+      host.shift()
+      guest.shift()
+      if (a.digest !== b.digest) {
+        this.emit('checkpointSkipped', { frame: a.frame })
+        continue
+      }
+      try {
+        this.store.checkpoint(this.saved, { frame: a.frame, values: a.values }, b.digest)
+      } catch {
+        // A failed transaction leaves the previous recovery point intact.
+        // Keep the match running and still verify its final result normally.
+        this.emit('checkpointSkipped', { frame: a.frame, reason: 'storage' })
+        continue
+      }
+      this.emit('checkpointSaved', { frame: a.frame })
+    }
   }
 
   compare(index, { frame, stamp }) {
@@ -582,6 +696,7 @@ export class Session {
     if (other.length >= own.length) {
       ensure(other[own.length - 1] === stamp, 'The two simulations diverged at frame ' + frame)
       this.emit('synced', { frame })
+      this.flushCheckpoints()
     }
   }
 

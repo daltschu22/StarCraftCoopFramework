@@ -14,6 +14,54 @@ import { validateValues, valuesHash } from './values.mjs'
 const root = resolve(import.meta.dirname, '..')
 const identity = JSON.parse(readFileSync(join(root, 'evidence', 'identity.json')))
 
+// Flush only pre-verdict rows. Both PCs hash every row in the same order,
+// regardless of when the local dialog appears. The desktop validates every
+// block and identifies the evidence that must survive until route selection.
+export class MatchHistory {
+  constructor(id, custom, desktop) {
+    Object.assign(this, { id, custom, desktop })
+    this.rows = []
+    this.retained = []
+    this.dialogs = []
+    this.events = this.size = this.latest = 0
+  }
+
+  push(kind, value, state) {
+    if (kind === 'DIALOG') {
+      this.dialogs.push([kind, value])
+      return
+    }
+    if (kind === 'STATE') {
+      this.lastState = [kind, value]
+      if (state.state.result.every(v => v === 2 || v === 3)) this.terminal = true
+    }
+    this.rows.push([kind, value])
+    this.size += Buffer.byteLength(value) + 16
+    if (!this.desktop || this.size < 2 * 1024 * 1024 || this.terminal) return
+    const block = summary(this.desktop, this.id, this.rows, [], null, this.custom, true)
+    this.prefix = sha256(JSON.stringify([this.prefix ?? 'history-v1', block.digest]))
+    this.latest = Math.max(this.latest, block.latest)
+    if (block.lastState != null) this.lastFlushedState = Math.max(this.lastFlushedState ?? 0, block.lastState)
+    this.events += block.events
+    for (const i of block.keep) this.retained.push(this.rows[i])
+    this.rows = []
+    this.size = 0
+  }
+
+  finish(result, samples) {
+    // Preserve the final draw if it landed at the very end of a block.
+    if (!this.terminal && this.lastState && !this.rows.some(([kind]) => kind === 'STATE'))
+      this.rows.push(this.lastState)
+    const report = summarize(this.id, this.retained.concat(this.rows, this.dialogs), result, samples, this.custom, this.desktop)
+    if (this.prefix && report.trace !== 'unknown') {
+      if (report.frame < this.latest || report.frame <= this.lastFlushedState) throw Error('Mission history extends beyond the result')
+      report.events += this.events
+      report.digest = sha256(JSON.stringify([this.prefix, report.digest]))
+    }
+    return report
+  }
+}
+
 export function checkInstall(install, arch = 'x86_64') {
   if (!['x86_64', 'x86'].includes(arch)) throw Error('Choose a supported StarCraft version')
   const appPath = resolve(install, arch, 'StarCraft.exe')
@@ -109,7 +157,7 @@ export function triggerChange(id, value, custom) {
 }
 
 export async function play({ client, protocol, dllPath, install, arch, folder, role, setup,
-  credentials, signal, returnSignal, custom, preferences = {}, notify = () => {}, desktop, assets, solo = false }) {
+  credentials, signal, returnSignal, custom, opening, preferences = {}, notify = () => {}, desktop, assets, solo = false }) {
   signal.throwIfAborted()
   const id = setup.map.id
   const appPath = checkInstall(install, arch)
@@ -117,9 +165,9 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
   if (solo ? (credentials || role !== 0 || setup.users.length !== 1 || setup.host.userId !== users[0].id) :
     (!credentials || setup.users.length !== 2)) throw Error('Invalid player setup for this game mode.')
   const token = randomUUID()
-  const samples = [], rows = []
+  const samples = [], history = new MatchHistory(id, custom, desktop)
   let proposal
-  const from = setup.scenarioSaved === undefined ? undefined : valuesHash(setup.scenarioSaved)
+  const from = setup.scenarioSaved === undefined ? undefined : valuesHash(opening ?? setup.scenarioSaved)
   const done = Promise.withResolvers()
   let ws, game, exit, result, report, timer, crashCheck, error, objectives
   let connected = false, mapped = false, started = false, playing = false, finished = false
@@ -149,8 +197,8 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
     if (solo && playing && result && !report) {
       report = { trace: 'solo' }
       notify('soloResult', { result: result[0] ?? 0 })
-    } else if (!solo && playing && result && !report && rows.some(r => r[0] === 'DIALOG')) {
-      report = summarize(id, rows, result, samples, custom, desktop)
+    } else if (!solo && playing && result && !report && history.dialogs.length) {
+      report = history.finish(result, samples)
       notify('result', report)
     }
   }
@@ -171,6 +219,11 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
         notify('assets', {})
       } else if (kind === 'DATA' && assets?.directory) {
         notify('clientData', {})
+      } else if (kind === 'SCRIPT_CHECKPOINT') {
+        const split = typeof value === 'string' ? value.indexOf(' ') : -1
+        if (solo || !from || proposal || result || split < 1 || !/^\d{1,10}$/.test(value.slice(0, split)))
+          throw Error('Unexpected mission checkpoint.')
+        notify('checkpoint', { frame: Number(value.slice(0, split)), values: validateValues(value.slice(split + 1)) })
       } else if (kind === 'SCRIPT_SAVED') {
         if (solo || !from || proposal || result) throw Error('Unexpected campaign values from the game.')
         proposal = { from, values: validateValues(value) }
@@ -190,13 +243,13 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
         samples.push([Number(frame), timer, hash])
         notify('sample', { frame: Number(frame), stamp: timer + '/' + hash })
       } else if (['TRIG', 'DIALOG', 'STATE'].includes(kind)) {
-        rows.push([kind, value])
+        const state = kind === 'STATE' ? JSON.parse(value) : undefined
+        history.push(kind, value, state)
         if (kind === 'TRIG') {
           const change = triggerChange(id, value, custom)
           if (change) notify('trigger', change)
         }
         if (kind === 'STATE') {
-          const state = JSON.parse(value)
           if (state.state.drop.some(Boolean)) throw Error('A player dropped from the game')
           if (String(state.state.objectives) !== objectives) {
             objectives = String(state.state.objectives)

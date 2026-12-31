@@ -12,7 +12,7 @@ param(
     [string]$Saved,
     [ValidatePattern('^C[0-9]{2}$')][string]$Mission = 'C01',
     [ValidateSet('regular','easy')][string]$Difficulty = 'regular',
-    [ValidateRange(0,14400)][int]$LastFrame = 480
+    [ValidateRange(0,518400)][int]$LastFrame = 480
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\env.ps1"

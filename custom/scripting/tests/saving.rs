@@ -68,7 +68,7 @@ fn failing_or_over_budget_tick_cannot_publish_partial_results() {
         "g.saved('number zero')",
         "for i=1,65 do g.save('k',1) end",
         "g.save('n',1) g.set_minerals(0,1)",
-        "local s='x' for i=1,9 do s=s..s end for i=1,8 do g.save('k'..i,s) end",
+        "local s='x' for i=1,9 do s=s..s end g.save('k',s..'x')",
     ] {
         let mut vm = make(&format!("if f==0 then g.save('n',3) else {invalid} end"));
         vm.start_values(Values::default()).unwrap();
@@ -81,11 +81,14 @@ fn failing_or_over_budget_tick_cannot_publish_partial_results() {
 
 #[test]
 fn key_limit_counts_previous_missions_and_replacements() {
-    let mut vm = make("if f==0 then for i=1,64 do g.save('n'..i,i) end else g.save('new',5) end");
+    let mut vm =
+        make("if f<8 then for i=1,64 do g.save('n'..(64*f+i),i) end else g.save('new',5) end");
     vm.start_values(Values::parse(r#"{"n1":42}"#).unwrap())
         .unwrap();
-    vm.step(0, |_| 0).unwrap();
-    assert!(vm.step(1, |_| 0).is_err());
+    for f in 0..8 {
+        vm.step(f, |_| 0).unwrap();
+    }
+    assert!(vm.step(8, |_| 0).is_err());
     assert!(vm.proposal().is_none());
 }
 
@@ -113,4 +116,28 @@ fn wire_and_fixture_reject_duplicates_and_invalid_scalars() {
             .unwrap();
         assert!(Values::parse(&canonical).is_ok());
     }
+}
+
+#[test]
+fn snapshots_are_scheduled_only_by_successful_frames() {
+    let doc = json!({"api":1,"requires":["save","info"],"source":r#"
+        return function(f,g)
+            if not g.info().resumed or g.saved('n') ~= 9 then g.save('bad',nil) end
+            local requested = g.checkpoint()
+            if requested ~= (f%720==0) or g.checkpoint() then g.save('bad',nil) end
+            g.save('n',f)
+            if f==1440 then g.save('bad',nil) end
+        end"#});
+    let mut s = Script::load(&serde_json::to_vec(&doc).unwrap()).unwrap();
+    s.start_snapshot(Values::parse(r#"{"n":9}"#).unwrap(), true)
+        .unwrap();
+    for f in [0, 1, 719, 720] {
+        assert_eq!(s.step(f, |_| 0).unwrap().checkpoint, f % 720 == 0);
+        assert_eq!(
+            s.proposal().unwrap().encode().unwrap(),
+            format!(r#"{{"n":{f}}}"#)
+        );
+    }
+    assert!(s.step(1440, |_| 0).is_err());
+    assert!(s.proposal().is_none());
 }

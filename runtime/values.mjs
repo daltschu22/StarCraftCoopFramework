@@ -5,12 +5,12 @@ import { createHash } from 'node:crypto'
 
 export function validateValues(raw) {
   const invalid = () => { throw Error('Invalid or oversized campaign values. Reopen the saved mission.') }
-  if (typeof raw !== 'string' || Buffer.byteLength(raw) > 4096) invalid()
+  if (typeof raw !== 'string' || Buffer.byteLength(raw) > 128 * 1024) invalid()
   let data
   try { data = JSON.parse(raw) } catch { invalid() }
   if (!data || Array.isArray(data) || typeof data !== 'object') invalid()
   const keys = Object.keys(data).sort()
-  if (keys.length > 64) invalid()
+  if (keys.length > 512) invalid()
   const ordered = Object.create(null)
   for (const key of keys) {
     const v = data[key]

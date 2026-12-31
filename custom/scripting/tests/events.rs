@@ -70,14 +70,37 @@ end"#,
 }
 
 #[test]
-fn invalid_filters_and_too_many_impacts_fail_the_batch() {
+fn overflow_keeps_the_same_prefix_and_reports_omissions_once_per_frame() {
+    let units = Units::new();
+    let mut hits = vec![impact(); MAX_HITS + 900];
+    hits[MAX_HITS - 1].weapon = 12;
+    hits[MAX_HITS].weapon = 13;
+    for live in [false, true] {
+        let mut s = code(
+            "return function(f,g) if f==1 then g.set_gas(1, #g.hits()*10000 + #g.hits(12)*1000 + #g.hits(13)*100 + g.hits_dropped()) else g.set_gas(1, g.hits_dropped()) end end",
+        );
+        let mut input = Inputs::new(&units);
+        input.hits = if live { &hits[..MAX_HITS] } else { &hits };
+        input.dropped = if live { 900 } else { 0 };
+        let result = s.step_with_inputs(1, |_| 0, input).unwrap();
+        assert_eq!(result.writes[&Counter::Gas(1)], 5121900);
+        assert_eq!(s.step(2, |_| 0).unwrap().writes[&Counter::Gas(1)], 0);
+    }
+    let mut hud = code("return function(f,g) g.set_gas(1,3) end");
+    let mut input = Inputs::new(&units);
+    input.hits = &hits;
+    hud.step_with_inputs(1, |_| 0, input).unwrap();
+    hud.step(2, |_| 0).unwrap();
+}
+
+#[test]
+fn invalid_filters_and_query_limits_fail_the_batch() {
     let units = Units::new();
     for (source, n) in [
         ("g.hits(-1)", 0),
         ("g.hits(130)", 0),
         ("g.hits('0')", 0),
         ("for i=1,33 do g.hits() end", 0),
-        ("g.hits()", MAX_HITS + 1),
         ("for i=1,9 do g.hits() end", 128),
     ] {
         let mut s = code(&format!("return function(f,g) g.set_gas(1,1) {source} end"));

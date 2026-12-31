@@ -9,6 +9,7 @@ pub const MAX_HITS: usize = 512;
 pub struct Inputs<'a> {
     pub units: &'a Units,
     pub hits: &'a [Hit],
+    pub dropped: u32,
     pub actions: &'a [super::Action],
 }
 
@@ -17,6 +18,7 @@ impl<'a> Inputs<'a> {
         Self {
             units,
             hits: &[],
+            dropped: 0,
             actions: &[],
         }
     }
@@ -41,10 +43,16 @@ pub(super) fn bind<'s, 'e: 's>(
     scope: &'s Scope<'s, 'e>,
     game: &Table,
     hits: &'s [Hit],
+    dropped: u32,
 ) -> Result<()> {
-    if hits.len() > MAX_HITS {
-        return Err(Error::runtime("Too many weapon impacts in one frame"));
-    }
+    // Apply the same global prefix before filtering in fixtures and live games.
+    let kept = hits.len().min(MAX_HITS);
+    let omitted = u64::from(dropped) + (hits.len() - kept) as u64;
+    let hits = &hits[..kept];
+    game.set(
+        "hits_dropped",
+        scope.create_function(move |_, ()| Ok(omitted))?,
+    )?;
     let scans = Cell::new(0);
     let copies = Cell::new(0);
     game.set(

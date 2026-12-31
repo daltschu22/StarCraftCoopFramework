@@ -43,6 +43,7 @@ internal sealed partial class CampaignWindow {
             "P4 gets the first SCV after the battle. When P4 takes the psi emitter west to the two drones, you each get one.";
         cues = Items(brief, "cues").ToArray();
         Caption(body, Str(data, "id") + "    /    MISSION BRIEFING" +
+            (Yes(data, "resumed") ? "    /    FROM AUTOSAVE" : "") +
             (Yes(data, "views") ? "    /    STORY CAMERAS" : ""), 0, 0, 574, 23, 15, Accent, true, true);
         Caption(body, Str(data, "title"), 0, 22, 670, 48, 29, Title, true);
         var label = Caption(body, (role == 0 ? "Host" : "Guest") + "   ·   You  P" + slots[role] +
@@ -68,8 +69,8 @@ internal sealed partial class CampaignWindow {
         bool easy = !data.ContainsKey("easyAvailable") || Yes(data, "easyAvailable");
         difficulty.Items.AddRange(easy ? new[] { "Regular", "Easy" } : new[] { "Regular" });
         difficulty.SelectedIndex = Str(data, "difficulty") == "easy" ? 1 : 0;
-        difficulty.Enabled = role == 0 && easy;
-        tips.SetToolTip(difficulty, !easy ? "This map has one difficulty." :
+        difficulty.Enabled = role == 0 && easy && !Yes(data, "resumed");
+        tips.SetToolTip(difficulty, Yes(data, "resumed") ? "An autosave keeps its original difficulty." : !easy ? "This map has one difficulty." :
             Custom ? "The host can select the map author's Easy variant." :
             "Easy reduces enemy pressure and adds resources near starting bases. " +
             "The host can change difficulty before each mission or retry. Both players must confirm again.");
@@ -233,6 +234,32 @@ internal sealed partial class CampaignWindow {
             () => Send(new { action = "return" }));
     }
 
+    void Recovery(Message data) {
+        Page("recovery", "MISSION AUTOSAVE");
+        var panel = Box(body, 0, 0, 916, 481, Surface);
+        bool waiting = Yes(data, "guest");
+        Caption(panel, waiting ? "Your host has an autosave" : "Continue this mission?",
+            36, 49, 836, 58, 31, Title, true);
+        if (!waiting) {
+            string level = Str(data, "difficulty") == "easy" ? "Easy" : "Regular";
+            Caption(panel, MissionName(Str(data, "id")) + "    /    " + level + "    /    Frame " +
+                Num(data, "frame").ToString("N0"), 38, 121, 836, 44, 17, Accent, true);
+        }
+        Caption(panel, waiting ? "Waiting for the host to choose whether to continue from the autosave or restart the mission." :
+            "The mod rebuilds the battle from your last shared autosave. Exact unit positions may change. " +
+            "Restarting uses the original mission setup and clears the autosave when the game starts.",
+            38, 173, 823, 116, 19, Dim);
+        ActionButton(panel, "Leave room", 40, 370, 161, 50, false, LeaveRoom);
+        if (!waiting) {
+            Action<bool> recover = resume => {
+                body.Enabled = false;
+                Send(new {action = "recover", check = Str(data, "check"), resume});
+            };
+            ActionButton(panel, "Restart mission", 389, 370, 195, 50, false, () => recover(false));
+            AcceptButton = ActionButton(panel, "Continue from autosave", 603, 370, 271, 50, true, () => recover(true));
+        }
+    }
+
     void Complete(Message data) {
         string kind = Str(data, "kind"), next = Str(data, "next");
         bool held = kind == "HOLD", end = kind == "END", retry = kind == "RETRY";
@@ -244,6 +271,7 @@ internal sealed partial class CampaignWindow {
             34, 85, 840, 63, 36, Title, true);
         string description = end ? "Both commanders reached the end of the episode." :
             held ? "The two games could not confirm the same result. The host can retry this mission." :
+            retry && Yes(context, "campaignValues") ? "Both commanders can try again. The host can use a shared autosave if available." :
             retry ? "Both commanders can try again from the start of this mission." :
             "Next mission     " + next + "    /    " + Str(data, "nextTitle");
         Caption(panel, description, 38, 158, 818, 77, 20, held ? Gold : Title, true);

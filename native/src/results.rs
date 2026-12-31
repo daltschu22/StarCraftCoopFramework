@@ -185,6 +185,54 @@ pub struct Trace {
     pub result: Option<[u8; 2]>,
 }
 impl Trace {
+    /// Validate a bounded prefix before the outcome is known. Keep route
+    /// markers for the ordinary end-of-game branch checks on both sides.
+    pub fn compact(&self, mission: &Mission, records: &Records) -> Result<serde_json::Value> {
+        ensure!(
+            self.result.is_none() && self.samples.is_empty() && !self.rows.is_empty(),
+            "Unexpected partial result"
+        );
+        let mut keep = Vec::new();
+        let mut events = 0u32;
+        let mut latest = 0;
+        let mut last_state = None;
+        for (index, (kind, raw)) in self.rows.iter().enumerate() {
+            let frame = match kind.as_str() {
+                "TRIG" => {
+                    let c = change(records, raw)?;
+                    if c.marker.is_some_and(|m| m.target.is_some()) {
+                        keep.push(index);
+                    } else if c.marker.is_some() {
+                        events += 1;
+                    }
+                    c.frame
+                }
+                "STATE" => {
+                    let s: Observation = serde_json::from_str(raw)?;
+                    ensure!(
+                        s.state.drop == [0, 0] && s.state.force[0] == s.state.force[1],
+                        "Drop or different teams"
+                    );
+                    ensure!(
+                        !s.state.result.iter().all(|r| matches!(r, 2 | 3)),
+                        "Terminal state in prefix"
+                    );
+                    last_state = Some(s.frame.max(last_state.unwrap_or(0)));
+                    // This route also checks colony ownership at each marker.
+                    if mission.id == "BZ03" {
+                        keep.push(index);
+                    }
+                    s.frame
+                }
+                _ => anyhow::bail!("Unexpected prefix row"),
+            };
+            latest = latest.max(frame);
+        }
+        Ok(
+            serde_json::json!({"digest":sha(serde_json::to_vec(&self.rows)?), "events":events, "latest":latest, "lastState":last_state, "keep":keep}),
+        )
+    }
+
     pub fn summary(&self, mission: &Mission, records: &Records) -> Result<Report> {
         let (mut states, mut changes, mut dialogs, mut entries) = (vec![], vec![], vec![], vec![]);
         for row in &self.rows {

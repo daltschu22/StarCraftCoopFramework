@@ -57,6 +57,7 @@ fn accepts_a_single_authorized_map_position_in_the_next_turn() {
     let input = || Inputs {
         units: &units,
         hits: &[],
+        dropped: 0,
         actions: &all,
     };
     let r = s.step_with_inputs(12, |_| 0, input()).unwrap();
