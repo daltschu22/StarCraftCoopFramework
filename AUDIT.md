@@ -136,6 +136,21 @@ The impact boundary used generated inputs. The timeout tests used a controlled c
 
 The [download checks](windows/README.md#check-an-update-without-starting-a-game) passed on a local Windows build with APP code `767e59d48a`. The inventory covered 75 files and all 25 source inputs matched the checkout. All 59 Node tests passed with the fresh package. This build was not published.
 
+### Mod development checks
+
+The [Map Kit check](windows/check-script-kit.mjs) built the relay example with an extra 8 MiB asset. The first rehearsal copied 8,389,350 asset bytes in 2,438 ms. After a Lua-only edit it copied zero asset bytes in 1,335 ms. These are single local measurements of the development step after import. The exported ZIP matched the second rehearsal. The test also changed an asset without changing its length and corrupted a cached copy to check that neither stale file was reused.
+
+The [offline query test](custom/scripting/tests/map_queries.rs) selected and summed 3,400 unit IDs on every tick. A release build took 65 ms for 100 ticks and peaked at 10,500 of 50,000 Lua instructions. This measures script execution on generated inputs. Live battle capacity still depends on the game.
+
+Two local Windows clients ran [the relay encounter](custom/scripting/examples/relay.lua) in C01 Regular on game build 13515 with development APP `36001337f5`. The guest downloaded each pack through the room. Each side approved its own scripts and opened both assets. Both players saw the same events and remained synchronized through frame 960. A test helper clicked the supply button in each game window.
+
+| Pack | Hit | Recovery | Trigger acknowledgment | Supply applied for P1 / P2 | Final gas P1 / P2 |
+| --- | --- | --- | --- | --- | --- |
+| `feecb38616` | 14 | 27 | 33 | 73 / 88 | 25 / 25 |
+| `b52e3f0f1f` after editing the delay | 22 | 39 | 33 | 90 / 82 | 25 / 25 |
+
+All event times are simulation frames. The recovery delay changed from 13 to 17 frames. These runs used two profiles on one PC.
+
 ### Windows release results
 
 #### v0.3.0

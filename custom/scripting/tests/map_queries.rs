@@ -31,10 +31,10 @@ fn map_snapshots_use_editor_indices_and_switch_writes_are_atomic() {
         let e = s
             .step_on_map(f, |_| 0, Inputs::new(&Units::new()), &map)
             .unwrap();
-        assert_eq!(e.writes[&Counter::Minerals(1)], 72);
+        assert_eq!(e.writes[&Counter::Minerals(1)], 72 + f);
         e.apply_switches(&mut map.switches);
         assert_eq!((map.switches[0], map.switches[31]), (2, 128));
-        map.locations[254].left = 72;
+        map.locations[254].left += 1;
     }
     for body in [
         "g.switch(0)",
@@ -96,7 +96,7 @@ fn nearby_is_inclusive_sorted_filtered_and_shares_the_scan_limit() {
 
 #[test]
 fn profile_a_full_roster_and_include_failed_ticks_in_peak() {
-    let units = (1..=1700)
+    let units = (1..=3400)
         .map(|id| {
             (
                 id,
@@ -109,12 +109,12 @@ fn profile_a_full_roster_and_include_failed_ticks_in_peak() {
         })
         .collect::<Units>();
     let mut s = script(
-        "local ids=g.nearby(0,0,1700) local n=0 for i=1,#ids do n=n+ids[i] end g.set_gas(1,n)",
+        "local ids=g.nearby(0,0,3400) local n=0 for i=1,#ids do n=n+ids[i] end g.set_gas(1,n)",
     );
     let start = std::time::Instant::now();
     for f in 0..100 {
         let e = s.step_with_units(f, |_| 0, &units).unwrap();
-        assert_eq!(e.writes[&Counter::Gas(1)], 1_445_850);
+        assert_eq!(e.writes[&Counter::Gas(1)], 5_781_700);
     }
     println!(
         "100 full roster queries in {:?}, peak {:?}",

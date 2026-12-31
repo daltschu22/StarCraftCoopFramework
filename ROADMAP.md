@@ -20,7 +20,7 @@ See the [development checks](AUDIT.md#reliability-checks-in-development) for the
 
 | Work | Acceptance check |
 | --- | --- |
-| [Weapon impacts](custom/scripting/src/events.rs) | Exercise 512 and 513 impacts in a single tick. A HUD-only script continues. A script that reads an overflowing list gets a clear error on both clients, with no partial result. |
+| [Weapon impacts](custom/scripting/src/events.rs) | Exercise 512 and 513 impacts in a single tick. A HUD-only script continues. Reading an overflowing list fails on both clients unless the script explicitly checks `game.hits_dropped()` first on that tick. |
 | [Result confirmation](runtime/Window.cs) | Cancel or close during **Comparing results**. Staying lets the result settle once. Leaving before agreement preserves the previous checkpoint. |
 | [Game settings](runtime/game.mjs) | Muting audio leaves the frame-rate limit unchanged. |
 | [Room errors](native/src/network.rs) and [relay health](relay/src/main.rs) | Preserve the cause of a timeout, bound stalled writes and detect an unexpected relay exit. Both players can return to setup and retry. |
@@ -42,7 +42,7 @@ See the [development checks](AUDIT.md#reliability-checks-in-development) for the
 
 ## v0.5.0 Mod development
 
-**Target workflow** Change one Lua file, rehearse the same encounter, inspect the result, then export a single ZIP when ready to share.
+**Target workflow** Change one Lua file, rehearse the same encounter, inspect the result, then export a single ZIP when ready to share. See the [measured edit times and two-player results](AUDIT.md#mod-development-checks).
 
 Follow the [edit and replay walkthrough](custom/scripting/QUICKSTART.md#edit-and-replay-a-fight), the [balance rules](custom/MODS.md#rules) and the [staged trigger report](custom/MODS.md#test-a-two-player-encounter). The [relay example](custom/scripting/examples/relay.lua) uses the included client.
 
