@@ -139,6 +139,6 @@ Keep the rest of `%LOCALAPPDATA%\StarCraft Co-op` to preserve your settings, pla
 
 This is a free unofficial fork of [ShieldBattery](https://github.com/ShieldBattery/ShieldBattery) for private co-op. It includes the original startup helper and separate ShieldBattery game clients for ordinary games and Lua packs. Keep the distribution and all notices together. Never use it with Battle.net.
 
-The launcher contains no StarCraft installation, campaign maps or dialogue recordings. Both PCs read their own local files. The framework applies [six mission fixes](SINGLE-PLAYER.md#what-the-launcher-fixes) to verified temporary copies of the community maps. The originals stay intact.
+The launcher contains no StarCraft installation, campaign maps or dialogue recordings. Both PCs read their own local files. The framework applies [six mission fixes](docs/SINGLE-PLAYER.md#what-the-launcher-fixes) to verified temporary copies of the community maps. The originals stay intact.
 
 Campaign conversion by R4Z0R84, TyrZ and Radio_Free_Zerg. See the [project](https://github.com/daltschu22/StarCraftModFramework) for the patches and gameplay audit. Third-party credits and terms are included under bin, lib and licenses.

@@ -7,6 +7,7 @@ import { createReadStream, copyFileSync, existsSync, lstatSync, mkdirSync, mkdte
   readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { portable } from './portable.mjs'
+import { verifyCheckout } from './probe.mjs'
 import { scriptClient } from '../custom/scripts.mjs'
 import './dependencies.mjs'
 
@@ -20,11 +21,7 @@ const sb = resolve(checkout || join(root, '..', 'ShieldBattery-coop-dev'))
 const dist = join(sb, 'game', 'dist')
 const run = (app, args, options = {}) => execFileSync(app, args, { windowsHide: true, ...options })
 const git = (...args) => run('git', ['-C', sb, ...args], { maxBuffer: 16 * 1024 * 1024 })
-const pin = 'a8fc361d18ae3c10fad631b82c830fbba11fc7b6'
-assert.equal(git('rev-parse', 'HEAD').toString().trim(), pin)
-for (const patch of ['coop-locators.patch', 'coop-session.patch']) {
-  git('apply', '-R', '--check', join(root, patch))
-}
+verifyCheckout(git)
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
 async function hash(file) {
   const state = createHash('sha256')

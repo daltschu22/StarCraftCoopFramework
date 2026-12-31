@@ -9,7 +9,7 @@ from pathlib import Path
 import re
 import sys
 
-ROOT = Path(__file__).resolve().parent.parent / 'route'
+ROOT = Path(__file__).resolve().parents[2] / 'route'
 TABLE_SHA = 'bcaa2b140afbc1edc8b75aeb1f82363c4583b393d8fa3f17c92e4be027ed2d6a'
 
 
@@ -71,7 +71,7 @@ def build(native):
 
 def main():
     if len(sys.argv) != 3:
-        sys.exit('Usage: python probe/link_campaign.py x86.tsv x86_64.tsv')
+        sys.exit('Usage: python investigation/probe/link_campaign.py x86.tsv x86_64.tsv')
     native = table(sys.argv[1])
     if native != table(sys.argv[2]):
         sys.exit('Architecture tables disagree')

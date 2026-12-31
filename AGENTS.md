@@ -2,7 +2,7 @@
 
 This repository builds a Windows launcher and optional authoring kit for StarCraft and Brood War mods, solo scenarios and two-player campaigns. Both co-op players use the same launcher. The room persists across missions, each PC starts a fresh game process per mission, and the host owns the campaign save.
 
-Start with [HANDOFF.md](HANDOFF.md) for architecture, [PLAY.md](PLAY.md) for the player experience and [CONTRIBUTING.md](CONTRIBUTING.md) for reproducing problems and handling reports. Check current code and [AUDIT.md](AUDIT.md) before relying on historical experiments in `docs/`.
+Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for architecture, [PLAY.md](PLAY.md) for the player experience and [CONTRIBUTING.md](CONTRIBUTING.md) for reproducing problems and handling reports. Check current code and [docs/AUDIT.md](docs/AUDIT.md) before relying on [past investigations](investigation/README.md).
 
 ## Prepare a mod folder for sharing
 
@@ -31,12 +31,12 @@ When the user wants to link existing maps, start with the [two-mission example](
 | --- | --- |
 | Desktop UI and launcher | `runtime/Window.cs`, `Start.cs`, `Home.cs`, `Match.cs` and `Report.cs` implement the Windows UI. Follow `runtime/launcher.mjs` and `runtime/native.mjs` into `native/src/main.rs`. |
 | Hosting, joining and reconnecting | `native/src/channel.rs`, `room.rs`, `network.rs` and `preflight.rs` manage the private connection. `runtime/session.mjs` coordinates both players. [relay/](relay/README.md) contains the Rust game relay. |
-| Mods and assets | `custom/pack.mjs`, `mod.mjs` and `rules.mjs` are shared by the player and kit. The game reads snapshots through `coop-session.patch`. Keep all project-specific code out of the launcher. |
+| Mods and assets | `custom/pack.mjs`, `mod.mjs` and `rules.mjs` are shared by the player and kit. The game reads snapshots through [coop-session.patch](windows/patches/coop-session.patch). Keep all project-specific code out of the launcher. |
 | Mission setup and results | `native/src/maps.rs` and `scenario.rs` verify staged maps and assign slots. `runtime/game.mjs` runs the client. `windows/results.mjs` and `native/src/results.rs` interpret observations. |
 | Progression and saves | `native/src/store.rs` owns desktop SQLite transactions. `route/src/` and `route/*.tsv` define reference progression. `native/src/campaign.rs` verifies the route and agreement. `route/session.py` is an offline rehearsal tool. |
-| Reference campaign changes | Check [SINGLE-PLAYER.md](SINGLE-PLAYER.md) and [BALANCE.md](BALANCE.md) before changing `runtime/MapTool.cs`, `runtime/Difficulty.cs` or the route tables. Preserve intentional co-op differences. |
+| Reference campaign changes | Check [SINGLE-PLAYER.md](docs/SINGLE-PLAYER.md) and [BALANCE.md](docs/BALANCE.md) before changing `runtime/MapTool.cs`, `runtime/Difficulty.cs` or the route tables. Preserve intentional co-op differences. |
 | Custom map requests | For “convert my maps to work with this”, follow the [conversion playbook](custom/MAP-READINESS.md). For inspection, campaign format and packaging, use [custom/AGENTS.md](custom/AGENTS.md). |
-| Game integration | Maintain `coop-locators.patch` and `coop-session.patch` against the ShieldBattery revision pinned in `windows/player-build.ps1`. `coop-views.patch` is for camera diagnostics only. `probe/` contains the offline probe. |
+| Game integration | Maintain the [ShieldBattery patches](windows/patches/) against the revision pinned in `windows/player-build.ps1`. Apply `coop-locators.patch` and `coop-session.patch` in that order. Reserve `coop-views.patch` for camera diagnostics. The [offline probe](investigation/probe/README.md) is separate from the [Windows startup check](windows/probe.mjs). |
 | Builds and distribution | [windows/README.md](windows/README.md) covers prerequisites, development and release builds. See `windows/package.mjs`, `runtime/Portable.cs` and [.github/workflows/release.yml](.github/workflows/release.yml) for distribution. |
 
 ## Preserve these behaviors
@@ -57,7 +57,7 @@ Run PowerShell from the repository root. The [Windows guide](windows/README.md) 
 | Desktop UI | Compile with `.\windows\build-ui.ps1`. For behavior, rebuild the affected package and use `.\windows\audit-ui.ps1 -Mode lab` or `-Mode release` with the matching inputs. |
 | Route planner | Run `cargo run --locked --manifest-path route/Cargo.toml -- T02 win win` and expect T03. Try `loss loss` and a disagreement too. These are simulated reports. |
 | Room, relay or saves | With two prepared copies, use `node windows/desktop-audit.mjs lab reconnect` or the corresponding release check. Compare both roles, retry state and the resumed checkpoint. |
-| Reference maps or triggers | Verify the archive with `python route/verify_pack.py PATH_TO_ZIP`. List suites with `node windows/cases.mjs --suites` and select the affected cases in [AUDIT.md](AUDIT.md). Check the visible objective as well as the trigger. |
+| Reference maps or triggers | Verify the archive with `python route/verify_pack.py PATH_TO_ZIP`. List suites with `node windows/cases.mjs --suites` and select the affected cases in [AUDIT.md](docs/AUDIT.md). Check the visible objective as well as the trigger. |
 | Custom maps | `.\windows\build-custom.ps1 -KitOnly` builds the authoring tools independently. After a full preview build, `.\windows\check-custom.ps1` exercises the kit, desktop and loopback room with synthetic outcomes. |
 | Player builds | `.\windows\player-build.ps1 -CheckOnly` checks prerequisites. `.\windows\player-build.ps1` builds both x64 downloads. Test the actual packaged copies when changing distribution. |
 
@@ -66,5 +66,6 @@ Run PowerShell from the repository root. The [Windows guide](windows/README.md) 
 ## Before handing off
 
 - Review the diff for unrelated changes and generated files. Keep installs, maps, archives, binaries, saves, invitations, credentials and raw logs out of Git. Use the ignored `local/` directory for scratch work. Keep dependency notices and checksums intact.
+- Keep current guides in `docs/` and reusable audit data in `evidence/`. Group one-off research, reproduction scripts and compact results by topic under [investigation/](investigation/README.md).
 - Report the checks actually run and any untested paths. For gameplay changes include the mission, difficulty, both players' observations and relevant frames. Distinguish static inspection, controlled scenarios, local pairs and separate-PC play.
 - Merging a PR into `main` automatically publishes the next patch release after the Windows checks and asset verification pass. Verify the branch first with a blank-version manual build. Follow the merge run through publication and confirm the tag and four downloads. Direct pushes to `main` skip publication. For an explicitly requested draft, use a manual version on `main` or push a version tag. See the [release guide](windows/README.md#github-actions).

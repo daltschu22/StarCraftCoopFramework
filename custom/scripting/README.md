@@ -1,7 +1,5 @@
 # Lua scripting for StarCraft Mod Framework
 
-Use the [roadmap](ROADMAP.md) to find the acceptance tests and this guide to check the supported calls and limits.
-
 Use a shared script client to try game rules, control [individual units](#work-with-units) and draw your own HUD. Edit the Lua file and rebuild the pack for each change. The same client can run different projects. Ordinary maps, data packs and [native extensions](../extensions/README.md) keep their existing paths.
 
 This build targets trusted private games on Windows x64, StarCraft build 13515. Use the same launcher on both PCs. Its included Lua client interprets `assets/scmod/script.json` only for a matching pack after **Allow scripts**. Review the script and the launcher independently. Restricted Lua is experimental. The native game client has full user permissions. Never use a modified client on Battle.net.
@@ -522,16 +520,12 @@ The local pair checks C01 Regular, P1 and P2, at frame 480. Inspect the actual a
 
 This interactive variant gives both players 100 minerals. Click **Send** once in each game window during the first minute. The test checks the action records on both clients and the synchronized balances at frame 1440. The kit reports `actionCount` and up to eight `recentActions`. The local pair accepted P2's click from frame 163 at frame 167, then P1's from frame 416 at 421. Both displayed and reported 50 minerals and 25 gas each. Those arrival times depend on when the players click.
 
-## Prototype results
+## Regression checklist
 
-The v0.3.0 player on StarCraft build 13515 ran the scripted and ordinary fixtures in separate local pairs. Host and guest agreed at frame 240 and reported the following results at frame 312. Both roles observed 75 gas for each human in every round.
+Use a disposable encounter and record each player's slots, frames and results. Report local pairs and separate-PC play separately.
 
-| Mission | Slots | Scripted minerals | Ordinary minerals | Outcome on both clients |
-| --- | --- | --- | --- | --- |
-| C01 Regular | P1, P2 | 275, 250 | 250, 250 | Retry |
-| C01 Easy | P1, P2 | 275, 250 | 250, 250 | Branch 3 to C03 |
-| C03 Regular | P3, P8 | 250, 250 | 250, 250 | End |
-
-All six scripted processes logged a drawing call. Each pair finished with a completed host save. Two separately packaged edits changed the grant from 25 to 45, producing distinct pack codes with the same client. The live fixture used 25.
-
-For a failure check on a disposable fixture, trigger `game.set_gas(10, 1)` at frame 96 after a valid write. A rehearsal ending at frame 32 misses this error. The live pair confirmed both snapshots and then stopped before frame 240 without a result. v0.3.0 can report only a generic launcher or room failure here. Run `cargo run --locked --manifest-path $manifest -- check $script 240` on the faulty source to see the failing frame and slot range. If an error depends on in-game counters, reproduce those conditions separately.
+- **Errors and compatibility.** Rehearse an existing API 1 pack, then try a copy with an invalid `game.set_gas(10, 1)` call at frame 96. Run past that frame and check that the failure identifies the source and line. A failed callback must leave the checkpoint recoverable.
+- **Presentation.** Compare the HUD at 4:3, 16:9 and 21:9, including a hidden button and a player-specific portrait. Scroll and zoom in Classic and HD. Check voice timing, skipping and cleanup after retry.
+- **Combat.** Compare both players at frame 480 and after retry. Check a redirected order, a lethal hit against a 20 HP floor, shield spill and simultaneous attackers. Verify one credited death. Repeat with clustered and dispersed units.
+- **Controls.** Check point selection, cancellation, stale input, hotkeys and queued commands on both PCs. Confirm both receive the same accepted position on the same frame.
+- **Progress.** Follow the [campaign checks](../../windows/README.md#test-saved-campaign-choices) across a defeat, victory, slot change and host restart. Verify the next mission receives only agreed values. Finish with an ordinary map and a previously approved native pack.

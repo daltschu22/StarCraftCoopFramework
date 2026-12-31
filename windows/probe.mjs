@@ -46,6 +46,14 @@ function git(...args) {
   return execFileSync('git', ['-C', sb, ...args], { windowsHide: true })
 }
 
+// The startup check and packager can target different ShieldBattery worktrees.
+export function verifyCheckout(runGit) {
+  check(runGit('rev-parse', 'HEAD').toString().trim() === pin, 'Wrong ShieldBattery revision')
+  for (const patch of ['coop-locators.patch', 'coop-session.patch']) {
+    runGit('apply', '--reverse', '--check', join(import.meta.dirname, 'patches', patch))
+  }
+}
+
 // Use the same native dependency as app/game/native/process, without starting the
 // public client, requesting a Battle.net launch, or making a match connection.
 export async function dependency(name, version) {
@@ -167,9 +175,7 @@ async function probe(arch, client) {
 export async function launcher() {
   check(process.platform === 'win32' && process.arch === 'x64', 'Use x64 Node on Windows')
   check(names.length === 32 && new Set(names).size === 32, 'Unexpected locator catalog')
-  check(git('rev-parse', 'HEAD').toString().trim() === pin, 'Wrong ShieldBattery revision')
-  git('apply', '--reverse', '--check', join(root, 'coop-locators.patch'))
-  git('apply', '--reverse', '--check', join(root, 'coop-session.patch'))
+  verifyCheckout(git)
   mkdirSync(local, { recursive: true })
   return dependency('@shieldbattery/stimpack', '1.2.0')
 }
