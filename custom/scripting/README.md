@@ -213,6 +213,8 @@ With `orders`, `game.map()` returns pixel `width` and `height`. Coordinates star
 | `game.remove(id)` | Remove without normal death credit. Overlapping units of the same type and owner can make a removal ambiguous, in which case the request returns false. |
 | `game.kill(id[,by])` | Use normal game death processing. Supply an active attacker for kill credit. An explicit kill bypasses weapon rules. |
 
+The client checks each handle against the original unit identity immediately before dispatch. For example, removing a parent can also retire a linked unit. If that unit was an attack target or a credited attacker, the client skips the affected order or kill. A replacement in the old slot cannot inherit the request. Check the following tick before assuming a requested action succeeded.
+
 Stage up to 64 distinct orders, 64 moves, 16 deaths or removals together and 8 spawn requests per tick. The last order or move for each handle wins. A pending ending retires the handle and cancels its pending edits. Commit order is unit edits, removals, direct moves, orders, kills, spawns, then counter writes. Keep trigger counters used for credit separate from explicit counter writes.
 
 The checker records `unitEventCount` and up to 256 `unitEvents`. It simulates new handles, order targets, direct moves, edits and scripted deaths. It uses the first fixture unit of the requested type as a spawn template or 1 HP if none exists. It skips pathfinding, collisions and real engine animations. In a fixture, `blocked` is a list of map points whose 8-pixel minitiles are blocked, `allies` is a list of directed slot pairs and `selected` maps slot numbers to unit ID lists.

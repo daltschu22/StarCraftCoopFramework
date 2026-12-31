@@ -98,7 +98,7 @@ if ($Case -eq 'combat' -and ($trial.counters.'Minerals(1)' -ne 1536 -or $trial.c
 if ($Case -eq 'poses' -and ($trial.counters.'Minerals(1)' -ne 58 -or $trial.counters.'Minerals(2)' -ne 3)) {
     throw 'Check simulated pose and restoration.'
 }
-if ($Case -eq 'voices' -and ($trial.soundCount -ne 5 -or $trial.counters.'Minerals(2)' -ne 91)) {
+if ($Case -eq 'voices' -and ($trial.soundCount -ne 10 -or $trial.counters.'Minerals(2)' -ne 91)) {
     throw 'Check audio timing, targeting and skip.'
 }
 if ($Case -eq 'targeting' -and ($trial.actionsAccepted -ne 1 -or $trial.actionsIgnored -ne 1 -or
@@ -174,7 +174,7 @@ $states = foreach ($side in $r.players) {
     if ($Case -eq 'voices') {
         $extra = [int]($side.role -eq 'guest')
         $audio = $side.script.audio
-        if (!$audio.game -or !$audio.output -or $audio.play -ne (2 + $extra) -or $audio.stop -ne $extra) {
+        if (!$audio.game -or !$audio.output -or $audio.play -ne (6 + $extra) -or $audio.stop -ne (1 + $extra)) {
             throw "Check the game cue, audio output and local delivery to $($side.role)."
         }
     }
