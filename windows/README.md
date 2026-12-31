@@ -85,9 +85,14 @@ The next commands start real games. Use an idle installation and isolated profil
 ```powershell
 $env:COOP_TEST_INSTALL = $StarCraftFolder
 node windows/desktop-audit.mjs release solo
+node windows/desktop-audit.mjs release hub
 node windows/desktop-audit.mjs release mod
 node windows/desktop-audit.mjs release reconnect
 ```
+
+The co-op hub check sends both players west on Easy, applies that mission’s resource bonus, restarts the room at the hub and takes the east route on Regular with new slots. It uses a private local pair.
+
+To check a three-map solo campaign with the reviewed bundled Lua client, run `node windows/desktop-audit.mjs release solo-story --bundled-lua HASH` with its independently checked SHA-256. The test plays the Easy branch, returns from the east, restarts the launcher, copies the checkpoint to a compatible update, then loses the west mission on Easy and retries it on Regular. It checks the original and new Lua values in separate databases. Close other games and audits first.
 
 The solo test runs P3 against a computer, checks a real resource lookup, then opens the plain map and cancels it. The mod test opens a folder and a ZIP, checks both clients' asset reads and mineral and gas bonuses at frame 240, retries on Easy, takes a branch and changes human slots. The reconnect test interrupts a reference mission. These local pairs still need a separate-PC check. Set `COOP_KEEP_AUDIT=1` only for local investigation if you need to keep the disposable profiles. They contain private logs.
 

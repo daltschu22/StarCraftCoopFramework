@@ -27,15 +27,15 @@ The [edit and replay walkthrough](../custom/scripting/QUICKSTART.md#edit-and-rep
 
 **Ready when** an author can [port one encounter](../custom/AGENTS.md#port-a-custom-client-to-lua) with a weapon reaction, timed recovery, portrait dialogue and a clickable ability. Verify both players see the intended outcome, then repeat after a script edit. The guest receives the final pack through the room and approves scripts locally. No separate DLL is required for the example.
 
-## Deferred campaign work
+## Campaigns in the v0.6.0 preview
 
 **Target workflow** Build a three-mission story, choose a route, close the game and resume on the correct mission after an update.
 
-1. **Solo campaigns.** Allow a one-human campaign to use mission order, difficulty variants, saved choices and local checkpoints. Keep standalone **Play solo** available without creating a campaign save or room.
-2. **Flexible routes.** Add a mission hub with explicit return paths and completion rules. Validate missing destinations and unreachable endings. Support mission-specific rules and assets without duplicating the whole project.
-3. **Compatible updates.** Keep exact pack matching for multiplayer. Define a separate, explicit save compatibility policy. Preview migrations on a copy, preserve the original checkpoint and explain why an incompatible save cannot load.
+1. **Solo campaigns.** The [launcher](../PLAY.md#mods-and-solo-scenarios) supports one-human stories with checkpoints, alternate difficulties and saved choices. Standalone **Play solo** stays separate.
+2. **Flexible routes.** [Playable hubs](../custom/AGENTS.md#playable-hubs) use observed branch triggers, direct returns and required victories. A mission can [override shared rules and assets](../custom/MODS.md#mission-overrides).
+3. **Compatible updates.** [Opt-in save copies](../custom/AGENTS.md#compatible-updates) preserve the original checkpoint and keep exact multiplayer pack matching. Mid-mission snapshots stay with their original version.
 
-**Ready when** a solo campaign and a two-player campaign both pass branching, retry, restart and completion checks. Test an Easy-to-Regular-only transition, a compatible update and a rejected migration. Confirm that solo progress never changes a host’s co-op save.
+The [local campaign audit](AUDIT.md#campaign-preview) covers the solo and two-player routes, difficulty fallback, restarting and finishing a story. The save tests also cover retries, a compatible update, rejected migrations and separate solo and co-op databases. Separate-PC play still needs verification.
 
 ## Future ideas
 

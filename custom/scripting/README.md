@@ -400,7 +400,7 @@ Use numeric loops or `ipairs` over the sorted roster, spread expensive work acro
 
 ## Keep choices across missions
 
-Add `"save"` to `requires` for a two-player campaign. The Map Kit adds `"campaignValues":1` to the outer `mod.json`. Both players need a launcher with that feature and the exact approved client. The original v0.3.0 player reports an unknown mod field. Use matching launchers on both sides and keep the field intact. Solo and ordinary maps keep their original behavior.
+Add `"save"` to `requires` for a solo or two-player campaign. The Map Kit adds `"campaignValues":1` to the outer `mod.json`. Both players need a launcher with that feature and the exact approved client. The original v0.3.0 player reports an unknown mod field. Use matching launchers on both sides and keep the field intact. A solo campaign needs one human per map and a mod with `"entry": "campaign.json"`. The launcher commits the local proposal on a verified victory. On a retry at the same difficulty it loads the latest checkpoint unless the player chooses to start the mission over. Standalone solo maps have no campaign save.
 
 ```lua
 return function(frame, game)

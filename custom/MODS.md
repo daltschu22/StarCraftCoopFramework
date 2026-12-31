@@ -59,7 +59,21 @@ Open the new `mod.json` in a text editor. Keep the entry the kit selected. For e
 }
 ```
 
-Omit `rules` to keep the map's settings. For a one-human map, use `"mode": "solo"` and `"players": 1`. Solo can include computer opponents. For a co-op campaign, put `campaign.json` beside `mod.json` and use `"entry": "campaign.json"`. Rules and assets apply across all missions, including Easy variants. Relative paths use forward slashes. Keep maps outside `assets/`.
+Omit `rules` to keep the map's settings. For a one-human map, use `"mode": "solo"` and `"players": 1`. Solo can include computer opponents. For a solo or co-op campaign, put `campaign.json` beside `mod.json` and use `"entry": "campaign.json"`. Shared rules and assets apply to Regular and Easy. See [playable hubs](AGENTS.md#playable-hubs) for a return path and [compatible updates](AGENTS.md#compatible-updates) for copying saves. Relative paths use forward slashes. Keep maps outside `assets/`.
+
+## Mission overrides
+
+A mission in `campaign.json` can override individual unit and weapon fields by ID. A local resource bonus replaces the whole shared bonus. The same overrides apply to both difficulty variants.
+
+```json
+{
+  "file": "West.scx",
+  "rules": { "weapons": [{ "id": 0, "damage": 12 }] },
+  "assets": { "unit/terran/marine.grp": "variants/west/marine.grp" }
+}
+```
+
+Put both files under the mod’s `assets/` folder. Use lowercase relative keys. Each replacement needs an existing target and a source of the same file type under `variants/`. When any mission uses this feature, the launcher keeps that folder out of all game snapshots and copies just the chosen replacements over the shared files. The script entry `scmod/script.json` stays shared. Open the enclosing mod to include its assets. When checking a game log with `coop-pack assets`, pass `--mission C02` for the second mission. The default is C01.
 
 ## Rules
 
@@ -137,7 +151,7 @@ Each pack selects one game client. A native module and the shared Lua client can
 
 The [Lua tools](https://github.com/daltschu22/StarCraftModFramework/blob/v0.4.1/custom/scripting/QUICKSTART.md) are in the Map Kit. See `SCRIPTING.md` for examples and `LUA-API.md` for the commands and limits. Rebuild from an unscripted source project after each edit. The ZIP includes the script source and pins the full hash of the Lua client included with the matching launcher. Each player can turn on **Game settings → Ask before running Lua scripts** to require **Allow scripts**. A different native client still needs its own approval.
 
-For `game.save` and `game.saved`, use matching launchers on both PCs. Add `"save"` to `requires` and let the Map Kit write `"campaignValues":1` in `mod.json`. This field requires co-op, assets and a `snapshot-v1` client. An earlier player may report an unknown field. Upgrade both launchers. Removing the field would prevent a safe start. Use `game.checkpoint()` for optional mid-mission recovery. See [campaign choices and autosaves](https://github.com/daltschu22/StarCraftModFramework/blob/main/custom/scripting/README.md#keep-choices-across-missions) for the limits.
+For `game.save` and `game.saved`, use matching launchers on both PCs. Add `"save"` to `requires` and let the Map Kit write `"campaignValues":1` in `mod.json`. This field requires a co-op mod or solo campaign, assets and a `snapshot-v1` client. An earlier player may report an unknown field. Upgrade both launchers. Removing the field would prevent a safe start. Use `game.checkpoint()` for optional mid-mission recovery. See [campaign choices and autosaves](https://github.com/daltschu22/StarCraftModFramework/blob/main/custom/scripting/README.md#keep-choices-across-missions) for the limits.
 
 ## Require a separate game client
 

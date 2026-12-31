@@ -3,6 +3,8 @@
 // Local requests and room secrets travel over anonymous pipes only.
 import { spawn, spawnSync } from 'node:child_process'
 import { createInterface } from 'node:readline'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { maps } from '../windows/results.mjs'
 import { problem } from './diagnostics.mjs'
 
@@ -17,7 +19,7 @@ export function request(program, cmd, fields = {}) {
 
 function mission(m) {
   return { id: m.id, title: m.title, slots: m.regular.slots, races: m.regular.races,
-    digest: m.map_sha256, easy: !!m.easy, next: m.next, targets: [...m.targets] }
+    digest: m.map_sha256, easy: !!m.easy, next: m.next, hub: m.hub, targets: [...m.targets] }
 }
 
 export class NativeStore {
@@ -33,18 +35,34 @@ export class NativeStore {
     return request(this.program, 'campaign', { dir: this.dir, missions: this.missions,
       values: this.values || undefined, action: { op, ...fields } })
   }
+  bind(policy) {
+    this.call('bind', { family: policy.family })
+    this.sources = policy.from
+  }
+  previews() {
+    return (this.sources ?? []).flatMap(source => {
+      if (!existsSync(join(this.dir, '..', source, 'campaigns.sqlite3'))) return []
+      try { return this.call('preview', { source }).map(item => ({ ...item, source })) }
+      catch (error) { return [{ source, error: error.message }] }
+    })
+  }
+  importSave(source, id, revision) {
+    if (!this.sources?.includes(source)) throw Error('This update does not accept that save.')
+    return this.call('importSave', { source, id, revision })
+  }
   list() { return this.call('list') }
   current(id) { return this.call('current', { id }) }
   create(mission) { return this.call('create', { mission }) }
   start(saved, guest, level, resume) { return this.call('start', { saved, guest, level, resume }) }
   recovery(saved) { return this.call('recovery', { saved }) }
   checkpoint(saved, snapshot, peer) { this.call('checkpoint', { saved, snapshot, peer }) }
-  agree(id, attempt, reports) {
-    const decision = this.call('agree', { id, attempt, reports })
+  agree(id, attempt, reports, won) {
+    const decision = this.call('agree', { id, attempt, reports, won })
     if (decision.kind === 'RETRY') decision.next = id
     if (decision.kind === 'HOLD') decision.reason = 'The game evidence did not confirm a shared outcome.'
     return decision
   }
+  soloResult(saved, result) { return this.call('soloResult', { saved, result }) }
   settle(saved, { kind, next }, report, reports) {
     const decision = kind === 'NEXT' ? { kind, next } : { kind }
     return this.call('settle', { saved, decision, reports: kind === 'HOLD' ? undefined : reports })

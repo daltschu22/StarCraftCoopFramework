@@ -395,6 +395,11 @@ internal sealed partial class CampaignWindow : Form {
                     mute = Yes(m, "muted");
                     selectedMission = Yes(m, "custom") ? "C01" : "T01";
                 }
+                if (Str(m, "selected") != "") {
+                    selectedCampaign = Str(m, "selected");
+                    var checkpoint = Items(m, "campaigns").FirstOrDefault(row => Str(row, "id") == selectedCampaign);
+                    if (checkpoint != null) startDifficulty = Str(checkpoint, "difficulty");
+                }
                 context = m;
                 var release = Str(m, "release");
                 Text = string.IsNullOrEmpty(release) ? "StarCraft Mod Framework" : "StarCraft Mod Framework " + release;
@@ -475,12 +480,16 @@ internal sealed partial class CampaignWindow : Form {
                 } else Playing();
                 break;
             case "soloResult":
-                Page("soloResult", "SOLO SCENARIO");
+                Page("soloResult", Yes(context, "soloCampaign") ? "SOLO CAMPAIGN" : "SOLO SCENARIO");
                 int outcome = Num(m, "result");
                 var summary = Box(body, 0, 0, 916, 481, Surface);
                 Caption(summary, outcome == 3 ? "Victory" : outcome == 2 ? "Defeat" : "Scenario ended",
                     42, 87, 830, 65, 32, Title, true);
-                Caption(summary, Str(context, "packName"), 44, 173, 822, 98, 21, Dim);
+                string next = Str(m, "kind");
+                Caption(summary, next == "NEXT" ? "Saved   ·   " + MissionName(Str(m, "next")) :
+                    next == "END" ? "Campaign complete" : next == "RETRY" ? "Retry this mission from setup." :
+                    next == "HOLD" ? "The result could not be verified. Your mission is still available to retry." :
+                    Str(context, "packName"), 44, 173, 822, 98, 21, Dim);
                 AcceptButton = ActionButton(summary, "Back to setup", 44, 378, 209, 48, true,
                     () => Send(new { action = "return" }));
                 break;

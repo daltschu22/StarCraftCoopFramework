@@ -26,11 +26,27 @@ impl Level {
     }
 }
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Hub {
+    pub requires: Vec<String>,
+    pub then: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SoloResult {
+    pub result: u8,
+    pub records: Vec<u32>,
+    pub proposal: Option<Proposal>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
 pub struct Mission {
     pub id: String,
     pub title: String,
-    pub slots: [u8; 2],
-    pub races: [String; 2],
+    pub slots: Vec<u8>,
+    pub races: Vec<String>,
+    pub hub: Option<Hub>,
     pub digest: String,
     pub easy: bool,
     pub next: String,
@@ -65,8 +81,9 @@ impl Catalog {
                 id: m.id.into(),
                 title: m.title.into(),
                 digest: m.sha256.into(),
-                slots: m.slots,
-                races: m.races.map(String::from),
+                slots: m.slots.to_vec(),
+                races: m.races.map(String::from).to_vec(),
+                hub: None,
                 easy: true,
                 next: m.next.into(),
                 targets: route::EVENTS
@@ -94,14 +111,23 @@ impl Catalog {
     }
     pub fn custom_with_values(missions: Vec<Mission>, values: bool) -> Result<Self> {
         ensure!((1..=99).contains(&missions.len()), "Choose one to 99 maps.");
+        let players = missions[0].slots.len();
+        let hubs = missions.iter().any(|m| m.hub.is_some());
+        let mut reachable = std::collections::HashSet::from(["C01"]);
         for (i, m) in missions.iter().enumerate() {
+            ensure!(
+                !hubs || reachable.contains(m.id.as_str()),
+                "Unreachable mission"
+            );
             let later = |id: &str| missions[i + 1..].iter().any(|other| other.id == id);
             ensure!(
                 m.id == format!("C{:02}", i + 1)
                     && valid_hash(&m.digest)
-                    && m.slots[0] > 0
-                    && m.slots[0] < m.slots[1]
-                    && m.slots[1] <= 8
+                    && (1..=2).contains(&players)
+                    && m.slots.len() == players
+                    && m.races.len() == players
+                    && m.slots.iter().all(|p| (1..=8).contains(p))
+                    && m.slots.windows(2).all(|p| p[0] < p[1])
                     && m.races
                         .iter()
                         .all(|r| matches!(r.as_str(), "Z" | "P" | "T")),
@@ -115,12 +141,37 @@ impl Catalog {
                         *record != 0 && records.insert(record) && later(to),
                         "Invalid branch"
                     );
+                    reachable.insert(to.as_str());
                     destinations.insert(to);
                 }
                 ensure!(destinations.len() >= 2, "Need two destinations");
+                if let Some(hub) = &m.hub {
+                    let mut unique = std::collections::HashSet::new();
+                    ensure!(
+                        !hub.requires.is_empty()
+                            && hub
+                                .requires
+                                .iter()
+                                .all(|id| destinations.contains(id) && unique.insert(id))
+                            && missions
+                                .iter()
+                                .filter(|child| destinations.contains(&child.id))
+                                .all(|child| child.next == m.id)
+                            && (hub.then == "end"
+                                || later(&hub.then) && !destinations.contains(&hub.then)),
+                        "Invalid hub requirements, return path or exit"
+                    );
+                    reachable.insert(hub.then.as_str());
+                }
             } else {
+                let returns = missions[..i].iter().any(|h| {
+                    h.id == m.next && h.hub.is_some() && h.targets.iter().any(|(_, to)| *to == m.id)
+                });
+                reachable.insert(&m.next);
                 ensure!(
-                    m.targets.is_empty() && (m.next == "end" || later(&m.next)),
+                    m.hub.is_none()
+                        && m.targets.is_empty()
+                        && (m.next == "end" || later(&m.next) || returns),
                     "Invalid destination"
                 );
             }
@@ -140,11 +191,60 @@ impl Catalog {
     pub fn is_custom(&self) -> bool {
         self.custom
     }
+    pub fn solo(&self) -> bool {
+        self.custom && self.missions[0].slots.len() == 1
+    }
+
+    pub fn has_hubs(&self) -> bool {
+        self.missions.iter().any(|m| m.hub.is_some())
+    }
+
+    // The last required side mission goes to the exit instead of replaying
+    // the hub. Repeated victories count once, independently of attempt IDs.
+    pub fn victory(&self, map: &Mission, record: Option<u32>, won: &[String]) -> Decision {
+        let Some(to) = map.destination(record) else {
+            return if map.next == "end" {
+                Decision::End
+            } else {
+                Decision::Hold
+            };
+        };
+        if let Ok(target) = self.get(to)
+            && let Some(hub) = &target.hub
+            && hub
+                .requires
+                .iter()
+                .all(|id| *id == map.id || won.contains(id))
+        {
+            return if hub.then == "end" {
+                Decision::End
+            } else {
+                Decision::Next(hub.then.clone())
+            };
+        }
+        Decision::Next(to.into())
+    }
+
     pub fn agree(&self, id: &str, attempt: u64, reports: [&Report; 2]) -> Decision {
+        self.agree_with_wins(id, attempt, reports, &[])
+    }
+
+    pub fn agree_with_wins(
+        &self,
+        id: &str,
+        attempt: u64,
+        reports: [&Report; 2],
+        won: &[String],
+    ) -> Decision {
         use Decision::*;
         let [a, b] = reports;
         let Ok(map) = self.get(id) else { return Hold };
-        if attempt == 0 || a != b || !valid_hash(&a.digest) || a.samples != a.frame / 240 + 1 {
+        if self.solo()
+            || attempt == 0
+            || a != b
+            || !valid_hash(&a.digest)
+            || a.samples != a.frame / 240 + 1
+        {
             return Hold;
         }
         match (&a.proposal, self.values) {
@@ -176,11 +276,7 @@ impl Catalog {
             if !win {
                 return Retry;
             }
-            return match map.destination(a.record) {
-                Some(to) => Next(to.into()),
-                None if map.next == "end" => End,
-                _ => Hold,
-            };
+            return self.victory(map, a.record, won);
         }
         let Some(m) = route::lookup(id) else {
             return Hold;

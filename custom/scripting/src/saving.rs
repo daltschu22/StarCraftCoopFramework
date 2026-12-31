@@ -27,13 +27,13 @@ impl Script {
 
     pub fn start_snapshot(&mut self, values: Values, resumed: bool) -> Result<()> {
         if !self.needs("save")
-            || self.info.humans.len() != 2
+            || !(1..=2).contains(&self.info.humans.len())
             || self.last.is_some()
             || self.campaign.is_some()
             || self.failed
         {
             return Err(Error::runtime(
-                "Saved values need a co-op campaign with the save capability",
+                "Saved values need a campaign with the save capability",
             ));
         }
         self.campaign = Some(Campaign {

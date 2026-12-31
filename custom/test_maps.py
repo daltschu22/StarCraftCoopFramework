@@ -16,8 +16,10 @@ base = root / "local"
 relay = sys.argv[2:] == ["--live-relay"]
 cards = sys.argv[2:] == ["--live-cards"]
 controls = cards or relay or sys.argv[2:] == ["--live-controls"]
-live_solo = sys.argv[2:] == ["--live-solo"]
-live_pair = controls or live_solo or sys.argv[2:] in (["--live"], ["--live-left"])
+solo_story = sys.argv[2:] == ["--solo-story"]
+live_solo = solo_story or sys.argv[2:] == ["--live-solo"]
+hub_pair = sys.argv[2:] == ["--live-hub"]
+live_pair = hub_pair or controls or live_solo or sys.argv[2:] in (["--live"], ["--live-left"])
 if live_pair:
     # Every playable fixture needs the verified editor settings below.
     # Use the same pinned reader as scenario() without assuming a release
@@ -233,6 +235,23 @@ if __name__ == "__main__":
         check_asset(directory / "Co-op.scm")
         sys.exit(0)
     directory.mkdir()
+    if solo_story:
+        # The two difficulties run different records with the same destinations.
+        make(directory / "hub.scx", slots=(2,), alliance=0, branch="left", title="Hub")
+        make(directory / "easy.scx", slots=(2,), alliance=0, branch="right", title="Hub Easy")
+        make(directory / "left.scx", slots=(0,), alliance=0, title="West")
+        make(directory / "failed.scx", slots=(0,), alliance=0, title="West Easy", lose_first=True)
+        make(directory / "right.scx", slots=(1,), alliance=0, title="East")
+        (directory / "mod.json").write_text(json.dumps({
+            "format": 1, "id": "relay-solo", "version": "1.0.0", "title": "Solo story",
+            "gameBuild": 13515, "mode": "solo", "players": 1, "entry": "campaign.json"}))
+        (directory / "campaign.json").write_text(json.dumps({
+            "format": 1, "save": {"schema": 1}, "missions": [
+                {"file": "hub.scx", "easy": "easy.scx", "next": "branch",
+                 "hub": {"requires": ["left.scx", "right.scx"], "then": "end"}},
+                {"file": "left.scx", "easy": "failed.scx", "next": "hub.scx"},
+                {"file": "right.scx", "next": "hub.scx"}]}))
+        sys.exit(0)
     if live_solo:
         make(directory / "victory.scx", title="Relay solo", slots=(2,), alliance=0)
         make(directory / "defeat.scx", title="Relay retreat", slots=(2,), alliance=0, lose_first=True)
@@ -240,10 +259,18 @@ if __name__ == "__main__":
     if live_pair:
         # The regular loss can be retried on Easy. The second exercise
         # starts on Easy and reaches the other branch before a restart.
-        make(directory / "fork.scx", branch="right", lose_first=True)
-        make(directory / "retry.scx", branch="left" if sys.argv[2] == "--live-left" else "right")
+        make(directory / "fork.scx", branch="right", lose_first=not hub_pair)
+        make(directory / "retry.scx", branch="left" if hub_pair or sys.argv[2] == "--live-left" else "right")
         make(directory / "left.scx", title="Left")
         make(directory / "right.scx", title="Right", slots=(2, 7))
+        if hub_pair:
+            (directory / "campaign.json").write_text(json.dumps({
+                "format": 1, "title": "Relay hub", "missions": [
+                    {"file": "fork.scx", "easy": "retry.scx", "next": "branch",
+                     "hub": {"requires": ["left.scx", "right.scx"], "then": "end"}},
+                    {"file": "left.scx", "next": "fork.scx", "rules": {"resourceBonus": {"minerals": 91}}},
+                    {"file": "right.scx", "next": "fork.scx"}]}), encoding="utf8")
+            sys.exit(0)
         make(directory / "solo.scx", title="Relay solo", slots=(2,), alliance=0)
         (directory / "campaign.json").write_text(json.dumps({
             "format": 1, "title": "Live signal", "missions": [
@@ -256,6 +283,8 @@ if __name__ == "__main__":
     make(directory / "Different.scx", forces=(0, 1))
     make(directory / "Solo.scx", slots=(0,))
     make(directory / "Pilot.scx", slots=(2,), alliance=0, opponent=True, settings=True)
+    make(directory / "Pilot easy.scx", slots=(2,), alliance=0, opponent=True, title="Pilot Easy")
+    make(directory / "Solo return.scx", slots=(0,), alliance=0, title="Solo return")
     make(directory / "Solo random.scx", slots=(2,), random_race=True)
     make(directory / "Solo missing.scx", slots=(2,), missing_start=True)
     make(directory / "Split.scm", slots=(0,), split=True)

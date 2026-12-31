@@ -154,7 +154,8 @@ export function largeMapRequest(map, { solo, arch = 'x86_64', separateClient, ro
 // Each worker starts one process at a time. Restore the environment even
 // on startup errors so one mission cannot change the next one's layout.
 async function launchGame(client, args, slots, background, directory, largeMap) {
-  const values = { SB_COOP_ASSETS: directory, SB_COOP_SLOTS: slots?.join(','), SB_COOP_PROBE_ONLY: undefined,
+  const values = { SB_COOP_ASSETS: directory, SB_COOP_SLOTS: slots?.length === 2 ? slots.join(',') : undefined,
+    SB_SOLO_SLOT: slots?.length === 1 ? String(slots[0]) : undefined, SB_COOP_PROBE_ONLY: undefined,
     SB_COOP_PROBE: undefined, SB_GAME_BACKGROUND: background ? '1' : undefined, SB_COOP_LARGE_MAP: largeMap }
   const previous = {}
   const assign = (key, value) => {
@@ -184,6 +185,8 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
     solo, arch, separateClient, rollback: credentials?.rollback,
   })
   const expected = solo ? [setup.host.playerId + 1] : roles(id, custom?.catalog)
+  const soloBranch = solo && custom?.soloCampaign && custom.catalog.get(id).next === 'branch'
+  const records = new Set()
   const teams = setup.gameType === 'topVBottom'
   let teamSlots
   if (solo ? (credentials || role !== 0 || setup.users.length !== 1 || setup.host.userId !== users[0].id) :
@@ -220,7 +223,9 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
     }
     if (solo && playing && result && !report) {
       report = { trace: 'solo' }
-      notify('soloResult', { result: result[0] ?? 0 })
+      const outcome = { result: result[0] ?? 0 }
+      if (custom?.soloCampaign) notify('soloResult', outcome, { ...outcome, records: [...records], proposal })
+      else notify('soloResult', outcome)
     } else if (!solo && playing && result && !report && history.dialogs.length &&
         (!teams || history.terminal || finished)) {
       // Top vs Bottom sends an individual defeat while the other commander
@@ -251,13 +256,20 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
         throw problem(value === 'REGIONS' ? 'MAP_REGIONS' : 'LARGE_MAP_INIT')
       } else if (kind === 'SCRIPT_CHECKPOINT') {
         const split = typeof value === 'string' ? value.indexOf(' ') : -1
-        if (solo || !from || proposal || result || split < 1 || !/^\d{1,10}$/.test(value.slice(0, split)))
+        if (!from || proposal || result || split < 1 || !/^\d{1,10}$/.test(value.slice(0, split)))
           throw Error('Unexpected mission checkpoint.')
         notify('checkpoint', { frame: Number(value.slice(0, split)), values: validateValues(value.slice(split + 1)) })
       } else if (kind === 'SCRIPT_SAVED') {
-        if (solo || !from || proposal || result) throw Error('Unexpected campaign values from the game.')
+        if (!from || proposal || result) throw Error('Unexpected campaign values from the game.')
         proposal = { from, values: validateValues(value) }
-      } else if (solo) return
+      } else if (solo) {
+        if (soloBranch && kind === 'TRIG' && !result) {
+          const [event] = observed(id, [[kind, value]], custom).triggers
+          if (event.role !== 0) throw Error('Unexpected solo trigger owner.')
+          if (event.crossed) records.add(Number(event.row.record))
+        }
+        return
+      }
       else if (kind === 'ROSTER') {
         const [index, players] = JSON.parse(value)
         // Top vs Bottom shuffles physical colors. Pin the ordered Storm
@@ -332,7 +344,7 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
     timer = setTimeout(() => stop(problem('GAME_TIMEOUT')), 120000)
     game = await launchGame(client, { appPath, dllPath, currentDir: install, dllFunc: 'OnInject',
       args: '"' + appPath + '" ' + token + ' ' + server.address().port + ' "' + folder + '" -launch -log-name=coop',
-      logCallback: () => {} }, solo ? undefined : expected, preferences.background, assets?.directory, largeMap)
+      logCallback: () => {} }, solo && !soloBranch ? undefined : expected, preferences.background, assets?.directory, largeMap)
     notify('process', {})
     exit = client.waitForExit(game).then(code => {
       if (!finished) stop(problem('GAME_EXIT'))

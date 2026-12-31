@@ -4,9 +4,54 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { readMod, scanAssets, snapshotAssets, stageDirectory } from './mod.mjs'
-import { applyRules, readRules } from './rules.mjs'
+import { readMod, scanAssets, snapshotAssets, stageDirectory, missionAssets, stageMissionAssets } from './mod.mjs'
+import { applyRules, readRules, missionRules } from './rules.mjs'
+import { validateRoutes } from './pack.mjs'
 import { sections } from './scenario.mjs'
+
+test('side missions return to their own hub and can reach the finale', () => {
+  const hub = { id: 'C01', next: 'branch', targets: new Map([[2, 'C02'], [3, 'C03']]),
+    hub: { requires: ['C02', 'C03'], then: 'C04' } }
+  const graph = new Map([hub, ...['C02', 'C03', 'C04'].map(id =>
+    ({ id, targets: new Map(), next: id === 'C04' ? 'end' : 'C01' }))].map(m => [m.id, m]))
+  validateRoutes(graph)
+  for (const patch of [{ then: 'C06' }, { then: 'C02' }, { then: 'end' }, { requires: [] },
+    { requires: ['C03', 'C03'] }, { requires: ['C04'] }]) {
+    const bad = structuredClone(graph)
+    Object.assign(bad.get('C01').hub, patch)
+    assert.throws(() => validateRoutes(bad))
+  }
+  graph.get('C02').next = 'C03'
+  assert.throws(() => validateRoutes(graph))
+})
+
+test('mission overrides preserve shared fields and isolate staged resources', t => {
+  const common = readRules({ units: [unit], weapons: [weapon], resourceBonus: { gas: 10 } })
+  const local = missionRules(common, { units: [{ id: 0, armor: 7 }], weapons: [{ id: 0, bonus: 3 }] })
+  assert.deepEqual(local.units, [{ ...unit, armor: 7 }])
+  assert.deepEqual(local.weapons, [{ ...weapon, bonus: 3 }])
+  assert.deepEqual(local.resourceBonus, { minerals: 0, gas: 10 })
+  assert.equal(common.units[0].armor, 3)
+  const dir = mkdtempSync(join(tmpdir(), 'campaign-assets-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const source = join(dir, 'assets')
+  for (const name of ['variants', 'scmod']) mkdirSync(join(source, name), { recursive: true })
+  for (const file of ['hero.grp', 'variants/blue.grp', 'scmod/script.json', 'variants/other.json']) {
+    writeFileSync(join(source, file), file)
+  }
+  const assets = scanAssets(source)
+  const blue = missionAssets(assets, { 'hero.grp': 'variants/blue.grp' })
+  const staged = stageMissionAssets(blue, dir)
+  assert.deepEqual(staged.files.map(f => f.key), ['hero.grp', 'scmod/script.json'])
+  assert.equal(readFileSync(staged.files[0].path, 'utf8'), 'variants/blue.grp')
+  assert.equal(readFileSync(stageMissionAssets(missionAssets(assets), dir).files[0].path, 'utf8'), 'hero.grp')
+  for (const patch of [{ 'scmod/script.json': 'variants/other.json' }, { 'hero.grp': '../hero.grp' },
+    { 'hero.grp': 'variants/other.json' }, { 'missing.grp': 'variants/blue.grp' }]) {
+    assert.throws(() => missionAssets(assets, patch))
+  }
+  writeFileSync(join(source, 'variants/blue.grp'), 'modified')
+  assert.throws(() => stageMissionAssets(blue, dir), /changed/)
+})
 
 const mod = { format: 1, id: 'signal', version: '1.0.0', title: 'Signal', entry: 'maps/Signal.scx',
   gameBuild: 13515, mode: 'coop', players: 2 }
@@ -16,7 +61,7 @@ const weapon = { id: 0, damage: 15, bonus: 2 }
 test('manifest is explicit about build, player count and supported content', () => {
   for (const patch of [{ format: 2 }, { id: 1 }, { id: 'Bad ID' }, { title: '\n ' }, { version: '1.0' },
     { gameBuild: 13514 }, { mode: 'other' }, { mode: 'solo' }, { players: 1 }, { assets: 'D:/mods' },
-    { hd: 1 }, { dll: 'local' }, { mode: 'solo', players: 1, entry: 'campaign.json' }]) {
+    { hd: 1 }, { dll: 'local' }]) {
     assert.throws(() => readMod({ ...mod, ...patch }))
   }
   for (const entry of [null, '', '../map.scx', './map.scx', 'assets/file.scx', 'a//b.scx', 'AUX.scx',
@@ -25,6 +70,7 @@ test('manifest is explicit about build, player count and supported content', () 
   }
   assert.equal(readMod({ ...mod, entry: 'campaign.json' }).players, 2)
   assert.equal(readMod({ ...mod, mode: 'solo', players: 1 }).players, 1)
+  assert.equal(readMod({ ...mod, mode: 'solo', players: 1, entry: 'campaign.json' }).players, 1)
   assert.equal(readMod(mod).assets, false)
 })
 

@@ -16,7 +16,7 @@ import { fileDigest } from '../custom/pack.mjs'
 const [mode, test = 'files'] = process.argv.slice(2)
 const preview = mode === 'preview'
 const valuesTest = test === 'values' || test === 'values-resume'
-const customTest = valuesTest || ['custom', 'custom-resume', 'mod', 'solo', 'project', 'encounter', 'download'].includes(test)
+const customTest = valuesTest || ['custom', 'custom-resume', 'hub', 'mod', 'solo', 'solo-story', 'project', 'encounter', 'download'].includes(test)
 assert.ok(preview ? test === 'files' || customTest : ['release', 'lab'].includes(mode) &&
   (['files', 'reconnect', 'connection', 'compatibility'].includes(test) || customTest || mode === 'release' && test === 'upgrade'))
 const local = resolve(import.meta.dirname, '..', 'local')
@@ -659,6 +659,88 @@ async function download() {
   console.log('PASS pack change, fresh consent, both ZIPs preserved and new selection restored')
 }
 
+async function soloStory() {
+  waitForPlayer()
+  const source = join(work, 'campaign')
+  const opts = { windowsHide: true, encoding: 'utf8' }
+  const trusted = trustedClient(process.argv.slice(4))
+  assert.ok(trusted?.bundled, 'Use the reviewed bundled client and the matching Map Kit.')
+  execFileSync('python', [resolve(local, '..', 'custom', 'test_maps.py'), source, '--solo-story'], opts)
+  const script = join(work, 'story.lua')
+  const capabilities = join(work, 'story.json')
+  writeFileSync(script, `return function(f, g)
+    if f == 24 then g.save("visits", (g.saved("visits") or 0) + 1) end
+  end`)
+  writeFileSync(capabilities, JSON.stringify({ requires: ['save'] }))
+  function build(name) {
+    const zip = join(work, name + '.zip')
+    const info = JSON.parse(execFileSync(join(pkg.kit, 'coop-pack.exe'), ['script', source, zip,
+      '--lua', script, '--config', capabilities, '--frames', '96'], opts))
+    assert.equal(info.mod.client.sha256, trusted.sha256)
+    return { zip, hash: info.campaignSha256 }
+  }
+  const pack = build('first')
+  let side = launch(0, 'Story')
+  const inputs = { ...config, archive: '' }
+  await side.home()
+  side.send('select', { file: pack.zip })
+  let home = await side.wait('home')
+  assert.ok(home.soloCampaign && !home.campaigns.length && home.hubs)
+  await approve(side, home, trusted, inputs)
+  let campaign
+  async function play(difficulty, slot, destination, retry = false) {
+    waitForPlayer()
+    side.send('solo', { ...inputs, campaign, difficulty })
+    assert.deepEqual((await side.wait('playing')).slots, [slot])
+    const result = await side.wait('soloResult')
+    assert.equal(result.result, retry ? 2 : 3)
+    assert.equal(result.kind, retry ? 'RETRY' : destination ? 'NEXT' : 'END')
+    assert.equal(result.next, retry ? undefined : destination)
+    side.send('return')
+    home = await side.wait('home')
+    assert.equal(home.campaigns.length, destination ? 1 : 0)
+    if (destination) {
+      assert.equal(home.campaigns[0].mission, destination)
+      assert.equal(home.campaigns[0].difficulty, retry ? difficulty : 'regular')
+      if (destination === 'C01') assert.match(home.campaigns[0].objectives, /^Still required: West\b/i)
+      campaign = home.campaigns[0].id
+    }
+    console.log('PASS solo', difficulty, 'P' + slot, result.kind, destination ?? '')
+  }
+  await play('easy', 3, 'C03')
+  await play('regular', 2, 'C01')
+  await side.close()
+  const manifest = join(source, 'campaign.json')
+  const story = JSON.parse(readFileSync(manifest))
+  story.save.from = [pack.hash]
+  writeFileSync(manifest, JSON.stringify(story))
+  const update = build('updated')
+  side = launch(0, 'Story')
+  assert.equal((await side.wait('home')).campaigns[0].id, campaign)
+  side.send('select', { file: update.zip })
+  home = await side.wait('home')
+  const [preview] = home.migrations
+  assert.equal(preview.id, campaign)
+  assert.equal(home.campaigns.length, 0)
+  await approve(side, home, trusted, inputs)
+  side.send('migrate', { pack: update.hash, source: pack.hash, id: campaign, revision: preview.revision })
+  home = await side.wait('home')
+  assert.ok(home.selected && home.selected !== campaign)
+  campaign = home.selected
+  await play('regular', 3, 'C02')
+  await play('easy', 1, 'C02', true)
+  await play('regular', 1)
+  assert.ok(!existsSync(join(side.profile, 'Custom')))
+  for (const [file, count] of [[pack, 2], [update, 4]]) {
+    const db = new DatabaseSync(join(side.profile, 'Solo', file.hash, 'campaigns.sqlite3'), { readOnly: true })
+    try {
+      assert.equal(JSON.parse(db.prepare('SELECT snapshot FROM campaign_values').get().snapshot).visits, count)
+    } finally { db.close() }
+  }
+  await side.close()
+  console.log('PASS solo branch markers, update, preserved original, completion and Lua choices')
+}
+
 async function solo() {
   waitForPlayer()
   const folder = join(work, 'campaign')
@@ -718,16 +800,18 @@ async function solo() {
 // independently packed ZIP must share the same campaign and save identity.
 async function custom() {
   waitForPlayer()
+  const hub = test === 'hub'
   const resume = test === 'custom-resume' || test === 'values-resume'
   const branch = resume ? 2 : 3
   const last = resume ? 'C02' : 'C03'
   const rounds = [['C01', 'easy', 'NEXT'], [last, 'regular', 'END']]
-  if (!resume || valuesTest) rounds.unshift(['C01', 'regular', 'RETRY'])
+  if (hub) rounds.splice(1, 0, ['C02', 'regular', 'NEXT'], ['C01', 'regular', 'NEXT'])
+  else if (!resume || valuesTest) rounds.unshift(['C01', 'regular', 'RETRY'])
   const folder = join(work, 'campaign')
   const zip = join(work, 'Live signal.zip')
   assert.ok(pkg.kit, 'Prepare the map kit with the player downloads first')
   const options = { windowsHide: true, encoding: 'utf8' }
-  execFileSync('python', [resolve(local, '..', 'custom', 'test_maps.py'), folder, resume ? '--live-left' : '--live'], options)
+  execFileSync('python', [resolve(local, '..', 'custom', 'test_maps.py'), folder, hub ? '--live-hub' : resume ? '--live-left' : '--live'], options)
   const mod = test === 'mod' || valuesTest
   const scripted = valuesTest || mod && process.argv[4] === '--lua'
   const supply = mod && trustedClient(process.argv.slice(scripted && !valuesTest ? 5 : 4))
@@ -768,7 +852,8 @@ async function custom() {
     }))
     code ??= packs[0].multiplayer
     const saved = packs[0].campaigns[0]
-    if (reopen) assert.ok(saved.mission === last && saved.attempt === rounds.length - 1 && saved.difficulty === 'regular')
+    if (reopen) assert.ok(saved.mission === (hub ? 'C01' : last) &&
+      saved.attempt === (hub ? 2 : rounds.length - 1) && saved.difficulty === 'regular')
     const selection = reopen ? { campaign: saved.id } : { mission: 'C01', difficulty: rounds[0][1] }
     host.send('host', { ...inputs, ip: '127.0.0.1', ...selection, sharePack: valuesTest && !reopen })
     guest.send('join', { ...inputs, invite: (await host.wait('hosting')).invite })
@@ -797,6 +882,7 @@ async function custom() {
       assert.equal(b.easyAvailable, id === 'C01')
       assert.deepEqual(b.slots, slots)
     }
+    if (hub && id === 'C01') assert.match(briefs[0].brief.objectives, i ? /^Still required: Right\b/i : /^Still required: Left, Right\b/i)
     let round = briefs[0].round
     assert.equal(round, briefs[1].round)
     if (level !== briefs[0].difficulty) {
@@ -816,10 +902,12 @@ async function custom() {
       console.log('Observed records', host.events.filter(e => e.type === 'trigger').map(e =>
         [e.frame, e.role, e.record, e.cursor]))
     }
-    assert.equal(reports[0].trace, kind === 'RETRY' ? 'loss' : kind === 'NEXT' ? 'win,record:' + branch : 'win')
+    const marker = hub && i === 0 ? 2 : branch
+    assert.equal(reports[0].trace, kind === 'RETRY' ? 'loss' : id === 'C01' ? 'win,record:' + marker : 'win')
     for (const side of sides) {
       const state = side.events.find(m => m.type === 'state' && m.frame === 240)
       assert.ok(state?.state.allies.every(Boolean) && state.players.every(p => p.mobile > 0))
+      if (hub) assert.deepEqual(state.minerals, id === 'C02' ? [91, 91] : [0, 0])
       if (mod) {
         const reserve = id === 'C01' ? 250 : 275
         assert.deepEqual(state.minerals, valuesTest ? [reserve, reserve] : [supply && slots[0] === 1 ? 275 : 250, 250])
@@ -828,7 +916,7 @@ async function custom() {
       assert.ok(side.events.some(m => m.type === 'objectives' && m.text === 'Reach the relay.'))
       // The losing Regular variant always visits the right-hand marker.
       // Only the Easy victory uses the selected destination in this test.
-      const expectedRecord = kind === 'RETRY' ? 3 : id === 'C01' ? branch : 1
+      const expectedRecord = kind === 'RETRY' ? 3 : id === 'C01' ? marker : 1
       const triggers = side.events.filter(m => m.type === 'trigger' && m.record === expectedRecord)
       assert.deepEqual([...new Set(triggers.map(t => t.role))].sort(), [0, 1])
     }
@@ -854,7 +942,7 @@ async function custom() {
     const { frame, samples, events, record } = reports[0]
     console.log('Custom', id, level, kind, 'frame', frame, 'events', events)
     rows.push([id, slots, level, frame, samples, events, record ?? '', kind, pkg.version].join('\t'))
-    if (resume && kind === 'NEXT') {
+    if ((resume && kind === 'NEXT') || (hub && i === 1)) {
       await Promise.all(sides.map(s => s.close()))
       await enter(true)
     } else if (kind !== 'END') host.send('advance', { round })
@@ -868,11 +956,13 @@ async function custom() {
       if (side === host) {
         const save = db.prepare('SELECT * FROM campaigns').get()
         assert.ok(save.completed && save.mission === last && save.attempt === rounds.length && !save.active)
-        const chosen = history.find(h => h.decision === 'NEXT')
+        if (hub) assert.deepEqual(history.map(h => h.branch), [2, null, 3, null])
+        const chosen = history.find(h => h.destination === last && h.decision === 'NEXT')
         assert.ok(chosen.branch === branch && chosen.destination === last)
       }
     } finally { db.close() }
   }
+  if (hub) return console.log('PASS co-op hub, both routes, mission bonus, restart, slot change and completion')
   if (mode === 'release' && !mod) writeFileSync(resolve(local, '..', 'evidence', 'package-' + test + '-13515-x86_64.tsv'),
     rows.join('\n') + '\n')
   console.log('PASS live custom folder and ZIP, branch', branch, resume ? 'restarted and swapped sources' :
@@ -886,6 +976,7 @@ try {
   else if (test === 'connection') await connection()
   else if (test === 'upgrade') await upgrade()
   else if (test === 'solo') await solo()
+  else if (test === 'solo-story') await soloStory()
   else if (test === 'download') await download()
   else if (test === 'project') await checkProject()
   else if (test === 'encounter') await relayExample()

@@ -356,10 +356,10 @@ async function single(side, config, slots, seconds) {
   } finally { clearTimeout(limit) }
 }
 
-function readEvidence(side, staged, assetReport) {
+function readEvidence(side, staged, assetReport, mission) {
   if (!staged.assets || staged.mod.client?.api === 'directory-v1') return
   requireTest(side.stats.snapshotConfirmed, 'Missing asset receipt.')
-  const { opened, total, requested, script } = assetReport(staged, side.assetLog())
+  const { opened, total, requested, script } = assetReport(staged, side.assetLog(), mission)
   side.stats.assets = { opened, total, requested }
   if (script) {
     side.stats.script = script
@@ -376,7 +376,8 @@ export async function testProject(cmd, pack, options, reader, helper, assetRepor
   }
   const solo = variant.slots.length === 1
   const limit = playtestLimit(variant.slots, options)
-  requireTest(!solo || (mission === 'C01' && difficulty === 'regular'), 'Choose C01 Regular for solo.')
+  requireTest(!solo || pack.mod?.entry === 'campaign.json' || (mission === 'C01' && difficulty === 'regular'),
+    'Choose C01 Regular for a standalone solo map.')
   const launcher = pathOption(options, '--launcher')
   const install = pathOption(options, '--install')
   requireTest(lstatSync(launcher).isDirectory() && existsSync(join(launcher, 'build.json')) &&
@@ -419,7 +420,7 @@ export async function testProject(cmd, pack, options, reader, helper, assetRepor
         requireTest(choice.custom && choice.solo === solo && choice.packCode === staged.digest.slice(0, 10),
           'Launcher opened a different project.')
         if (solo) requireTest(!choice.interfaces.length && !choice.campaigns.length &&
-          isDeepStrictEqual(choice.missions[0].slots, variant.slots), 'Unexpected solo mission or room data.')
+          isDeepStrictEqual(choice.missions.find(m => m.id === mission)?.slots, variant.slots), 'Unexpected solo mission or room data.')
         if (permission) {
           requireTest(choice.clientPack === staged.digest && choice.clientHash === staged.mod.client.sha256,
             'Client requirement changed.')
@@ -436,7 +437,7 @@ export async function testProject(cmd, pack, options, reader, helper, assetRepor
       report.app = selected[0].version
       report.hdRequested = selected[0].hd
       if (solo) {
-        Object.assign(report, await single(sides[0], config, variant.slots, limit.requestedSeconds))
+        Object.assign(report, await single(sides[0], { ...config, mission, difficulty }, variant.slots, limit.requestedSeconds))
       } else {
         requireTest(selected[0].multiplayer === selected[1].multiplayer, 'Different CO-OP codes.')
         report.coop = selected[0].multiplayer
@@ -450,7 +451,7 @@ export async function testProject(cmd, pack, options, reader, helper, assetRepor
       // available evidence from each side without hiding the original error.
       let issue
       for (const side of sides) {
-        try { readEvidence(side, staged, assetReport) }
+        try { readEvidence(side, staged, assetReport, mission) }
         catch (error) { issue ??= error }
       }
       if (completed && issue) throw issue

@@ -405,9 +405,9 @@ impl Script {
             ));
         }
         self.failed = true;
-        if self.needs("save") && (self.campaign.is_none() || self.info.humans.len() != 2) {
+        if self.needs("save") && self.campaign.is_none() {
             return Err(Error::runtime(
-                "Missing campaign values. Use a compatible co-op launcher",
+                "Missing campaign values. Use a compatible campaign launcher",
             ));
         }
         let changes = RefCell::new(saving::Edits::default());

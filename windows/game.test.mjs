@@ -20,10 +20,16 @@ const hash = 'a'.repeat(64)
 
 async function exercise(t, type, muted = true, extendedZoom) {
   const large = type.startsWith('large')
+  const campaign = type === 'large-branch'
+  const custom = campaign ? { soloCampaign: true, catalog: new Map([['C01', { next: 'branch' }]]),
+    records: new Map([['a1b2c3d4', { roles: '1', destination: 'C02', record: '7', position: 2 }]]) } : undefined
+  let evidence
   const width = large ? 512 : 128
   const map = { id: 'C01', hash, mapData: { width, height: width, isEud: false } }
   const setup = { map, users: users.slice(0, 1), host: { playerId: 2, userId: users[0].id } }
+  if (campaign) setup.scenarioSaved = '{}'
   const folder = mkdtempSync(join(tmpdir(), 'game-solo-'))
+  const priorSolo = process.env.SB_SOLO_SLOT
   const restored = process.env.SB_COOP_SLOTS
   const previousLayout = process.env.SB_COOP_LARGE_MAP
   const previousAssets = process.env.SB_COOP_ASSETS
@@ -34,6 +40,8 @@ async function exercise(t, type, muted = true, extendedZoom) {
   t.after(() => {
     if (previousLayout === undefined) delete process.env.SB_COOP_LARGE_MAP
     else process.env.SB_COOP_LARGE_MAP = previousLayout
+    if (priorSolo === undefined) delete process.env.SB_SOLO_SLOT
+    else process.env.SB_SOLO_SLOT = priorSolo
     if (restored === undefined) delete process.env.SB_COOP_SLOTS
     else process.env.SB_COOP_SLOTS = restored
     if (previousAssets === undefined) delete process.env.SB_COOP_ASSETS
@@ -41,12 +49,14 @@ async function exercise(t, type, muted = true, extendedZoom) {
     socket?.terminate()
     rmSync(folder, { recursive: true, force: true })
   })
+  process.env.SB_SOLO_SLOT = '8'
   process.env.SB_COOP_SLOTS = '3,8'
   process.env.SB_COOP_LARGE_MAP = 'stale request'
   process.env.SB_COOP_ASSETS = 'unrelated directory'
   const client = {
     launch({ args }) {
       assert.equal(process.env.SB_COOP_SLOTS, undefined)
+      assert.equal(process.env.SB_SOLO_SLOT, campaign ? '3' : undefined)
       assert.equal(process.env.SB_COOP_ASSETS, undefined)
       assert.equal(process.env.SB_COOP_LARGE_MAP, large ? JSON.stringify({ width, height: width, hash }) : undefined)
       if (type === 'failure' || type === 'large-failure') throw Error('simulated startup failure')
@@ -70,15 +80,24 @@ async function exercise(t, type, muted = true, extendedZoom) {
         send('start')
         if (type === 'large-regions') return send('coop', ['LARGE_MAP_ERROR', 'REGIONS'])
         if (type === 'large-init') return send('coop', ['LARGE_MAP_ERROR', 'INIT'])
+        if (campaign) {
+          send('coop', ['TRIG', '120 0 1 a1b2c3d4 0 0 1 1'])
+          send('coop', ['TRIG', '240 0 1 a1b2c3d4 1 1 1 64'])
+          send('coop', ['SCRIPT_SAVED', '{"west":true}'])
+          send('result', { results: { [users[0].id]: { result: 3 } } })
+        }
         send('finished')
       })
       return { id: randomUUID() }
     },
     waitForExit() { return exit.promise },
   }
-  const game = play({ protocol, setup, folder, client, install, solo: true, role: 0, signal: cancel.signal,
+  const game = play({ protocol, setup, custom, folder, client, install, solo: true, role: 0, signal: cancel.signal,
     preferences: { muted, hd: true, extendedZoom }, assets: { path: join(folder, 'assets.pack'), sha256: hash },
-    notify(event) { observed.push(event) } })
+    notify(event, fields, data) {
+      if (event === 'soloResult') evidence = data
+      observed.push(event)
+    } })
   const errors = {
     'large-failure': /simulated startup failure/,
     'large-regions': { code: 'MAP_REGIONS', message: /5,000 pathing region limit/ },
@@ -88,8 +107,13 @@ async function exercise(t, type, muted = true, extendedZoom) {
     rejected: { code: 'MOD_ASSETS' }, relay: { code: 'GAME_SETUP' },
     proposal: /Unexpected campaign values/,
   }
-  if (type === 'success' || type === 'large') {
+  if (type === 'success' || type === 'large' || campaign) {
     assert.deepEqual(await game, { trace: 'solo' })
+    if (campaign) {
+      assert.equal(evidence.result, 3)
+      assert.equal(evidence.proposal.values, '{"west":true}')
+      assert.deepEqual(evidence.records, [7])
+    }
     assert.ok(commands.has('cleanup_and_quit'))
     assert.ok(observed.includes('playing') && !observed.includes('sample'))
     assert.equal(commands.get('settings').local.scenarioAssets.sha256, hash)
@@ -113,6 +137,7 @@ async function exercise(t, type, muted = true, extendedZoom) {
     assert.ok(!observed.includes('soloResult'))
   }
   assert.equal(process.env.SB_COOP_SLOTS, '3,8')
+  assert.equal(process.env.SB_SOLO_SLOT, '8')
   assert.equal(process.env.SB_COOP_LARGE_MAP, 'stale request')
   assert.equal(process.env.SB_COOP_ASSETS, 'unrelated directory')
   assert.ok(!commands.has('netcodeV2Setup'))
@@ -121,6 +146,6 @@ async function exercise(t, type, muted = true, extendedZoom) {
 test('solo game bridge - unmuted', { timeout: 20000 }, t => exercise(t, 'success', false))
 test('solo game bridge - extended zoom stays local', { timeout: 20000 }, t => exercise(t, 'success', true, true))
 
-for (const type of ['large', 'large-failure', 'large-regions', 'large-init', 'success', 'cancel', 'failure', 'relay', 'changed', 'missing', 'rejected', 'proposal']) {
+for (const type of ['large', 'large-branch', 'large-failure', 'large-regions', 'large-init', 'success', 'cancel', 'failure', 'relay', 'changed', 'missing', 'rejected', 'proposal']) {
   test('solo game bridge - ' + type, { timeout: 20000 }, t => exercise(t, type))
 }

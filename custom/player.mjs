@@ -5,11 +5,11 @@ import { sha256 } from '../runtime/mission.mjs'
 import { play } from '../runtime/game.mjs'
 import { openPack, stageCustom } from './pack.mjs'
 import { inspectClient } from './client.mjs'
-import { scanAssets, snapshotAssets, stageDirectory } from './mod.mjs'
+import { scanAssets, snapshotAssets, stageDirectory, stageMissionAssets } from './mod.mjs'
 
 // Inputs are local data only. A map cannot supply a program, remote path,
 // JS plugin, executable argument or a next mission outside this catalog.
-export function customDecision(catalog, id, attempt, reports) {
+export function customDecision(catalog, id, attempt, reports, won = []) {
   const map = catalog.get(id)
   const hold = reason => ({ kind: 'HOLD', reason })
   if (!map || !Number.isSafeInteger(attempt) || attempt < 1 || reports.length !== 2) {
@@ -27,6 +27,8 @@ export function customDecision(catalog, id, attempt, reports) {
     if (!next || a.record !== b.record || a.trace !== 'win,record:' + a.record ||
         next !== a.destination || next !== b.destination) return hold('Different or missing branch choices')
   } else if (a.trace !== 'win') return hold('Two confirmed wins required')
+  const hub = catalog.get(next)?.hub
+  if (hub && hub.requires.every(required => required === id || won.includes(required))) next = hub.then
   if (next === 'end') return { kind: 'END' }
   return catalog.has(next) ? { kind: 'NEXT', next } : hold('Unknown next mission')
 }
@@ -35,8 +37,15 @@ export function openCampaign(input, runtime, profile) {
   const pack = openPack(input, runtime.reader, runtime.inspector)
   try {
     if (pack.assets && !pack.mod?.client && !runtime.assetsSupported) throw Error('This game client cannot load mod assets. Use a mod-capable player build.')
-    const store = pack.mod?.mode === 'solo' ? null : new NativeStore(runtime.desktop,
-      join(profile, 'Custom', pack.digest), pack.maps, pack.mod?.campaignValues === 1)
+    const solo = pack.mod?.mode === 'solo'
+    const store = solo && pack.mod.entry !== 'campaign.json' ? null : new NativeStore(runtime.desktop,
+      join(profile, solo ? 'Solo' : 'Custom', pack.digest), pack.maps, pack.mod?.campaignValues === 1)
+    if (pack.save) {
+      store.bind(pack.save)
+      // A guest must keep the same player identity across compatible updates,
+      // including when the new ZIP was downloaded through the room.
+      if (!solo) store.identity = new NativeStore(runtime.desktop, join(profile, 'Players', pack.save.family)).identity
+    }
     return {
       pack, store,
       close() {
@@ -107,12 +116,14 @@ export function customOptions(runtime, { install, preferences, multiplayer, stor
   let assets, mission
   return {
     store, protocol, relay, work, emit, views: false, multiplayer: campaignCode(multiplayer, pack),
-    planner: (id, attempt, reports) => customDecision(catalog, id, attempt, reports),
+    planner: (id, attempt, reports, won) => customDecision(catalog, id, attempt, reports, won),
     load(id, folder, views, difficulty) {
       checkClient(pack, approval)
       const variant = stageCustom(catalog.get(id), folder, difficulty)
       if (pack.assets && mission !== folder) {
-        assets = directory ? stageDirectory(pack.assets, folder) : snapshotAssets(pack.assets, folder)
+        const replacements = catalog.get(id).resources
+        const selection = replacements ? stageMissionAssets(replacements, folder) : pack.assets
+        assets = directory ? stageDirectory(selection, folder) : snapshotAssets(selection, folder)
       }
       mission = folder
       return variant
@@ -127,11 +138,11 @@ export function customOptions(runtime, { install, preferences, multiplayer, stor
       if (config.gameType !== mode) throw Error('Game mode differs from the staged map.')
       config.scenarioDifficulty = loaded.difficulty
       if (pack.mod?.campaignValues === 1) {
-        if (typeof values !== 'string' || solo) throw Error('This pack needs a campaign values launcher.')
+        if (typeof values !== 'string' || (solo && !store)) throw Error('This pack needs a campaign values launcher.')
         config.scenarioSaved = resume?.values ?? values
         config.scenarioResumed = !!resume
       }
-      const custom = { catalog, records: variant.records }
+      const custom = { catalog, records: variant.records, soloCampaign: solo && !!store }
       if (directory && scanAssets(assets.directory).sha256 !== assets.sha256) throw Error('Staged client assets changed.')
       const dllPath = stageClient(runtime, pack, approval, mission)
       const bundledLua = pack.mod?.client?.api === 'snapshot-v1' &&
