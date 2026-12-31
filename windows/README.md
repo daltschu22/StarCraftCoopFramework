@@ -189,6 +189,8 @@ Pull requests run `.github/workflows/checks.yml` without release caches. The job
 
 **A merged pull request to `main` publishes a Windows release.** The workflow checks GitHub’s merged PR record against the pushed commit. Merge commits, squash merges and rebase merges work. A direct push without a merged PR skips the build. Merge only when the change is ready to ship.
 
+For player-facing highlights, add a `## Release notes` section to the PR description. Keep it to a few bullets covering changes and any limits players need to know. The release copies that section up to the next heading. Without it, the workflow uses `## What changed`, `## What changes` or `## Changes`, then falls back to the PR title.
+
 The workflow queues merges, increments the patch number of the highest stable version tag (for example, `v0.4.1` becomes `v0.4.2`) and ignores prerelease suffixes when selecting the base. It tests the exact merge commit, stages the four downloads in a draft, compares their GitHub SHA-256 digests with the tested files, then publishes the release as Latest. Failed checks leave the current release in place. A rerun recognizes an already tagged commit and can resume its own interrupted upload. Check the [workflow runs](https://github.com/daltschu22/StarCraftModFramework/actions/workflows/release.yml) and [published assets](https://github.com/daltschu22/StarCraftModFramework/releases) after merging.
 
 #### Test a branch before merging
@@ -199,7 +201,7 @@ Run [Build Windows release](https://github.com/daltschu22/StarCraftModFramework/
 
 For a draft release, select **main** and enter a new **version** such as `v1.2.0` or `v1.2.0-rc.1`. This builds once, verifies both downloads and creates the tag at the exact commit tested. The workflow uses its [repository token](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow) to create the tag without triggering another build. An existing tag is never moved.
 
-Pushing a version tag directly also builds a draft. Use one method per version. Add player-facing Markdown in **changes** for manual release highlights. Manual drafts require the maintainer to publish them.
+Pushing a version tag directly also builds a draft. Use one method per version. Add player-facing Markdown in **changes** for manual release highlights. Drafts without highlights use the commit subject. Manual drafts require the maintainer to publish them.
 
 #### Build and verify the downloads
 

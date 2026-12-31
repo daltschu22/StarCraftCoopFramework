@@ -61,6 +61,22 @@ def merged_pr(sha, repo):
     return None
 
 
+def pr_changes(number):
+    pr = api(f"pulls/{number}")
+    # Prefer text written for the release. Stop at the next Markdown heading
+    # so checks and review details stay on the PR.
+    parts = re.split(r"^#{1,6}[ \t]+(.+)$", pr["body"] or "", flags=re.MULTILINE)
+    sections = {heading.strip().casefold(): text.strip()
+                for heading, text in zip(parts[1::2], parts[2::2])}
+    for heading in ("release notes", "what changed", "what changes", "changes"):
+        if sections.get(heading):
+            changes = sections[heading]
+            break
+    else:
+        changes = f"- {pr['title']}"
+    return f"{changes}\n\n[Full changes in #{number}]({pr['html_url']})"
+
+
 def plan(event, ref, sha, version, repo):
     if event == "workflow_dispatch":
         if not version:
@@ -137,7 +153,9 @@ if __name__ == "__main__":
         print(f"Release plan: {mode} {tag} {number}")
         with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
             print(f"mode={mode}\ntag={tag}\npr={number}", file=output)
+    elif sys.argv[1] == "changes":
+        print(pr_changes(env["PR"]))
     elif sys.argv[1] == "publish":
         publish(env["TAG"], env["GITHUB_SHA"], env["GITHUB_RUN_ID"], Path("notes.md").read_text(encoding="utf-8"))
     else:
-        raise ValueError("Expected plan or publish.")
+        raise ValueError("Expected plan, changes or publish.")
