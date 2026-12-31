@@ -1,0 +1,3 @@
+{
+  "requires": ["info", "helpers", "hud", "world", "orders", "soft-edits", "save", "switches", "diagnostics"]
+}
