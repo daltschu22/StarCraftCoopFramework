@@ -1,6 +1,6 @@
 param([string]$ShieldBattery = "$PSScriptRoot\..\..\ShieldBattery-coop-dev",
       [switch]$Offline,
-      [ValidateSet('all','helpers','release-x64','lua')]
+      [ValidateSet('all','helpers','release-x64','lua','lua-client','lua-tools')]
       [string]$Step = 'all',
       [ValidateSet('all','route','relay','native')][string]$Component = 'all')
 $ErrorActionPreference = 'Stop'
@@ -44,16 +44,23 @@ if ($Step -in 'all','release-x64') {
     if ((Get-Item -LiteralPath "$dist\THIRD_PARTY_NOTICES.txt").Length -lt 1024) { throw 'Incomplete notices' }
 }
 
-if ($Step -in 'all','lua') {
-    # Build once. The player and author kit must agree on this exact DLL.
+if ($Step -in 'all','lua','lua-client','lua-tools') {
+    # The two CI jobs stage disjoint files. Local -Step lua still builds both.
     $out = Join-Path $coopTools "lua-build-$([guid]::NewGuid().ToString('N'))"
-    & "$PSScriptRoot\build-client.ps1" -Lua -Output $out
-    Push-Location -LiteralPath "$coopRoot\custom\scripting"
-    try {
-        & "$PSScriptRoot\build-script-code.ps1" -Tools "$out\tools"
-    } finally { Pop-Location }
+    $parts = @()
+    if ($Step -ne 'lua-tools') {
+        & "$PSScriptRoot\build-client.ps1" -Lua -Output $out
+        $parts += 'shieldbattery_64.dll','DEPENDENCIES.txt'
+    }
+    if ($Step -ne 'lua-client') {
+        Push-Location -LiteralPath "$coopRoot\custom\scripting"
+        try {
+            & "$PSScriptRoot\build-script-code.ps1" -Tools "$out\tools"
+        } finally { Pop-Location }
+        $parts += 'tools\scmod-script.exe','tools\SCRIPT-NOTICES.txt','tools\operator.png'
+    }
     $stage = New-Item -ItemType Directory -Path "$coopTools\lua-release" -Force
-    foreach ($part in 'shieldbattery_64.dll','DEPENDENCIES.txt','tools\scmod-script.exe','tools\SCRIPT-NOTICES.txt','tools\operator.png') {
+    foreach ($part in $parts) {
         Copy-Item -LiteralPath "$out\$part" -Destination $stage.FullName -Force
     }
 }

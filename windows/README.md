@@ -39,6 +39,10 @@ node windows/check-script-kit.mjs $player.kit $client
 
 The full kit check builds playable fixtures using the verified local campaign archive. For offline rehearsal without that archive use the examples in [the quick start](../custom/scripting/QUICKSTART.md).
 
+For local iteration, use `.\windows\player-build.ps1 -Step lua-client` for the DLL or `.\windows\player-build.ps1 -Step lua-tools` for the checker and portrait. Use `-Step lua` after changing the shared runtime. Editing a mod’s Lua files only requires rebuilding the pack with the matching Map Kit.
+
+The Lua client uses ThinLTO and 16 code generation units. Each build compares a fresh export of the patched source, including the overlay translation catalogs, with the saved tree under `local/client-*`. When the files match, Cargo sees the same source paths and timestamps and can reuse compiled work in `local/client-target`. The ordinary game client keeps its upstream release settings.
+
 #### Optional standalone development build
 
 Use `windows\get-runtime.ps1` to prepare the pinned notice generator before sharing an optional client. `build-client.ps1 -Lua` includes `DEPENDENCIES.txt` when the generator is installed. Keep it with the framework, ShieldBattery and Lua notices. The [system exercises](check-script-systems.ps1) cover unit orders, damage, poses, command cards, audio and targeted orders in the [API guide](../custom/scripting/README.md#check-gameplay-and-presentation-together).
@@ -198,9 +202,11 @@ Pushing a version tag directly also builds a draft. Use one method per version. 
 
 Only the release job can write to Releases. The Windows jobs have read-only repository access. Each release contains `StarCraftCoopLauncher.exe`, `StarCraftCoopLauncher.zip`, `StarCraftCoopMapKit.zip` and `Checksums.txt`. Test the release rules offline with `python -m unittest discover -s .github/scripts`.
 
-Five Windows jobs build the regular client, the Lua client and script tools, the desktop backend, the relay and the mission planner in parallel. Only the packaging job downloads Node and the map libraries. Native jobs that generate notices fetch just the pinned notice tool. If one component fails, the others can finish for a retry. Each job restores its own release files when the toolchain, build scripts and component inputs match. Otherwise it restores Cargo dependencies and rebuilds that component. A shared game patch rebuilds both game clients. Relay changes only rebuild the relay. Route changes rebuild the planner and the desktop backend that uses it.
+Six Windows jobs build the regular client, the Lua client, the script tools, the desktop backend, the relay and the mission planner in parallel. Only the packaging job downloads Node and the map libraries. Native jobs that generate notices fetch just the pinned notice tool. If one component fails, the others can finish for a retry. Each job restores its own release files when the toolchain, build scripts and component inputs match. Otherwise it restores Cargo dependencies and rebuilds that component.
 
-The packaging job collects the five components from the same run, verifies dependencies, recompiles the launcher and map tools, then checks the EXE, ZIP, kit and checksums. It runs the tests that need no real installation, including the packaged custom room and offscreen launcher checks. The temporary component artifacts expire after one day. Use the two 14-day artifacts above for testing. To measure reuse, run twice on the same branch with a blank version and check that all five compilation steps were skipped on the second run.
+The Lua client job caches dependencies from the patched game workspace. The tools job runs the locked script tests. Changes to examples, tests or checker-only modules can reuse the client DLL. A shared game patch rebuilds both game clients. Relay changes only rebuild the relay. Route changes rebuild the planner and the desktop backend that uses it.
+
+The packaging job collects all six components from the same run, verifies dependencies, recompiles the launcher and map tools, then checks the EXE, ZIP, kit and checksums. It runs the tests that need no real installation, including the packaged custom room and offscreen launcher checks. The temporary component artifacts expire after one day. Use the two 14-day artifacts above for testing. To measure reuse, run twice on the same branch with a blank version and check that all six compilation steps were skipped on the second run.
 
 When editing ShieldBattery game code, run `.\windows\build.ps1 -FullChecks` with the development prerequisites below. This runs the upstream Rust checks and builds both debug targets for local gameplay testing.
 

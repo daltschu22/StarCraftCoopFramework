@@ -3,17 +3,22 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory,ParameterSetName='Rust')][string]$Source,
-    [Parameter(Mandatory,ParameterSetName='Lua')][switch]$Lua,
-    [Parameter(Mandatory)][string]$Output
+    [Parameter(Mandatory,ParameterSetName='Lua')]
+    [Parameter(Mandatory,ParameterSetName='Prepare')][switch]$Lua,
+    [Parameter(Mandatory,ParameterSetName='Prepare')][switch]$PrepareOnly,
+    [Parameter(Mandatory,ParameterSetName='Rust')]
+    [Parameter(Mandatory,ParameterSetName='Lua')][string]$Output
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\env.ps1"
 if ($Lua) { $Source = "$coopRoot\custom\scripting\client" }
 $source = (Resolve-Path -LiteralPath $Source).Path
 if (!(Test-Path -LiteralPath "$source\mod.rs" -PathType Leaf)) { throw 'Select a trusted module folder containing mod.rs.' }
-if (Test-Path -LiteralPath $Output) { throw 'Choose a new output folder.' }
-$output = [IO.Path]::GetFullPath($Output, $pwd.Path)
-& "$PSScriptRoot\player-build.ps1" -Step source
+if (!$PrepareOnly) {
+    if (Test-Path -LiteralPath $Output) { throw 'Choose a new output folder.' }
+    $output = [IO.Path]::GetFullPath($Output, $pwd.Path)
+}
+& "$PSScriptRoot\player-build.ps1" -Step source | Out-Host
 $player = Join-Path $coopTools 'sb-play'
 $sdk = Join-Path $coopRoot 'custom\extensions'
 $stage = New-Item -ItemType Directory -Path "$coopTools\client-$([guid]::NewGuid().ToString('N'))"
@@ -21,7 +26,11 @@ $target = "$coopTools\client-target"
 $game = "$stage\game"
 # Export the pinned files, independent of edits or artifacts in the player
 # checkout. Keep this disposable build tree under local/ for troubleshooting.
-& git.exe -C $player archive --format=tar "--output=$stage\source.tar" HEAD game package.json LICENSE client/icons/starcraft server/public/images/ranks
+$paths = @('game', 'package.json', 'LICENSE', 'client/icons/starcraft', 'server/public/images/ranks')
+# overlay-ui watches these catalogs. Missing inputs rerun its build script
+# and force a full DLL link even when every Rust source is unchanged.
+if ($Lua) { $paths += 'server/public/locales/*/game.json' }
+& git.exe -C $player archive --format=tar "--output=$stage\source.tar" HEAD @paths
 if ($LASTEXITCODE) { throw 'Could not export the pinned ShieldBattery source.' }
 & "$env:windir\System32\tar.exe" -xf "$stage\source.tar" -C $stage.FullName
 if ($LASTEXITCODE) { throw 'Could not extract the client source.' }
@@ -58,7 +67,47 @@ try {
         $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dest)
         Copy-Item -LiteralPath $file.FullName -Destination $dest
     }
-    Set-Location -LiteralPath $game
+} finally {
+    Pop-Location
+}
+
+if ($Lua) {
+    # Cargo identifies the scripting path dependency by its absolute path.
+    # Keep that path and the source timestamps on an unchanged build, but
+    # always compare the entire tree against a fresh, patched export first.
+    function Get-CoopTreeHash([string]$Directory) {
+        $files = foreach ($item in Get-ChildItem -LiteralPath $Directory -Force -Recurse) {
+            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Unexpected link in $Directory" }
+            if (!$item.PSIsContainer) {
+                $name = $item.FullName.Substring($Directory.Length + 1)
+                "$((Get-FileHash -LiteralPath $item.FullName).Hash) $name"
+            }
+        }
+        $bytes = [Text.Encoding]::UTF8.GetBytes(($files -join "`n"))
+        [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))
+    }
+    $digest = Get-CoopTreeHash $stage.FullName
+    $name = "client-$($digest.Substring(0,32))"
+    $cached = Join-Path $coopTools $name
+    if (!(Test-Path -LiteralPath $cached)) {
+        $stage = Rename-Item -LiteralPath $stage.FullName -NewName $name -PassThru
+    } elseif ((Get-CoopTreeHash $cached) -eq $digest) {
+        # Only discard the disposable export created by this invocation.
+        if ($stage.Parent.FullName -ne $coopTools -or $stage.Name -notmatch '^client-[0-9a-f]{32}$') {
+            throw 'Unexpected client staging path.'
+        }
+        Remove-Item -LiteralPath $stage.FullName -Recurse -Force
+        $stage = Get-Item -LiteralPath $cached
+    }
+    $game = Join-Path $stage.FullName 'game'
+    if ($PrepareOnly) {
+        # rust-cache reads this workspace's patched Cargo.lock and metadata.
+        return $game
+    }
+}
+
+Push-Location -LiteralPath $game
+try {
     if ($Lua) {
         & "$PSScriptRoot\build-script-code.ps1" -ClientTarget $target
     } else {
