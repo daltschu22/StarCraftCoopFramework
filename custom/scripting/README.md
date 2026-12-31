@@ -6,6 +6,27 @@ This build targets trusted private games on Windows x64, StarCraft build 13515. 
 
 **Start with the [Map Kit quick start](QUICKSTART.md).** The matching download includes the examples, `LUA-API.md`, `scmod-script.exe` for offline checks and `coop-pack.exe script` for creating a new ZIP. It pins the included Lua client automatically. The [Windows guide](../../windows/README.md#build-the-script-kit) covers developer builds.
 
+## Build Dustline Outpost
+
+This [one-map co-op example](QUICKSTART.md#run-a-quest-board-on-one-map) lets each commander accept, complete and turn in jobs independently. Both boards run inside the same mission.
+
+From the checkout on Windows, use the verified reference ZIP and StormLib prepared for the [live checks](../../windows/README.md). The [map generator](outpost.py) reads the editor validation table from the verified BP02 scenario. It generates the terrain, squads, switches and both endings. Choose a fresh destination and set `$kit` to the extracted Map Kit that matches your launcher.
+
+```powershell
+$kit = 'C:\Tools\Map Kit'
+$examples = '.\custom\scripting\examples'
+python .\custom\scripting\outpost.py .\local\Dustline
+$built = & "$kit\coop-pack.exe" script .\local\Dustline .\local\Dustline-Outpost.zip `
+    --lua "$examples\outpost.lua" --config "$examples\outpost.json" `
+    --units "$examples\outpost-field.json" --frames 240 | ConvertFrom-Json
+if (!$built.ok) { throw $built.error }
+& "$kit\coop-pack.exe" verify .\local\Dustline-Outpost.zip --sha256 $built.archiveSha256
+```
+
+Share only the resulting ZIP. Use **Open file…** and review the scripts on each PC. Both players need the same pack code. Keep the original ZIP to resume an older save after editing a job.
+
+See the [Dustline play checks](../../docs/AUDIT.md#dustline-play-checks) for the two-player results and the autosave recovery test.
+
 ## Try a script without the game
 
 Use PowerShell 7.3 or later at the repository root with Rust and the [Windows build tools](../../windows/README.md#build-player-downloads). The author tool compiles Lua from locked sources.
@@ -401,6 +422,16 @@ end
 - Use up to 512 keys across the snapshot and 64 save calls per frame. Keys are case-sensitive ASCII names of 1–32 letters, digits or underscores, starting with a letter. Values are booleans, integers from −9007199254740991 through 9007199254740991, or single-line UTF-8 strings up to 512 bytes without control characters. The complete snapshot fits in 128 KiB of compact UTF-8 JSON, including escaping. Use small flags or counts. A bad write stops the script.
 - Both players see the same values. Store only shared game information. The host sends the starting snapshot in the private room. Both Ready votes must include its SHA-256. At the result, the two proposals and their starting hashes must match. Only a verified win with an agreed destination or ending commits the new snapshot, in the same host transaction as the checkpoint. A defeat, failed callback, disconnect before agreement or inconsistent report preserves the starting values.
 - Save identity follows the full pack. An edit to the script, maps, rules or assets starts a separate save. Keep the old ZIP and client to resume an earlier run. Room downloads contain the pack alone. The host retains the database.
+
+### Keep two quest logs on one map
+
+The [Dustline board](examples/outpost.lua) uses a separate job, waypoint and completion mask for each human. Both clients process the same actions. The sender's physical slot selects the board, while `ui.only` keeps the controls personal. Progress requires that player's courier to reach each objective and return to the hub. Only the final extraction requires both couriers in the same area.
+
+```powershell
+.\scmod-script.exe check .\examples\outpost.lua 24 --config .\examples\outpost.json --units .\examples\outpost-field.json --width 2048 --height 2048
+```
+
+Check the first snapshot for `dust1_job` equal to 1 and `dust2_job` equal to 2. Later changes wait for the next permitted checkpoint. On recovery the script reconstructs earned resources from the completion masks and finds each fresh courier by its owner and type.
 
 ### Resume a mission from a summary
 

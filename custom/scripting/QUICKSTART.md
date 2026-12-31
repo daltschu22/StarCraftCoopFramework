@@ -142,6 +142,30 @@ The [API reference](https://github.com/daltschu22/StarCraftModFramework/blob/v0.
 
 For a graphics check on the matching launcher, run `playtest` with `--graphics classic`, then `--graphics hd`. These test preferences leave the pack unchanged. A script with visible drawing after frame 96 can report the observed mode in `players[].script.graphics`. Check for empty sprites or incorrect click areas on both screens.
 
+## Run a quest board on one map
+
+**Dustline Outpost** gives each commander a private board in the same game. Pick different jobs or share a destination. Your Vulture carries the cargo and has a gold ring. The board sends your squad out when you choose a job. You can steer your units yourself or use the movement button to regroup. Bring your own courier inside the teal ring and press **Turn in**. You can take another job while your partner is still away.
+
+| Job | Objective | Minerals |
+| --- | --- | --- |
+| Power cell | Reach the western depot | 50 |
+| Cold signal | Stay inside the northern ring for 72 consecutive frames | 75 |
+| Lost convoy | Scan the northeast wreck and then the southeast log for 24 frames each | 100 |
+
+The outpost heals returning squads and replaces missing escorts. Each delivery raises your escort limit by one. Minerals track your earnings and gas counts completed jobs. Losing your courier resets your current job to its first stop. A replacement arrives after 120 frames if the other courier survives. Losing both at once ends the attempt. After two different jobs each, hold the south gate together for 96 consecutive frames to win.
+
+Try the two-player board without launching a game.
+
+```powershell
+.\scmod-script.exe check .\examples\outpost.lua 24 --config .\examples\outpost.json --units .\examples\outpost-field.json --width 2048 --height 2048
+```
+
+The fixture sends two simultaneous choices, a click on the other player's board and a premature turn-in. Expect two accepted and two ignored. The checker issues movement orders. Test pathfinding and combat in a live game.
+
+To adapt it, start with a 64 by 64 two-player map. Put a Vulture and three Marines per player near (1024, 1024). Place all objectives on walkable terrain. Have the allied force win on switch 1 and lose on switch 2. Remove unrelated automatic endings. Edit the `hub`, `jobs` and `gate` tables in a copy of [outpost.lua](examples/outpost.lua). Keep three jobs, two required deliveries, one courier per player and the two switch numbers unless you also update the board and triggers. The script owns both players' mineral and gas totals.
+
+The host can continue from an agreed autosave. Each board remembers completed jobs and the current waypoint or returning cargo. Squads start back at base. Enemies, partial hold timers, positions and damage reset. Both players still have to reach the gate together.
+
 ## Carry a choice into the next mission
 
 Use `"requires":["info","save"]` in the config of a co-op campaign. Try the sample with and without a starting snapshot.

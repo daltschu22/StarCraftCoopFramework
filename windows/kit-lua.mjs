@@ -51,6 +51,9 @@ if (mode) {
       { cwd: kit, windowsHide: true, encoding: 'utf8' }))
   }
   assert.equal(check(String.raw`.\examples\radio.lua 480 --images .\examples\ui`).overlayFrames, 240)
+  const board = check(String.raw`.\examples\outpost.lua 24 --config .\examples\outpost.json --units .\examples\outpost-field.json --width 2048 --height 2048`)
+  assert.deepEqual([board.actionsAccepted, board.actionsIgnored], [2, 2])
+  assert.deepEqual([board.checkpoint.values.dust1_job, board.checkpoint.values.dust2_job], [1, 2])
   assert.equal(check(String.raw`.\examples\stagger.lua 120 --units .\examples\units.json`).firstUnitWrite, 24)
   const recovery = check(String.raw`.\examples\recovery.lua 13 --config .\examples\recovery.json --units .\examples\units.json`)
   assert.equal(recovery.units['3'].stun_ticks, 0)

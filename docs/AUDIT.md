@@ -151,6 +151,19 @@ Two local Windows clients ran [the relay encounter](../custom/scripting/examples
 
 All event times are simulation frames. The recovery delay changed from 13 to 17 frames. These runs used two profiles on one PC.
 
+### Dustline play checks
+
+Two local v0.4.5 launchers in the [Dustline exercise](../custom/scripting/README.md#build-dustline-outpost) on game build 13515 ran C01 Regular with pack `0e18192b49`. A test helper clicked each board in its own game window. The two players recorded the same frames.
+
+| Player | First job and turn-in | Second job and turn-in | Final minerals |
+| --- | --- | --- | --- |
+| P1 | Power cell at 310 | Lost convoy at 834 | 150 |
+| P2 | Cold signal at 406 | Power cell at 767 | 125 |
+
+Both held the gate through frame 1169 and reported `END` at 1180. In another room the guest downloaded the pack. Both took Power cell and only P1 turned it in before disconnect. The host's frame 744 autosave restored P1's payment and P2's cargo. P2 turned in at frame 20 after restart. Both clients showed 50 minerals and one completed job each at frame 480.
+
+The [offline tests](../custom/scripting/tests/outpost.rs) use P3 and P7. They also check a wrong-slot click, early and repeated claims, an interrupted hold, courier replacement and team defeat. Separate-PC play remains untested.
+
 ### Windows release results
 
 #### v0.3.0
