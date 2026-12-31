@@ -67,7 +67,7 @@ if ($standalone) {
         if ($name -match '^(bin/(node.exe|StormLib.dll)|lib/broodmap/.+|licenses/(Node|STORMLIB-NOTICES).txt)$') {
             Copy-CoopPart $base $name $kit
         }
-        if (!$KitOnly) { Copy-CoopPart $base $name $app }
+        if (!$KitOnly -and $name -ne 'release.txt') { Copy-CoopPart $base $name $app }
     }
 }
 foreach ($name in $toolFiles) { Copy-CoopPart $root $name $kit }

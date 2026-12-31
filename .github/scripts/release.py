@@ -11,7 +11,17 @@ import time
 
 STABLE = re.compile(r"v([0-9]+)\.([0-9]+)\.([0-9]+)")
 VERSION = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)?")
-FILES = ("StarCraftCoopLauncher.exe", "StarCraftCoopLauncher.zip", "StarCraftCoopMapKit.zip", "Checksums.txt")
+
+
+def files_for(tag):
+    if not VERSION.fullmatch(tag):
+        raise ValueError("Invalid release version.")
+    return (
+        f"StarCraftCoopLauncher-{tag}.exe",
+        f"StarCraftCoopLauncher-{tag}.zip",
+        f"StarCraftCoopMapKit-{tag}.zip",
+        f"Checksums-{tag}.txt",
+    )
 
 
 def api(path, *, method="GET", payload=None, pages=False):
@@ -83,7 +93,8 @@ def publish(tag, sha, run, notes):
         raise ValueError("Invalid automatic release target.")
     marker = f"<!-- auto-release {run} {sha} -->"
     repo = os.environ["GITHUB_REPOSITORY"]
-    expected = {name: "sha256:" + hashlib.sha256(Path(name).read_bytes()).hexdigest() for name in FILES}
+    files = files_for(tag)
+    expected = {name: "sha256:" + hashlib.sha256(Path(name).read_bytes()).hexdigest() for name in files}
     # A failed upload can leave a draft behind. Only resume our own run.
     matching = [r for r in api("releases?per_page=100", pages=True) if r["tag_name"] == tag]
     if matching:
@@ -100,7 +111,7 @@ def publish(tag, sha, run, notes):
         })
     path = f"releases/{release['id']}"
     present = {a["name"]: a.get("digest") for a in release["assets"] if a["state"] == "uploaded"}
-    pending = [name for name in FILES if present.get(name) != expected[name]]
+    pending = [name for name in files if present.get(name) != expected[name]]
     if pending:
         subprocess.run(["gh", "release", "upload", tag, "--repo", repo, "--clobber", *pending], check=True)
     draft = api(path)

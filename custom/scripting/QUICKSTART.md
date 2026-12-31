@@ -1,6 +1,6 @@
 # Make a Lua mod with the Map Kit
 
-For trusted private games on Windows x64, extract the full `StarCraftCoopMapKit.zip` and open PowerShell in its folder. The kit includes the checker, examples and `LUA-API.md`. Use the launcher from the same build. Both players already have its Lua client. They need only your verified mod ZIP or a private room invitation with sharing enabled. Review any scripts before running them. Keep modified clients off Battle.net.
+For trusted private games on Windows x64, extract the full `StarCraftCoopMapKit-<version>.zip` and open PowerShell in its folder. The kit includes the checker, examples and `LUA-API.md`. Use the launcher from the same build. Both players already have its Lua client. They need only your verified mod ZIP or a private room invitation with sharing enabled. Review any scripts before running them. Keep modified clients off Battle.net.
 
 Check `.\coop-pack.exe --help`. These instructions use a kit that lists `script` with optional `[--client DLL]` and `playtest` with `--allow-scripts`. If a development kit requires a client path, add `--client PATH_TO_REVIEWED_DLL` to both script commands. The original v0.3.0 kit predates these tools.
 
@@ -185,7 +185,7 @@ Keep the ZIP compressed. From the launcher’s home screen use **Open file…**.
 
 If you expected **Allow scripts** but see **Different script client**, compare the launcher and Map Kit builds. Rebuild from the original unscripted project using the matching kit. A standard Lua pack needs no external DLL or developer approval.
 
-For a trusted two-player Lua ZIP, extract the matching `StarCraftCoopLauncher.zip` to its own folder. Close other games. Start a private test on this PC from the Map Kit folder.
+For a trusted two-player Lua ZIP, extract the matching `StarCraftCoopLauncher-<version>.zip` to its own folder. Close other games. Start a private test on this PC from the Map Kit folder.
 
 ```powershell
 $launcher = 'C:\Tools\Launcher'

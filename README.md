@@ -28,7 +28,7 @@ The room stays open between missions. The host keeps the [campaign save](PLAY.md
 
 ## Make a mod
 
-Get `StarCraftCoopMapKit.zip` from the same [release](https://github.com/daltschu22/StarCraftModFramework/releases) as the launcher. Only authors need the kit. The launcher includes the Lua client, so you can share a single mod ZIP.
+Get `StarCraftCoopMapKit-<version>.zip` from the same [release](https://github.com/daltschu22/StarCraftModFramework/releases) as the launcher. Only authors need the kit. The launcher includes the Lua client, so you can share a single mod ZIP.
 
 **[Build your first Lua mod →](custom/scripting/QUICKSTART.md#turn-an-existing-map-into-a-scripted-zip)** Give a player extra minerals and draw a timer on an existing map. Rehearse the script offline, then package it with the map and artwork.
 

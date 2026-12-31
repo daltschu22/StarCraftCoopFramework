@@ -48,11 +48,11 @@ export class MatchHistory {
     this.size = 0
   }
 
-  finish(result, samples) {
+  finish(result, samples, teamRole) {
     // Preserve the final draw if it landed at the very end of a block.
     if (!this.terminal && this.lastState && !this.rows.some(([kind]) => kind === 'STATE'))
       this.rows.push(this.lastState)
-    const report = summarize(this.id, this.retained.concat(this.rows, this.dialogs), result, samples, this.custom, this.desktop)
+    const report = summarize(this.id, this.retained.concat(this.rows, this.dialogs), result, samples, this.custom, this.desktop, teamRole)
     if (this.prefix && report.trace !== 'unknown') {
       if (report.frame < this.latest || report.frame <= this.lastFlushedState) throw Error('Mission history extends beyond the result')
       report.events += this.events
@@ -77,11 +77,11 @@ export function checkInstall(install, arch = 'x86_64') {
 
 // Compare the entire sequence at the end. Omit the local dialog and roster
 // from the shared fingerprint. Their semantics are checked independently.
-export function summarize(id, rows, result, samples, custom, desktop) {
-  const report = outcome(id, rows, result, custom)
+export function summarize(id, rows, result, samples, custom, desktop, teamRole) {
+  const report = outcome(id, rows, result, custom, teamRole)
   if (report.trace === 'unknown') return report
   if (desktop) {
-    const verified = summary(desktop, id, rows, samples, result, custom)
+    const verified = summary(desktop, id, rows, samples, result, custom, false, teamRole)
     if (verified.trace !== report.trace || verified.frame !== report.frame ||
         verified.record !== report.record || verified.destination !== report.destination) {
       return { trace: 'unknown', reason: 'The game observations did not confirm the same result.' }
@@ -133,11 +133,28 @@ async function slowExit(exit, ms) {
   return Promise.race([exit.then(() => false), wait(ms, true, { ref: false })])
 }
 
-// Each worker starts one process at a time. Only that child should inherit
-// its slot selection and background preference, including on startup errors.
-async function launchGame(client, args, slots, background, directory) {
+// Setup comes from the staged CHK. Each mission starts a fresh game, so
+// the built-in client can choose its storage before the first map read.
+// Separately approved clients keep their own map support and limits.
+export function largeMapRequest(map, { solo, arch = 'x86_64', separateClient, rollback }) {
+  if (separateClient) return
+  const { width, height, isEud } = map.mapData ?? {}
+  if (![width, height].every(n => Number.isInteger(n) && n > 0 && n <= 512)) {
+    throw Error('The built-in client supports map dimensions up to 512 × 512.')
+  }
+  if (width <= 256 && height <= 256) return
+  if ((!solo && rollback !== false) || arch !== 'x86_64' || isEud !== false) {
+    throw Error('Experimental large maps require x64 solo or lockstep co-op without EUD.')
+  }
+  if (!/^[a-f0-9]{64}$/.test(map.hash)) throw Error('Missing staged large map hash.')
+  return JSON.stringify({ width, height, hash: map.hash })
+}
+
+// Each worker starts one process at a time. Restore the environment even
+// on startup errors so one mission cannot change the next one's layout.
+async function launchGame(client, args, slots, background, directory, largeMap) {
   const values = { SB_COOP_ASSETS: directory, SB_COOP_SLOTS: slots?.join(','), SB_COOP_PROBE_ONLY: undefined,
-    SB_COOP_PROBE: undefined, SB_GAME_BACKGROUND: background ? '1' : undefined }
+    SB_COOP_PROBE: undefined, SB_GAME_BACKGROUND: background ? '1' : undefined, SB_COOP_LARGE_MAP: largeMap }
   const previous = {}
   const assign = (key, value) => {
     if (value === undefined) delete process.env[key]
@@ -157,12 +174,17 @@ export function triggerChange(id, value, custom) {
     record: Number(change.row.record), cursor: change.action }
 }
 
-export async function play({ client, protocol, dllPath, install, arch, folder, role, setup,
+export async function play({ client, protocol, dllPath, install, arch, folder, role, setup, separateClient = false,
   credentials, signal, returnSignal, custom, opening, preferences = {}, notify = () => {}, desktop, assets, solo = false }) {
   signal.throwIfAborted()
   const id = setup.map.id
   const appPath = checkInstall(install, arch)
+  const largeMap = largeMapRequest(setup.map, {
+    solo, arch, separateClient, rollback: credentials?.rollback,
+  })
   const expected = solo ? [setup.host.playerId + 1] : roles(id, custom?.catalog)
+  const teams = setup.gameType === 'topVBottom'
+  let teamSlots
   if (solo ? (credentials || role !== 0 || setup.users.length !== 1 || setup.host.userId !== users[0].id) :
     (!credentials || setup.users.length !== 2)) throw Error('Invalid player setup for this game mode.')
   const token = randomUUID()
@@ -198,8 +220,12 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
     if (solo && playing && result && !report) {
       report = { trace: 'solo' }
       notify('soloResult', { result: result[0] ?? 0 })
-    } else if (!solo && playing && result && !report && history.dialogs.length) {
-      report = history.finish(result, samples)
+    } else if (!solo && playing && result && !report && history.dialogs.length &&
+        (!teams || history.terminal || finished)) {
+      // Top vs Bottom sends an individual defeat while the other commander
+      // can still win. Keep checking sync while the eliminated player watches.
+      // If they leave, preserve the ordinary hold for incomplete evidence.
+      report = history.finish(result, samples, teams ? role : undefined)
       notify('result', report)
     }
   }
@@ -220,6 +246,8 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
         notify('assets', {})
       } else if (kind === 'DATA' && assets?.directory) {
         notify('clientData', {})
+      } else if (kind === 'LARGE_MAP_ERROR' && largeMap) {
+        throw problem(value === 'REGIONS' ? 'MAP_REGIONS' : 'LARGE_MAP_INIT')
       } else if (kind === 'SCRIPT_CHECKPOINT') {
         const split = typeof value === 'string' ? value.indexOf(' ') : -1
         if (solo || !from || proposal || result || split < 1 || !/^\d{1,10}$/.test(value.slice(0, split)))
@@ -231,9 +259,15 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
       } else if (solo) return
       else if (kind === 'ROSTER') {
         const [index, players] = JSON.parse(value)
-        if (index !== role || JSON.stringify(players) !== JSON.stringify(expected)) {
+        // Top vs Bottom shuffles physical colors. Pin the ordered Storm
+        // mapping in every shared sample, retaining logical host/guest roles.
+        const valid = teams ? Array.isArray(players) && players.length === 2 &&
+          players.every(p => Number.isInteger(p) && p >= 1 && p <= 8) && players[0] !== players[1]
+          : JSON.stringify(players) === JSON.stringify(expected)
+        if (index !== role || !valid || (teams && mapped)) {
           throw Error('The game assigned the wrong player slots')
         }
+        if (teams) teamSlots = players
         mapped = true
         notify('slots', {})
       } else if (kind === 'SYNC') {
@@ -241,10 +275,16 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
         if (Number(frame) !== samples.length * 240 || !/^[a-f0-9]{16}$/.test(hash)) {
           throw Error('Incomplete simulation evidence at frame ' + frame)
         }
-        samples.push([Number(frame), timer, hash])
-        notify('sample', { frame: Number(frame), stamp: timer + '/' + hash })
+        if (teams && !teamSlots) throw Error('Missing melee roster')
+        const stamp = teams ? sha256(JSON.stringify([teamSlots, hash])).slice(0, 16) : hash
+        samples.push([Number(frame), timer, stamp])
+        notify('sample', { frame: Number(frame), stamp: timer + '/' + stamp })
       } else if (['TRIG', 'DIALOG', 'STATE'].includes(kind)) {
         const state = kind === 'STATE' ? JSON.parse(value) : undefined
+        if (teams && state && (!state.state.force.every(f => f === 1) ||
+            !state.state.allies.every(a => a === 2) || !state.state.vision.every(Boolean))) {
+          throw Error('The two melee commanders do not share a team and vision.')
+        }
         history.push(kind, value, state)
         if (kind === 'TRIG') {
           const change = triggerChange(id, value, custom)
@@ -291,7 +331,7 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
     timer = setTimeout(() => stop(problem('GAME_TIMEOUT')), 120000)
     game = await launchGame(client, { appPath, dllPath, currentDir: install, dllFunc: 'OnInject',
       args: '"' + appPath + '" ' + token + ' ' + server.address().port + ' "' + folder + '" -launch -log-name=coop',
-      logCallback: () => {} }, solo ? undefined : expected, preferences.background, assets?.directory)
+      logCallback: () => {} }, solo ? undefined : expected, preferences.background, assets?.directory, largeMap)
     notify('process', {})
     exit = client.waitForExit(game).then(code => {
       if (!finished) stop(problem('GAME_EXIT'))

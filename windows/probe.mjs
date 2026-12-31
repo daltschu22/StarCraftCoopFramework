@@ -49,7 +49,7 @@ function git(...args) {
 // The startup check and packager can target different ShieldBattery worktrees.
 export function verifyCheckout(runGit) {
   check(runGit('rev-parse', 'HEAD').toString().trim() === pin, 'Wrong ShieldBattery revision')
-  for (const patch of ['coop-locators.patch', 'coop-session.patch']) {
+  for (const patch of ['coop-locators.patch', 'coop-session.patch', 'coop-large-maps.patch']) {
     runGit('apply', '--reverse', '--check', join(import.meta.dirname, 'patches', patch))
   }
 }

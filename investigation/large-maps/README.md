@@ -1,6 +1,13 @@
 # Can StarCraft Remastered play a map larger than 256 × 256?
 
-**Status — native expansion remains unproven.** Remastered build 13515 rejected
+**Update.** The [built-in client experiment](CLIENT.md) passed native
+512 × 512 movement in solo play and a local two-player game, including
+the dense course with 7,223 water obstacles. This page
+preserves the earlier v0.4.1 investigation and its original conclusions.
+
+## Original baseline
+
+With the earlier client, Remastered build 13515 rejected
 both a 257 × 128 map and a 128 × 257 map before a single simulation frame.
 We did get a Marine to reach column 262 of a 320-column course and return in
 one match. That version used two connected sections on a 256 × 256 map.

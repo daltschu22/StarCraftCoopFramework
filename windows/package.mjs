@@ -95,6 +95,14 @@ for (const name of ['maps', 'events', 'records', 'bridge', 'views', 'difficulty'
 include('windows/results.mjs')
 include('evidence/identity.json')
 include('START HERE.txt', join(root, 'PLAY.md'))
+const releaseTag = release ? (process.env.COOP_RELEASE_TAG || '').trim() : ''
+if (releaseTag) {
+  assert.match(releaseTag, /^v[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)?$/,
+    'Invalid COOP_RELEASE_TAG ' + releaseTag)
+  const tagFile = join(staging, 'release.txt')
+  writeFileSync(tagFile, releaseTag + '\n')
+  include('release.txt', tagFile)
+}
 function library(name, version, paths) {
   for (const path of ['package.json', ...paths]) {
     include('lib/' + name + '/' + path, join(local, name + '-' + version, 'package', path))

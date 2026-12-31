@@ -121,9 +121,10 @@ jobs:
           key: >-
             windows-2025-v3-${{ matrix.component }}-${{ env.RUSTUP_TOOLCHAIN }}-${{
               hashFiles('windows/player-build.ps1', 'windows/build-release.ps1', 'windows/env.ps1', 'windows/get-runtime.ps1', 'windows/download.ps1', '.cargo/**') }}-${{
-              matrix.component == 'game' && hashFiles('windows/patches/coop-locators.patch', 'windows/patches/coop-session.patch') ||
+              matrix.component == 'game' && hashFiles('windows/patches/coop-locators.patch', 'windows/patches/coop-session.patch', 'windows/patches/coop-large-maps.patch') ||
               matrix.component == 'lua-client' && hashFiles('windows/build-client.ps1', 'windows/build-script-code.ps1',
-                'windows/patches/coop-locators.patch', 'windows/patches/coop-session.patch', 'custom/extensions/extension.rs', 'custom/extensions/hooks.patch',
+                'windows/patches/coop-locators.patch', 'windows/patches/coop-session.patch', 'windows/patches/coop-large-maps.patch',
+                'custom/extensions/extension.rs', 'custom/extensions/hooks.patch',
                 'custom/scripting/client.patch', 'custom/scripting/client/**/*.rs', 'custom/scripting/Cargo.toml', 'custom/scripting/src/**',
                 '!custom/scripting/src/main.rs', '!custom/scripting/src/config.rs', '!custom/scripting/src/preview.rs', '!custom/scripting/src/simulation.rs') ||
               matrix.component == 'lua-tools' && hashFiles('windows/build-script-code.ps1',
@@ -201,7 +202,7 @@ jobs:
 
   build:
     name: Windows x64 downloads
-    needs: components
+    needs: [plan, components]
     runs-on: windows-2025
     timeout-minutes: 30
     outputs:
@@ -219,6 +220,8 @@ jobs:
           .\windows\player-build.ps1 -Step source
 
       - name: Verify runtime dependencies and compile the launcher
+        env:
+          COOP_RELEASE_TAG: ${{ needs.plan.outputs.tag }}
         run: .\windows\player-build.ps1 -Step launcher
 
       - name: Assemble the player and scripting components from this run
@@ -230,6 +233,8 @@ jobs:
 
       - name: Package the EXE and ZIP and test both extractions
         id: package
+        env:
+          COOP_RELEASE_TAG: ${{ needs.plan.outputs.tag }}
         run: |
           .\windows\player-build.ps1 -Step package
           $player = Get-Content -Raw .\local\release-package.json | ConvertFrom-Json
@@ -319,12 +324,16 @@ jobs:
           [[ ${#exe[@]} == 1 && -f "${exe[0]}" ]] || { echo 'Expected one player EXE'; exit 1; }
           [[ "${#zip[@]}" == 1 && -f "${zip[0]}" ]] || { echo 'Expected one player ZIP'; exit 1; }
           [[ "$APP" =~ ^[0-9a-f]{10}$ && "$COOP" =~ ^[0-9a-f]{10}$ && "${zip[0]}" == *-"$APP".zip ]] || { echo 'Missing or inconsistent launcher codes'; exit 1; }
-          # Keep build identifiers in the manifests. Stable public names
-          # allow direct latest/download links across releases.
-          cp "${exe[0]}" StarCraftCoopLauncher.exe
-          cp "${zip[0]}" StarCraftCoopLauncher.zip
-          cp Coop-Map-Kit.zip StarCraftCoopMapKit.zip
-          sha256sum StarCraftCoopLauncher.exe StarCraftCoopLauncher.zip StarCraftCoopMapKit.zip > Checksums.txt
+          # Include the release version in public asset filenames so downloads
+          # from different releases do not collide locally.
+          launcher_exe="StarCraftCoopLauncher-$TAG.exe"
+          launcher_zip="StarCraftCoopLauncher-$TAG.zip"
+          kit_zip="StarCraftCoopMapKit-$TAG.zip"
+          checksums="Checksums-$TAG.txt"
+          cp "${exe[0]}" "$launcher_exe"
+          cp "${zip[0]}" "$launcher_zip"
+          cp Coop-Map-Kit.zip "$kit_zip"
+          sha256sum "$launcher_exe" "$launcher_zip" "$kit_zip" > "$checksums"
           base="https://github.com/$GITHUB_REPOSITORY"
           download="$base/releases/download/$TAG"
           if [[ "$MODE" == "publish" ]]; then
@@ -332,7 +341,7 @@ jobs:
           fi
           if [[ -z "$CHANGES" ]]; then CHANGES="[View the changes in this build]($base/commits/$TAG)."; fi
           notes=$(cat <<EOF
-          **Both players should [download StarCraftCoopLauncher.exe]($download/StarCraftCoopLauncher.exe).** Close the old launcher and run the new EXE on both PCs. Keep your map files and use the same Windows accounts to resume your saves.
+          **Both players should [download $launcher_exe]($download/$launcher_exe).** Close the old launcher and run the new EXE on both PCs. Keep your map files and use the same Windows accounts to resume your saves.
 
           **APP** \`$APP\` · **CO-OP** \`$COOP\` (StarCraft campaigns)
 
@@ -357,9 +366,9 @@ jobs:
 
           ### Optional downloads
 
-          - **StarCraftCoopLauncher.zip** contains the same launcher in a folder. Players only need one launcher download.
-          - [StarCraftCoopMapKit.zip]($download/StarCraftCoopMapKit.zip) is for authors. Start with the [two-mission example]($base/blob/$TAG/custom/AGENTS.md#build-a-custom-campaign).
-          - **Checksums.txt** lists the SHA-256 checksums for all three downloads.
+          - **$launcher_zip** contains the same launcher in a folder. Players only need one launcher download.
+          - [$kit_zip]($download/$kit_zip) is for authors. Start with the [two-mission example]($base/blob/$TAG/custom/AGENTS.md#build-a-custom-campaign).
+          - **$checksums** lists the SHA-256 checksums for all three downloads.
 
           The launcher is unsigned. If Windows flags a download, leave it blocked. [Setup and troubleshooting]($base/blob/$TAG/PLAY.md#if-a-download-is-blocked)
           EOF
@@ -379,4 +388,4 @@ jobs:
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
             --title "StarCraft Mod Framework $TAG" \
             --notes "$notes" \
-            StarCraftCoopLauncher.exe StarCraftCoopLauncher.zip StarCraftCoopMapKit.zip Checksums.txt
+            "$launcher_exe" "$launcher_zip" "$kit_zip" "$checksums"

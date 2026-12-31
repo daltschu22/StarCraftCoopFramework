@@ -2,6 +2,7 @@
 // with separate disposable profiles. Never start a program from a map.
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
+import { rm } from 'node:fs/promises'
 import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
@@ -199,6 +200,12 @@ function observe(stats, msg) {
       const mismatch = /simulations diverged at frame (\d+)/.exec(msg.message)
       if (mismatch) stats.divergedAt = Number(mismatch[1])
       stats.failure = /^[A-Z0-9_]{1,48}$/.test(msg.code) ? msg.code : 'LAUNCHER'
+      if (stats.failure === 'MAP_REGIONS') {
+        throw Error(stats.role + ' reached the 5,000 pathing region limit (MAP_REGIONS). Simplify scattered obstacles or narrow terrain boundaries.')
+      }
+      if (stats.failure === 'LARGE_MAP_INIT') {
+        throw Error(stats.role + ' could not initialize the large map (LARGE_MAP_INIT). Check terrain and starting positions.')
+      }
       throw Error(stats.role + (mismatch ? ' diverged at frame ' + mismatch[1] : ' failed during ' + stats.phase +
         ' (' + stats.failure + '). Check StarCraft, launcher version, client and pack.'))
     }
@@ -381,6 +388,7 @@ export async function testProject(cmd, pack, options, reader, helper, assetRepor
   const sides = []
   const testGraphics = options['--graphics']
   const report = { ...summary, ...limit, sourcePack: pack.digest, players: [], testGraphics }
+  let result
   try {
     const project = join(work, 'project')
     initMod(pack, project, reader, helper)
@@ -445,16 +453,23 @@ export async function testProject(cmd, pack, options, reader, helper, assetRepor
       }
       if (completed && issue) throw issue
     }
-    return { ok: true, ...report }
+    result = { ok: true, ...report }
   } catch (error) {
     const failure = report.players.find(p => p.script?.stoppedAt !== undefined)
     if (failure) {
       const at = failure.script.stoppedAt
-      return { ok: false, ...report, error: 'Mod script stopped on ' + failure.role +
+      result = { ok: false, ...report, error: 'Mod script stopped on ' + failure.role +
         ' at frame ' + at + '. ' + (failure.script.error ?? 'Rehearse through this frame with the same inputs.') }
-    }
-    return { ok: false, ...report, error: error.message }
+    } else result = { ok: false, ...report, error: error.message }
   } finally {
-    rmSync(work, { recursive: true, force: true, maxRetries: 5 })
+    // On Windows another process can briefly hold the game log open
+    // after exit. A cleanup error must not replace the actual game result.
+    try { await rm(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 150 }) }
+    catch (error) {
+      if (!result) throw error
+      result.cleanupWarning = [result.cleanupWarning,
+        'Could not remove temporary playtest folder (' + error.code + ').'].filter(Boolean).join(' ')
+    }
   }
+  return result
 }

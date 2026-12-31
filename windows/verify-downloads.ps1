@@ -26,20 +26,23 @@ function Test-CoopPlayerBinaries([string]$Archive) {
 }
 
 $all = @(Get-ChildItem -LiteralPath $Directory -Force)
-if ($all.Name -ccontains 'Checksums.txt') {
-    $names = @('StarCraftCoopLauncher.exe', 'StarCraftCoopLauncher.zip', 'StarCraftCoopMapKit.zip')
-    if ($all.Count -ne 4 -or (Compare-Object ($names + 'Checksums.txt') $all.Name -CaseSensitive) -or
+$publicChecksums = @($all | Where-Object Name -CMatch '^Checksums(?:-v[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)?)?\.txt$')
+if ($publicChecksums.Count -eq 1) {
+    $checksumName = $publicChecksums[0].Name
+    $suffix = $checksumName.Substring('Checksums'.Length, $checksumName.Length - 'Checksums.txt'.Length)
+    $names = @("StarCraftCoopLauncher$suffix.exe", "StarCraftCoopLauncher$suffix.zip", "StarCraftCoopMapKit$suffix.zip")
+    if ($all.Count -ne 4 -or (Compare-Object ($names + $checksumName) $all.Name -CaseSensitive) -or
         ($all | Where-Object { $_.PSIsContainer -or ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) })) {
-        throw 'Expected the three public downloads and Checksums.txt.'
+        throw "Expected the three public downloads and $checksumName."
     }
-    $lines = @(Get-Content -LiteralPath (Join-Path $Directory 'Checksums.txt') -Encoding ASCII)
+    $lines = @(Get-Content -LiteralPath (Join-Path $Directory $checksumName) -Encoding ASCII)
     if ($lines.Count -ne 3) { throw 'Expected three SHA-256 checksums.' }
     for ($i = 0; $i -lt $names.Count; $i++) {
         $name = $names[$i]
         $hash = (Get-FileHash -LiteralPath (Join-Path $Directory $name) -Algorithm SHA256).Hash.ToLowerInvariant()
         if ($lines[$i] -cne "$hash  $name") { throw "Different checksum for $name." }
     }
-    Test-CoopPlayerBinaries (Join-Path $Directory 'StarCraftCoopLauncher.zip')
+    Test-CoopPlayerBinaries (Join-Path $Directory "StarCraftCoopLauncher$suffix.zip")
     $lines
     return
 }

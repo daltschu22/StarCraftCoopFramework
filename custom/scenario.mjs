@@ -18,7 +18,7 @@ export function sections(data, visit) {
       if (len % 2400) throw Error('Incomplete trigger record.')
       const records = name === 'TRIG' ? triggers : briefing
       for (let i = 0; i < len; i += 2400) records.push(bytes.subarray(i, i + 2400))
-    } else if (['FORC', 'STRx', 'STR ', 'UNIT', 'OWNR', 'SIDE', 'IOWN', 'DIM '].includes(name)) {
+    } else if (['FORC', 'STRx', 'STR ', 'UNIT', 'OWNR', 'SIDE', 'IOWN', 'DIM ', 'SCMF'].includes(name)) {
       if (parts.has(name)) throw Error('Duplicate map section ' + name)
       parts.set(name, bytes)
     }
@@ -74,6 +74,36 @@ export function readScenario(file, reader, helper) {
   return { summary, data }
 }
 
+// Mirror maps::native_melee. Only an explicit marker selects engine rules.
+function nativeMelee({ parts, triggers, briefing }, summary, solo) {
+  const marker = parts.get('SCMF')
+  if (!marker) return false
+  if (!marker.equals(Buffer.from(solo ? 'solo-melee-v1' : 'coop-melee-v1'))) {
+    throw Error('Unknown SCMF game mode or solo/co-op mismatch.')
+  }
+  if (triggers.length || briefing.length) {
+    throw Error('Native melee requires a map without triggers or briefing.')
+  }
+  const humans = solo ? 1 : 2
+  const players = summary.players.slice(0, 8)
+  const count = players.filter(p => p.controller !== 0).length
+  if (count <= humans || players.some(({ controller, race }, i) =>
+    controller !== (i < humans ? 6 : i < count ? 5 : 0) || i < count && ![0, 1, 2].includes(race))) {
+    throw Error('Melee requires humans first followed by Computers with fixed races.')
+  }
+  const units = parts.get('UNIT')
+  const starts = new Set()
+  for (let i = 0; units && i + 36 <= units.length; i += 36) {
+    if (units.readUInt16LE(i + 8) !== 214) continue
+    const owner = units[i + 16]
+    if (owner >= count || starts.has(owner) || units.readUInt16LE(i + 4) >= summary.width * 32 ||
+        units.readUInt16LE(i + 6) >= summary.height * 32) throw Error('Invalid melee start location.')
+    starts.add(owner)
+  }
+  if (starts.size !== count) throw Error('Missing melee start location.')
+  return true
+}
+
 export function inspect(file, reader, helper, review = {}, scenario = readScenario(file, reader, helper), solo = false) {
   const { summary, data } = scenario
   const slots = summary.players.flatMap((p, i) => p.controller === 6 ? [i + 1] : [])
@@ -86,7 +116,9 @@ export function inspect(file, reader, helper, review = {}, scenario = readScenar
     edits: [], reviewInGame: [],
   })
   if (summary.usesEud) throw Error('Use standard StarCraft triggers. EUD triggers are unsupported.')
-  const { parts, triggers, briefing } = sections(data)
+  const parsed = sections(data)
+  const { parts, triggers, briefing } = parsed
+  const melee = nativeMelee(parsed, summary, solo)
   const text = readText(parts)
   const { edits, reviewInGame } = review
   if (slots.length !== (solo ? 1 : 2)) {
@@ -116,9 +148,14 @@ export function inspect(file, reader, helper, review = {}, scenario = readScenar
     if (starts !== 1) edits.push('Place one Start Location for P' + slot + '. Found ' + starts + '.')
   }
   const setupErrors = edits.length
-  if (!triggers.length) edits.push('No triggers found. Add shared Victory and Defeat conditions for Use Map Settings.')
-  reviewInGame.push('Check that each commander has usable starting units or a scripted arrival.')
-  if (review.computers.length) reviewInGame.push('Check that the intended computer opponents act under Use Map Settings.')
+  if (melee) {
+    review.gameType = solo ? 'melee' : 'topVBottom'
+    reviewInGame.push('Check mining and construction at every start. Native Melee handles victory and defeat.')
+  } else {
+    if (!triggers.length) edits.push('No triggers found. Add shared Victory and Defeat conditions for Use Map Settings.')
+    reviewInGame.push('Check that each commander has usable starting units or a scripted arrival.')
+    if (review.computers.length) reviewInGame.push('Check that the intended computer opponents act under Use Map Settings.')
+  }
   if (edits.length && triggers.length) reviewInGame.push('Recheck trigger ownership after fixing the player setup.')
   if (setupErrors) throw Error(edits.join(' '))
 
@@ -155,8 +192,8 @@ export function inspect(file, reader, helper, review = {}, scenario = readScenar
   for (const [i, slot] of slots.entries()) {
     const role = String(i + 1)
     Object.assign(review.humans[i], { victory: wins.has(role), defeat: losses.has(role) })
-    if (!wins.has(role)) warnings.push('P' + slot + ' has no active Victory action.')
-    if (!losses.has(role)) warnings.push('P' + slot + ' has no active Defeat action.')
+    if (!melee && !wins.has(role)) warnings.push('P' + slot + ' has no active Victory action.')
+    if (!melee && !losses.has(role)) warnings.push('P' + slot + ' has no active Defeat action.')
   }
   if (duplicates.size) warnings.push('Duplicate triggers will be omitted from numbered reports.')
   if (wins.size === slots.length && !review.computers.length) {
@@ -178,6 +215,7 @@ export function inspect(file, reader, helper, review = {}, scenario = readScenar
     }
   }
   objectives ||= clean(summary.description) || 'Follow the objectives shown in the game.'
-  return { slots, races, team, title: clean(summary.name).replace(/\s+/g, ' ').slice(0, 80),
+  return { slots, races, team, melee, opponents: review.computers.length,
+    title: clean(summary.name).replace(/\s+/g, ' ').slice(0, 80),
     triggerCount: triggers.length, cameras, warnings, records, choices, objectives, updates, cues }
 }

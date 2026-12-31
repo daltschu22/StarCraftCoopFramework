@@ -57,11 +57,11 @@ export function setup(program, id, loaded, game, seed, map, solo = false) {
   return request(program, 'setup', { id, file: loaded.file, digest: loaded.digest, game, seed, custom, solo })
 }
 
-export function summary(program, id, rows, samples, result, custom, compact = false) {
+export function summary(program, id, rows, samples, result, custom, compact = false, teamRole) {
   const records = custom && Object.fromEntries([...custom.records].map(([key, row]) => [key, {
     roles: row.roles, record: Number(row.record), target: row.destination && [row.destination, row.position],
   }]))
-  return request(program, 'summary', { id, compact, trace: { rows, samples, result },
+  return request(program, 'summary', { id, compact, trace: { rows, samples, result, teamRole },
     records, mission: custom && mission(custom.catalog.get(id)) })
 }
 

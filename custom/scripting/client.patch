@@ -438,9 +438,9 @@ index 66bb065..40ba9b1 100644
  
  pub struct BwScr {
 +    script_api: script_engine::Api,
+     large_map: Option<large_maps::LargeMap>,
      game: Value<*mut bw::Game>,
      game_data: Value<*mut bw::BwGameData>,
-     players: Value<*mut bw::Player>,
 @@ -393,6 +396,7 @@ pub struct BwScr {
      init_game_data: VirtualAddress,
      init_unit_data: VirtualAddress,
@@ -580,14 +580,14 @@ index 4dac1b2..00a2b92 100644
          let update_unit_visibility = analysis.update_unit_visibility();
          let replay_skins = super::replay_skins::ReplaySkins::new(&mut analysis, ctx);
          let free_sprites = LinkedList {
-@@ -745,6 +747,7 @@ impl BwScr {
- 
+@@ -752,6 +754,7 @@ impl BwScr {
+         };
          let sdf_cache = Arc::new(InitSdfCache::new());
          Ok(BwScr {
 +            script_api,
+             large_map,
              game: Value::new(ctx, game),
              game_data: Value::new(ctx, game_data),
-             players: Value::new(ctx, players),
 @@ -967,6 +970,7 @@ impl BwScr {
              next_command_selected_unit,
              unit_cost_cache,

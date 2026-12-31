@@ -404,10 +404,10 @@ index cfbf0c95..2997f246 100644
  use std::mem::size_of;
 diff --git a/game/src/rollback/snapshot/campaign.rs b/game/src/rollback/snapshot/campaign.rs
 new file mode 100644
-index 00000000..bdb36228
+index 00000000..71a66a9b
 --- /dev/null
 +++ b/game/src/rollback/snapshot/campaign.rs
-@@ -0,0 +1,198 @@
+@@ -0,0 +1,224 @@
 +//! Optional, read-only evidence for a two-human, lockstep campaign match.
 +//! Observe progress through live records on the simulation thread. Never hold a
 +//! reference to a trigger across the step that can free its owner's list.
@@ -452,12 +452,20 @@ index 00000000..bdb36228
 +    static WATCH: RefCell<Watch> = RefCell::new(Watch::default());
 +}
 +
++// Native Top vs Bottom shuffles physical colors at game start. Bind the
++// observer to the actual Storm roster for this one-process match.
++static TEAM_SLOTS: std::sync::OnceLock<[usize; 2]> = std::sync::OnceLock::new();
++
 +fn slots() -> Option<[usize; 2]> {
 +    let slots = (*SLOTS)?;
-+    if rollback::tick_running() || game_thread::is_replay() || !game_thread::is_ums() {
++    if rollback::tick_running() || game_thread::is_replay() {
 +        return None;
 +    }
-+    Some(slots)
++    if game_thread::is_ums() {
++        Some(slots)
++    } else {
++        TEAM_SLOTS.get().copied()
++    }
 +}
 +
 +fn send(kind: &'static str, data: String) {
@@ -465,6 +473,16 @@ index 00000000..bdb36228
 +}
 +
 +pub(crate) fn mapping(local: u32, assigned: [Option<u8>; 2]) {
++    if *SLOTS == Some([0, 1])
++        && game_thread::setup_info().is_some_and(|s| {
++            s.game_type == crate::app_messages::GameType::TopVBottom
++                && s.game_sub_type == Some(2) && s.users.len() == 2
++        })
++        && let [Some(a @ 1..=8), Some(b @ 1..=8)] = assigned
++        && a != b
++    {
++        let _ = TEAM_SLOTS.set([a as usize - 1, b as usize - 1]);
++    }
 +    if slots().is_some() {
 +        send("ROSTER", serde_json::json!([local, assigned]).to_string());
 +    }
@@ -546,7 +564,15 @@ index 00000000..bdb36228
 +            let status = Status {
 +                result: slots.map(|p| game.victory_state[p]),
 +                drop: slots.map(|p| game.player_was_dropped[p]),
-+                force: slots.map(|p| game.player_forces[p]),
++                // In Top vs Bottom player_forces still describes the map
++                // colors. Read the same live teams as setup_team_alliances.
++                force: slots.map(|p| {
++                    if TEAM_SLOTS.get().is_some() {
++                        (*bw.players().add(p)).team
++                    } else {
++                        game.player_forces[p]
++                    }
++                }),
 +                allies: [game.alliances[a][b], game.alliances[b][a]],
 +                vision: [game.visions[a] & (1 << b) != 0, game.visions[b] & (1 << a) != 0],
 +                objectives: slots.map(|p| game.player_objectives_string[p]),

@@ -1,0 +1,1669 @@
+diff --git a/game/scr-analysis/src/lib.rs b/game/scr-analysis/src/lib.rs
+index 2dbe931..e9d05d4 100644
+--- a/game/scr-analysis/src/lib.rs
++++ b/game/scr-analysis/src/lib.rs
+@@ -1886,6 +1886,10 @@ impl<'e> Analysis<'e> {
+         self.0.resource_areas()
+     }
+ 
++    pub fn get_region(&mut self) -> Option<VirtualAddress> {
++        self.0.get_region()
++    }
++
+     pub fn foliage_state(&mut self) -> Option<Operand<'e>> {
+         self.0.foliage_state()
+     }
+diff --git a/game/src/bw_scr.rs b/game/src/bw_scr.rs
+index efa0d7e..52b67c3 100644
+--- a/game/src/bw_scr.rs
++++ b/game/src/bw_scr.rs
+@@ -87,6 +87,7 @@ mod game_settings;
+ mod game_stats;
+ mod hotkey_presses;
+ mod init;
++mod large_maps;
+ mod load_pump;
+ mod monitors;
+ mod network;
+@@ -134,6 +135,7 @@ unsafe fn is_minimap_mask_draw(cmd: &scr::DrawCommand, vertex_buf: *mut scr::Ver
+ }
+ 
+ pub struct BwScr {
++    large_map: Option<large_maps::LargeMap>,
+     game: Value<*mut bw::Game>,
+     game_data: Value<*mut bw::BwGameData>,
+     players: Value<*mut bw::Player>,
+@@ -3048,7 +3050,8 @@ impl BwScr {
+     ) -> Option<bw::list::LinkedList<scr::Sprite>> {
+         unsafe {
+             let y_tile = self.sprite_y(sprite) / 32;
+-            if !(0..0x100).contains(&y_tile) {
++            let rows = if self.large_map_active() { 512 } else { 256 };
++            if !(0..rows).contains(&y_tile) {
+                 error!("Sprite y tile was invalid: 0x{y_tile:x}");
+                 return None;
+             }
+@@ -4281,6 +4284,10 @@ impl BwScr {
+             .store(use_legacy, Ordering::Release);
+     }
+ 
++    pub(crate) fn large_map_active(&self) -> bool {
++        self.large_map.is_some()
++    }
++
+     pub fn pathing(&self) -> *mut bw::Pathing {
+         unsafe { self.pathing.resolve() }
+     }
+@@ -5411,6 +5418,11 @@ impl bw::Bw for BwScr {
+                 // as well, struct offsets may change and we may miss the error.
+                 return Err(bw::LobbyCreateError::from_error_code(result));
+             }
++            if let Some(map) = &self.large_map {
++                if entry.loaded != 1 || !map.matches(entry.map_width_tiles, entry.map_height_tiles) {
++                    return Err(bw::LobbyCreateError::Other("Large map dimensions changed".into()));
++                }
++            }
+             log_time("init_game_network", || (self.init_game_network)(0));
+             Ok(())
+         }
+@@ -6763,6 +6775,9 @@ mod hooks {
+ 
+     whack_hooks!(0, // cdecl
+         !0 => ScMain();
++        !0 => LargeMapFoliage() -> usize;
++        !0 => LargeMapMinimap();
++        !0 => GrowMapRegion(usize, *const [u16; 4], u32, u32);
+         !0 => GameInit();
+         !0 => OpenFile(*mut scr::FileHandle, *const u8, *const scr::OpenParams) ->
+             *mut scr::FileHandle;
+diff --git a/game/src/bw_scr/init.rs b/game/src/bw_scr/init.rs
+index 4dac1b2..21f2b74 100644
+--- a/game/src/bw_scr/init.rs
++++ b/game/src/bw_scr/init.rs
+@@ -743,8 +743,16 @@ impl BwScr {
+ 
+         debug!("Found all necessary BW data");
+ 
++        let large_map = super::large_maps::LargeMap::prepare(
++            &binary, &mut analysis, exe_build, sprites_by_y_tile, sprites_by_y_tile_end,
++        )?;
++        let (sprites_by_y_tile, sprites_by_y_tile_end) = match &large_map {
++            Some(map) => (analysis_ctx.constant(map.heads as u64), analysis_ctx.constant(map.tails as u64)),
++            None => (sprites_by_y_tile, sprites_by_y_tile_end),
++        };
+         let sdf_cache = Arc::new(InitSdfCache::new());
+         Ok(BwScr {
++            large_map,
+             game: Value::new(ctx, game),
+             game_data: Value::new(ctx, game_data),
+             players: Value::new(ctx, players),
+diff --git a/game/src/bw_scr/large_maps.rs b/game/src/bw_scr/large_maps.rs
+new file mode 100644
+index 0000000..bc70b62
+--- /dev/null
++++ b/game/src/bw_scr/large_maps.rs
+@@ -0,0 +1,495 @@
++//! One immutable layout per game process. The launcher supplies only the staged
++//! map identity and dimensions. All engine offsets belong to the pinned x64 build.
++use std::path::Path;
++use std::sync::OnceLock;
++
++use ring::digest::{Context, SHA256};
++use scr_analysis::{Analysis, VirtualAddress, scarf};
++use winapi::um::memoryapi::VirtualAlloc;
++use winapi::um::winnt::{MEM_COMMIT, MEM_RESERVE, PAGE_READWRITE};
++
++use crate::app_messages::{GameSetupInfo, GameType, MapInfo, NetcodeV2Setup};
++use crate::bw::{self, Bw};
++
++mod islands;
++mod layout;
++pub(super) mod minimap;
++use layout::*;
++
++pub(super) const SIDE: usize = 512;
++pub(super) const GROW_REGION: usize = EXPECTED_QUERY + 31296;
++const REGION_OVERFLOW: usize = 17397624;
++pub(super) const FOLIAGE_GETTER: usize = 2799696;
++const FOLIAGE_CTOR: usize = 3117216;
++const DIRECTIONS: usize = 0xdd6998;
++const LIST_BYTES: usize = SIDE * size_of::<usize>();
++// The renderer maintains a separate one-byte visibility mask per row.
++// Keep it beside the resized lists, away from the next engine global.
++const VIEW_ROWS: i32 = (2 * LIST_BYTES) as i32;
++// The HD minimap keeps a static copy of the map's tileset-indexed tiles
++// (originally 131,072 bytes = 65,536 u16). Relocate and expand it to 512x512.
++const HD_MINIMAP_TILES: i32 = (2 * LIST_BYTES + SIDE) as i32;
++const HD_MINIMAP_TILE_BYTES: usize = SIDE * SIDE * size_of::<u16>();
++
++#[derive(serde::Deserialize)]
++#[serde(deny_unknown_fields)]
++struct Mission {
++    width: u16,
++    height: u16,
++    hash: String,
++}
++
++impl Mission {
++    fn parse(value: &str) -> Result<Self, &'static str> {
++        let m: Self = serde_json::from_str(value).map_err(|_| "Invalid large map request")?;
++        if m.width.min(m.height) == 0
++            || !(257..=512).contains(&m.width.max(m.height))
++            || m.hash.len() != 64
++            || !m
++                .hash
++                .bytes()
++                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
++        {
++            return Err("Invalid large map dimensions or hash");
++        }
++        Ok(m)
++    }
++}
++
++pub(super) struct LargeMap {
++    mission: Mission,
++    islands: std::sync::Mutex<Option<islands::Islands>>,
++    pub(super) heads: usize,
++    pub(super) tails: usize,
++    pub(super) metadata_limit: usize,
++    pub(super) game_reader: usize,
++    pub(super) callbacks: [usize; 2],
++}
++
++impl super::BwScr {
++    // Runs on both sides before lobby creation or join. A rollback session
++    // would need an expanded snapshot layout as well as the live layout.
++    pub(crate) fn verify_large_map(
++        &self,
++        info: &GameSetupInfo,
++        session: Option<&NetcodeV2Setup>,
++    ) -> bool {
++        let Some(map) = &self.large_map else {
++            return true;
++        };
++        let MapInfo::Game(g) = &info.map else {
++            return false;
++        };
++        let players = if let Some(session) = session {
++            if session.rollback || session.roster.len() != 2 {
++                return false;
++            }
++            2
++        } else {
++            1
++        };
++        let mode_ok = match info.game_type {
++            GameType::Ums => true,
++            GameType::Melee | GameType::TopVBottom => {
++                use crate::app_messages::SbSlotType;
++                let n = usize::from(players);
++                let teams = info.game_type == GameType::TopVBottom;
++                let roster = (!teams && players == 1)
++                    || (teams
++                        && players == 2
++                        && info.game_sub_type == Some(2)
++                        && info.disable_alliance_changes == Some(true));
++                roster
++                    && (n + 1..=8).contains(&info.slots.len())
++                    && usize::from(g.map_data.slots) == info.slots.len()
++                    && info.slots[..n].iter().enumerate().all(|(i, s)| {
++                        s.is_human()
++                            && s.user_id == info.users.get(i).map(|u| u.id)
++                            && s.team_id == u8::from(teams)
++                    })
++                    && info.slots[n..].iter().all(|s| {
++                        s.player_type == SbSlotType::Computer
++                            && s.user_id.is_none()
++                            && s.team_id == if teams { 2 } else { 0 }
++                    })
++            }
++            _ => false,
++        };
++        mode_ok
++            && !g.map_data.is_eud
++            && g.map_data.ums_slots == players
++            && info.users.len() == usize::from(players)
++            && (players == 2) == std::env::var_os("SB_COOP_SLOTS").is_some()
++            && map.matches(g.map_data.width, g.map_data.height)
++            && g.hash == map.mission.hash
++            && map.verify(Path::new(&info.map_path))
++    }
++}
++
++impl LargeMap {
++    pub(super) fn prepare(
++        binary: &scarf::BinaryFile<VirtualAddress>,
++        analysis: &mut Analysis<'_>,
++        build: u32,
++        heads: scarf::Operand<'_>,
++        tails: scarf::Operand<'_>,
++    ) -> Result<Option<Self>, &'static str> {
++        let Some(value) = std::env::var_os("SB_COOP_LARGE_MAP") else {
++            return Ok(None);
++        };
++        let mission = Mission::parse(value.to_str().ok_or("Invalid map request")?)?;
++        if !cfg!(target_arch = "x86_64") || build != 13515 {
++            return Err("Large maps require x64 build 13515");
++        }
++        let base = binary.base().0 as usize;
++        if analysis.get_region().map(|x| x.0 as usize) != Some(base + EXPECTED_QUERY)
++            || analysis.foliage_state().is_none()
++            || heads.if_constant() != Some((base + 0xe76c90) as u64)
++            || tails.if_constant() != Some((base + 0xe77490) as u64)
++        {
++            return Err("Unsupported large map layout");
++        }
++
++        // Verify the entire layout before scheduling any changes.
++        let text = binary.section(b".text\0\0\0").ok_or("Missing code")?;
++        let check = |rva: usize, expected: &[u8]| -> Result<(), &'static str> {
++            let i = (base + rva)
++                .checked_sub(text.virtual_address.0 as usize)
++                .ok_or("Missing map operand")?;
++            if text.data.get(i..i + expected.len()) != Some(expected) {
++                return Err("Incompatible large map operand");
++            }
++            Ok(())
++        };
++        for (origin, sites) in [
++            (EXPECTED_QUERY, ROWS),
++            (0, EXPANDED),
++            (EXPECTED_QUERY, SEEDS),
++        ] {
++            for &(offset, n, old, _) in sites {
++                check(origin + offset, &old.to_le_bytes()[..n])?;
++            }
++        }
++        for &(offset, old, _) in SPRITE_ROWS.iter().chain(SPRITE_LIMITS) {
++            check(offset, &old.to_le_bytes())?;
++        }
++        minimap::verify(check)?;
++        // The builder clears this flag before seeding. Its capacity check
++        // sets it on the failure path, before releasing the temporary grids.
++        check(
++            EXPECTED_QUERY + 27849,
++            &[0x44, 0x89, 0x35, 0x78, 0x48, 0xcd, 0],
++        )?;
++        check(
++            EXPECTED_QUERY + 28304,
++            &[
++                0xb8, 0x88, 0x13, 0, 0, 0x66, 0x44, 0x3b, 0xc0, 0x0f, 0x8d, 0xc7, 2, 0, 0,
++            ],
++        )?;
++        check(
++            EXPECTED_QUERY + 29030,
++            &[0xc7, 5, 0xd8, 0x43, 0xcd, 0, 1, 0, 0, 0],
++        )?;
++        check(
++            GROW_REGION,
++            &[
++                0x48, 0x89, 0x5c, 0x24, 8, 0x48, 0x89, 0x6c, 0x24, 16, 0x48, 0x89, 0x74, 0x24, 24,
++                0x48, 0x89, 0x7c, 0x24, 32,
++            ],
++        )?;
++        check(FOLIAGE_GETTER, &[0x40, 0x53, 0x48, 0x83, 0xec, 0x30])?;
++        check(FOLIAGE_CTOR, &[0x48, 0x89, 0x4c, 0x24, 0x08])?;
++        let data = binary.section(b".data\0\0\0").ok_or("Missing map data")?;
++        let i = (base + DIRECTIONS)
++            .checked_sub(data.virtual_address.0 as usize)
++            .ok_or("Missing walk directions")?;
++        if data.data.get(i..i + 16)
++            != Some(&[0, 252, 1, 0, 0, 4, 255, 255, 0, 255, 1, 0, 0, 1, 255, 0])
++        {
++            return Err("Incompatible walk directions");
++        }
++
++        // There is one lobby reader and two references to the same simulation
++        // reader. Refuse missing or ambiguous tables instead of guessing.
++        let table = binary.section(b".rdata\0\0").ok_or("Missing CHK readers")?;
++        let mut metadata = Vec::new();
++        let mut game = Vec::new();
++        for (pos, w) in table.data.windows(64).enumerate().step_by(4) {
++            if &w[..4] != b"VER "
++                || &w[16..20] != b"DIM "
++                || &w[32..36] != b"ERA "
++                || &w[48..52] != b"OWNR"
++            {
++                continue;
++            }
++            let field = table.virtual_address + (pos as u32 + 20);
++            let cb = binary
++                .read_address(field)
++                .map_err(|_| "Missing DIM reader")?
++                .0 as usize;
++            let Some(i) = cb.checked_sub(text.virtual_address.0 as usize) else {
++                continue;
++            };
++            let Some(handler) = text.data.get(i..i + 53) else {
++                continue;
++            };
++            if handler[32..37] == [0xb9, 0, 1, 0, 0]
++                && handler[40..42] == [0x77, 31]
++                && handler[47..49] == [0x77, 24]
++                && handler[49..53] == [0x66, 0x89, 0x43, 0x62]
++            {
++                metadata.push(cb + 33 - base);
++            } else if handler[27..32] == [0xb9, 0, 1, 0, 0]
++                && handler[35..37] == [0x77, 66]
++                && handler[42..44] == [0x77, 59]
++            {
++                game.push((field.0 as usize - base, cb));
++            }
++        }
++        let (&[metadata_limit], &[(a, game_reader), (b, other)]) =
++            (metadata.as_slice(), game.as_slice())
++        else {
++            return Err("Unexpected large map DIM tables");
++        };
++        if game_reader != other {
++            return Err("Inconsistent DIM readers");
++        }
++
++        // Both image-relative and signed instruction-relative references must
++        // reach the two zeroed lists. They live for the one mission process.
++        let heads = (0x4000000usize..0x70000000)
++            .step_by(0x10000)
++            .find_map(|offset| {
++                let addr = base + offset;
++                let storage = unsafe {
++                    VirtualAlloc(
++                        addr as *mut _,
++                        LIST_BYTES * 2 + SIDE + HD_MINIMAP_TILE_BYTES,
++                        MEM_COMMIT | MEM_RESERVE,
++                        PAGE_READWRITE,
++                    )
++                };
++                (storage as usize == addr).then_some(addr)
++            })
++            .ok_or("No storage for large map sprite lists")?;
++        Ok(Some(Self {
++            mission,
++            islands: std::sync::Mutex::new(None),
++            heads,
++            tails: heads + LIST_BYTES,
++            metadata_limit,
++            game_reader,
++            callbacks: [a, b],
++        }))
++    }
++
++    pub(super) fn matches(&self, width: u16, height: u16) -> bool {
++        (width, height) == (self.mission.width, self.mission.height)
++    }
++
++    pub(super) fn larger_area(&self) -> bool {
++        u32::from(self.mission.width) * u32::from(self.mission.height) > 65536
++    }
++
++    pub(super) unsafe fn load_error(&self, base: usize) -> &'static str {
++        if unsafe { *((base + REGION_OVERFLOW) as *const u32) } == 1 {
++            "REGIONS"
++        } else {
++            "INIT"
++        }
++    }
++
++    fn grow_bounds(&self, [x, y, right, bottom]: [u16; 4], pad: u16) -> [u16; 4] {
++        [
++            x.saturating_sub(pad),
++            y.saturating_sub(pad),
++            right.saturating_add(pad).min(self.mission.width),
++            bottom.saturating_add(pad).min(self.mission.height),
++        ]
++    }
++
++    // Called before both native flood passes. Only newly created seeds
++    // have id == region_count. The game increments it after the call.
++    // A second MTXM in the same CHK starts a fresh build at seed one.
++    pub(super) unsafe fn seed_bounds(
++        &self,
++        path: usize,
++        area: [u16; 4],
++        id: u32,
++        flags: u32,
++        tiles: *const u32,
++    ) -> [u16; 4] {
++        let w = usize::from(self.mission.width);
++        let h = usize::from(self.mission.height);
++        let creating = unsafe { *(path as *const u16) } as u32 == id;
++        let mut active = self.islands.lock().unwrap_or_else(|e| e.into_inner());
++        if creating && id == 1 {
++            *active = if tiles.is_null() {
++                None
++            } else {
++                islands::Islands::plan(w, h, unsafe { std::slice::from_raw_parts(tiles, w * h) })
++            };
++            info!("Large map island compaction: {}", active.is_some());
++        }
++        // Limit extra growth near ordinary walls to preserve short detours.
++        // The original flood pass checks terrain class and edge adjacency.
++        let bounds = self.grow_bounds(area, 2);
++        if let Some(plan) = active.as_ref() {
++            if creating && flags == islands::BLOCKED {
++                let grid = (path + std::mem::offset_of!(bw::Pathing, map_tile_regions)) as *mut u16;
++                plan.claim(
++                    unsafe { std::slice::from_raw_parts_mut(grid, SIDE * h) },
++                    area,
++                    id as u16,
++                );
++            }
++            if plan.nearby(bounds) {
++                return self.grow_bounds(area, 6);
++            }
++        }
++        bounds
++    }
++
++    // After the engine has merged and renumbered the regions, verify
++    // every simple ground/obstacle assignment on compacted layouts.
++    // Other classes, including split tiles, stay under native control.
++    pub(super) unsafe fn valid_terrain(&self, path: *mut bw::Pathing, tiles: *const u32) -> bool {
++        let plan = self
++            .islands
++            .lock()
++            .unwrap_or_else(|e| e.into_inner())
++            .take();
++        if plan.is_none() {
++            return true;
++        }
++        if tiles.is_null() || path.is_null() {
++            return false;
++        }
++        let (w, h) = (self.mission.width as usize, self.mission.height as usize);
++        let mut obstacles = 0;
++        let mut ground = 0;
++        unsafe {
++            let grid = path
++                .byte_add(std::mem::offset_of!(bw::Pathing, map_tile_regions))
++                .cast::<u16>();
++            let regions = path
++                .byte_add(
++                    std::mem::offset_of!(bw::Pathing, regions)
++                        + crate::game_thread::pathing::EXTRA_BYTES,
++                )
++                .cast::<bw::Region>();
++            let count = (*path).region_count;
++            if count == 0 || count > 5000 {
++                return false;
++            }
++            for y in 0..h {
++                for x in 0..w {
++                    let blocked = match *tiles.add(y * w + x) >> 16 {
++                        islands::OBSTACLE => {
++                            obstacles += 1;
++                            true
++                        }
++                        islands::GROUND => {
++                            ground += 1;
++                            false
++                        }
++                        _ => continue,
++                    };
++                    let id = *grid.add(y * SIDE + x);
++                    if id >= count
++                        || ((*regions.add(id as usize)).walkability as u32 == islands::BLOCKED)
++                            != blocked
++                    {
++                        error!("Invalid large map region {id} at {x},{y}");
++                        return false;
++                    }
++                }
++            }
++        }
++        info!("Large map verified {obstacles} blocked and {ground} ground tiles");
++        true
++    }
++
++    fn verify(&self, path: &Path) -> bool {
++        let Some(ext) = path.extension().and_then(|s| s.to_str()) else {
++            return false;
++        };
++        let Ok(bytes) = std::fs::read(path) else {
++            return false;
++        };
++        // Same extension-prefixed SHA-256 as native/src/maps.rs.
++        let mut digest = Context::new(&SHA256);
++        digest.update(ext.to_ascii_lowercase().as_bytes());
++        digest.update(&bytes);
++        let hash: String = digest
++            .finish()
++            .as_ref()
++            .iter()
++            .map(|b| format!("{b:02x}"))
++            .collect();
++        self.mission.hash == hash
++    }
++
++    pub(super) fn apply(&self, base: usize, mut write: impl FnMut(usize, &[u8])) {
++        let seeds = if self.larger_area() { SEEDS } else { &[] };
++        for (origin, sites) in [
++            (EXPECTED_QUERY, ROWS),
++            (0, EXPANDED),
++            (EXPECTED_QUERY, seeds),
++        ] {
++            for &(offset, n, _, new) in sites {
++                write(origin + offset, &new.to_le_bytes()[..n]);
++            }
++        }
++        for &(pos, _, delta) in SPRITE_ROWS {
++            write(pos, &((self.heads - base) as i32 + delta).to_le_bytes());
++        }
++        for &(pos, _, new) in SPRITE_LIMITS {
++            write(pos, &new.to_le_bytes());
++        }
++        for (i, step) in [-2048i16, 1, 2048, -1].into_iter().enumerate() {
++            write(DIRECTIONS + 2 * i, &step.to_le_bytes());
++        }
++        write(self.metadata_limit, &(SIDE as u32).to_le_bytes());
++        write(self.game_reader + 28 - base, &(SIDE as u32).to_le_bytes());
++        for pos in self.callbacks {
++            write(pos, &(read_dimensions as *const () as usize).to_le_bytes());
++        }
++        info!(
++            "Large map layout enabled for {}x{}",
++            self.mission.width, self.mission.height
++        );
++    }
++}
++
++type Reader = unsafe extern "C" fn(usize, u32, usize, usize) -> u32;
++
++unsafe extern "C" fn read_dimensions(a: usize, b: u32, c: usize, d: usize) -> u32 {
++    let client = bw::get_bw();
++    let Some(map) = &client.large_map else {
++        return 0;
++    };
++    unsafe {
++        let original: Reader = std::mem::transmute(map.game_reader);
++        let ok = original(a, b, c, d);
++        let game = client.game();
++        u32::from(ok == 1 && map.matches((*game).map_width_tiles, (*game).map_height_tiles))
++    }
++}
++
++// The stock singleton is inline. Run its original constructor once in the
++// expanded storage so the internal containers never have to move.
++pub(super) unsafe fn foliage(base: usize) -> usize {
++    static STATE: OnceLock<usize> = OnceLock::new();
++    *STATE.get_or_init(|| unsafe {
++        let layout = std::alloc::Layout::from_size_align(0x178 + 24 * SIDE * SIDE, 64).unwrap();
++        let storage = std::alloc::alloc_zeroed(layout);
++        if storage.is_null() {
++            std::alloc::handle_alloc_error(layout)
++        }
++        let construct: unsafe extern "C" fn(*mut u8) -> *mut u8 =
++            std::mem::transmute(base + FOLIAGE_CTOR);
++        construct(storage);
++        storage as usize
++    })
++}
+diff --git a/game/src/bw_scr/large_maps/islands.rs b/game/src/bw_scr/large_maps/islands.rs
+new file mode 100644
+index 0000000..a3fe18d
+--- /dev/null
++++ b/game/src/bw_scr/large_maps/islands.rs
+@@ -0,0 +1,215 @@
++//! Share small obstacle records only when isolated obstacles alone meet
++//! the native merge target. Ground keeps the native connected flood fill.
++use std::collections::BTreeMap;
++
++// Upper half of the terrain flags, excluding visibility and exploration.
++pub(super) const OBSTACLE: u32 = 0x84;
++pub(super) const GROUND: u32 = 1;
++// Marker in the engine's region grid, before assignment of a region ID.
++pub(super) const BLOCKED: u32 = 0x1ffd;
++const PITCH: usize = 512;
++const MERGE_TARGET: usize = 2500;
++const BLOCK: usize = 16;
++
++// A shared record is only an index for fully impassable tiles. Do not
++// share across ground components or height changes. Keep each record
++// local so region-neighbor lists and search rectangles stay small.
++pub(super) struct Islands {
++    group: Vec<usize>,
++    cells: Vec<Vec<usize>>,
++}
++
++impl Islands {
++    pub(super) fn plan(w: usize, h: usize, tiles: &[u32]) -> Option<Self> {
++        // Ignore fog. Only plain, fully unwalkable tiles qualify.
++        // Partly walkable tiles require separate minitile handling.
++        let blocked = |i: usize| tiles[i] >> 16 == OBSTACLE;
++        if w > PITCH
++            || h > PITCH
++            || tiles.len() != w * h
++            || tiles
++                .iter()
++                .filter(|&&t| t >> 16 == OBSTACLE)
++                .take(MERGE_TARGET)
++                .count()
++                < MERGE_TARGET
++        {
++            return None;
++        }
++        let mut seen = vec![false; w * h];
++        let mut components = vec![0; w * h];
++        let mut queue = Vec::new();
++        let neighbors = |i: usize| {
++            let x = i % w;
++            [
++                i.wrapping_sub(w),
++                i + w,
++                if x > 0 { i - 1 } else { w * h },
++                if x + 1 < w { i + 1 } else { w * h },
++            ]
++            .into_iter()
++            .filter(move |&j| j < w * h)
++        };
++        // Use four-way connectivity. A diagonal contact through an obstacle
++        // never joins two ground components.
++        for start in 0..w * h {
++            if seen[start] || tiles[start] >> 16 != GROUND {
++                continue;
++            }
++            queue.clear();
++            queue.push(start);
++            seen[start] = true;
++            let mut pos = 0;
++            while pos < queue.len() {
++                let i = queue[pos];
++                pos += 1;
++                components[i] = start + 1;
++                for j in neighbors(i) {
++                    if !seen[j] && tiles[j] >> 16 == GROUND {
++                        queue.push(j);
++                        seen[j] = true;
++                    }
++                }
++            }
++        }
++        let mut groups = BTreeMap::new();
++        let mut total = 0;
++        let mut cells: Vec<Vec<usize>> = Vec::new();
++        let mut group = vec![usize::MAX; PITCH * h];
++        for start in 0..w * h {
++            if seen[start] || !blocked(start) {
++                continue;
++            }
++            queue.clear();
++            queue.push(start);
++            seen[start] = true;
++            let mut pos = 0;
++            let mut ground = 0;
++            let mut eligible = true;
++            while pos < queue.len() {
++                let i = queue[pos];
++                pos += 1;
++                if i % w == 0 || i % w == w - 1 || i / w == 0 || i / w + 2 >= h {
++                    eligible = false;
++                }
++                for j in neighbors(i) {
++                    if blocked(j) {
++                        if !seen[j] {
++                            queue.push(j);
++                            seen[j] = true;
++                        }
++                    } else if components[j] == 0 || (ground != 0 && ground != components[j]) {
++                        eligible = false;
++                    } else {
++                        ground = components[j];
++                    }
++                }
++            }
++            if !eligible || ground == 0 || queue.len() > 9 {
++                continue;
++            }
++            total += 1;
++            let key = (start % w / BLOCK, start / w / BLOCK, ground);
++            let g = *groups.entry(key).or_insert_with(|| {
++                cells.push(Vec::new());
++                cells.len() - 1
++            });
++            for &i in &queue {
++                let index = i / w * PITCH + i % w;
++                group[index] = g;
++                cells[g].push(index);
++            }
++        }
++        (total >= MERGE_TARGET).then_some(Self { group, cells })
++    }
++
++    pub(super) fn nearby(&self, [x, y, r, b]: [u16; 4]) -> bool {
++        (y..b).any(|row| {
++            let start = usize::from(row) * PITCH;
++            self.group[start + usize::from(x)..start + usize::from(r)]
++                .iter()
++                .any(|&g| g != usize::MAX)
++        })
++    }
++
++    pub(super) fn claim(&self, grid: &mut [u16], [x, y, r, b]: [u16; 4], id: u16) {
++        for row in y..b {
++            for col in x..r {
++                let index = usize::from(row) * PITCH + usize::from(col);
++                if grid[index] != id {
++                    continue;
++                }
++                if let Some(group) = self.cells.get(self.group[index]) {
++                    for &i in group {
++                        if grid[i] == BLOCKED as u16 {
++                            grid[i] = id;
++                        }
++                    }
++                }
++                return;
++            }
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    const W: usize = 360;
++    const H: usize = 420;
++    const LAND: u32 = 1 << 16;
++    const ROCK: u32 = 0x84 << 16;
++    fn field() -> Vec<u32> {
++        let mut t = vec![LAND; W * H];
++        for y in (3..H - 2).step_by(5) {
++            for x in (3..W - 1).step_by(5) {
++                t[y * W + x] = ROCK;
++            }
++        }
++        t
++    }
++    #[test]
++    fn sparse_and_inverse_maps_are_unchanged() {
++        assert!(Islands::plan(W, H, &vec![LAND; W * H]).is_none());
++        assert!(Islands::plan(W, H, &vec![ROCK; W * H]).is_none());
++        let inverse = field()
++            .into_iter()
++            .map(|v| if v == LAND { ROCK } else { LAND })
++            .collect::<Vec<_>>();
++        assert!(Islands::plan(W, H, &inverse).is_none());
++    }
++    #[test]
++    fn grouping_respects_components_partial_tiles_and_the_real_pitch() {
++        let mut t = field();
++        for y in 0..H {
++            t[y * W + 6] = ROCK;
++        }
++        t[8 * W + 3] |= 0x2000_0000;
++        t[8 * W + 13] |= 0x0000_ffff;
++        let p = Islands::plan(W, H, &t).unwrap();
++        assert!(p.nearby([7, 2, 10, 5]));
++        assert!(!p.nearby([0, 0, 2, 2]));
++        assert_ne!(p.group[3 * PITCH + 3], p.group[3 * PITCH + 8]);
++        assert_eq!(p.group[8 * PITCH + 3], usize::MAX);
++        assert_eq!(p.group[3 * PITCH + 8], p.group[8 * PITCH + 13]);
++        assert_eq!(p.group[3 * PITCH + 6], usize::MAX);
++        let mut grid = vec![0x1ffb; PITCH * H];
++        for y in 0..H {
++            for x in 0..W {
++                if t[y * W + x] & 0x0001_0000 == 0 {
++                    grid[y * PITCH + x] = BLOCKED as u16;
++                }
++            }
++        }
++        grid[3 * PITCH + 8] = 17;
++        grid[3 * PITCH + 13] = 18;
++        let old = grid.clone();
++        p.claim(&mut grid, [7, 2, 10, 5], 17);
++        assert_eq!(grid[8 * PITCH + 13], 17);
++        assert_eq!(grid[3 * PITCH + 13], 18);
++        assert_eq!(grid[3 * PITCH + 3], BLOCKED as u16);
++        for (&a, &b) in old.iter().zip(&grid) {
++            assert!(a == b || (a == BLOCKED as u16 && b == 17));
++        }
++    }
++}
+diff --git a/game/src/bw_scr/large_maps/layout.rs b/game/src/bw_scr/large_maps/layout.rs
+new file mode 100644
+index 0000000..6b956e0
+--- /dev/null
++++ b/game/src/bw_scr/large_maps/layout.rs
+@@ -0,0 +1,370 @@
++//! Remastered 1.23.10.13515 x64. Offsets are relative to the image
++//! except ROWS, which is relative to the verified region query.
++//! Each field includes its stock value. Never apply a partial layout.
++
++pub(super) const EXPECTED_QUERY: usize = 3916336;
++
++// The seed search claims rectangles of equal terrain class before merging.
++// A stock 8 by 7 rectangle requires at least 4,672 slots even on a flat
++// square, with only 5,000 available. Double both search extents and keep
++// the initial best-area target equal to their product. Keep all checks
++// for class, real map edges, split tiles and region capacity intact.
++pub(super) const SEEDS: &[(usize, usize, i32, i32)] =
++    &[(27892, 4, 56, 224), (34305, 1, 8, 16), (34330, 1, 7, 14)];
++
++// Offset, field width, old and new pitch or neighbor displacement.
++pub(super) const ROWS: &[(usize, usize, i32, i32)] = &[
++    (26, 1, 8, 9),            // tile shift
++    (740, 1, 8, 9),           // tile shift
++    (12847, 4, 1024, 2048),   // walk rows
++    (12917, 1, 10, 11),       // walk shift
++    (13169, 1, 10, 11),       // walk shift
++    (13237, 1, 10, 11),       // walk shift
++    (14151, 1, 10, 11),       // walk shift
++    (15030, 4, 1024, 2048),   // walk rows
++    (15437, 4, 4096, 8192),   // walk rows
++    (15490, 4, 1024, 2048),   // walk rows
++    (15500, 4, 2048, 4096),   // walk rows
++    (15510, 4, 3072, 6144),   // walk rows
++    (15637, 1, 10, 11),       // walk shift
++    (15823, 4, 1024, 2048),   // walk rows
++    (15880, 1, 12, 13),       // walk shift
++    (15884, 4, -1024, -2048), // walk rows
++    (15924, 4, 1024, 2048),   // walk rows
++    (16011, 4, -1024, -2048), // walk rows
++    (16205, 4, -1024, -2048), // walk rows
++    (16226, 4, 1024, 2048),   // walk rows
++    (16295, 4, -1024, -2048), // walk rows
++    (16316, 4, 1024, 2048),   // walk rows
++    (16334, 4, 1024, 2048),   // walk rows
++    (16341, 4, 1024, 2048),   // walk rows
++    (16364, 4, 1025, 2049),   // walk rows
++    (16451, 4, -1024, -2048), // walk rows
++    (16479, 4, 1024, 2048),   // walk rows
++    (25338, 4, 1024, 2048),   // walk neighbors
++    (25353, 4, 3072, 6144),   // walk neighbors
++    (25361, 4, 2048, 4096),   // walk neighbors
++    (25369, 4, 3075, 6147),   // walk neighbors
++    (25377, 4, 2051, 4099),   // walk neighbors
++    (25384, 4, 1027, 2051),   // walk neighbors
++    (25392, 4, 3074, 6146),   // walk neighbors
++    (25399, 4, 3073, 6145),   // walk neighbors
++    (25653, 4, -1024, -2048), // walk neighbors
++    (25660, 4, -1021, -2045), // walk neighbors
++    (25675, 4, -1022, -2046), // walk neighbors
++    (25687, 4, -1023, -2047), // walk neighbors
++    (25704, 4, 3071, 6143),   // walk neighbors
++    (25723, 4, 1023, 2047),   // walk neighbors
++    (25735, 4, 2047, 4095),   // walk neighbors
++    (25752, 4, 3076, 6148),   // walk neighbors
++    (25771, 4, 1028, 2052),   // walk neighbors
++    (25783, 4, 2052, 4100),   // walk neighbors
++    (25797, 4, 4099, 8195),   // walk neighbors
++    (25804, 4, 4096, 8192),   // walk neighbors
++    (25819, 4, 4097, 8193),   // walk neighbors
++    (25831, 4, 4098, 8194),   // walk neighbors
++    (25845, 4, -1025, -2049), // walk neighbors
++    (25854, 4, -1020, -2044), // walk neighbors
++    (25863, 4, 4095, 8191),   // walk neighbors
++    (25872, 4, 4100, 8196),   // walk neighbors
++    (26230, 4, 4099, 8195),   // walk neighbors
++    (26237, 4, 4096, 8192),   // walk neighbors
++    (26254, 4, 4097, 8193),   // walk neighbors
++    (26274, 4, 4098, 8194),   // walk neighbors
++    (26286, 4, 3076, 6148),   // walk neighbors
++    (26307, 4, 1028, 2052),   // walk neighbors
++    (26327, 4, 2052, 4100),   // walk neighbors
++    (26336, 4, 3071, 6143),   // walk neighbors
++    (26357, 4, 1023, 2047),   // walk neighbors
++    (26377, 4, 2047, 4095),   // walk neighbors
++    (26386, 4, -1024, -2048), // walk neighbors
++    (26393, 4, -1021, -2045), // walk neighbors
++    (26410, 4, -1022, -2046), // walk neighbors
++    (26430, 4, -1023, -2047), // walk neighbors
++    (26846, 4, 4096, 8192),   // walk rows
++    (26866, 4, 256, 512),     // tile increment
++    (27556, 4, 256, 512),     // convert center x
++    (27576, 4, 256, 512),     // convert center y
++    (27908, 4, 256, 512),     // tile increment
++    (28005, 1, 8, 9),         // tile shift
++    (28245, 1, 8, 9),         // tile shift
++    (28414, 1, 8, 9),         // tile shift
++    (28465, 4, 256, 512),     // tile increment
++    (30543, 1, 8, 9),         // tile shift
++    (30640, 4, 256, 512),     // tile increment
++    (31214, 4, 256, 512),     // tile increment
++    (31368, 1, 8, 9),         // tile shift
++    (31425, 4, -510, -1022),  // neighbors
++    (31495, 4, 514, 1026),    // neighbors
++    (31541, 4, 256, 512),     // tile increment
++    (31581, 1, 8, 9),         // tile shift
++    (31633, 4, -510, -1022),  // neighbors
++    (31703, 4, 514, 1026),    // neighbors
++    (31748, 4, 256, 512),     // tile increment
++    (32169, 4, 256, 512),     // tile increment
++    (32487, 1, 10, 11),       // walk shift
++    (32491, 1, 8, 9),         // tile shift
++    (32742, 4, 2050, 4098),   // walk neighbors
++    (32755, 4, 2051, 4099),   // walk neighbors
++    (32768, 4, 3074, 6146),   // walk neighbors
++    (32781, 4, 3075, 6147),   // walk neighbors
++    (32793, 4, 4100, 8196),   // walk neighbors
++    (32819, 4, 1024, 2048),   // walk neighbors
++    (32832, 4, 1025, 2049),   // walk neighbors
++    (32845, 4, -2048, -4096), // walk neighbors
++    (32854, 4, -2047, -4095), // walk neighbors
++    (32863, 4, -1024, -2048), // walk neighbors
++    (32872, 4, -1023, -2047), // walk neighbors
++    (32905, 4, 1022, 2046),   // walk neighbors
++    (32918, 4, 1023, 2047),   // walk neighbors
++    (32930, 4, 2048, 4096),   // walk neighbors
++    (32943, 4, 2049, 4097),   // walk neighbors
++    (32956, 4, 3072, 6144),   // walk neighbors
++    (32969, 4, 3073, 6145),   // walk neighbors
++    (32982, 4, 4094, 8190),   // walk neighbors
++    (32995, 4, 4095, 8191),   // walk neighbors
++    (33008, 4, 5118, 10238),  // walk neighbors
++    (33021, 4, 5119, 10239),  // walk neighbors
++    (33034, 4, 2046, 4094),   // walk neighbors
++    (33043, 4, 2047, 4095),   // walk neighbors
++    (33052, 4, 3070, 6142),   // walk neighbors
++    (33061, 4, 3071, 6143),   // walk neighbors
++    (33074, 4, 4096, 8192),   // walk neighbors
++    (33087, 4, 4097, 8193),   // walk neighbors
++    (33100, 4, 5120, 10240),  // walk neighbors
++    (33113, 4, 5121, 10241),  // walk neighbors
++    (33145, 4, 1026, 2050),   // walk neighbors
++    (33158, 4, 1027, 2051),   // walk neighbors
++    (33171, 4, -2044, -4092), // walk neighbors
++    (33184, 4, -2043, -4091), // walk neighbors
++    (33197, 4, -1020, -2044), // walk neighbors
++    (33210, 4, -1019, -2043), // walk neighbors
++    (33235, 4, 1028, 2052),   // walk neighbors
++    (33244, 4, 1029, 2053),   // walk neighbors
++    (33257, 4, -2046, -4094), // walk neighbors
++    (33270, 4, -2045, -4093), // walk neighbors
++    (33283, 4, -1022, -2046), // walk neighbors
++    (33296, 4, -1021, -2045), // walk neighbors
++    (33327, 4, 1024, 2048),   // walk neighbors
++    (33340, 4, 1025, 2049),   // walk neighbors
++    (33353, 4, -2050, -4098), // walk neighbors
++    (33366, 4, -2049, -4097), // walk neighbors
++    (33379, 4, -1026, -2050), // walk neighbors
++    (33392, 4, -1025, -2049), // walk neighbors
++    (33417, 4, 1022, 2046),   // walk neighbors
++    (33426, 4, 1023, 2047),   // walk neighbors
++    (33435, 4, -2048, -4096), // walk neighbors
++    (33444, 4, -2047, -4095), // walk neighbors
++    (33453, 4, -1024, -2048), // walk neighbors
++    (33462, 4, -1023, -2047), // walk neighbors
++    (33618, 4, 256, 512),     // tile increment
++    (33625, 4, 1024, 2048),   // walk rows
++    (33866, 1, 8, 9),         // tile shift
++    (33883, 4, -488, -1000),  // neighbors
++    (33995, 4, 536, 1048),    // neighbors
++    (34022, 4, -490, -1002),  // neighbors
++    (34067, 4, -486, -998),   // neighbors
++    (34110, 4, 534, 1046),    // neighbors
++    (34161, 4, 538, 1050),    // neighbors
++    (34441, 1, 8, 9),         // tile shift
++    (34473, 4, 512, 1024),    // region bytes
++    (34503, 1, 8, 9),         // tile shift
++    (34547, 1, 8, 9),         // tile shift
++    (35071, 4, 256, 512),     // tile increment
++    (35228, 4, -488, -1000),  // neighbors
++    (35397, 1, 9, 10),        // region bytes
++    (35472, 4, 512, 1024),    // region bytes
++    (44738, 1, 8, 9),         // tile shift
++    (44823, 4, 512, 1024),    // region bytes
++];
++
++// Offset, field width, old and new allocation, limit or member offset.
++// The larger inline tile grid moves the tail of Pathing by 0x60000 bytes.
++pub(super) const EXPANDED: &[(usize, usize, i32, i32)] = &[
++    (1895222, 4, 661096, 1054312),
++    (1900576, 4, 661096, 1054312),
++    (1905652, 4, 661096, 1054312),
++    (1906330, 4, 661096, 1054312),
++    (1906572, 4, 661096, 1054312),
++    (2263874, 4, 131072, 524288),
++    (2263904, 4, 131072, 524288),
++    (2264009, 4, 262144, 1048576),
++    (2264029, 4, 262144, 1048576),
++    (2469382, 4, 281100, 674316),
++    (2567855, 4, 281098, 674314),
++    (2567862, 4, 281098, 674314),
++    (2576651, 4, 281096, 674312),
++    (2576931, 4, 281096, 674312),
++    (2578732, 4, 281100, 674316),
++    (2581100, 4, 281100, 674316),
++    (2583734, 4, 281100, 674316),
++    (2596434, 4, 281100, 674316),
++    (2598947, 4, 281100, 674316),
++    (2602538, 4, 281100, 674316),
++    (2608381, 4, 281100, 674316),
++    (2825226, 4, 281103, 674319),
++    (2825235, 4, 281103, 674319),
++    (2825242, 4, 281102, 674318),
++    (2825257, 4, 281112, 674328),
++    (2825540, 4, 281112, 674328),
++    (2825557, 4, 281103, 674319),
++    (2825632, 4, 281103, 674319),
++    (2825644, 4, 281112, 674328),
++    (2825838, 4, 281103, 674319),
++    (2826123, 4, 281103, 674319),
++    (2826130, 4, 281102, 674318),
++    (3511318, 4, 131072, 524288),
++    (3511802, 4, 65536, 262144),
++    (3540858, 4, 65536, 262144),
++    (3914709, 4, 171, 342),
++    (3914927, 4, 171, 342),
++    (3915221, 4, 29241, 116964),
++    (3915444, 4, 171, 342),
++    (3915549, 4, 171, 342),
++    (3915673, 4, 171, 342),
++    (3916082, 4, 281128, 674344),
++    (3916117, 4, 281120, 674336),
++    (3916129, 4, 281124, 674340),
++    (3916165, 4, 281120, 674336),
++    (3916178, 4, 281124, 674340),
++    (3916210, 4, 281136, 674352),
++    (3916245, 4, 281112, 674328),
++    (3916256, 4, 281102, 674318),
++    (3916293, 4, 281112, 674328),
++    (3916304, 4, 281137, 674353),
++    (3916312, 4, 281103, 674319),
++    (3916452, 4, 81944, 475160),
++    (3916465, 4, 81948, 475164),
++    (3916474, 4, 81946, 475162),
++    (3916939, 4, 281096, 674312),
++    (3916996, 4, 281096, 674312),
++    (3917048, 4, 281096, 674312),
++    (3917125, 4, 81946, 475162),
++    (3917154, 4, 281098, 674314),
++    (3917230, 4, 281098, 674314),
++    (3917237, 4, 281098, 674314),
++    (3917346, 4, 281098, 674314),
++    (3917353, 4, 281098, 674314),
++    (3930788, 4, 661096, 1054312),
++    (3930830, 4, 661096, 1054312),
++    (3931380, 4, 1048576, 4194304),
++    (3940135, 4, 131096, 524312),
++    (3940992, 4, 35137, 84289),
++    (3941154, 4, 131096, 524312),
++    (3942243, 4, 281096, 674312),
++    (3942811, 4, 281096, 674312),
++    (3942926, 4, 281096, 674312),
++    (3942948, 4, 281096, 674312),
++    (3942971, 4, 281096, 674312),
++    (3943404, 4, 641096, 1034312),
++    (3943438, 4, 281096, 674312),
++    (3943585, 4, 281096, 674312),
++    (3943878, 4, 281124, 674340),
++    (3944847, 4, 281120, 674336),
++    (3944894, 4, 281124, 674340),
++    (3945051, 4, 281128, 674344),
++    (3945069, 4, 281096, 674312),
++    (3945174, 4, 281130, 674346),
++    (3945287, 4, 35141, 84293),
++    (3946625, 4, 35137, 84289),
++    (3946727, 4, 281096, 674312),
++    (3946810, 4, 281096, 674312),
++    (3947119, 4, 281100, 674316),
++    (3947247, 4, 281096, 674312),
++    (3948139, 4, 281096, 674312),
++    (3948330, 4, 281100, 674316),
++    (3948339, 4, 281130, 674346),
++    (3948359, 4, 281130, 674346),
++    (3948368, 4, 281128, 674344),
++    (3948390, 4, 281128, 674344),
++    (3948399, 4, 281134, 674350),
++    (3948422, 4, 281134, 674350),
++    (3948431, 4, 281132, 674348),
++    (3948456, 4, 281132, 674348),
++    (3949011, 4, 281096, 674312),
++    (3951252, 4, 661104, 1054320),
++    (3951272, 4, 661104, 1054320),
++    (3951538, 4, 35137, 84289),
++    (3951891, 4, 281102, 674318),
++    (3951967, 4, 281100, 674316),
++    (3951978, 4, 281098, 674314),
++    (3952199, 4, 35137, 84289), // scaled region base
++    (3952300, 4, 661096, 1054312),
++    (3952360, 4, 661096, 1054312),
++    (3952663, 4, 661104, 1054320),
++    (3952683, 4, 661104, 1054320),
++    (3953331, 4, 281096, 674312),
++    (3953350, 4, 281104, 674320),
++    (3953825, 4, 281096, 674312),
++    (3957029, 4, 281104, 674320),
++    (3957082, 4, 661096, 1054312),
++    (3957944, 4, 281104, 674320),
++    (3958828, 4, 281104, 674320),
++    (3958844, 4, 281104, 674320),
++    (3959621, 4, 281104, 674320),
++    (3959914, 4, 281104, 674320),
++    (3960310, 4, 281104, 674320),
++    (3969145, 4, 281098, 674314),
++    (3969154, 4, 281098, 674314),
++    (3972092, 4, 281098, 674314),
++    (3972101, 4, 281098, 674314),
++    (3972381, 4, 281100, 674316),
++    (3972609, 4, 281098, 674314),
++    (3972618, 4, 281098, 674314),
++    (3973025, 4, 281098, 674314),
++    (3973034, 4, 281098, 674314),
++    (3976281, 4, 281098, 674314),
++    (3976290, 4, 281098, 674314),
++    (3977468, 4, 281098, 674314),
++    (3977477, 4, 281098, 674314),
++    (6054141, 4, 131072, 524288),
++    (6054152, 4, 131072, 524288),
++    (6054182, 4, 65536, 262144),
++    (6054196, 4, 65536, 262144),
++];
++
++// Offset, original address field, adjustment to the new head-list RVA.
++// The tail list begins 4096 bytes later. Relative references subtract next IP.
++pub(super) const SPRITE_ROWS: &[(usize, i32, i32)] = &[
++    // HD minimap tile cache (originally 65,536 u16 tiles at SC+0x1070150).
++    (0x365d9c, 0x00d0a3b0, super::HD_MINIMAP_TILES - 0x365da0),
++    (0x362244, 0x00d0df08, super::HD_MINIMAP_TILES - 0x362248),
++    (0x36255e, 0x00d0dbee, super::HD_MINIMAP_TILES - 0x362562),
++    // Per-row rendering masks. The clear uses a relative address. Drawing
++    // and the corresponding read use an image-relative array address.
++    (0x24f3d5, 0xc27797, super::VIEW_ROWS - 0x24f3d9),
++    (0x24f5d3, 0xe76b70, super::VIEW_ROWS),
++    (0x19ba1a, 0xe76b70, super::VIEW_ROWS),
++    (1667878, 15166608, 0),
++    (1680101, 15166608, 0),
++    (1684511, 15166608, 0),
++    (1685296, 15166608, 0),
++    (1691500, 15166608, 0),
++    (1691532, 15166608, 0),
++    (1696739, 15166608, 0),
++    (1668638, 13497966, -1668642),
++    (1683763, 13482841, -1683767),
++    (1685704, 13480900, -1685708),
++    (1693051, 13473553, -1693055),
++    (1667871, 15168656, 4096),
++    (1680094, 15168656, 4096),
++    (1684504, 15168656, 4096),
++    (1685412, 15168656, 4096),
++    (1691489, 15168656, 4096),
++    (1691521, 15168656, 4096),
++    (1696729, 15168656, 4096),
++    (1683777, 13484875, -1679685),
++];
++
++pub(super) const SPRITE_LIMITS: &[(usize, i32, i32)] = &[
++    (0x365d95, 131072, 524288), // HD minimap tile cache copy size
++    (0x24f3ce, 256, 512), // clear all rendering masks
++    (1667853, 256, 512),
++    (1680076, 256, 512),
++    (1684493, 256, 512),
++    (1691471, 256, 512),
++    (1691479, 256, 512),
++    (1696720, 256, 512),
++    (1683752, 2048, 4096),
++    (1683783, 2048, 4096),
++];
+diff --git a/game/src/bw_scr/large_maps/minimap.rs b/game/src/bw_scr/large_maps/minimap.rs
+new file mode 100644
+index 0000000..e3561d4
+--- /dev/null
++++ b/game/src/bw_scr/large_maps/minimap.rs
+@@ -0,0 +1,298 @@
++//! The regular minimap has a 128-pixel control and renderers for two,
++//! one or half a pixel per tile. Large maps select the no-op fallback.
++//! Register quarter-scale terrain and fog callbacks that inspect each
++//! 4x4 tile block so narrow walls, rivers, bridges and explored corridors
++//! remain visible in Classic graphics.
++use std::sync::OnceLock;
++
++use super::LargeMap;
++
++pub(in crate::bw_scr) const BEFORE_ALLOCATION: usize = 3551971;
++const CONTROL: usize = 17235896;
++const WIDTH: usize = 17235520;
++const HEIGHT: usize = 17235524;
++const TILE_DIVISOR: usize = 17236232;
++const WORLD_STEP: usize = 17236244;
++const TERRAIN_FN: usize = 17236248;
++const FOG_FN: usize = 17236256;
++
++// Verified globals read by SC:R's stock half-scale minimap terrain (0x361500)
++// and fog (0x3617f0) routines on x64 build 13515.
++const TERRAIN: usize = 0x361500;
++const FOG: usize = 0x3617f0;
++const PALETTE: usize = 0x106fe50;
++const TILES_PTR: usize = 0xed3b98;
++const VX4_PTR: usize = 0xed3b90;
++const VR4_PTR: usize = 0xed3ba8;
++const TERRAIN_BUF_PTR: usize = 0x1070130;
++const DIRTY_FLAG: usize = 0x1070138;
++const TILE_FLAGS_PTR: usize = 0xe7e460;
++const RGBA_BUF_PTR: usize = 0x106ff68;
++const EXPLORED_MASK: usize = 0x10908e4;
++const VISIBLE_MASK: usize = 0x10908e0;
++const OBS_FLAG1: usize = 0x1095864;
++const OBS_FLAG2: usize = 0x1095860;
++const OBS_VISION_MASK: usize = 0x109585c;
++const IS_REPLAY_FN: usize = 0x3a4ba0;
++const FOG_LUT: usize = 0x1090200;
++const PALETTE_RGBA: usize = 0xe7e040;
++
++const SIDE: u16 = 128;
++const STEP: u16 = 4;
++const UNWALKABLE: u32 = 0x0080_0000;
++const FEATURE_MASK: u32 = 0x0046_0000; // mid/high ground, ramps or creep
++
++struct State {
++    base: usize,
++    map_w: usize,
++    map_h: usize,
++    out_w: usize,
++    out_h: usize,
++}
++
++static STATE: OnceLock<State> = OnceLock::new();
++
++pub(super) fn verify(
++    check: impl Fn(usize, &[u8]) -> Result<(), &'static str>,
++) -> Result<(), &'static str> {
++    check(
++        BEFORE_ALLOCATION,
++        &[
++            0x0f, 0xb7, 0x05, 0x56, 0xcb, 0xd0, 0x00, 0x89, 0x05, 0x70, 0xcc, 0xd0, 0x00, 0x66,
++            0x89, 0x05, 0x31, 0xce, 0xd0, 0x00,
++        ],
++    )?;
++    check(3551875, &[0x4c, 0x8b, 0x05, 0x2e, 0xcd, 0xd0, 0x00])?;
++    // Verify the fallback's scale and both callback and size destinations.
++    check(
++        3551560,
++        &[
++            0xb8, 2, 0, 0, 0, 0x66, 0x89, 5, 0xb4, 0xcf, 0xd0, 0, 0xb8, 0x40, 0, 0, 0, 0x66, 0x89,
++            5, 0xb4, 0xcf, 0xd0, 0,
++        ],
++    )?;
++    check(
++        3551595,
++        &[
++            0x48, 0x89, 0x0d, 0xa6, 0xcf, 0xd0, 0, 0x48, 0x89, 0x0d, 0xa7, 0xcf, 0xd0, 0, 0x66,
++            0x89, 5, 0xc0, 0xcc, 0xd0, 0, 0x66, 0x89, 5, 0xbd, 0xcc, 0xd0, 0,
++        ],
++    )?;
++    // Verify the stock terrain and fog routines reference the exact globals
++    // our 4x4 block callbacks read.
++    check(TERRAIN, &[0x48, 0x83, 0xec, 0x48])?;
++    check(TERRAIN + 0x28, &[0x48, 0x8d, 0x05, 0x21, 0xe9, 0xd0, 0x00])?;
++    check(TERRAIN + 0x2f, &[0x48, 0x8b, 0x15, 0x62, 0x26, 0xb7, 0x00])?;
++    check(TERRAIN + 0x3b, &[0x48, 0x8b, 0x05, 0x66, 0x26, 0xb7, 0x00])?;
++    check(TERRAIN + 0x47, &[0x48, 0x8b, 0x05, 0x42, 0x26, 0xb7, 0x00])?;
++    check(TERRAIN + 0x5a, &[0x48, 0x8d, 0x0d, 0xc7, 0xeb, 0xd0, 0x00])?;
++    check(FOG, &[0x40, 0x56, 0x41, 0x54, 0x41, 0x56, 0x41, 0x57])?;
++    check(FOG + 0x28, &[0x48, 0x8b, 0x35, 0x41, 0xcc, 0xb1, 0x00])?;
++    check(FOG + 0x2f, &[0x4c, 0x8b, 0x35, 0x42, 0xe7, 0xd0, 0x00])?;
++    check(FOG + 0x36, &[0x4c, 0x8b, 0x3d, 0x03, 0xe9, 0xd0, 0x00])?;
++    check(FOG + 0x3d, &[0xc7, 0x05, 0x01, 0xe9, 0xd0, 0x00, 1, 0, 0, 0])?;
++    check(FOG + 0xa6, &[0x23, 0x05, 0x48, 0xf0, 0xd2, 0x00])?;
++    check(FOG + 0xac, &[0x23, 0x0d, 0x3e, 0xf0, 0xd2, 0x00])?;
++    check(FOG + 0xb2, &[0x83, 0x3d, 0xbb, 0x3f, 0xd3, 0x00, 0x00])?;
++    check(FOG + 0xca, &[0xe8, 0xe1, 0x32, 0x04, 0x00])?;
++    check(FOG + 0xda, &[0x83, 0x3d, 0x8f, 0x3f, 0xd3, 0x00, 0x00])?;
++    check(FOG + 0xe3, &[0x8b, 0x15, 0x83, 0x3f, 0xd3, 0x00])?;
++    check(FOG + 0x134, &[0x0f, 0xb6, 0x84, 0x11, 0x00, 0x02, 0x09, 0x01])?;
++    check(FOG + 0x13c, &[0x8b, 0x84, 0x82, 0x40, 0xe0, 0xe7, 0x00])?;
++    Ok(())
++}
++
++#[inline]
++unsafe fn tile_color(
++    tiles: *const u16,
++    vx4: *const u32,
++    vr4: *const u8,
++    palette: *const u8,
++    index: usize,
++) -> u8 {
++    unsafe {
++        let tile = (*tiles.add(index) & 0x7fff) as usize;
++        let mini = (*vx4.add(tile * 16)) & !1;
++        let px = *vr4.add(((mini << 5) + 0x37) as usize);
++        *palette.add(px as usize)
++    }
++}
++
++unsafe extern "C" fn render_terrain() {
++    let Some(s) = STATE.get() else {
++        return;
++    };
++    unsafe {
++        let tiles = *((s.base + TILES_PTR) as *const *const u16);
++        let vx4 = *((s.base + VX4_PTR) as *const *const u32);
++        let vr4 = *((s.base + VR4_PTR) as *const *const u8);
++        let out = *((s.base + TERRAIN_BUF_PTR) as *const *mut u8);
++        if tiles.is_null() || vx4.is_null() || vr4.is_null() || out.is_null() {
++            return;
++        }
++        let tile_flags = *((s.base + TILE_FLAGS_PTR) as *const *const u32);
++        let palette = (s.base + PALETTE) as *const u8;
++        let step = STEP as usize;
++        for oy in 0..s.out_h {
++            let y0 = oy * step;
++            let y1 = (y0 + step).min(s.map_h);
++            for ox in 0..s.out_w {
++                let x0 = ox * step;
++                let x1 = (x0 + step).min(s.map_w);
++                let fallback = tile_color(tiles, vx4, vr4, palette, y0 * s.map_w + x0);
++                let color = if tile_flags.is_null() {
++                    fallback
++                } else {
++                    let mut total = 0u8;
++                    let mut blocked = 0u8;
++                    let mut first_blocked = None;
++                    let mut first_walkable = None;
++                    let mut first_feature = None;
++                    for ty in y0..y1 {
++                        let row = ty * s.map_w;
++                        for tx in x0..x1 {
++                            total += 1;
++                            let idx = row + tx;
++                            let f = *tile_flags.add(idx);
++                            if f & UNWALKABLE != 0 {
++                                blocked += 1;
++                                if first_blocked.is_none() {
++                                    first_blocked = Some(idx);
++                                }
++                            } else {
++                                if first_walkable.is_none() {
++                                    first_walkable = Some(idx);
++                                }
++                                if first_feature.is_none() && (f & FEATURE_MASK != 0) {
++                                    first_feature = Some(idx);
++                                }
++                            }
++                        }
++                    }
++                    let chosen = if blocked == 0 {
++                        first_feature
++                    } else if blocked == total {
++                        None
++                    } else if blocked <= total - blocked {
++                        // Preserve thin walls, cliffs, rivers and shoreline edges.
++                        first_blocked
++                    } else {
++                        // Preserve narrow walkable bridges and passages through water/walls.
++                        first_walkable
++                    };
++                    match chosen {
++                        Some(idx) => tile_color(tiles, vx4, vr4, palette, idx),
++                        None => fallback,
++                    }
++                };
++                *out.add(oy * s.out_w + ox) = color;
++            }
++        }
++    }
++}
++
++unsafe extern "C" fn render_fog() {
++    let Some(s) = STATE.get() else {
++        return;
++    };
++    unsafe {
++        let tile_flags = *((s.base + TILE_FLAGS_PTR) as *const *const u32);
++        let rgba_out = *((s.base + RGBA_BUF_PTR) as *const *mut u32);
++        let terrain = *((s.base + TERRAIN_BUF_PTR) as *const *const u8);
++        *((s.base + DIRTY_FLAG) as *mut u32) = 1;
++        if tile_flags.is_null() || rgba_out.is_null() || terrain.is_null() || s.out_h == 0 || s.out_w == 0 {
++            return;
++        }
++        let obs_flag1 = *((s.base + OBS_FLAG1) as *const u32);
++        let observer_mode = if obs_flag1 != 0 {
++            true
++        } else {
++            let is_replay: unsafe extern "C" fn() -> u32 =
++                std::mem::transmute(s.base + IS_REPLAY_FN);
++            is_replay() != 0
++        };
++        let obs_flag2 = *((s.base + OBS_FLAG2) as *const u32);
++        let obs_mask = *((s.base + OBS_VISION_MASK) as *const u32) & 0xff;
++        let vis_mask = *((s.base + VISIBLE_MASK) as *const u32);
++        let exp_mask = *((s.base + EXPLORED_MASK) as *const u32);
++        let fog_lut = (s.base + FOG_LUT) as *const u8;
++        let pal_rgba = (s.base + PALETTE_RGBA) as *const u32;
++        let step = STEP as usize;
++        for oy in 0..s.out_h {
++            let y0 = oy * step;
++            let y1 = (y0 + step).min(s.map_h);
++            for ox in 0..s.out_w {
++                let x0 = ox * step;
++                let x1 = (x0 + step).min(s.map_w);
++                // Fog and exploration bits are 0 when revealed, so bitwise AND
++                // across the 4x4 block reveals the pixel if any tile in it is revealed.
++                let mut flags = u32::MAX;
++                for ty in y0..y1 {
++                    let row = ty * s.map_w;
++                    for tx in x0..x1 {
++                        flags &= *tile_flags.add(row + tx);
++                    }
++                }
++                let (vis, exp) = if observer_mode {
++                    if obs_flag2 != 0 {
++                        (1usize, 0usize)
++                    } else {
++                        let inv = !flags;
++                        if inv & (obs_mask << 8) == 0 {
++                            (0, 0)
++                        } else if inv & obs_mask == 0 {
++                            (0, 1)
++                        } else {
++                            (1, 0)
++                        }
++                    }
++                } else {
++                    (
++                        usize::from((flags & vis_mask) == 0),
++                        usize::from((flags & exp_mask) == 0),
++                    )
++                };
++                let pos = oy * s.out_w + ox;
++                let tbyte = *terrain.add(pos) as usize;
++                let lut_idx = (((vis << 1) | exp) << 8) + tbyte;
++                let pal_idx = *fog_lut.add(lut_idx) as usize;
++                let rgba = *pal_rgba.add(pal_idx) | 0xff00_0000;
++                *rgba_out.add(pos) = rgba;
++            }
++        }
++    }
++}
++
++impl LargeMap {
++    /// The loader has selected the 128-square fallback and created the
++    /// map control. Change dimensions before either texture is allocated.
++    /// The camera, unit dots and mouse handlers all read this same scale.
++    pub(in crate::bw_scr) unsafe fn init_minimap(&self, base: usize) {
++        let w = self.mission.width.div_ceil(STEP);
++        let h = self.mission.height.div_ceil(STEP);
++        let _ = STATE.set(State {
++            base,
++            map_w: usize::from(self.mission.width),
++            map_h: usize::from(self.mission.height),
++            out_w: usize::from(w),
++            out_h: usize::from(h),
++        });
++        unsafe {
++            let control = *((base + CONTROL) as *const *mut u8);
++            let rect = control.add(8).cast::<i16>();
++            let x = ((SIDE - w) / 2) as i16;
++            let y = ((SIDE - h) / 2) as i16;
++            *rect += x;
++            *rect.add(1) += y;
++            *rect.add(2) = *rect + w as i16;
++            *rect.add(3) = *rect.add(1) + h as i16;
++            *((base + WIDTH) as *mut u16) = w;
++            *((base + HEIGHT) as *mut u16) = h;
++            *((base + TILE_DIVISOR) as *mut u16) = STEP;
++            *((base + WORLD_STEP) as *mut u16) = STEP * 32;
++            *((base + TERRAIN_FN) as *mut usize) = render_terrain as *const () as usize;
++            *((base + FOG_FN) as *mut usize) = render_fog as *const () as usize;
++            info!("Large map minimap {w}x{h} at {x},{y}");
++        }
++    }
++}
+diff --git a/game/src/bw_scr/patching.rs b/game/src/bw_scr/patching.rs
+index efec10a..8f99535 100644
+--- a/game/src/bw_scr/patching.rs
++++ b/game/src/bw_scr/patching.rs
+@@ -48,6 +48,34 @@ impl BwScr {
+                 crate::rollback_probe::install_at_init(self, "patch_game");
+             }
+ 
++            if let Some(map) = &self.large_map {
++                map.apply(base, |offset, bytes| {
++                    exe.replace(offset, bytes);
++                });
++                if map.larger_area() {
++                    exe.hook_closure_address(
++                        GrowMapRegion,
++                        move |path, rect, id, flags, orig| {
++                            let tiles = self.map_tile_flags.as_ref()
++                                .map(|x| x.resolve()).unwrap_or(std::ptr::null_mut());
++                            let bounds = map.seed_bounds(path, *rect, id, flags, tiles);
++                            orig(path, &bounds, id, flags);
++                        },
++                        super::large_maps::GROW_REGION,
++                    );
++                }
++                exe.call_hook_closure_address(
++                    LargeMapMinimap,
++                    move |_| map.init_minimap(base),
++                    super::large_maps::minimap::BEFORE_ALLOCATION,
++                );
++                exe.hook_closure_address(
++                    LargeMapFoliage,
++                    move |_orig| super::large_maps::foliage(base),
++                    super::large_maps::FOLIAGE_GETTER,
++                );
++            }
++
+             if let Some(sc_main) = self.sc_main {
+                 // This is a hook at early point during program startup, some initial
+                 // settings have been done already though.
+@@ -757,6 +785,27 @@ impl BwScr {
+                     let ok = log_time("init_game_data", || {
+                         load_pump::run(Load::GameData, || orig())
+                     });
++                    if let Some(map) = &self.large_map {
++                        if ok == 0 {
++                            let reason = map.load_error(base);
++                            error!("Large map initialization failed ({reason})");
++                            send_game_msg_to_async(GameThreadMessage::Campaign(
++                                "LARGE_MAP_ERROR", reason.to_owned(),
++                            ));
++                        } else {
++                            let path = self.pathing();
++                            let tiles = self.map_tile_flags.as_ref()
++                                .map(|x| x.resolve()).unwrap_or(std::ptr::null_mut());
++                            if path.is_null() || !map.valid_terrain(path, tiles) {
++                                send_game_msg_to_async(GameThreadMessage::Campaign(
++                                    "LARGE_MAP_ERROR", "INIT".to_owned(),
++                                ));
++                                return 0;
++                            }
++                            let regions = (*path).region_count;
++                            info!("Large map pathing regions: {regions}");
++                        }
++                    }
+                     if ok == 0 {
+                         error!("init_game_data failed");
+                         return 0;
+diff --git a/game/src/game_state.rs b/game/src/game_state.rs
+index 5e5ff09..5db7472 100644
+--- a/game/src/game_state.rs
++++ b/game/src/game_state.rs
+@@ -324,6 +324,12 @@ impl GameState {
+             let req = send_game_request(&game_request_send, GameThreadRequestType::Initialize);
+             req.await;
+ 
++            if !get_bw().verify_large_map(&info, netcode_v2_setup.as_deref()) {
++                return Err(GameInitError::Bw(bw::LobbyCreateError::Other(
++                    "Large map verification failed".into(),
++                )));
++            }
++
+             let latency = if let Some(latency) = info.user_latency {
+                 match latency {
+                     0 => UserLatency::Low,
+diff --git a/game/src/game_thread.rs b/game/src/game_thread.rs
+index 0a2e194..42be878 100644
+--- a/game/src/game_thread.rs
++++ b/game/src/game_thread.rs
+@@ -1,7 +1,7 @@
+ //! Hooks and other code that is running on the game/main thread (As opposed to async threads).
+ 
+ mod lobby_init;
+-mod pathing;
++pub(crate) mod pathing;
+ 
+ use std::cell::RefCell;
+ use std::path::PathBuf;
+diff --git a/game/src/game_thread/pathing.rs b/game/src/game_thread/pathing.rs
+index 047dc31..deb520e 100644
+--- a/game/src/game_thread/pathing.rs
++++ b/game/src/game_thread/pathing.rs
+@@ -7,8 +7,21 @@ pub fn is_outside_map_coords(game: bw_dat::Game, pos: &bw::Point) -> bool {
+         || (pos.y as u16) >= game.map_height_pixels()
+ }
+ 
+-fn region_from_id(pathing: *mut bw::Pathing, region: u16) -> *mut bw::Region {
+-    unsafe { &raw mut (*pathing).regions[region as usize] }
++// Only the inline grid grows. The split and region arrays retain their
++// original capacities and move together by the size of the additional tiles.
++pub(crate) const EXTRA_BYTES: usize = (512 * 512 - 256 * 256) * size_of::<u16>();
++
++fn region_from_id(pathing: *mut bw::Pathing, region: u16) -> Option<*mut bw::Region> {
++    if bw::get_bw().large_map_active() {
++        if region >= 5000 {
++            return None;
++        }
++        let offset = std::mem::offset_of!(bw::Pathing, regions) + EXTRA_BYTES;
++        return Some(unsafe {
++            pathing.byte_add(offset).cast::<bw::Region>().add(region as usize)
++        });
++    }
++    Some(unsafe { &raw mut (*pathing).regions[region as usize] })
+ }
+ 
+ pub fn is_at_unwalkable_region(pathing: *mut bw::Pathing, pos: &bw::Point) -> bool {
+@@ -17,7 +30,9 @@ pub fn is_at_unwalkable_region(pathing: *mut bw::Pathing, pos: &bw::Point) -> bo
+             Some(s) => s,
+             None => return false,
+         };
+-        let region = region_from_id(pathing, region_id);
++        let Some(region) = region_from_id(pathing, region_id) else {
++            return false;
++        };
+         (*region).walkability == 0x1ffd
+     }
+ }
+@@ -29,7 +44,15 @@ fn region_from_point(pathing: *mut bw::Pathing, pos: &bw::Point) -> Option<u16>
+         Some(region_id)
+     } else {
+         let index = (region_id - FIRST_SPLIT_REGION) as usize;
+-        let split = unsafe { (*pathing).split_regions[index] };
++        let split = if bw::get_bw().large_map_active() {
++            if index >= 25000 {
++                return None;
++            }
++            let offset = std::mem::offset_of!(bw::Pathing, split_regions) + EXTRA_BYTES;
++            unsafe { pathing.byte_add(offset).cast::<bw::SplitRegion>().add(index).read() }
++        } else {
++            unsafe { (*pathing).split_regions[index] }
++        };
+         let region_true = split.region_true;
+         let region_false = split.region_false;
+         let subtile_idx = (pos.x & 31) / 8 + ((pos.y & 31) / 8) * 4;
+@@ -43,6 +66,14 @@ fn region_from_point(pathing: *mut bw::Pathing, pos: &bw::Point) -> Option<u16>
+ 
+ fn tile_region_or_split(pathing: *mut bw::Pathing, x_tile: u32, y_tile: u32) -> Option<u16> {
+     unsafe {
++        if bw::get_bw().large_map_active() {
++            if x_tile >= 512 || y_tile >= 512 {
++                return None;
++            }
++            let pos = (y_tile * 512 + x_tile) as usize;
++            let offset = std::mem::offset_of!(bw::Pathing, map_tile_regions);
++            return Some(pathing.byte_add(offset).cast::<u16>().add(pos).read());
++        }
+         let tile_pos = (x_tile.checked_add(y_tile.checked_mul(256)?)?) as usize;
+         (*pathing).map_tile_regions.get(tile_pos).copied()
+     }

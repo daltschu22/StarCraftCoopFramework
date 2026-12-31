@@ -103,10 +103,13 @@ To check the packaged game bridge and private room without running a game, use t
 ```powershell
 $env:COOP_TEST_INSTALL = $StarCraftFolder
 $env:COOP_PACKAGE = 'release'
-node --test windows/game.test.mjs windows/network.test.mjs
+node --test windows/game.test.mjs windows/large-maps.test.mjs windows/network.test.mjs
 ```
 
 For a one-human map, [run one isolated game](../custom/MODS.md#test-a-solo-scenario) with `playtest --solo` and a time limit. For two-player missions, the [Map Kit playtest guide](../custom/MODS.md#test-a-two-player-encounter) covers the packaged commands for trigger inspection, placing units in a copy, running a live pair and comparing existing game logs. Only `playtest` starts StarCraft.
+
+For experimental x64 maps above 256 tiles on either axis, see the [native large-map tests](../investigation/large-maps/CLIENT.md). They use the built-in client with classic or HD graphics.
+The [native melee examples](../investigation/large-maps/CLIENT.md#native-melee) cover solo play against up to seven computers and two-player Top vs Bottom with shared vision. The game supplies starting bases and calculates the results.
 
 ### Test a native extension
 
@@ -200,7 +203,7 @@ Pushing a version tag directly also builds a draft. Use one method per version. 
 
 #### Build and verify the downloads
 
-Only the release job can write to Releases. The Windows jobs have read-only repository access. Each release contains `StarCraftCoopLauncher.exe`, `StarCraftCoopLauncher.zip`, `StarCraftCoopMapKit.zip` and `Checksums.txt`. Test the release rules offline with `python -m unittest discover -s .github/scripts`.
+Only the release job can write to Releases. The Windows jobs have read-only repository access. Each release contains `StarCraftCoopLauncher-<version>.exe`, `StarCraftCoopLauncher-<version>.zip`, `StarCraftCoopMapKit-<version>.zip` and `Checksums-<version>.txt`. Test the release rules offline with `python -m unittest discover -s .github/scripts`.
 
 Six Windows jobs build the regular client, the Lua client, the script tools, the desktop backend, the relay and the mission planner in parallel. Only the packaging job downloads Node and the map libraries. Native jobs that generate notices fetch just the pinned notice tool. If one component fails, the others can finish for a retry. Each job restores its own release files when the toolchain, build scripts and component inputs match. Otherwise it restores Cargo dependencies and rebuilds that component.
 
@@ -250,7 +253,7 @@ To repeat just one custom branch, use `node windows/desktop-audit.mjs release cu
 
 ## Build
 
-Run `.\windows\player-build.ps1 -Step source` to prepare `..\ShieldBattery-coop-dev` and the release worktree without compiling. For an existing checkout, use revision `a8fc361d18ae3c10fad631b82c830fbba11fc7b6` with [coop-locators.patch](patches/coop-locators.patch) and [coop-session.patch](patches/coop-session.patch) applied in that order. The script verifies the revision and checks that Git can reverse both patches.
+Run `.\windows\player-build.ps1 -Step source` to prepare `..\ShieldBattery-coop-dev` and the release worktree without compiling. For an existing checkout, use revision `a8fc361d18ae3c10fad631b82c830fbba11fc7b6` with [coop-locators.patch](patches/coop-locators.patch), [coop-session.patch](patches/coop-session.patch) and [coop-large-maps.patch](patches/coop-large-maps.patch) applied in that order. The script verifies the revision and checks that Git can reverse all three patches.
 
 Use x64 Node 24, Git, Rust stable MSVC with rustfmt and both Windows MSVC targets, plus Visual C++ and a Windows SDK. On a fresh machine follow the [pinned setup guide](https://github.com/ShieldBattery/ShieldBattery/blob/a8fc361d18ae3c10fad631b82c830fbba11fc7b6/docs/GETTING_STARTED.md). The scripts also recognize a project-local toolchain under the ignored `local/` directory.
 

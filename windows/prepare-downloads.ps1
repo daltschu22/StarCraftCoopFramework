@@ -9,8 +9,12 @@ $dir = (Resolve-Path -LiteralPath $Directory).Path
 $root = Split-Path -Parent $PSScriptRoot
 $local = (New-Item -ItemType Directory -Path "$root\local" -Force).FullName
 $stage = (New-Item -ItemType Directory -Path (Join-Path $local ('build-release-' + [guid]::NewGuid().ToString('N')))).FullName
-$public = Test-Path -LiteralPath (Join-Path $dir 'Checksums.txt')
-$zip = Get-ChildItem -LiteralPath $dir -Filter '*.zip' -File | Where-Object Name -CNE 'StarCraftCoopMapKit.zip'
+$publicChecksums = @(Get-ChildItem -LiteralPath $dir -Filter 'Checksums*.txt' -File |
+    Where-Object Name -CMatch '^Checksums(?:-v[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)?)?\.txt$')
+$public = $publicChecksums.Count -eq 1
+$suffix = if ($public) { $publicChecksums[0].Name.Substring('Checksums'.Length, $publicChecksums[0].Name.Length - 'Checksums.txt'.Length) } else { '' }
+$publicKitName = "StarCraftCoopMapKit$suffix.zip"
+$zip = Get-ChildItem -LiteralPath $dir -Filter '*.zip' -File | Where-Object Name -CNE $publicKitName
 $exe = Get-ChildItem -LiteralPath $dir -Filter '*.exe' -File
 $checksums = Get-ChildItem -LiteralPath $dir -Filter '*.txt' -File
 function Get-CoopHash([string]$File) {
@@ -68,7 +72,7 @@ $pkg = [ordered]@{
 if ($public) { $KitDirectory = $dir }
 if ($KitDirectory) {
     $kitDir = (Resolve-Path -LiteralPath $KitDirectory).Path
-    $archive = Join-Path $kitDir $(if ($public) { 'StarCraftCoopMapKit.zip' } else { 'Coop-Map-Kit.zip' })
+    $archive = Join-Path $kitDir $(if ($public) { $publicKitName } else { 'Coop-Map-Kit.zip' })
     $hash = Get-CoopHash $archive
     if (!$public) {
         $listed = Get-Content -LiteralPath "$kitDir\Coop-Map-Kit-SHA256.txt" -Raw -Encoding ASCII

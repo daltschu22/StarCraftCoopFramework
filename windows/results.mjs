@@ -79,7 +79,7 @@ export function observed(id, observations, custom) {
 
 function equal(a, b) { return JSON.stringify(a) === JSON.stringify(b) }
 
-export function outcome(id, observations, result, custom) {
+export function outcome(id, observations, result, custom, teamRole) {
   const { states, triggers, dialogs } = observed(id, observations, custom)
   // Timer samples can continue between the verdict and the local dialog.
   // Fix the comparison window at the first fully resolved game state.
@@ -93,7 +93,16 @@ export function outcome(id, observations, result, custom) {
   const win = dialogs[0] === 'victory'
   if (!win && dialogs[0] !== 'defeat') return hold('unexpected dialog')
   const expected = win ? [3, 3] : [2, 2]
-  if (!equal(result, expected) || states.some(s => s.frame >= end.frame && !equal(s.state.result, expected))) {
+  // Top vs Bottom reports the first eliminated player as provisional (1)
+  // while their ally is playing (0). Accept only a subsequent joint loss.
+  // Require the corresponding in-game defeat, no drops and both final
+  // defeats. The other role must independently confirm the same history.
+  const watchedLoss = !win && (teamRole === 0 || teamRole === 1) &&
+    custom?.catalog.get(id)?.regular?.melee === true &&
+    equal(result, teamRole === 0 ? [1, 0] : [0, 1]) &&
+    states.some(s => s.frame < end.frame && equal(s.state.result, teamRole === 0 ? [2, 0] : [0, 2]))
+  if ((!equal(result, expected) && !watchedLoss) ||
+      states.some(s => s.frame >= end.frame && !equal(s.state.result, expected))) {
     return hold('different outcomes or incomplete results')
   }
   const base = { frame: end.frame, trace: win ? 'win' : 'loss' }
