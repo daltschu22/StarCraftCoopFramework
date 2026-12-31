@@ -37,8 +37,16 @@ if ($Step -in 'all','helpers') {
 if ($Step -in 'all','release-x64') {
     $dist = New-Item -ItemType Directory -Path "$sb\game\dist" -Force
     Copy-Item -LiteralPath "$sb\LICENSE" -Destination "$dist\ShieldBattery-LICENSE.txt"
-    & "$sb\game\build.bat" x86_64 release
-    if ($LASTEXITCODE) { throw 'ShieldBattery x64 release build failed.' }
+    # build.bat always copies from game\target. An inherited Cargo target
+    # directory could otherwise leave both sides of the hash check stale.
+    $priorTarget = $env:CARGO_TARGET_DIR
+    try {
+        $env:CARGO_TARGET_DIR = "$sb\game\target"
+        & "$sb\game\build.bat" x86_64 release
+        if ($LASTEXITCODE) { throw 'ShieldBattery x64 release build failed.' }
+    } finally {
+        $env:CARGO_TARGET_DIR = $priorTarget
+    }
     if ((Get-FileHash -LiteralPath "$sb\game\target\x86_64-pc-windows-msvc\release\shieldbattery.dll").Hash -ne
         (Get-FileHash -LiteralPath "$dist\shieldbattery_64.dll").Hash) { throw 'Stale x64 game library' }
     if ((Get-Item -LiteralPath "$dist\THIRD_PARTY_NOTICES.txt").Length -lt 1024) { throw 'Incomplete notices' }

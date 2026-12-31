@@ -121,9 +121,10 @@ jobs:
           key: >-
             windows-2025-v3-${{ matrix.component }}-${{ env.RUSTUP_TOOLCHAIN }}-${{
               hashFiles('windows/player-build.ps1', 'windows/build-release.ps1', 'windows/env.ps1', 'windows/get-runtime.ps1', 'windows/download.ps1', '.cargo/**') }}-${{
-              matrix.component == 'game' && hashFiles('windows/patches/coop-locators.patch', 'windows/patches/coop-session.patch') ||
+              matrix.component == 'game' && hashFiles('windows/patches/coop-locators.patch', 'windows/patches/coop-session.patch', 'windows/patches/coop-large-maps.patch') ||
               matrix.component == 'lua-client' && hashFiles('windows/build-client.ps1', 'windows/build-script-code.ps1',
-                'windows/patches/coop-locators.patch', 'windows/patches/coop-session.patch', 'custom/extensions/extension.rs', 'custom/extensions/hooks.patch',
+                'windows/patches/coop-locators.patch', 'windows/patches/coop-session.patch', 'windows/patches/coop-large-maps.patch',
+                'custom/extensions/extension.rs', 'custom/extensions/hooks.patch',
                 'custom/scripting/client.patch', 'custom/scripting/client/**/*.rs', 'custom/scripting/Cargo.toml', 'custom/scripting/src/**',
                 '!custom/scripting/src/main.rs', '!custom/scripting/src/config.rs', '!custom/scripting/src/preview.rs', '!custom/scripting/src/simulation.rs') ||
               matrix.component == 'lua-tools' && hashFiles('windows/build-script-code.ps1',

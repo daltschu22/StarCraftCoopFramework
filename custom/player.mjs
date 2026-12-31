@@ -84,7 +84,22 @@ function stageClient(runtime, pack, approval, folder) {
   return path
 }
 
-export function customOptions(runtime, { install, preferences, multiplayer, store, work, emit, approval }, pack) {
+// Only a local solo attempt can change its lobby. Never change the map,
+// shared catalog, on-disk settings or the agreed roster of a room.
+export function soloLobby(config, { race, count, opponents }) {
+  if (config.gameType !== 'melee' || config.users.length !== 1 || config.slots[0]?.type !== 'human' ||
+      !config.slots.slice(1).every(s => s.type === 'computer') ||
+      !Number.isInteger(count) || count < 1 || count > 7 || count >= config.slots.length ||
+      !['z', 't', 'p'].includes(race) || !['*', 'z', 't', 'p'].includes(opponents)) {
+    throw Error('Choose a valid race and opponent count for this solo melee map.')
+  }
+  const slots = config.slots.slice(0, count + 1).map((s, i) =>
+    ({ ...s, race: i === 0 ? race : opponents === '*' ? s.race : opponents }))
+  const mapData = { ...config.map.mapData, slots: slots.length }
+  return { ...config, slots, host: slots[0], map: { ...config.map, mapData } }
+}
+
+export function customOptions(runtime, { install, preferences, multiplayer, store, work, emit, approval, melee }, pack) {
   const { protocol, client, relay, desktop } = runtime
   const catalog = pack.maps
   const solo = pack.mod?.mode === 'solo'
@@ -106,7 +121,10 @@ export function customOptions(runtime, { install, preferences, multiplayer, stor
       const map = catalog.get(id)
       const variant = map[loaded.difficulty]
       if (variant.playHash !== loaded.digest || (pack.assets && !assets)) throw Error('Mission changed before launch.')
-      const config = setup(desktop, id, loaded, game, seed, map, solo)
+      const staged = setup(desktop, id, loaded, game, seed, map, solo)
+      const config = melee === undefined ? staged : soloLobby(staged, melee)
+      const mode = variant.melee ? (solo ? 'melee' : 'topVBottom') : 'ums'
+      if (config.gameType !== mode) throw Error('Game mode differs from the staged map.')
       config.scenarioDifficulty = loaded.difficulty
       if (pack.mod?.campaignValues === 1) {
         if (typeof values !== 'string' || solo) throw Error('This pack needs a campaign values launcher.')
@@ -117,6 +135,7 @@ export function customOptions(runtime, { install, preferences, multiplayer, stor
       if (directory && scanAssets(assets.directory).sha256 !== assets.sha256) throw Error('Staged client assets changed.')
       const dllPath = stageClient(runtime, pack, approval, mission)
       return play({ ...args, opening: values, client, protocol, dllPath, install, setup: config, custom, desktop, assets, solo,
+        separateClient: !!pack.mod?.client,
         preferences: { ...preferences, hd: pack.mod?.hd } })
     },
   }

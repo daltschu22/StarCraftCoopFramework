@@ -139,6 +139,9 @@ export function loadPack(path, reader, helper, titleOverride) {
       // two humans and a declared mod must match its advertised mode.
       const solo = standalone ? scenario.summary.players.filter(p => p.controller === 6).length === 1 : mod?.mode === 'solo'
       const info = inspect(playable, reader, helper, {}, scenario, solo)
+      if (info.melee && (missions.length !== 1 || mod?.client || mod?.rules || mod?.hd || mod?.campaignValues)) {
+        throw Error('Native melee requires one map with the built-in classic client and standard game rules.')
+      }
       const variant = { ...info, hash, playHash, path: file, name, rules, helper,
         width: scenario.summary.width * 32, height: scenario.summary.height * 32 }
       all.set(name, variant)

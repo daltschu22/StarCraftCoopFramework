@@ -183,6 +183,8 @@ pub struct Trace {
     pub rows: Vec<(String, String)>,
     pub samples: Vec<(u32, String, String)>,
     pub result: Option<[u8; 2]>,
+    #[serde(rename = "teamRole")]
+    pub team_role: Option<usize>,
 }
 impl Trace {
     /// Validate a bounded prefix before the outcome is known. Keep route
@@ -262,8 +264,26 @@ impl Trace {
         let win = dialogs == ["victory"];
         ensure!(win || dialogs == ["defeat"], "Missing or unexpected dialog");
         let expected = if win { [3, 3] } else { [2, 2] };
+        // In Top vs Bottom the first eliminated client receives a provisional
+        // result. It must stay connected through both final defeats. A
+        // provisional report can never confirm a victory or advance a save.
+        let watched_loss = !win
+            && mission.id == "C01"
+            && self.team_role.is_some_and(|role| {
+                let (pending, eliminated) = match role {
+                    0 => ([1, 0], [2, 0]),
+                    1 => ([0, 1], [0, 2]),
+                    _ => return false,
+                };
+                self.result == Some(pending)
+                    && states.iter().any(|s| {
+                        s.frame < end.frame
+                            && s.state.result == eliminated
+                            && s.state.force == [1, 1]
+                    })
+            });
         ensure!(
-            self.result == Some(expected)
+            (self.result == Some(expected) || watched_loss)
                 && states
                     .iter()
                     .all(|s| s.frame < end.frame || s.state.result == expected),

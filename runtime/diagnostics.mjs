@@ -4,6 +4,8 @@ import { appendFileSync, closeSync, fstatSync, openSync, readSync, renameSync, s
 import { join } from 'node:path'
 
 const causes = {
+  MAP_REGIONS: 'This map reached the 5,000 pathing region limit while loading. Simplify scattered obstacles or narrow terrain boundaries and try again.',
+  LARGE_MAP_INIT: 'StarCraft could not initialize this large map. Check its terrain and starting positions.',
   SCRIPT_HIT_LIMIT: 'More than 512 weapon impacts occurred in one frame. The mod script stopped when it tried to read the hit list. Check the game log for the frame and source line.',
   SCRIPT_ERROR: 'The mod script stopped. Use the Script Kit to check the game log for the source line and frame.',
   MOD_ASSETS: 'StarCraft could not verify the mod assets. Reopen the pack with a compatible launcher.',

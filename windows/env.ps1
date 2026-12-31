@@ -2,7 +2,8 @@
 $coopRoot = Split-Path -Parent $PSScriptRoot
 $coopTools = Join-Path $coopRoot 'local'
 # Apply these in order for every client. Only -ViewAudit adds camera logging.
-$coopPatches = @("$PSScriptRoot\patches\coop-locators.patch", "$PSScriptRoot\patches\coop-session.patch")
+$coopPatches = @("$PSScriptRoot\patches\coop-locators.patch", "$PSScriptRoot\patches\coop-session.patch",
+    "$PSScriptRoot\patches\coop-large-maps.patch")
 $vc = Join-Path $coopTools 'vs\VC\Tools\MSVC\14.44.35207'
 $sdk = Join-Path $coopTools 'vs\sdk'
 $kits = '10.0.26100.0'

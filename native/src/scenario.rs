@@ -138,7 +138,8 @@ pub fn inspect_for<const N: usize>(
                 };
                 out.extend(section.chunks_exact(2400))
             }
-            b"FORC" | b"STRx" | b"STR " | b"UNIT" | b"OWNR" | b"SIDE" | b"IOWN" | b"DIM " => {
+            b"FORC" | b"STRx" | b"STR " | b"UNIT" | b"OWNR" | b"SIDE" | b"IOWN" | b"DIM "
+            | b"SCMF" => {
                 ensure!(
                     parts.insert(key, section).is_none(),
                     "Duplicate setup section"
@@ -148,6 +149,11 @@ pub fn inspect_for<const N: usize>(
         }
     }
     let table = |key: &[u8]| parts.get(key).copied().unwrap_or_default();
+    let melee = crate::maps::native_melee(&chk, N)?;
+    ensure!(
+        melee == parts.contains_key(b"SCMF".as_slice()),
+        "Invalid SCMF mode"
+    );
     let (strings, size) = if parts.contains_key(b"STRx".as_slice()) {
         (table(b"STRx"), 4)
     } else {
@@ -263,10 +269,10 @@ pub fn inspect_for<const N: usize>(
     }
     let mut warnings = Vec::new();
     for (role, slot) in ['1', '2'].into_iter().zip(slots) {
-        if !wins.contains(&role) {
+        if !melee && !wins.contains(&role) {
             warnings.push(format!("P{slot} has no active Victory action."))
         }
-        if !losses.contains(&role) {
+        if !melee && !losses.contains(&role) {
             warnings.push(format!("P{slot} has no active Defeat action."))
         }
     }

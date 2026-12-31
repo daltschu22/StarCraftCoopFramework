@@ -197,6 +197,32 @@ internal sealed partial class CampaignWindow {
         var map = Items(context, "missions").Single();
         var slot = ((object[])map["slots"])[0];
         var race = Convert.ToString(((object[])map["races"])[0]);
+        if (Yes(context, "melee")) {
+            int max = Num(context, "opponents");
+            Caption(parent, "SOLO MELEE", 26, 23, 465, 31, 15, Accent, true, true);
+            var mapTitle = Caption(parent, Str(map, "title"), 25, 60, 469, 70, 27, Title, true);
+            tips.SetToolTip(mapTitle, mapTitle.Text);
+            Caption(parent, "Your race", 26, 137, 212, 30, 16, Title, true);
+            Caption(parent, "Computer opponents", 263, 137, 230, 30, 16, Title, true);
+            var player = Options(parent, "Your race", 26, 174, 217);
+            var count = Options(parent, "Computer opponents", 263, 174, 230);
+            var names = new string[] { "Terran", "Zerg", "Protoss" };
+            player.Items.AddRange(names);
+            player.SelectedIndex = "TZP".IndexOf(race, StringComparison.Ordinal);
+            for (int i = 1; i <= max; ++i) count.Items.Add(i.ToString());
+            count.SelectedIndex = max - 1;
+            Caption(parent, "Opponent races", 26, 225, 465, 30, 16, Title, true);
+            var bots = Options(parent, "Opponent races", 26, 261, 467);
+            bots.Items.Add("Map defaults");
+            bots.Items.AddRange(names);
+            bots.SelectedIndex = 0;
+            Caption(parent, "Destroy all enemy buildings. Starting positions change each match.",
+                26, 315, 465, 68, 16, Dim);
+            AcceptButton = ActionButton(parent, "Play solo", 24, 407, 475, 48, true, () =>
+                Request("solo", "", new { race = "tzp"[player.SelectedIndex].ToString(),
+                    count = count.SelectedIndex + 1, opponents = "*tzp"[bots.SelectedIndex].ToString() }));
+            return;
+        }
         Caption(parent, "SOLO SCENARIO", 26, 23, 465, 31, 15, Accent, true, true);
         var title = Caption(parent, Str(map, "title"), 25, 61, 469, 83, 27, Title, true);
         tips.SetToolTip(title, title.Text);
@@ -637,7 +663,7 @@ internal sealed partial class CampaignWindow {
         update();
     }
 
-    void Request(string op, string invite) {
+    void Request(string op, string invite, object melee = null) {
         if (String.IsNullOrWhiteSpace(install)) {
             Settings();
             return;
@@ -651,7 +677,7 @@ internal sealed partial class CampaignWindow {
         body.Enabled = false;
         Send(new { action = op, archive, install, ip = selectedNetwork, invite, campaign = selectedCampaign,
             mission = selectedMission, difficulty = startDifficulty, muted = mute, views = storyViews,
-            sharePack = op == "host" && Custom && offerPack,
+            sharePack = op == "host" && Custom && offerPack, melee,
             width = area.Width, height = area.Height });
         if (op != "check") offerPack = false;
     }

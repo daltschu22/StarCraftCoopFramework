@@ -132,6 +132,78 @@ impl From<&Mission> for Roster {
     }
 }
 
+// Game type is an explicit declaration in the staged, hashed CHK. In
+// particular, a missing TRIG section does not turn an unfinished UMS map
+// into a melee game. Melee initializes players in contiguous lobby order.
+pub fn native_melee(chk: &broodmap::chk::Chk, humans: usize) -> Result<bool> {
+    use broodmap::chk::chunk_type::ChunkType;
+    let Some(markers) = chk.chunks().get(b"SCMF") else {
+        return Ok(false);
+    };
+    ensure!(
+        markers.len() == 1
+            && matches!(humans, 1 | 2)
+            && chk.chunk_data(ChunkType::Custom(*b"SCMF")).as_deref()
+                == Some(if humans == 1 {
+                    b"solo-melee-v1"
+                } else {
+                    b"coop-melee-v1"
+                }),
+        "Unknown, mismatched or duplicate SCMF game mode"
+    );
+    ensure!(
+        !chk.uses_eud()
+            && [ChunkType::TRIG, ChunkType::MBRF]
+                .into_iter()
+                .all(|kind| chk.chunk_data(kind).is_none_or(|b| b.is_empty())),
+        "Native melee requires a map without triggers or briefing"
+    );
+    let owners = chk
+        .player_types()
+        .map_err(|_| anyhow::anyhow!("Invalid players"))?;
+    let races = chk
+        .player_races()
+        .map_err(|_| anyhow::anyhow!("Invalid races"))?;
+    let count = owners[..8]
+        .iter()
+        .take_while(|&&p| u8::from(p) != 0)
+        .count();
+    ensure!(
+        count > humans
+            && (0..8).all(|i| {
+                let expected = if i < humans {
+                    6
+                } else if i < count {
+                    5
+                } else {
+                    0
+                };
+                u8::from(owners[i]) == expected && (i >= count || u8::from(races[i]) <= 2)
+            }),
+        "Melee requires humans first followed by Computers with fixed races"
+    );
+    let mut starts = [false; 8];
+    let units = chk
+        .placed_units()
+        .map_err(|_| anyhow::anyhow!("Missing melee units"))?;
+    for unit in units.iter().filter(|u| u.unit_id == 214) {
+        let i = usize::from(unit.owner.context("Missing start owner")?);
+        ensure!(
+            i < count
+                && !starts[i]
+                && usize::from(unit.x) < chk.width() * 32
+                && usize::from(unit.y) < chk.height() * 32,
+            "Invalid melee start location"
+        );
+        starts[i] = true;
+    }
+    ensure!(
+        starts[..count].iter().all(|s| *s),
+        "Missing melee start location"
+    );
+    Ok(true)
+}
+
 pub fn setup(file: &Path, expected: &str, m: &Roster, game: Uuid, seed: u32) -> Result<Value> {
     let count = m.slots.len();
     ensure!(
@@ -141,6 +213,15 @@ pub fn setup(file: &Path, expected: &str, m: &Roster, game: Uuid, seed: u32) -> 
     let bytes = bounded(file, MAX_MAP)?;
     ensure!(sha(&bytes) == expected, "Mission changed before launch");
     let (chk, _) = broodmap::extract_chk_from_map(&bytes, None, None)?;
+    let melee = native_melee(&chk, count)?;
+    let team_melee = melee && count == 2;
+    let game_type = if team_melee {
+        "topVBottom"
+    } else if melee {
+        "melee"
+    } else {
+        "ums"
+    };
     let ctrl = chk
         .player_types()
         .map_err(|e| anyhow::anyhow!("Invalid players: {e}"))?;
@@ -167,7 +248,19 @@ pub fn setup(file: &Path, expected: &str, m: &Roster, game: Uuid, seed: u32) -> 
         };
         let team = teams.assigned_forces[i] as usize;
         ensure!(team < 4, "Unknown force");
-        let mut slot = json!({"id":format!("s{i}"),"playerId":i,"typeId":c,"teamId":team+1,"race":r,"type":if c==6{"human"}else{"umsComputer"}});
+        let kind = match (c, melee) {
+            (6, _) => "human",
+            (_, true) => "computer",
+            _ => "umsComputer",
+        };
+        let team_id = match (melee, team_melee) {
+            (false, _) => team + 1,
+            (true, false) => 0,
+            (true, true) if c == 6 => 1,
+            (true, true) => 2,
+        };
+        let mut slot = json!({"id":format!("s{i}"),"playerId":i,"typeId":c,
+            "teamId":team_id,"race":r,"type":kind});
         if c == 6 {
             let player = users.len();
             ensure!(
@@ -209,10 +302,13 @@ pub fn setup(file: &Path, expected: &str, m: &Roster, game: Uuid, seed: u32) -> 
         .map(|p| json!({"players":p}))
         .collect::<Vec<_>>();
     let data = json!({"height":chk.height(),"width":chk.width(),"tileset":chk.tileset() as u8,"slots":slots.len(),"umsSlots":count,"umsForces":forces,"isEud":chk.uses_eud()});
-    Ok(
-        json!({"map":{"id":m.id,"hash":hash,"name":m.title,"description":"","mapData":data,"imageVersion":0},
-            "name":format!("{} {}", if count == 1 { "Solo" } else { "Coop" }, m.id),"mapPath":file,"gameType":"ums","slots":slots,"users":users,"seed":seed,"host":host,"turnRate":24,"gameId":game}),
-    )
+    let mut setup = json!({"map":{"id":m.id,"hash":hash,"name":m.title,"description":"","mapData":data,"imageVersion":0},
+        "name":format!("{} {}", if count == 1 { "Solo" } else { "Coop" }, m.id),"mapPath":file,"gameType":game_type,"slots":slots,"users":users,"seed":seed,"host":host,"turnRate":24,"gameId":game});
+    if team_melee {
+        setup["gameSubType"] = json!(2);
+        setup["disableAllianceChanges"] = json!(true);
+    }
+    Ok(setup)
 }
 // The regular_sha256 column of difficulty.tsv identifies the CHK inside
 // the MPQ. For ready votes we compare the entire playable archive.
@@ -363,4 +459,74 @@ pub fn stage(
         brief,
         brief_hash,
     })
+}
+
+#[cfg(test)]
+mod melee_tests {
+    use super::native_melee;
+    use broodmap::chk::Chk;
+
+    fn map(mode: Option<&[u8]>, opponent: u8, x: u16, trigger: bool) -> Chk {
+        with_roster(mode, &[6, opponent], x, trigger)
+    }
+
+    fn with_roster(mode: Option<&[u8]>, roster: &[u8], x: u16, trigger: bool) -> Chk {
+        let mut data = Vec::new();
+        let mut add = |name: &[u8; 4], bytes: &[u8]| {
+            data.extend_from_slice(name);
+            data.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
+            data.extend_from_slice(bytes);
+        };
+        add(b"VER ", &[205, 0]);
+        add(b"STR ", &[0, 0]);
+        add(b"DIM ", &[0, 2, 0, 2]);
+        add(b"ERA ", &[0, 0]);
+        let mut owners = [0; 12];
+        owners[..roster.len()].copy_from_slice(roster);
+        add(b"OWNR", &owners);
+        add(b"SIDE", &[1; 12]);
+        let mut units = vec![0; 36 * roster.len()];
+        for (i, start) in units.chunks_exact_mut(36).enumerate() {
+            start[4..6].copy_from_slice(&x.to_le_bytes());
+            start[6..8].copy_from_slice(&(1000 + i as u16 * 2048).to_le_bytes());
+            start[8] = 214;
+            start[16] = i as u8;
+        }
+        add(b"UNIT", &units);
+        if let Some(m) = mode {
+            add(b"SCMF", m);
+        }
+        if trigger {
+            add(b"TRIG", &[0; 2400]);
+        }
+        Chk::from_bytes(data, None).unwrap()
+    }
+
+    #[test]
+    fn team_melee_requires_two_humans_followed_by_computers() {
+        let map = |roster: &[u8]| with_roster(Some(b"coop-melee-v1"), roster, 16320, false);
+        for count in 3..=8 {
+            let chk = map(&[6, 6, 5, 5, 5, 5, 5, 5][..count]);
+            assert!(native_melee(&chk, 2).unwrap());
+            assert!(native_melee(&chk, 1).is_err());
+        }
+        for invalid in [&[6, 6][..], &[6, 5, 5], &[6, 6, 6, 5], &[6, 6, 0, 5]] {
+            assert!(native_melee(&map(invalid), 2).is_err());
+        }
+    }
+
+    #[test]
+    fn melee_requires_marker_valid_starts_and_solo_computer_roster() {
+        let marker: Option<&[u8]> = Some(b"solo-melee-v1");
+        let chk = map(marker, 5, 16320, false);
+        assert!(native_melee(&chk, 1).unwrap());
+        assert!(native_melee(&chk, 2).is_err());
+        assert!(!native_melee(&map(None, 5, 16320, false), 1).unwrap());
+        assert!(native_melee(&map(Some(b"unknown"), 5, 16320, false), 1).is_err());
+        assert!(native_melee(&map(marker, 5, 16384, false), 1).is_err());
+        assert!(native_melee(&map(marker, 5, 16320, true), 1).is_err());
+        for p in [0, 1, 6, 7] {
+            assert!(native_melee(&map(marker, p, 16320, false), 1).is_err());
+        }
+    }
 }

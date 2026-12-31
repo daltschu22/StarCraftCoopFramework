@@ -103,10 +103,13 @@ To check the packaged game bridge and private room without running a game, use t
 ```powershell
 $env:COOP_TEST_INSTALL = $StarCraftFolder
 $env:COOP_PACKAGE = 'release'
-node --test windows/game.test.mjs windows/network.test.mjs
+node --test windows/game.test.mjs windows/large-maps.test.mjs windows/network.test.mjs
 ```
 
 For a one-human map, [run one isolated game](../custom/MODS.md#test-a-solo-scenario) with `playtest --solo` and a time limit. For two-player missions, the [Map Kit playtest guide](../custom/MODS.md#test-a-two-player-encounter) covers the packaged commands for trigger inspection, placing units in a copy, running a live pair and comparing existing game logs. Only `playtest` starts StarCraft.
+
+For experimental x64 maps above 256 tiles on either axis, see the [native large-map tests](../investigation/large-maps/CLIENT.md). They use the built-in client with classic graphics.
+The [solo melee example](../investigation/large-maps/CLIENT.md#solo-melee) uses a 512 × 512 map with three computer opponents and engine-managed starting bases and results.
 
 ### Test a native extension
 
@@ -250,7 +253,7 @@ To repeat just one custom branch, use `node windows/desktop-audit.mjs release cu
 
 ## Build
 
-Run `.\windows\player-build.ps1 -Step source` to prepare `..\ShieldBattery-coop-dev` and the release worktree without compiling. For an existing checkout, use revision `a8fc361d18ae3c10fad631b82c830fbba11fc7b6` with [coop-locators.patch](patches/coop-locators.patch) and [coop-session.patch](patches/coop-session.patch) applied in that order. The script verifies the revision and checks that Git can reverse both patches.
+Run `.\windows\player-build.ps1 -Step source` to prepare `..\ShieldBattery-coop-dev` and the release worktree without compiling. For an existing checkout, use revision `a8fc361d18ae3c10fad631b82c830fbba11fc7b6` with [coop-locators.patch](patches/coop-locators.patch), [coop-session.patch](patches/coop-session.patch) and [coop-large-maps.patch](patches/coop-large-maps.patch) applied in that order. The script verifies the revision and checks that Git can reverse all three patches.
 
 Use x64 Node 24, Git, Rust stable MSVC with rustfmt and both Windows MSVC targets, plus Visual C++ and a Windows SDK. On a fresh machine follow the [pinned setup guide](https://github.com/ShieldBattery/ShieldBattery/blob/a8fc361d18ae3c10fad631b82c830fbba11fc7b6/docs/GETTING_STARTED.md). The scripts also recognize a project-local toolchain under the ignored `local/` directory.
 

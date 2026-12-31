@@ -6,11 +6,11 @@ The first [13-case run on build 13515, x64](../evidence/core-13515-x86_64.tsv) p
 
 The [80 progression checks](../evidence/progression-13515-x86_64.tsv) now cover shared victories on all 78 maps, including both BT04 and BZ09 outcomes. The [21 BZ03 ownership outcomes](../evidence/splits-13515-x86_64.tsv) bring the branch total to 25 of 25. Each [Korhal variant](../evidence/korhal-13515-x86_64.tsv) continued to BZ05. Those 21 follow-up missions are already in the 80 progression checks. These runs used two local x64 clients and controlled mission setups. They exercise intermediate objectives and endings without measuring human difficulty or connectivity between PCs.
 
-The separate [map-size investigation](../investigation/large-maps/README.md) covers 15 solo runs, the 256-tile limit and a two-section course tested in Remastered.
+The [original map-size investigation](../investigation/large-maps/README.md) covers 15 solo runs with the earlier client. The [built-in large-map experiment](../investigation/large-maps/CLIENT.md) covers native 512 × 512 movement, minimap camera tracking, building near the far corner, a synchronized detour through 7,223 water obstacles and a controlled pathing failure. It also covers native solo melee with up to seven computer opponents and local Top vs Bottom co-op.
 
 ## Run a case
 
-Follow [the Windows build guide](../windows/README.md) for both patches, the game DLLs, the Rust route planner and the loopback relay. Run from PowerShell with StarCraft closed.
+Follow [the Windows build guide](../windows/README.md) for the game patches, the game DLLs, the Rust route planner and the loopback relay. Run from PowerShell with StarCraft closed.
 
 ```powershell
 .\windows\get-stormlib.ps1
