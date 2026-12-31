@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="224" viewBox="0 0 1120 224" role="img" aria-labelledby="title">
+  <title id="title">StarCraft Mod Framework</title>
+  <defs>
+    <linearGradient id="space" y2=".3">
+      <stop stop-color="#0a111c"/><stop offset=".68" stop-color="#112a3b"/><stop offset="1" stop-color="#0c1726"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#39cbbb" stop-opacity=".38"/><stop offset="1" stop-color="#39cbbb" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="world" cx=".89" cy=".83" r="1.06">
+      <stop stop-color="#06121e"/><stop offset=".65" stop-color="#103146"/>
+      <stop offset=".92" stop-color="#247a84"/><stop offset="1" stop-color="#a2ffed"/>
+    </radialGradient>
+    <pattern id="stars" width="238" height="136" patternUnits="userSpaceOnUse">
+      <path stroke="#c0e8ff" stroke-linecap="round" opacity=".65" d="M10 99h.4M46 19h.4M69 116h.4M173 32h.2M224 103h.2M202 8h.4M116 50h.4M139 111h.3"/>
+      <circle cx="89" cy="65" r="1.1" fill="#92dacf"/><circle cx="182" cy="81" r=".9" fill="#cad6ff"/>
+    </pattern>
+    <clipPath id="disc"><circle cx="904" cy="119" r="87"/></clipPath>
+  </defs>
+  <path fill="url(#space)" d="M0 0h1120v224H0z"/>
+  <path fill="url(#stars)" d="M0 0h1120v224H0z"/>
+  <ellipse cx="884" cy="86" rx="240" ry="216" fill="url(#glow)"/>
+  <g fill="none" stroke="#77d7d5" transform="rotate(-23 904 119)">
+    <ellipse cx="904" cy="119" rx="280" ry="144" opacity=".17"/>
+    <ellipse cx="904" cy="119" rx="243" ry="121" stroke-dasharray="2 6" opacity=".48"/>
+    <ellipse cx="904" cy="119" rx="187" ry="98" opacity=".3"/>
+    <ellipse cx="904" cy="119" rx="201" ry="41" stroke="#defbf9" opacity=".65"/>
+  </g>
+  <circle cx="904" cy="119" r="87" fill="url(#world)"/>
+  <g clip-path="url(#disc)">
+    <g fill="none" stroke="#83ebda" stroke-width=".9" opacity=".23" transform="rotate(17 904 119)">
+      <ellipse cx="904" cy="119" rx="32" ry="87"/><ellipse cx="904" cy="119" rx="64" ry="87"/>
+      <ellipse cx="904" cy="120" rx="87" ry="14"/><ellipse cx="904" cy="82" rx="80" ry="12"/>
+      <ellipse cx="904" cy="53" rx="57" ry="8"/><ellipse cx="904" cy="157" rx="80" ry="12"/>
+      <ellipse cx="904" cy="185" rx="57" ry="8"/>
+    </g>
+    <path fill="#020c19" opacity=".47" d="M845 194A86 86 0 0 1 959 53L1010 125 961 216H850Z"/>
+  </g>
+  <path fill="none" stroke="#e2fcf7" stroke-width="1.65" d="M703 119a201 41 0 0 0 402 0" transform="rotate(-23 904 119)"/>
+  <g fill="#ffc172">
+    <circle cx="761" cy="199" r="4"/><circle cx="761" cy="199" r="9" fill="none" stroke="#ffc172" opacity=".5"/>
+    <circle cx="1076" cy="22" r="6"/>
+    <path d="M694 51l1 5 5 1-5 1-1 5-1-5-5-1 5-1z"/>
+  </g>
+  <path fill="#61e5c7" d="M57 128l48-80 48 80-48-26z"/>
+  <path fill="#ffc172" d="M57 160l48-37 48 37-48-10z"/>
+  <g font-family="Segoe UI, Helvetica, Arial, sans-serif" font-weight="700" letter-spacing="-1">
+    <text x="192" y="101" font-size="68" fill="#f0f6fb">StarCraft</text>
+    <text x="193" y="163" font-size="55" fill="#74e8d0">Mod Framework</text>
+  </g>
+</svg>
