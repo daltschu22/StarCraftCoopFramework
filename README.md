@@ -4,9 +4,6 @@ Play a solo map, invite a friend to a co-op campaign, or build your own StarCraf
 
 **[Windows downloads](https://github.com/daltschu22/StarCraftModFramework/releases)** · [Player guide](PLAY.md) · [Lua quick start](custom/scripting/QUICKSTART.md) · [Lua API](custom/scripting/README.md) · [Connection help](PLAY.md#if-a-connection-fails)
 
-> [!WARNING]
-> Microsoft Defender flagged `StarCraftCoopLauncher.exe` from v0.4.1. The cause is unresolved. Leave the file blocked and follow the [download safety guide](PLAY.md#if-a-download-is-blocked).
-
 ## Play
 
 Install **StarCraft** through [Battle.net](https://us.forums.blizzard.com/en/starcraft/t/sc-and-sc-r-installation-guide/27) on **64-bit Windows**. Close the game before starting the launcher. The free edition works with standard graphics. HD art requires Remastered.
