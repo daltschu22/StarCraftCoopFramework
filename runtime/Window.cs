@@ -16,18 +16,22 @@ using Message = System.Collections.Generic.Dictionary<string,object>;
 static class CoOp {
     [STAThread]
     public static void Main() {
-        bool first;
-        using (var mutex = new Mutex(true, @"Local\SC1CampaignCoop", out first)) {
+        using (var mutex = new Mutex(false, @"Local\SC1CampaignCoop")) {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            if (!first) {
-                MessageBox.Show("The launcher is already open.", "StarCraft Mod Framework");
-                return;
-            }
-            using (var window = new CampaignWindow()) {
-                window.Shown += delegate { window.StartLauncher(); };
-                Application.Run(window);
-            }
+            // An updated launcher can reach Main while the old window closes.
+            try {
+                if (!mutex.WaitOne(3000)) {
+                    MessageBox.Show("The launcher is already open.", "StarCraft Mod Framework");
+                    return;
+                }
+            } catch (AbandonedMutexException) { /* We now own the mutex. */ }
+            try {
+                using (var window = new CampaignWindow()) {
+                    window.Shown += delegate { window.StartLauncher(); };
+                    Application.Run(window);
+                }
+            } finally { mutex.ReleaseMutex(); }
         }
     }
 }
@@ -48,7 +52,7 @@ internal sealed partial class CampaignWindow : Form {
     readonly Dictionary<string,Font> type = new Dictionary<string,Font>();
     readonly Panel body;
     readonly Label status, edition, subtitle;
-    readonly Button homeButton, settingsButton, logsButton;
+    readonly Button homeButton, settingsButton, logsButton, updateButton;
     readonly ContextMenuStrip logsMenu = new ContextMenuStrip();
     readonly Label installation;
     Process worker;
@@ -83,15 +87,17 @@ internal sealed partial class CampaignWindow : Form {
         var banner = Box(canvas, 0, 0, 988, 88, Navy);
         banner.TabIndex = 1;
         banner.Paint += PaintBanner;
-        Caption(banner, "StarCraft Mod Framework", 92, 12, 355, 40, 23, Title, true);
-        subtitle = Caption(banner, "STARCRAFT   /   BROOD WAR", 94, 49, 410, 20, 13, Dim, true, true);
+        Caption(banner, "StarCraft Mod Framework", 92, 12, 339, 40, 23, Title, true);
+        subtitle = Caption(banner, "STARCRAFT   /   BROOD WAR", 94, 49, 335, 20, 13, Dim, true, true);
+        updateButton = ActionButton(banner, "Updates", 433, 25, 152, 38, false, ShowUpdates);
+        updateButton.Font = Face(14, true);
         homeButton = ActionButton(banner, "Home", 595, 25, 88, 38, false, StartOver);
         settingsButton = ActionButton(banner, "Game settings", 693, 25, 147, 38, false, Settings);
         logsMenu.Items.Add("Game logs", null, delegate { OpenGameLogs(); });
         logsMenu.Items.Add("Open latest log", null, delegate { OpenConnectionLog(); });
         logsButton = ActionButton(banner, "Logs  ▾", 850, 25, 102, 38, false, () =>
             logsMenu.Show(logsButton, new Point(logsButton.Width, logsButton.Height), ToolStripDropDownDirection.BelowLeft));
-        foreach (var item in new[] { homeButton, settingsButton, logsButton }) {
+        foreach (var item in new[] { updateButton, homeButton, settingsButton, logsButton }) {
             item.BackColor = Navy;
             item.ForeColor = Dim;
             item.FlatAppearance.BorderColor = Hairline;
@@ -102,7 +108,7 @@ internal sealed partial class CampaignWindow : Form {
         Box(canvas, 36, 87, 916, 1, Hairline);
         body = Box(canvas, 36, 109, 916, 481, Navy);
         body.TabIndex = 0;
-        body.EnabledChanged += delegate { settingsButton.Enabled = homeButton.Enabled = body.Enabled; };
+        body.EnabledChanged += delegate { updateButton.Enabled = settingsButton.Enabled = homeButton.Enabled = body.Enabled; };
         Box(canvas, 36, 611, 916, 1, Hairline);
         installation = Caption(canvas, "Private LAN or VPN games", 36, 614, 350, 25, 13, Dim);
         saveReport = ActionButton(canvas, "Save match report…", 396, 615, 196, 26, false, SaveReport);
@@ -219,6 +225,8 @@ internal sealed partial class CampaignWindow : Form {
         tips.RemoveAll();
         homeButton.Visible = name == "home" && !startPage;
         settingsButton.Visible = name == "home";
+        updateButton.Visible = name == "home" && context != null && Yes(context, "updates");
+        RefreshUpdateButton();
         status.Visible = name != "home";
         logsButton.Visible = context != null && name != "failure";
         tips.SetToolTip(logsButton, "Open this PC’s connection history or its private game logs.");
@@ -301,6 +309,10 @@ internal sealed partial class CampaignWindow : Form {
                 RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
                 StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
             };
+            if (System.Reflection.Assembly.GetEntryAssembly() == typeof(CoOp).Assembly) {
+                start.Arguments += " --desktop";
+                if ((ModifierKeys & Keys.Shift) != 0) start.Arguments += " --original";
+            }
             start.EnvironmentVariables.Remove("NODE_OPTIONS");
             start.EnvironmentVariables.Remove("NODE_PATH");
             worker = new Process { StartInfo = start, EnableRaisingEvents = true };
@@ -363,6 +375,13 @@ internal sealed partial class CampaignWindow : Form {
         try { m = (Message)json.DeserializeObject(line); }
         catch (Exception) { Failure("Invalid response from the local launcher."); return; }
         switch (Str(m, "type")) {
+            case "installedUpdate":
+            case "updateChecked":
+            case "updateProgress":
+            case "updateStopped":
+            case "updateReady":
+                UpdateEvent(m);
+                break;
             case "downloaded":
             case "home":
                 if (context == null || Yes(m, "changed")) {
@@ -380,7 +399,13 @@ internal sealed partial class CampaignWindow : Form {
                 Text = string.IsNullOrEmpty(release) ? "StarCraft Mod Framework" : "StarCraft Mod Framework " + release;
                 subtitle.Text = string.IsNullOrEmpty(release) ? "STARCRAFT   /   BROOD WAR" : "STARCRAFT   /   BROOD WAR   /   " + release;
                 edition.Text = (Solo ? "SOLO " + Str(m, "packCode") : "CO-OP " + Str(m, "multiplayer")) + "   /   APP " + Str(m, "version");
-                if (Str(m, "type") == "home") Home();
+                if (Str(m, "type") == "home") {
+                    Home();
+                    if (!startupChecked && Yes(context, "updates")) {
+                        startupChecked = true;
+                        if (Yes(context, "autoUpdates")) CheckUpdates();
+                    }
+                }
                 else Busy("Pack verified", "Joining the room with the downloaded maps.");
                 break;
             case "packPreparing": Busy("Preparing a pack", "The host is checking the custom maps and assets."); break;

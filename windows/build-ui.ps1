@@ -2,7 +2,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $target = (New-Item -ItemType Directory -Force -Path "$root\local\runtime").FullName
 $files = @("$root\runtime\Window.cs", "$root\runtime\Home.cs", "$root\runtime\Start.cs", "$root\runtime\LocalFiles.cs",
-    "$root\runtime\Match.cs", "$root\runtime\Report.cs")
+    "$root\runtime\Match.cs", "$root\runtime\Report.cs", "$root\runtime\Updates.cs")
 $versionFile = Join-Path $target 'ReleaseVersion.cs'
 if (Test-Path -LiteralPath $versionFile) { Remove-Item -LiteralPath $versionFile -Force }
 $tag = if ($env:COOP_RELEASE_TAG) { $env:COOP_RELEASE_TAG.Trim() } else { '' }

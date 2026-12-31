@@ -64,6 +64,14 @@ export async function dependency(name, version) {
   const index = lines.findIndex(line => line === '  ' + entry + ':' || line === "  '" + entry + "':")
   const integrity = lines[index + 1]?.match(/resolution: \{integrity: sha512-([^}]+)\}/)?.[1]
   check(index >= 0 && integrity, 'Missing pinned integrity for ' + entry)
+  const folder = await unpackDependency(name, version, integrity)
+  const mod = createRequire(import.meta.url)(folder)
+  loaded.set(entry, mod)
+  return mod
+}
+
+export async function unpackDependency(name, version, integrity) {
+  const entry = name + '@' + version
   const base = name.split('/').at(-1) + '-' + version
   const archive = join(local, base + '.tgz')
   let bytes
@@ -94,9 +102,7 @@ export async function dependency(name, version) {
   } finally {
     rmSync(scratch, { recursive: true, force: true })
   }
-  const mod = createRequire(import.meta.url)(join(folder, 'package'))
-  loaded.set(entry, mod)
-  return mod
+  return join(folder, 'package')
 }
 
 export function verifyBuild(arch, viewAudit = false) {

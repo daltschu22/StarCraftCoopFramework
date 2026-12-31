@@ -34,7 +34,7 @@ if (!$public -and ($zip.BaseName -cne "Campaign-Coop-13515-$($version.Substring(
 }
 $files = (Get-Content -Raw -LiteralPath $manifest -Encoding UTF8 | ConvertFrom-Json).PSObject.Properties
 foreach ($file in $files) {
-    if ($file.Name -notmatch '^[a-zA-Z0-9 _.-]+(/[a-zA-Z0-9 _.-]+)*$' -or $file.Name.Contains('..')) {
+    if ($file.Name -notmatch '^[a-zA-Z0-9 @_.-]+(/[a-zA-Z0-9 @_.-]+)*$' -or $file.Name.Contains('..')) {
         throw 'Invalid package path.'
     }
     if ($file.Name -match '^(runtime/|route/|evidence/|windows/|custom/)' -or $file.Name -eq 'START HERE.txt') {

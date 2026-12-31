@@ -36,6 +36,7 @@ if ($publicChecksums.Count -eq 1) {
         throw "Expected the three public downloads and $checksumName."
     }
     $lines = @(Get-Content -LiteralPath (Join-Path $Directory $checksumName) -Encoding ASCII)
+    if ($lines.Count -eq 4 -and $lines[3] -cmatch '^# sigstore [A-Za-z0-9+/]+={0,2}$') { $lines = $lines[0..2] }
     if ($lines.Count -ne 3) { throw 'Expected three SHA-256 checksums.' }
     for ($i = 0; $i -lt $names.Count; $i++) {
         $name = $names[$i]
