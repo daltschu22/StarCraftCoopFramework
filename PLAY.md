@@ -22,9 +22,11 @@ Under **Custom maps & mods**, choose **Open file…** for a single map, a truste
 
 If your friend has a data project with `campaign/` and `assets/` side by side, ask for just those folders and the optional `assets.json` checksum list. Both players select their parent with **Open folder…**.
 
-For a matching Lua pack, the launcher already includes the game client. Choose **Allow scripts** only for a mod you trust. Scripts can change gameplay, draw controls and play sounds. Each player gives permission separately. **Mod details → Revoke access**, switching packs, reloading or closing the launcher clears that permission.
+The launcher includes a Lua client for scripted packs. Choose **Allow scripts** only for a mod you trust. Scripts can change gameplay, draw controls and play sounds. Each player gives permission separately. **Mod details → Revoke access**, switching packs, reloading or closing the launcher clears that permission.
 
-If you see **Different script client**, check that the launcher and the author’s Map Kit match. Ask the author to rebuild the pack with the matching kit. For **Native extension required**, ask whether the author has a Lua version.
+If the pack was built for another Lua client, you can still choose **Allow scripts** when the included client supports the listed features. Gameplay may differ. Use the same launcher on both PCs. Your pack code and saves stay the same.
+
+If you still see **Different script client**, use the launcher the author built for or ask them to rebuild with your Map Kit version. For **Native extension required**, ask whether the author has a Lua version.
 
 **Developer options…** is for [separately reviewed native clients](custom/MODS.md#require-a-separate-game-client). Each player must supply a trusted full SHA-256 independently of the pack, select the local DLL and approve it. A DLL can access your Windows files. **Mod details → Forget client**, reloading, switching packs or closing the launcher clears approval.
 

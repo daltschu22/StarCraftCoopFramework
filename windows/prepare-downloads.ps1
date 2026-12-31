@@ -92,7 +92,7 @@ if ($KitDirectory) {
     if ($lua) {
         $compiled += 'scmod-script.exe','custom/script.sha256','custom/lua.json','LUA-API.md','examples/ui/operator.png','licenses/SCRIPT-NOTICES.txt'
         $expected += 'scmod-script.exe','custom/script.sha256','custom/lua.json','LUA-API.md','examples/ui/operator.png','licenses/SCRIPT-NOTICES.txt',
-            'SCRIPTING.md','custom/scripts.mjs','licenses/Lua-NOTICES.txt'
+            'SCRIPTING.md','custom/scripts.mjs','custom/lua.mjs','licenses/Lua-NOTICES.txt'
         foreach ($example in (& "$PSScriptRoot\script-examples.ps1")) { $expected += "examples/$example" }
     }
     $actual = @(Get-ChildItem -LiteralPath $kit -Recurse -File -Force | ForEach-Object {

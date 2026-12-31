@@ -9,6 +9,7 @@ import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { maps } from '../windows/results.mjs'
 import { approveClient, campaignCode, checkClient, customOptions, openCampaign } from '../custom/player.mjs'
+import { luaCapabilities, supportsScript } from '../custom/lua.mjs'
 import { openPack } from '../custom/pack.mjs'
 import { NativeStore, request, setup } from './native.mjs'
 import { checkInstall, play } from './game.mjs'
@@ -47,14 +48,14 @@ const common = [
 export async function verifyPlayerBuild() {
   const bytes = readFileSync(join(root, 'build.json'))
   const manifest = JSON.parse(bytes)
-  // The Lua client is optional on older bases. Its full hash is already
-  // part of the scripted pack code. A change must not split ordinary rooms.
+  // The Lua client is optional on older bases. Bind its hash to scripted
+  // games at selection time so a change does not split ordinary rooms.
   const entries = Object.entries(manifest)
   if (Object.hasOwn(manifest, luaClient) && !/^[a-f0-9]{64}$/.test(manifest[luaClient])) {
     throw Error('Invalid Lua client in the launcher manifest.')
   }
   if (![...common, 'evidence/identity.json', 'Campaign Co-op.exe', 'runtime/launcher.mjs',
-    'bin/coop-map.exe', 'bin/node.exe'].every(name => /^[a-f0-9]{64}$/.test(manifest[name]))) {
+    'custom/lua.mjs', 'bin/coop-map.exe', 'bin/node.exe'].every(name => /^[a-f0-9]{64}$/.test(manifest[name]))) {
     throw Error('Incomplete co-op build')
   }
   for (const [path, hash] of entries) {
@@ -80,6 +81,7 @@ export async function verifyPackage() {
 }
 
 export function localRuntime() {
+  const manifest = JSON.parse(readFileSync(join(root, 'build.json')))
   return {
     protocol: require(join(root, 'lib', 'ws')),
     client: require(join(root, 'lib', 'stimpack')),
@@ -91,7 +93,8 @@ export function localRuntime() {
     desktop: join(bin, 'coop-desktop.exe'),
     assetsSupported: readFileSync(join(bin, 'shieldbattery_64.dll')).includes('SC1_MOD_ASSETS'),
     dllPath: join(bin, 'shieldbattery_64.dll'),
-    manifest: JSON.parse(readFileSync(join(root, 'build.json'))),
+    manifest,
+    capabilities: manifest[luaClient] && luaCapabilities(readFileSync(join(root, luaClient))),
   }
 }
 
@@ -209,24 +212,27 @@ export async function runSolo(options, signal, returnSignal) {
   }
 }
 
-function hasScript(source) {
-  return !!source?.assets?.files?.some(f => f.key === 'scmod/script.json')
+function scriptEntry(source) {
+  return source?.assets?.files?.find(f => f.key === 'scmod/script.json')
 }
 
 // Recheck the script entry and client identity after a download.
-export function usesBundledLua(source, manifest) {
+export function usesBundledLua(source, manifest, capabilities) {
   const client = source?.mod?.client
-  return client?.api === 'snapshot-v1' && /^[a-f0-9]{64}$/.test(client.sha256) &&
-    client.sha256 === manifest[luaClient] && hasScript(source)
+  if (client?.api !== 'snapshot-v1' || !/^[a-f0-9]{64}$/.test(client.sha256) ||
+      !/^[a-f0-9]{64}$/.test(manifest[luaClient])) return false
+  const entry = scriptEntry(source)
+  return !!entry && (client.sha256 === manifest[luaClient] ||
+    supportsScript(entry, capabilities, source.mod.campaignValues))
 }
 
 // Only local UI/kit commands reach this gate. An offer or a pack can specify
 // a requirement, but cannot provide the developer's independent approval.
-export function clientFile(input, source, manifest) {
+export function clientFile(input, source, manifest, capabilities) {
   const client = source?.mod?.client
   if (!client || input.pack !== source.digest) throw Error('Reopen the mod before approving its client.')
   if (input.bundledLua === true) {
-    if (input.file !== undefined || input.trustSha256 !== undefined || !usesBundledLua(source, manifest)) {
+    if (input.file !== undefined || input.trustSha256 !== undefined || !usesBundledLua(source, manifest, capabilities)) {
       throw Error('This pack does not match the included Lua client. Reopen it with the matching launcher.')
     }
     return join(root, luaClient)
@@ -237,6 +243,18 @@ export function clientFile(input, source, manifest) {
     throw Error('Native extensions require a separately verified SHA-256 in Developer options.')
   }
   return input.file
+}
+
+// A different included client changes the co-op handshake, never the pack
+// sent to a guest, its code or its save directory. Give only the player a
+// local view pinned to the actual DLL for approval, staging and launch.
+export function playSelection(source, multiplayer, included) {
+  if (!included || source.mod.client.sha256 === included) return { pack: source, multiplayer }
+  const client = { api: 'snapshot-v1', sha256: included }
+  return {
+    pack: { ...source, mod: { ...source.mod, client } },
+    multiplayer: sha256(JSON.stringify(['bundled-lua-1', multiplayer, included])),
+  }
 }
 
 async function main() {
@@ -264,7 +282,16 @@ async function main() {
     const previous = JSON.parse(readFileSync(config))
     if (typeof previous.install === 'string' && typeof previous.archive === 'string') settings = previous
   } catch {}
-  let room, custom, approval
+  let room, custom, chosen
+  function approve(input) {
+    const source = custom.pack
+    const file = clientFile(input, source, runtime.manifest, runtime.capabilities)
+    const selection = playSelection(source, multiplayer, input.bundledLua && runtime.manifest[luaClient])
+    return { ...selection, bundledLua: input.bundledLua === true, approval: approveClient(selection.pack, input.pack, file) }
+  }
+  function checkSelection() {
+    if (custom) checkClient(chosen?.pack ?? custom.pack, chosen?.approval)
+  }
   let sequence = Promise.resolve()
   if (settings.custom) {
     try { custom = openCampaign(settings.custom, runtime, profile) }
@@ -277,7 +304,10 @@ async function main() {
     const solo = mod?.mode === 'solo'
     const catalog = source?.maps ?? store.catalog
     const melee = solo && !!catalog.get('C01')?.regular?.melee
-    const code = source ? campaignCode(multiplayer, source) : multiplayer
+    const luaHash = runtime.manifest[luaClient]
+    const bundledLua = chosen?.bundledLua ?? usesBundledLua(source, runtime.manifest, runtime.capabilities)
+    const selection = chosen ?? playSelection(source, multiplayer, bundledLua && luaHash)
+    const code = source ? campaignCode(selection.multiplayer, source) : multiplayer
     const warnings = source ? [...source.all.values()].flatMap(v => v.warnings.map(w => v.name + '  ' + w)) : []
     send(event, { version: version.slice(0, 10), multiplayer: code.slice(0, 10), release: releaseTag,
       updates: !!updates, autoUpdates: settings.autoUpdates !== false,
@@ -285,8 +315,8 @@ async function main() {
       melee, opponents: melee ? catalog.get('C01').regular.opponents : undefined,
       modVersion: mod?.version, modId: mod?.id, assetCount: source?.assets?.files.length ?? 0,
       campaignValues: mod?.campaignValues === 1, valuesSupported: true, graphicsTest: true,
-      luaHash: runtime.manifest[luaClient], bundledLua: usesBundledLua(source, runtime.manifest), hasScript: hasScript(source),
-      clientApi: mod?.client?.api, clientHash: mod?.client?.sha256, clientApproved: !!approval,
+      luaHash, bundledLua, hasScript: !!scriptEntry(source),
+      clientApi: mod?.client?.api, clientHash: mod?.client?.sha256, clientApproved: !!chosen,
       clientPack: mod?.client ? source.digest : undefined,
       units: mod?.rules?.units.length ?? 0, weapons: mod?.rules?.weapons.length ?? 0,
       minerals: mod?.rules?.resourceBonus?.minerals ?? 0, gas: mod?.rules?.resourceBonus?.gas ?? 0, hd: !!mod?.hd,
@@ -328,9 +358,7 @@ async function main() {
     if (action === 'advance') return room?.advance?.(round)
     if (action === 'return') return room?.returnToRoom()
     if (action === 'download') return room?.download?.(input.pack)
-    if (action === 'downloadClient') {
-      return room?.useDownload?.(input.pack, clientFile(input, custom?.pack, runtime.manifest))
-    }
+    if (action === 'downloadClient') return room?.useDownload?.(input.pack, input)
     if (!room && action === 'preferences') {
       if (typeof input.muted !== 'boolean' || typeof input.views !== 'boolean') throw Error('Invalid game settings.')
       settings = { install: '', archive: '', ...settings, ...preferences(input) }
@@ -344,18 +372,18 @@ async function main() {
       const next = input.file ? openCampaign(input.file, runtime, profile) : null
       custom?.close()
       custom = next
-      approval = undefined
+      chosen = undefined
       return home(true)
     }
     if (!room && action === 'client') {
       if (!custom?.pack.mod?.client || input.pack !== custom.pack.digest) throw Error('Select a mod requiring a client.')
-      approval = input.file === '' && input.bundledLua === undefined && input.trustSha256 === undefined
-        ? undefined : approveClient(custom.pack, input.pack, clientFile(input, custom.pack, runtime.manifest))
+      chosen = input.file === '' && input.bundledLua === undefined && input.trustSha256 === undefined
+        ? undefined : approve(input)
       return home()
     }
     if (room || !['host', 'join', 'check', 'solo'].includes(action)) return
     const solo = custom?.pack.mod?.mode === 'solo'
-    if (custom) checkClient(custom.pack, approval)
+    checkSelection()
     if (action !== 'check' && solo !== (action === 'solo')) throw Error('Select the matching game mode.')
     log(action)
     const { install, archive } = input
@@ -391,9 +419,14 @@ async function main() {
     if (custom && ['classic', 'hd'].includes(input.testGraphics)) prefs.testHd = input.testGraphics === 'hd'
     if (Number.isInteger(input.width)) prefs.width = Math.max(640, Math.min(input.width - 96, 1600))
     if (Number.isInteger(input.height)) prefs.height = Math.max(480, Math.min(input.height - 128, 1000))
-    const selection = { install, archive, preferences: prefs, multiplayer, store, work, emit: send, approval }
+    const selection = { install, archive, preferences: prefs, multiplayer, store, work, emit: send }
+    function customGame() {
+      const pack = chosen?.pack ?? custom.pack
+      return customOptions(runtime, { ...selection, store: custom.store,
+        multiplayer: chosen?.multiplayer ?? multiplayer, approval: chosen?.approval }, pack)
+    }
     if (action === 'solo' && input.melee != null) selection.melee = input.melee
-    const options = custom ? customOptions(runtime, selection, custom.pack) : sessionOptions(runtime, selection)
+    const options = custom ? customGame() : sessionOptions(runtime, selection)
     const logged = withGameLogs(options, profile, version, log)
     if (solo) {
       await verify()
@@ -427,17 +460,21 @@ async function main() {
         }
         custom?.close()
         custom = next
-        approval = undefined
+        chosen = undefined
         requested.custom = next.pack.input
         Object.assign(requested, preferences(input))
         home(true, 'downloaded')
       },
-      activate(offer, file) {
+      activate(offer, grant) {
         if (!custom || custom.pack.digest !== offer.digest) throw Error('Different downloaded pack.')
-        if (file) approval = approveClient(custom.pack, offer.digest, file)
-        checkClient(custom.pack, approval)
-        const opts = customOptions(runtime, { ...selection, store: custom.store, approval }, custom.pack)
-        return withGameLogs(opts, profile, version, log)
+        if (grant) chosen = approve(grant)
+        checkSelection()
+        // Refresh the displayed CO-OP code if the guest chose the original
+        // native extension instead of the suggested included client.
+        if (chosen && !chosen.bundledLua && usesBundledLua(custom.pack, runtime.manifest, runtime.capabilities)) {
+          home(false, 'downloaded')
+        }
+        return withGameLogs(customGame(), profile, version, log)
       },
     }
     room = new Session({ ...logged, verify, sharing })

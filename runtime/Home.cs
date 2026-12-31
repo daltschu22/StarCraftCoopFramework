@@ -29,6 +29,15 @@ internal sealed partial class CampaignWindow {
     bool ClientPending { get { return ClientRequired && !Yes(context, "clientApproved"); } }
 
     bool BundledLua { get { return ClientRequired && Yes(context, "bundledLua"); } }
+    bool DifferentLuaBuild { get { return BundledLua && Str(context, "clientHash") != Str(context, "luaHash"); } }
+    bool CanChooseNative { get { return ClientPending && (!BundledLua || DifferentLuaBuild); } }
+    string ScriptHelp {
+        get {
+            return DifferentLuaBuild
+                ? "This pack was made for a different Lua client. The included client supports its requested features, but gameplay may differ."
+                : "The launcher includes the Lua client this mod needs. Its scripts can change gameplay, show custom controls and play sounds.";
+        }
+    }
 
     void AllowScripts(bool downloaded) {
         if (!BundledLua || !ClientPending) return;
@@ -43,13 +52,13 @@ internal sealed partial class CampaignWindow {
     string ExtensionHelp {
         get {
             return Yes(context, "hasScript")
-                ? "This pack doesn’t match the included Lua client. Use the matching launcher or ask the author to rebuild the pack with your version of the Map Kit."
+                ? "The launcher couldn’t confirm support for this script. Use the matching launcher or ask the author to rebuild the pack with your version of the Map Kit."
                 : "This mod needs a separate Windows DLL. Ask the author if there’s a version that uses the built-in Lua client.";
         }
     }
 
     void DeveloperOptions(bool downloaded) {
-        if (!ClientPending || BundledLua) return;
+        if (!CanChooseNative) return;
         Page("developer", "DEVELOPER OPTIONS");
         var card = Box(body, 0, 0, 916, 481, Surface);
         Caption(card, "Verify a native extension", 40, 21, 830, 50, 27, Title, true);
@@ -85,7 +94,7 @@ internal sealed partial class CampaignWindow {
 
     void SelectClient(bool downloaded, string trustSha256) {
         var selected = context;
-        if (!ClientPending || BundledLua || trustSha256 != Str(selected, "clientHash")) return;
+        if (!CanChooseNative || trustSha256 != Str(selected, "clientHash")) return;
         using (var dialog = new OpenFileDialog {
             Title = "Select a trusted framework client",
             Filter = "ShieldBattery x64 client|shieldbattery_64.dll",
@@ -108,12 +117,12 @@ internal sealed partial class CampaignWindow {
     void ClientForm(Panel parent) {
         if (BundledLua) {
             Caption(parent, "Allow this mod’s scripts?", 25, 24, 470, 49, 25, Title, true);
-            Caption(parent, "The launcher includes the Lua client this mod needs. Its scripts can change gameplay, show custom controls and play sounds.",
-                26, 83, 466, 105, 17, Dim);
+            Caption(parent, ScriptHelp, 26, 83, 466, 105, 17, Dim);
             Caption(parent, "Pack code    " + Str(context, "packCode"), 26, 205, 466, 36, 17, Accent, true);
             Caption(parent, "Only allow scripts from a creator you trust. Permission ends when you close the launcher, reload the mod or switch packs.",
                 26, 263, 466, 111, 17, Gold);
-            ActionButton(parent, "Allow scripts", 24, 407, 475, 48, true, () => AllowScripts(false));
+            if (DifferentLuaBuild) ActionButton(parent, "Developer options…", 24, 407, 219, 48, false, () => DeveloperOptions(false));
+            ActionButton(parent, "Allow scripts", DifferentLuaBuild ? 255 : 24, 407, DifferentLuaBuild ? 244 : 475, 48, true, () => AllowScripts(false));
             return;
         }
         Caption(parent, ExtensionTitle, 25, 24, 470, 49, 25, Title, true);
@@ -259,7 +268,8 @@ internal sealed partial class CampaignWindow {
         Caption(card, "Pack code    " + Str(context, "packCode"), 36, 261, 840, 30, 17, Gold, true, true);
         CopyText(card, Str(context, "packFile"), 36, 299, 842, 69, Dim, 15);
         if (ClientRequired && !ClientPending) {
-            Caption(card, (BundledLua ? "Lua scripts allowed" : "Approved    /    " + Str(context, "clientApi")) + "    /    " + Str(context, "clientHash").Substring(0, 12),
+            string hash = Str(context, BundledLua ? "luaHash" : "clientHash");
+            Caption(card, (BundledLua ? "Lua scripts allowed" : "Approved    /    " + Str(context, "clientApi")) + "    /    " + hash.Substring(0, 12),
                 36, 392, 407, 46, 15, Gold, true);
             ActionButton(card, BundledLua ? "Revoke access" : "Forget client", 453, 392, 192, 48, false,
                 () => Send(new { action = "client", pack = Str(context, "clientPack"), file = "" }));
@@ -705,9 +715,9 @@ internal sealed partial class CampaignWindow {
         Caption(card, "Only download content from someone you trust. The launcher verifies the ZIP and keeps a separate copy in your local profile.",
             44, 222, 808, 65, 17, Dim);
         string warning = Yes(m, "script") ? "Includes Lua scripts. " : "";
-        if (Str(m, "client") != "") warning += Yes(m, "script") && Str(m, "client") == Str(context, "luaHash")
-            ? "You’ll be asked for permission before they run."
-            : "This pack requires a different client. The room never sends a DLL.";
+        if (Str(m, "client") != "") warning += Yes(m, "script")
+            ? "The launcher checks compatibility after download and asks before running scripts."
+            : "This pack requires a separate client. The room never sends a DLL.";
         Caption(card, warning, 44, 298, 808, 60, 16, Gold);
         ActionButton(card, "Decline and leave", 44, 391, 220, 48, false, LeaveRoom);
         ActionButton(card, "Download and join", 614, 391, 258, 48, true, () => {
@@ -739,10 +749,11 @@ internal sealed partial class CampaignWindow {
             Caption(card, "Allow this mod’s scripts?", 42, 28, 830, 55, 29, Title, true);
             Caption(card, Str(context, "packName"), 44, 99, 807, 63, 21, Title, true);
             Caption(card, "Pack verified    /    " + Str(context, "packCode"), 44, 171, 805, 35, 17, Accent, true);
-            Caption(card, "This pack uses the launcher’s included Lua client to change gameplay, draw controls or play sounds. Only allow scripts from an author you trust.",
-                44, 223, 805, 85, 17, Dim);
-            Caption(card, "Permission ends when you close, switch or reload this pack.", 44, 315, 805, 43, 16, Gold);
+            Caption(card, ScriptHelp, 44, 223, 805, 85, 17, Dim);
+            Caption(card, "Only allow scripts from an author you trust. Permission ends when you close, switch or reload this pack.",
+                44, 308, 805, 63, 16, Gold);
             ActionButton(card, "Leave room", 44, 389, 185, 48, false, LeaveRoom);
+            if (DifferentLuaBuild) ActionButton(card, "Developer options…", 243, 389, 240, 48, false, () => DeveloperOptions(true));
             ActionButton(card, "Allow scripts", 595, 389, 274, 48, true, () => AllowScripts(true));
             return;
         }
