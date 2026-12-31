@@ -6,10 +6,10 @@ See the [release history](https://github.com/daltschu22/StarCraftModFramework/re
 
 ## Reliability follow-up
 
-The [development checks](AUDIT.md#reliability-checks-in-development) cover impact overflow, result confirmation, frame rate settings and room recovery. These questions still need targeted checks.
+The [development checks](AUDIT.md#reliability-checks-in-development) cover impact overflow, result confirmation, frame rate settings and room recovery. The [client tests](AUDIT.md#unit-identity-and-audio-buffers) cover linked units and Windows playback.
 
-- [ ] **Unit lifetime.** Exercise a linked unit disappearing while an attack order or kill credit still refers to it. Verify the engine checks the original unit identity before acting on it.
-- [ ] **Audio.** Review buffer ownership while the Windows driver is playing sound. Test overlapping voice cues, cancellation, retry and shutdown with actual audio output.
+- [x] **Unit lifetime.** Exercise removal and reuse of a linked unit's slot in the command dispatcher. Check the unit's original identity before dispatching an attack or credited kill.
+- [x] **Audio.** Wait for the Windows driver to return each buffer. Exercise overlapping clips, cancellation, retry and shutdown using silent samples on an output device.
 - [ ] **Saved choices.** Trigger a victory in the same frame as a scripted choice. Verify both players submit the final agreed values. A missing or stale submission must still [hold the mission](../windows/values.test.mjs). Never substitute the previous frame’s proposal.
 - [ ] **Slow connections.** Test simultaneous traffic during LAN/VPN fallback and an interrupted pack transfer. Distinguish a recoverable delay from a disconnected peer.
 

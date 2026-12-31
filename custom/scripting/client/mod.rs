@@ -8,7 +8,9 @@ use scmod_script::{Counter, Draw, ENTRY, Handles, Inputs, Script};
 
 mod audio;
 pub(crate) mod buttons;
+mod dispatch;
 mod impacts;
+mod output;
 mod pictures;
 mod roster;
 pub(crate) use impacts::Impact;
@@ -117,9 +119,12 @@ pub(crate) fn prepare(setup: &crate::app_messages::GameSetupInfo) -> bool {
 // Called by the engine's one-shot result path. A failed, unstarted or
 // interrupted callback must never leak an earlier proposal into a win.
 pub(crate) fn report_values() {
-    let proposal = VM
-        .try_lock()
-        .and_then(|vm| vm.as_ref()?.script.proposal()?.encode().ok());
+    let proposal = VM.try_lock().and_then(|mut vm| {
+        let mission = vm.as_mut()?;
+        // Disconnect the worker. It resets its own device off the game thread.
+        mission.player.take();
+        mission.script.proposal()?.encode().ok()
+    });
     if let Some(text) = proposal {
         send_game_msg_to_async(GameThreadMessage::Campaign("SCRIPT_SAVED", text));
         info!("SCMOD_SCRIPT proposal ready");

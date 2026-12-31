@@ -1,5 +1,6 @@
 //! Access game units only during the private simulation callback. Do not
 //! retain pointers in the script, render state or between game frames.
+use super::dispatch::{Call, dispatch};
 use crate::bw::unit::UnitIterator;
 use bw_dat::{Unit, UnitArray, order};
 use scmod_script::{Effects, Ending, Handles, Order, UnitState, Units};
@@ -8,6 +9,7 @@ use std::collections::BTreeMap;
 pub(super) struct Roster {
     pub snapshot: Units,
     live: BTreeMap<u32, Unit>,
+    tags: BTreeMap<u32, u32>,
     array: Option<UnitArray>,
     all: Vec<Unit>,
 }
@@ -45,11 +47,11 @@ pub(super) fn read(
     let mut roster = Roster {
         snapshot: Units::new(),
         live: BTreeMap::new(),
+        tags: handles.refresh(&tags)?,
         array,
         all,
     };
-    let identities = handles.refresh(&tags)?;
-    for (id, tag) in identities {
+    for (&id, &tag) in &roster.tags {
         let u = tags[&tag];
         let data = u.id();
         let pos = u.position();
@@ -111,7 +113,10 @@ impl Roster {
             .is_some_and(|&u| unsafe { crate::bw::get_bw().script_fits(u, x, y) })
     }
     pub(super) fn rules(&self, rules: &scmod_script::DamageRules) -> scmod_script::DamageRules {
-        rules.translated(|id| Some(self.array?.to_unique_id(*self.live.get(&id)?)))
+        rules.translated(|id| {
+            let tag = *self.tags.get(&id)?;
+            self.array?.get_by_unique_id(tag).map(|_| tag)
+        })
     }
     pub(super) fn selections(&self) -> Option<[Vec<u32>; 8]> {
         let mut selected: [Vec<u32>; 8] = Default::default();
@@ -157,6 +162,7 @@ impl Roster {
             error!("SCMOD_SCRIPT detail Unit operations unavailable on this game build");
             return None;
         }
+        let resolve = |tag| array.get_by_unique_id(tag).filter(|&u| eligible(u));
         for id in edits
             .keys()
             .chain(batch.orders.keys())
@@ -164,10 +170,7 @@ impl Roster {
             .chain(batch.endings.keys())
         {
             let u = *self.live.get(id)?;
-            if array.get_by_unique_id(array.to_unique_id(u)) != Some(u)
-                || !eligible(u)
-                || u.is_invincible()
-            {
+            if resolve(self.tags[id]) != Some(u) || u.is_invincible() {
                 return None;
             }
         }
@@ -178,12 +181,14 @@ impl Roster {
         }
         for c in batch.orders.values() {
             if let Order::Attack(id) = c.order {
-                self.live.get(&id)?;
+                if resolve(*self.tags.get(&id)?)?.is_invincible() {
+                    return None;
+                }
             }
         }
         for end in batch.endings.values() {
             if let Ending::Kill(Some(id)) = end {
-                self.live.get(id)?;
+                resolve(*self.tags.get(id)?)?;
             }
         }
         for (id, edit) in edits {
@@ -237,36 +242,12 @@ impl Roster {
             // No references to game fields cross any of these calls.
             unsafe {
                 bw.script_simulation(|| {
-                    for (id, end) in &batch.endings {
-                        if *end == Ending::Remove {
-                            bw.script_remove(self.live[id])
-                        }
-                    }
-                    for (id, &(x, y)) in &batch.moves {
-                        let u = self.live[id];
-                        if eligible(u) {
-                            bw.move_unit(u, &crate::bw::Point { x, y })
-                        }
-                    }
-                    for (id, &cmd) in &batch.orders {
-                        let u = self.live[id];
-                        let target = if let Order::Attack(v) = cmd.order {
-                            Some(self.live[&v])
-                        } else {
-                            None
-                        };
-                        if eligible(u) {
-                            bw.script_order(u, cmd, target)
-                        }
-                    }
-                    for (id, end) in &batch.endings {
-                        if let Ending::Kill(by) = end {
-                            let u = self.live[id];
-                            if eligible(u) {
-                                bw.script_kill(u, by.map(|v| self.live[&v]))
-                            }
-                        }
-                    }
+                    dispatch(batch, &self.tags, resolve, |call| match call {
+                        Call::Remove(u) => bw.script_remove(u),
+                        Call::Move(u, x, y) => bw.move_unit(u, &crate::bw::Point { x, y }),
+                        Call::Order(u, cmd, target) => bw.script_order(u, cmd, target),
+                        Call::Kill(u, source) => bw.script_kill(u, source),
+                    });
                     for request in &batch.spawns {
                         bw.script_create(request)
                     }

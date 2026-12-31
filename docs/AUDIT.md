@@ -136,6 +136,25 @@ The impact boundary used generated inputs. The timeout tests used a controlled c
 
 The [download checks](../windows/README.md#check-an-update-without-starting-a-game) passed on a local Windows build with APP code `767e59d48a`. The inventory covered 75 files and all 25 source inputs matched the checkout. All 59 Node tests passed with the fresh package. This build was not published.
 
+### Unit identity and audio buffers
+
+The previous dispatcher checked a unit's current identity against itself and retained attack and kill references across earlier engine calls. The [dispatcher](../custom/scripting/client/dispatch.rs) now resolves the tag captured in the frame snapshot at each call. The [client tests](../custom/scripting/tests/client.rs) simulate a parent removal that frees several linked units and repeat with the same slots occupied by replacements. Dependent requests are skipped. Ordinary moves and kills on remaining units keep their original order. A second test retires a credited attacker between two kills.
+
+The [audio worker](../custom/scripting/client/output.rs) now waits for the Windows [completion callback](https://learn.microsoft.com/en-us/windows/win32/multimedia/wom-done) before unpreparing each submitted header. The worker releases the allocation only after [unprepare](https://learn.microsoft.com/en-us/windows/win32/api/mmeapi/nf-mmeapi-waveoutunprepareheader) succeeds. The callback only signals the worker. A device failure can leave up to two blocks allocated for the remainder of the game process.
+
+On a Windows PC with an output device, run the normal tests and then the device test.
+
+```powershell
+cargo test --locked --manifest-path custom/scripting/Cargo.toml
+cargo test --locked --manifest-path custom/scripting/Cargo.toml --test client -- --ignored
+```
+
+The local device test opened the output four times. Each run mixed two silent clips, stopped one, observed completion, reset two queued blocks twice and dropped the device during playback. Mixer tests use nonzero samples separately. These checks cover device ownership and timing. They do not assess audible quality.
+
+The [live system exercises](../windows/check-script-systems.ps1) ran C01 Regular with a locally built Lua client, two isolated profiles on one Windows PC and game build 13515. P1 and P2 agreed on a single kill and 50 points for P1 at frame 166. At frame 480 both reported minerals 1023 and 15 and one gas each. The linked-slot replacement itself was simulated in the dispatcher test.
+
+In the separate muted audio run, the script overlapped two clips at frame 400, stopped one at 405, replayed it at 410 and started the last clip at 474. Both clients confirmed a device write, the game cue and matching counters at frame 480. P1 logged six starts and one stop. P2 logged seven starts and two stops, including the private line.
+
 ### Mod development checks
 
 The [Map Kit check](../windows/check-script-kit.mjs) built the relay example with an extra 8 MiB asset. The first rehearsal copied 8,389,350 asset bytes in 2,438 ms. After a Lua-only edit it copied zero asset bytes in 1,335 ms. These are single local measurements of the development step after import. The exported ZIP matched the second rehearsal. The test also changed an asset without changing its length and corrupted a cached copy to check that neither stale file was reused.

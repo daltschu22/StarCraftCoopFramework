@@ -8,6 +8,16 @@ local lines = {
 local next_frame, index, cue = 20, 0, nil
 return function(f, g, ui)
     if f==10 then g.sound(165,256,448) end
+    -- Overlap two clips, cancel just one, then replay it. Leave a final
+    -- clip in progress when the isolated game stops at frame 480.
+    if f==400 then
+        ui.sound("start.wav",50)
+        ui.sound("finish.wav",50)
+    elseif f==405 then
+        ui.stop_sound("start.wav")
+    elseif f==410 or f==474 then
+        ui.sound("start.wav",50)
+    end
     if f==next_frame then
         index=index+1
         cue=lines[index]
