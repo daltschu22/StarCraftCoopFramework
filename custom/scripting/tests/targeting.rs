@@ -1,6 +1,6 @@
 use egui::{Event, PointerButton, Rect, pos2, vec2};
 use scmod_script::{
-    Action, Context, Counter, Inputs, Script, Units,
+    Action, Battlefield, Context, Counter, Inputs, Script, Units,
     render::{Button, Pointer, View},
 };
 
@@ -76,8 +76,59 @@ fn accepts_a_single_authorized_map_position_in_the_next_turn() {
         .accepted
         .is_empty()
     );
-    assert!(Action::parse(2, &wire(action(2, 8192, 1))).is_none());
-    assert!(Action::parse(2, &wire(action(2, 1, 8192))).is_none());
+    assert!(Action::parse(2, &wire(action(2, 16384, 1))).is_none());
+    assert!(Action::parse(2, &wire(action(2, 1, 16384))).is_none());
+}
+
+#[test]
+fn large_512_map_coordinates_and_actions() {
+    let mut s = Script::load(
+        br#"{"api":1,"requires":["targeting","world","nearby","orders","sound"],"source":"return function(f,g,u) local m=g.map() u.target_button(54,'Go',1,1,90,24,2) u.world.circle(15000,15000,0,64,100,2,0xffffffff) if f==12 and m.width==16384 and m.height==16384 and g.walkable(12000,14000) and #g.nearby(12000,14000,20000)==0 then g.sound(165,12000,14000) local a=g.actions()[1] if a then g.set_minerals(2,a.x+a.y) end end end"}"#,
+    )
+    .unwrap();
+    s.context(
+        Context {
+            mission: "C01".into(),
+            difficulty: "regular".into(),
+            humans: vec![1, 2],
+            width: 16384,
+            height: 16384,
+        },
+        None,
+    )
+    .unwrap();
+    let far = action(2, 12000, 14000);
+    assert_eq!(Action::parse(2, &wire(far)), Some(far));
+    let units = Units::new();
+    s.step_on_map(10, |_| 0, Inputs::new(&units), &Battlefield::default())
+        .unwrap();
+    let r = s
+        .step_on_map(
+            12,
+            |_| 0,
+            Inputs {
+                units: &units,
+                hits: &[],
+                dropped: 0,
+                actions: &[far],
+            },
+            &Battlefield::default(),
+        )
+        .unwrap();
+    assert_eq!(r.accepted, [far]);
+    assert_eq!(r.writes[&Counter::Minerals(2)], 26000);
+    let mut bad = Script::load(br#"{"api":1,"source":"return function() end"}"#).unwrap();
+    assert!(
+        bad.context(
+            Context {
+                width: 16385,
+                height: 16384,
+                ..Context::default()
+            },
+            None
+        )
+        .is_err()
+    );
 }
 #[test]
 fn point_click_cancels_and_obeys_the_camera() {

@@ -49,7 +49,7 @@ impl Preview<'_> {
             return Err("Choose a new PNG for --draw".into());
         }
         let [left, top, width] = self.camera.unwrap_or([0, 0, 960]);
-        if !(128..=8192).contains(&width) || left >= info.width.into() || top >= info.height.into()
+        if !(128..=16384).contains(&width) || left >= info.width.into() || top >= info.height.into()
         {
             return Err("Invalid --camera LEFT,TOP,WIDTH in map pixels".into());
         }

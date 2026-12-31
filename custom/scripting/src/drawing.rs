@@ -51,8 +51,8 @@ pub struct Point {
 impl Point {
     fn new(x: Value, y: Value, up: Value) -> Result<Self> {
         Ok(Self {
-            x: number(x, -4096, 12288, "map x")? as i32,
-            y: number(y, -4096, 12288, "map y")? as i32,
+            x: number(x, -4096, 20480, "map x")? as i32,
+            y: number(y, -4096, 20480, "map y")? as i32,
             up: number(up, -1024, 1024, "height above ground")? as i32,
         })
     }
