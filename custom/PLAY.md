@@ -2,7 +2,7 @@
 
 Use a 64-bit Windows PC with StarCraft installed through Battle.net. This preview targets build 1.23.10.13515. Both players should extract the full player ZIP to separate PCs, close StarCraft and open `Campaign Co-op.exe`. This preview keeps separate saves.
 
-This ZIP is for a local source build. The normal Windows download includes Lua and keeps the standard profile. In a development build the client depends on the base you selected. If you see **Allow scripts**, review the mod and decide whether to grant permission. If a Lua pack requests a different client, check the launcher and kit versions. For a reviewed native build, open **Developer options…**, enter the full SHA-256 from your independent review, then choose and approve the file.
+This ZIP is for a local source build. The normal Windows download includes Lua and keeps the standard profile. In a development build the client depends on the base you selected. The included Lua client runs compatible scripts by default. Enable **Game settings → Ask before running Lua scripts** to require **Allow scripts** on this PC. If a Lua pack requests a different client, check the launcher and kit versions. For a reviewed native build, open **Developer options…**, enter the full SHA-256 from your independent review, then choose and approve the file.
 
 ## Play your own map
 

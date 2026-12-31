@@ -21,7 +21,7 @@ Install **StarCraft** through [Battle.net](https://us.forums.blizzard.com/en/sta
 2. Open a two-player map or campaign. Under **Host campaign**, pick a mission or save. To share a custom pack, check **Offer this pack to my guest if missing**.
 3. Select **Open private room**, then **Copy invitation**. Send it privately. Once you both see the briefing, choose **Ready to play**.
 
-The room stays open between missions. The host keeps the [campaign save](PLAY.md#playing-and-saving). For a Lua mod, each player reviews the pack and chooses **Allow scripts** independently.
+The room stays open between missions. The host keeps the [campaign save](PLAY.md#playing-and-saving). Compatible Lua scripts run by default when you play. Each player can turn on **Game settings → Ask before running Lua scripts**.
 
 ## Make a mod
 

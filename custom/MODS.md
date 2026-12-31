@@ -86,7 +86,7 @@ The launcher prepares one snapshot per mission. The game verifies its hash befor
 - Allowed suffixes are `.anim`, `.bin`, `.cv5`, `.dat`, `.dds`, `.fol`, `.grp`, `.json`, `.lod`, `.lof`, `.log`, `.loo`, `.los`, `.lou`, `.ogg`, `.pcx`, `.png`, `.tbl`, `.vf4`, `.vr4`, `.vx4ex`, `.wav`, `.webm` and `.wpe`. Here `.log` is a game sprite offset file. Keep personal logs out of your project.
 - Use ASCII letters, numbers, underscores, periods, spaces and hyphens for asset names. Use ordinary files, no links, and unique paths ignoring case. Asset paths below `assets/` can be up to 213 characters. Short paths also help on Windows.
 - Up to 4,096 nonempty asset files, 128 MiB per asset, 64 MiB per map, 256 KiB per manifest and 1 GiB total expanded data. Leave room for paths and snapshot headers. ZIPs must have the manifests at their root. Use the kit to build them.
-- Only load trusted content. The kit checks names, limits, hashes and fields. It cannot certify game data as safe or ensure the engine requests each file. Packs cannot supply a DLL, executable or EUD map. The standard client has no script entry point. The included Lua client runs `assets/scmod/script.json` only after **Allow scripts**. Review the script first. A separate native client can run arbitrary code and requires independent verification and approval.
+- Only load trusted content. The kit checks names, limits, hashes and fields. It cannot certify game data as safe or ensure the engine requests each file. Packs cannot supply a DLL, executable or EUD map. The standard client has no script entry point. The included Lua client runs compatible `assets/scmod/script.json` scripts by default. Review the script before playing. A separate native client can run arbitrary code and requires independent verification and approval.
 
 ## Check and repair Classic art
 
@@ -135,7 +135,7 @@ Each pack selects one game client. A native module and the shared Lua client can
 
 ## Author a scripted mod
 
-The [Lua tools](https://github.com/daltschu22/StarCraftModFramework/blob/v0.4.1/custom/scripting/QUICKSTART.md) are in the Map Kit. See `SCRIPTING.md` for examples and `LUA-API.md` for the commands and limits. Rebuild from an unscripted source project after each edit. The ZIP includes the script source and pins the full hash of the Lua client included with the matching launcher. Each player reviews the pack before choosing **Allow scripts**. A different native client still needs its own approval.
+The [Lua tools](https://github.com/daltschu22/StarCraftModFramework/blob/v0.4.1/custom/scripting/QUICKSTART.md) are in the Map Kit. See `SCRIPTING.md` for examples and `LUA-API.md` for the commands and limits. Rebuild from an unscripted source project after each edit. The ZIP includes the script source and pins the full hash of the Lua client included with the matching launcher. Each player can turn on **Game settings → Ask before running Lua scripts** to require **Allow scripts**. A different native client still needs its own approval.
 
 For `game.save` and `game.saved`, use matching launchers on both PCs. Add `"save"` to `requires` and let the Map Kit write `"campaignValues":1` in `mod.json`. This field requires co-op, assets and a `snapshot-v1` client. An earlier player may report an unknown field. Upgrade both launchers. Removing the field would prevent a safe start. Use `game.checkpoint()` for optional mid-mission recovery. See [campaign choices and autosaves](https://github.com/daltschu22/StarCraftModFramework/blob/main/custom/scripting/README.md#keep-choices-across-missions) for the limits.
 
@@ -167,7 +167,7 @@ The command reads the binary without running it. It screens for a compatible for
 Each player approves a native build independently. This also applies after a room download.
 
 1. Review the publisher and code. Obtain the full SHA-256 from your own reviewed build or the publisher through a trusted channel independent of the pack. A checksum alone cannot establish trust.
-2. Open the mod, choose **Developer options…** and enter all 64 characters. The launcher enables **Choose game client…** only for a match. If you expected **Allow scripts**, check the Map Kit and launcher versions first.
+2. Open the mod, choose **Developer options…** and enter all 64 characters. The launcher enables **Choose game client…** only for a match. If you expected the included Lua client, check the Map Kit and launcher versions first.
 3. Select the separate `shieldbattery_64.dll` and review the confirmation. Approval permits native code to run with your Windows permissions. The launcher checks the actual file against the required API and hash before use.
 
 Approval lasts for this selection, including retries. **Mod details → Forget client**, reloading, switching projects or closing the launcher clears it. Keep the DLL outside the pack and the launcher’s `bin/` directory. A room cannot send a DLL or grant permission.

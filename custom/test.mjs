@@ -396,7 +396,7 @@ const sides = await Promise.all(copies.map(async (dir, role) => {
       assert.throws(() => side.checkClient(loaded.pack), /approve/)
       assert.equal(loaded.pack.digest, scripted.campaignSha256)
     } finally { loaded.close() }
-    console.log('PASS default Map Kit Lua client matches both launchers and still requires consent')
+    console.log('PASS default Map Kit Lua client matches both launchers and requires a local client grant')
   }
   if (!release || existsSync(join(dirname(kit), 'custom', 'lua.json'))) {
     // Declaration only. The fixture verifies the UI contract without

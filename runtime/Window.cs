@@ -231,7 +231,7 @@ internal sealed partial class CampaignWindow : Form {
         logsButton.Visible = context != null && name != "failure";
         tips.SetToolTip(logsButton, "Open this PC’s connection history or its private game logs.");
         tips.SetToolTip(homeButton, "Choose a different game or join with an invitation.");
-        tips.SetToolTip(settingsButton, "StarCraft location, game audio and camera settings.");
+        tips.SetToolTip(settingsButton, "StarCraft location, game audio, camera and Lua script settings.");
         if (context != null && name == "home") {
             bool found = LocalFiles.GameFound(install);
             installation.Text = found ? "StarCraft found    ·    Private LAN or VPN" : "Locate StarCraft in Game settings";
@@ -384,7 +384,8 @@ internal sealed partial class CampaignWindow : Form {
                 break;
             case "downloaded":
             case "home":
-                if (context == null || Yes(m, "changed")) {
+                bool newSelection = context == null || Yes(m, "changed");
+                if (newSelection) {
                     startPage = !Yes(m, "custom");
                     guest = Str(m, "type") == "downloaded";
                     offerPack = false;
@@ -400,6 +401,11 @@ internal sealed partial class CampaignWindow : Form {
                 subtitle.Text = string.IsNullOrEmpty(release) ? "STARCRAFT   /   BROOD WAR" : "STARCRAFT   /   BROOD WAR   /   " + release;
                 edition.Text = (Solo ? "SOLO " + Str(m, "packCode") : "CO-OP " + Str(m, "multiplayer")) + "   /   APP " + Str(m, "version");
                 if (Str(m, "type") == "home") {
+                    // A refresh after revocation or a failed check must not grant access again.
+                    if (newSelection && AutoAllowLua) {
+                        AllowScripts(false);
+                        break;
+                    }
                     Home();
                     if (!startupChecked && Yes(context, "updates")) {
                         startupChecked = true;
@@ -412,7 +418,10 @@ internal sealed partial class CampaignWindow : Form {
             case "packWaiting": Busy("Waiting for your guest", "Your guest can accept the " + TransferSize(Num(m, "size")) + " download or leave the room."); break;
             case "packOffer": PackOffer(m); break;
             case "packProgress": PackProgress(m); break;
-            case "packClient": DownloadedClient(); break;
+            case "packClient":
+                if (AutoAllowLua) AllowScripts(true);
+                else DownloadedClient();
+                break;
             case "checking": Busy("Checking local files", "Reading the selected game and map files."); break;
             case "checked": Home(Mod ? "StarCraft and the selected mod verified." :
                 Custom ? "StarCraft and the selected campaign verified." : "StarCraft and all 78 maps verified."); break;
