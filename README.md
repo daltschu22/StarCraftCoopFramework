@@ -1,8 +1,26 @@
 # ![StarCraft Mod Framework](docs/framework.svg)
 
-Play a solo map, invite a friend to a co-op campaign, or build your own StarCraft and Brood War missions with Lua.
+StarCraft Mod Framework is a Windows launcher and modding toolkit for **StarCraft and Brood War**. Play solo scenarios and private two-player campaigns using your existing StarCraft installation. The optional **Map Kit** lets you extend existing maps with Lua scripts, custom graphics and sound, then share your entire mod as one ZIP.
 
-**[Windows downloads](https://github.com/daltschu22/StarCraftModFramework/releases)** · [Player guide](PLAY.md) · [Lua quick start](custom/scripting/QUICKSTART.md) · [Lua API](custom/scripting/README.md) · [Connection help](PLAY.md#if-a-connection-fails)
+**[Windows downloads](https://github.com/daltschu22/StarCraftModFramework/releases)** · [Play](#play) · [Make a mod](#make-a-mod) · [Player guide](PLAY.md) · [Lua quick start](custom/scripting/QUICKSTART.md) · [Lua API](custom/scripting/README.md) · [Connection help](PLAY.md#if-a-connection-fails)
+
+## Highlights
+
+### Play solo or with a friend
+
+- **Maps up to 512 × 512 tiles (experimental).** [Large maps](investigation/large-maps/CLIENT.md#known-limits) support solo play, co-op and Lua scripting on a continuous battlefield up to four times the area of a 256 × 256 map.
+- **Solo and co-op melee.** On maps [built for melee](investigation/large-maps/CLIENT.md#native-melee), face up to seven computer opponents alone or team up with a friend against up to six.
+- **Six story campaigns.** The separate community pack brings [78 missions](docs/SINGLE-PLAYER.md#what-the-launcher-fixes) to co-op. Choose Regular or Easy at each briefing and enable optional story cameras on select missions.
+- **Persistent co-op rooms.** [Share a custom pack directly with your guest](PLAY.md#download-a-pack-from-the-host) and stay in the same private room across missions and retries.
+- **Campaign saves.** The host [saves progress](PLAY.md#playing-and-saving) when both games agree on the result. Mods with [mid-mission autosaves](custom/scripting/README.md#resume-a-mission-from-a-summary) can also restore a battle after a disconnect.
+
+### Build your own missions
+
+- **Lua 5.4 scripting.** The [scripting API](custom/scripting/README.md#choose-capabilities) lets you create custom abilities, control unit behavior, change how weapons deal damage and synchronize player actions in co-op.
+- **Custom interfaces and dialogue.** Design your own HUD, clickable controls and map overlays. Give each player unique briefings with [animated portraits](custom/scripting/README.md#portraits-and-animation), [voice lines and captions](custom/scripting/README.md#time-audio-and-captions).
+- **Branching campaigns.** Let mission outcomes [determine the next map](custom/AGENTS.md#branching-routes) and [carry decisions and resources across missions](custom/scripting/README.md#keep-choices-across-missions).
+- **Custom assets and game balance.** Replace [graphics and audio](custom/MODS.md#art-audio-and-other-game-data) and adjust [unit and weapon stats](custom/MODS.md#rules) without changing the original maps or game installation.
+- **Offline development tools.** [Test scripts](custom/scripting/QUICKSTART.md#edit-and-replay-a-fight), [preview each player's HUD](custom/scripting/QUICKSTART.md#preview-a-player-specific-briefing) and [verify mod packages](custom/MODS.md#test-and-share) without launching StarCraft.
 
 ## Play
 
@@ -13,7 +31,7 @@ Install **StarCraft** through [Battle.net](https://us.forums.blizzard.com/en/sta
 | Solo | Drop a one-player `.scm` or `.scx` onto **Custom maps & mods** and choose **Play solo**. |
 | Mods | Choose **Open file…** for a mod ZIP or **Open folder…** for an unpacked [project](custom/MODS.md#share-a-folder-from-an-existing-client). |
 | Co-op | Paste your invitation under **Join a friend**. Choose **Join private room** to [get the pack from the host](PLAY.md#download-a-pack-from-the-host). |
-| Story co-op | Choose **Open story campaigns → Choose map ZIP…**. Keep the [community pack](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update) zipped. It includes [78 missions](docs/SINGLE-PLAYER.md#what-the-launcher-fixes) across six campaigns. |
+| Story co-op | Choose **Open story campaigns → Choose map ZIP…**. Keep the [community pack](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update) zipped. |
 
 ### Host a private game
 
@@ -21,13 +39,13 @@ Install **StarCraft** through [Battle.net](https://us.forums.blizzard.com/en/sta
 2. Open a two-player map or campaign. Under **Host campaign**, pick a mission or save. To share a custom pack, check **Offer this pack to my guest if missing**.
 3. Select **Open private room**, then **Copy invitation**. Send it privately. Once you both see the briefing, choose **Ready to play**.
 
-The room stays open between missions. The host keeps the [campaign save](PLAY.md#playing-and-saving). Compatible Lua scripts run by default when you play. Each player can turn on **Game settings → Ask before running Lua scripts**.
+Compatible Lua scripts run by default when you play. Each player can turn on **Game settings → Ask before running Lua scripts**.
 
 ## Make a mod
 
-Get `StarCraftCoopMapKit-<version>.zip` from the same [release](https://github.com/daltschu22/StarCraftModFramework/releases) as the launcher. Only authors need the kit. The launcher includes the Lua client, so you can share a single mod ZIP.
+Get `StarCraftCoopMapKit-<version>.zip` from the same [release](https://github.com/daltschu22/StarCraftModFramework/releases) as the launcher. Only authors need the kit. The launcher includes the Lua client.
 
-**[Build your first Lua mod →](custom/scripting/QUICKSTART.md#turn-an-existing-map-into-a-scripted-zip)** Give a player extra minerals and draw a timer on an existing map. Rehearse the script offline, then package it with the map and artwork.
+**[Build your first Lua mod →](custom/scripting/QUICKSTART.md#turn-an-existing-map-into-a-scripted-zip)** Add a script to an existing map, test it offline and package it with your artwork.
 
 - **Maps and campaigns** · [Adapt a map](custom/MAP-READINESS.md) · [Link two missions](custom/AGENTS.md#build-a-custom-campaign) · [Branch the story](custom/AGENTS.md#branching-routes)
 - **Art and gameplay** · [Replace art and sounds](custom/MODS.md#art-audio-and-other-game-data) · [Edit stats](custom/MODS.md#rules) · [Script units and abilities](custom/scripting/README.md#work-with-units)
