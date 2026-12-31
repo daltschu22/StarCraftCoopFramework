@@ -121,7 +121,7 @@ Build the pack as above using `--lua .\examples\reserves.lua --config .\examples
 
 Keep the ZIP compressed. From the launcher’s home screen use **Open file…**. If the matching client is included, select **Allow scripts** only after reviewing the mod. Both players approve separately. A host can check **Offer this pack to my guest if missing**. The guest pastes the invitation under **Join a friend**, checks the name, size and code, and chooses **Download and join**. The room never installs a DLL. Keep previous versions for existing campaigns.
 
-If you expected **Allow scripts** but see **Choose game client…**, compare the launcher and Map Kit builds. Rebuild from the original unscripted project using the matching kit. An alternate native client still requires independent verification on each PC.
+If you expected **Allow scripts** but see **Different script client**, compare the launcher and Map Kit builds. Rebuild from the original unscripted project using the matching kit. A standard Lua pack needs no external DLL or developer approval.
 
 For a trusted two-player Lua ZIP, extract the matching `StarCraftCoopLauncher.zip` to its own folder. Close other games. Start a private test on this PC from the Map Kit folder.
 

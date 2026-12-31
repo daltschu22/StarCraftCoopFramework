@@ -12,7 +12,14 @@ on:
         required: false
         type: string
   push:
+    branches: [main]
     tags: ['v[0-9]*']
+
+# Serialize version allocation through publication. Don't cancel a waiting
+# merge when another PR lands. Artifact-only builds can run independently.
+concurrency:
+  group: windows-release-${{ github.event_name == 'workflow_dispatch' && inputs.version == '' && github.run_id || 'publish' }}
+  queue: max
 
 permissions:
   contents: read
@@ -24,8 +31,36 @@ env:
   CARGO_TERM_COLOR: never
 
 jobs:
+  plan:
+    name: Select release version
+    if: github.event_name == 'workflow_dispatch' || (!github.event.deleted && !github.event.forced)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+      tag: ${{ steps.plan.outputs.tag }}
+      pr: ${{ steps.plan.outputs.pr }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Test release rules
+        run: python3 -m unittest discover -s .github/scripts
+      - name: Check for a merged PR or manual build
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: python3 .github/scripts/release.py plan
+
   components:
     name: Windows x64 / ${{ matrix.component }}
+    needs: plan
+    if: needs.plan.outputs.mode != 'skip'
     runs-on: windows-2025
     timeout-minutes: 60
     strategy:
@@ -67,15 +102,6 @@ jobs:
             files: |
               route/target/x86_64-pc-windows-msvc/release/sc1-coop-route.exe
     steps:
-      - name: Check the requested release version
-        if: github.event_name == 'workflow_dispatch' && inputs.version != ''
-        env:
-          VERSION: ${{ inputs.version }}
-        run: |
-          if ($env:GITHUB_REF -cne 'refs/heads/main' -or $env:VERSION -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*)?\z') {
-            throw 'For a draft, run on main with a new tag such as v1.2.3 or v1.2.3-rc.1.'
-          }
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -191,7 +217,7 @@ jobs:
           $player = Get-Content -Raw .\local\release-package.json | ConvertFrom-Json
           "app=$($player.version.Substring(0, 10))" >> $env:GITHUB_OUTPUT
           "coop=$($player.multiplayer.Substring(0, 10))" >> $env:GITHUB_OUTPUT
-      - name: Verify filenames and checksums
+      - name: Verify filenames, player binaries and checksums
         run: .\windows\verify-downloads.ps1 -Directory .\local\releases
 
       - name: Verify the Map Kit and the included Lua client from the packaged downloads
@@ -232,17 +258,20 @@ jobs:
           compression-level: 0
           retention-days: 14
 
-  draft:
-    name: Attach downloads to a draft release
-    if: >-
-      (github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted) ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.version != '')
-    needs: build
+  release:
+    name: ${{ needs.plan.outputs.mode == 'publish' && 'Publish' || 'Draft' }} ${{ needs.plan.outputs.tag }}
+    if: needs.plan.outputs.mode == 'publish' || needs.plan.outputs.mode == 'draft'
+    needs: [plan, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: Campaign-Coop-Windows-x64
@@ -253,13 +282,15 @@ jobs:
           name: Coop-Map-Kit
           path: downloads
 
-      - name: Verify the transferred files and create the draft
+      - name: Verify the transferred files and release the tested commit
         env:
           APP: ${{ needs.build.outputs.app }}
           COOP: ${{ needs.build.outputs.coop }}
           CHANGES: ${{ inputs.changes }}
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.version || github.ref_name }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          MODE: ${{ needs.plan.outputs.mode }}
+          PR: ${{ needs.plan.outputs.pr }}
         working-directory: downloads
         shell: bash
         run: |
@@ -278,6 +309,9 @@ jobs:
           sha256sum StarCraftCoopLauncher.exe StarCraftCoopLauncher.zip StarCraftCoopMapKit.zip > Checksums.txt
           base="https://github.com/$GITHUB_REPOSITORY"
           download="$base/releases/download/$TAG"
+          if [[ "$MODE" == "publish" ]]; then
+            CHANGES="[Changes in pull request #$PR]($base/pull/$PR)"
+          fi
           if [[ -z "$CHANGES" ]]; then CHANGES="[View the changes in this build]($base/commits/$TAG)."; fi
           notes=$(cat <<EOF
           **Both players should [download StarCraftCoopLauncher.exe]($download/StarCraftCoopLauncher.exe).** Close the old launcher and run the new EXE on both PCs. Keep your map files and use the same Windows accounts to resume your saves.
@@ -309,9 +343,14 @@ jobs:
           - [StarCraftCoopMapKit.zip]($download/StarCraftCoopMapKit.zip) is for authors. Start with the [two-mission example]($base/blob/$TAG/custom/AGENTS.md#build-a-custom-campaign).
           - **Checksums.txt** lists the SHA-256 checksums for all three downloads.
 
-          The launcher is unsigned. [Setup and troubleshooting]($base/blob/$TAG/PLAY.md)
+          The launcher is unsigned. If Windows flags a download, leave it blocked. [Setup and troubleshooting]($base/blob/$TAG/PLAY.md#if-a-download-is-blocked)
           EOF
           )
+          if [[ "$MODE" == "publish" ]]; then
+            printf '%s\n' "$notes" > notes.md
+            python3 ../.github/scripts/release.py publish
+            exit 0
+          fi
           # Build on main so future versions can restore the native caches.
           # Creating a new ref with GITHUB_TOKEN cannot move an existing tag
           # or trigger a second push build of these same files.

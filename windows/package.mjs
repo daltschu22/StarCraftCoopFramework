@@ -35,6 +35,7 @@ async function hash(file) {
 const staging = mkdtempSync(join(local, 'build-' + mode + '-'))
 const source = join(staging, 'Campaign Co-op')
 const files = new Map()
+const binaries = JSON.parse(readFileSync(join(root, 'windows/player-binaries.json')))
 function include(name, file = join(root, name), expected) {
   assert.ok(!files.has(name) && /^[A-Za-z0-9 _./-]+$/.test(name) && !name.includes('..'))
   assert.ok(lstatSync(file).isFile(), 'Missing package input ' + name)
@@ -53,8 +54,7 @@ for (const [name, original] of [['SB_INIT_BINARY_LICENSE.txt', 'tools/SB_INIT_BI
   assert.equal(terms(readFileSync(join(dist, name))), terms(git('show', 'HEAD:' + original)))
   include('bin/' + name, join(dist, name))
 }
-include('bin/sb_init_64.dll', join(dist, 'sb_init_64.dll'),
-  '572543759faba5d270fe12139c7d783a2d67d791feb56108c57c6bcb2a1fa582')
+include('bin/sb_init_64.dll', join(dist, 'sb_init_64.dll'))
 include('bin/shieldbattery_64.dll', gameDll)
 for (const font of ['NotoSansKR-Hangul.ttf', 'NotoSansSC-GB2312.ttf']) {
   include('bin/fonts/' + font, join(dist, 'fonts', font), sha256(git('show', 'HEAD:game/files/fonts/dynamic/' + font)))
@@ -84,10 +84,9 @@ include('Campaign Co-op.exe', join(local, 'runtime', 'Campaign Co-op.exe'))
 include('bin/coop-map.exe', join(local, 'runtime', 'bin', 'coop-map.exe'))
 include('bin/coop-inspect.exe', join(local, 'runtime', 'bin', 'coop-inspect.exe'))
 for (const name of ['pack', 'player', 'scenario', 'mod', 'rules', 'client']) include('custom/' + name + '.mjs')
-include('bin/StormLib.dll', join(local, 'runtime', 'bin', 'StormLib.dll'),
-  '93321f6f030be5d7d79eb4cbf433d6ef7e83ce20d47d8963717f207d54afbe16')
+include('bin/StormLib.dll', join(local, 'runtime', 'bin', 'StormLib.dll'))
 const node = join(local, 'node-v24.24.0-win-x64')
-include('bin/node.exe', join(node, 'node.exe'), '48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e')
+include('bin/node.exe', join(node, 'node.exe'))
 include('licenses/Node.txt', join(node, 'LICENSE'), '64baf6633cdbe45fcb8c0cabcb9c278b325b1ff1f828b51481d4e4e2b4c8c7c6')
 for (const notice of ['STORMLIB-NOTICES.txt', 'RELAY-NOTICES.txt', 'DESKTOP-NOTICES.txt']) {
   const file = join(local, notice)
@@ -114,12 +113,18 @@ library('broodmap', '0.3.0', ['LICENSE-APACHE', 'LICENSE-MIT', 'node-entry.js',
 
 const manifest = {}
 const names = [...files.keys()].sort()
+const approved = Object.keys(binaries).filter(name => release || name !== 'bin/lua/shieldbattery_64.dll')
+assert.deepEqual(names.filter(name => /\.(exe|dll|node|wasm)$/i.test(name)), approved.sort(),
+  'Review the player binary list before packaging')
 for (const name of names) {
   const { file, expected } = files.get(name)
   const output = join(source, name)
   mkdirSync(dirname(output), { recursive: true })
   copyFileSync(file, output)
   const digest = await hash(output)
+  if (Object.hasOwn(binaries, name) && binaries[name] !== 'build') {
+    assert.equal(digest, binaries[name], 'Unexpected dependency bytes for ' + name)
+  }
   assert.equal(digest, expected ?? await hash(file), 'Wrong input for ' + name)
   manifest[name] = digest
 }

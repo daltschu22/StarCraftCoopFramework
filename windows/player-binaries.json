@@ -1,0 +1,15 @@
+{
+  "Campaign Co-op.exe": "build",
+  "bin/StormLib.dll": "93321f6f030be5d7d79eb4cbf433d6ef7e83ce20d47d8963717f207d54afbe16",
+  "bin/coop-desktop.exe": "build",
+  "bin/coop-inspect.exe": "build",
+  "bin/coop-loopback.exe": "build",
+  "bin/coop-map.exe": "build",
+  "bin/lua/shieldbattery_64.dll": "build",
+  "bin/node.exe": "48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e",
+  "bin/sb_init_64.dll": "572543759faba5d270fe12139c7d783a2d67d791feb56108c57c6bcb2a1fa582",
+  "bin/sc1-coop-route.exe": "build",
+  "bin/shieldbattery_64.dll": "build",
+  "lib/broodmap/pkg/broodmap_wasm_bg.wasm": "5e1ac0403088a0940b8cb49fb1bdc49b7fca5175ff4490202242980bef2f07a5",
+  "lib/stimpack/prebuilds/x64.node": "9697306ba6e96329029adc0f784e6dc2fb737813f0431c24490baec34232590a"
+}

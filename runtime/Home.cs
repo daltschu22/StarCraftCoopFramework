@@ -36,23 +36,72 @@ internal sealed partial class CampaignWindow {
         Send(new { action = downloaded ? "downloadClient" : "client", pack = Str(context, "clientPack"), bundledLua = true });
     }
 
-    void ChooseClient() { SelectClient(false); }
+    string ExtensionTitle {
+        get { return Yes(context, "hasScript") ? "Different script client" : "Native extension required"; }
+    }
 
-    void SelectClient(bool downloaded) {
+    string ExtensionHelp {
+        get {
+            return Yes(context, "hasScript")
+                ? "This pack doesn’t match the included Lua client. Use the matching launcher or ask the author to rebuild the pack with your version of the Map Kit."
+                : "This mod needs a separate Windows DLL. Ask the author if there’s a version that uses the built-in Lua client.";
+        }
+    }
+
+    void DeveloperOptions(bool downloaded) {
+        if (!ClientPending || BundledLua) return;
+        Page("developer", "DEVELOPER OPTIONS");
+        var card = Box(body, 0, 0, 916, 481, Surface);
+        Caption(card, "Verify a native extension", 40, 21, 830, 50, 27, Title, true);
+        Caption(card, Str(context, "packName") + "    /    " + Str(context, "packCode") + "    /    " + Str(context, "clientApi"),
+            42, 78, 825, 35, 16, Accent, true);
+        Caption(card, "A DLL runs with your Windows permissions and can access your files. Only use a build you reviewed or obtained from a publisher you trust.",
+            42, 121, 823, 67, 17, Gold);
+        Caption(card, "Paste the full SHA-256 from your build or a trusted source independent of the pack.",
+            42, 204, 829, 41, 16, Title, true);
+        var hash = Place(card, new TextBox { AccessibleName = "Trusted client SHA-256", Font = Face(17, false, true),
+            BackColor = Field, ForeColor = Title, BorderStyle = BorderStyle.FixedSingle }, 44, 255, 823, 35);
+        var hint = Caption(card, "", 42, 300, 828, 60, 16, Dim);
+        ActionButton(card, "Back", 44, 389, 160, 48, false, () => {
+            if (downloaded) DownloadedClient(); else Home();
+        });
+        if (downloaded) ActionButton(card, "Leave room", 218, 389, 185, 48, false, LeaveRoom);
+        Func<string> pin = () => hash.Text.Trim().ToLowerInvariant();
+        var choose = ActionButton(card, "Choose game client…", 595, 389, 274, 48, false,
+            () => SelectClient(downloaded, pin()));
+        Action validate = () => {
+            string value = pin();
+            choose.Enabled = value.Length == 64 && value == Str(context, "clientHash");
+            hint.ForeColor = choose.Enabled ? Accent : value == "" ? Dim : Gold;
+            hint.Text = choose.Enabled ? "Hash matches the pack. Choose the local DLL to verify the file." :
+                value == "" ? "You’ll still need to approve the file for this mod. The launcher won’t save this permission." :
+                value.Length != 64 ? "Enter all 64 characters of the SHA-256." :
+                "This hash differs from the one required by the pack. Check the build with its publisher.";
+        };
+        hash.TextChanged += delegate { validate(); };
+        validate();
+        hash.Select();
+    }
+
+    void SelectClient(bool downloaded, string trustSha256) {
+        var selected = context;
+        if (!ClientPending || BundledLua || trustSha256 != Str(selected, "clientHash")) return;
         using (var dialog = new OpenFileDialog {
             Title = "Select a trusted framework client",
             Filter = "ShieldBattery x64 client|shieldbattery_64.dll",
             CheckFileExists = true, RestoreDirectory = true
         }) {
-            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            if (dialog.ShowDialog(this) != DialogResult.OK || context != selected || screen != "developer") return;
             string warning = "This game client can run native code with your Windows account’s permissions. " +
                 "A matching checksum does not prove the file is safe.\n\n" +
-                dialog.FileName + "\n\nRequired SHA-256\n" + Str(context, "clientHash") +
+                dialog.FileName + "\n\nTrusted SHA-256\n" + trustSha256 +
                 "\n\nDo you trust the publisher and allow this client for the selected mod until you close or reload it?";
             if (MessageBox.Show(this, warning, "Trust this game client?", MessageBoxButtons.YesNo,
                 MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            if (context != selected || screen != "developer") return;
             body.Enabled = false;
-            Send(new { action = downloaded ? "downloadClient" : "client", pack = Str(context, "clientPack"), file = dialog.FileName });
+            Send(new { action = downloaded ? "downloadClient" : "client", pack = Str(selected, "clientPack"),
+                file = dialog.FileName, trustSha256 });
         }
     }
 
@@ -67,14 +116,12 @@ internal sealed partial class CampaignWindow {
             ActionButton(parent, "Allow scripts", 24, 407, 475, 48, true, () => AllowScripts(false));
             return;
         }
-        Caption(parent, "Separate game client required", 25, 24, 470, 49, 25, Title, true);
-        Caption(parent, "This mod needs a custom ShieldBattery build. Choose its DLL separately from a publisher you trust.",
-            26, 83, 466, 84, 17, Dim);
-        Caption(parent, "SHA-256    /    " + Str(context, "clientApi"), 26, 183, 466, 31, 16, Accent, true);
-        CopyText(parent, Str(context, "clientHash"), 26, 219, 462, 67, Title, 15);
-        Caption(parent, "Native code can access your files. Check the full hash with the author before approving it.",
-            26, 303, 465, 77, 16, Gold);
-        ActionButton(parent, "Choose game client…", 24, 407, 475, 48, true, ChooseClient);
+        Caption(parent, ExtensionTitle, 25, 24, 470, 49, 25, Title, true);
+        Caption(parent, ExtensionHelp, 26, 83, 466, 126, 17, Dim);
+        Caption(parent, "Pack code    " + Str(context, "packCode"), 26, 215, 466, 36, 17, Accent, true);
+        Caption(parent, "External DLLs are off by default. Developers can verify a specific build for this pack.",
+            26, 263, 466, 111, 17, Gold);
+        ActionButton(parent, "Developer options…", 24, 407, 475, 48, false, () => DeveloperOptions(false));
     }
 
     void SelectSource(string file) {
@@ -229,7 +276,7 @@ internal sealed partial class CampaignWindow {
             Box(right, 26, 207, 321, 1, Hairline);
             var reload = ActionButton(right, "Reload maps", 25, 233, 154, 40, false,
                 () => SelectSource(Str(context, "packFile")));
-            tips.SetToolTip(reload, "Check for edits to this project. Reloading clears permission to run scripts.");
+            tips.SetToolTip(reload, "Check for edits to this project. Reloading clears script and native client permissions.");
             ActionButton(right, "Change map", 190, 233, 157, 40, false, StartOver);
         } else {
             Caption(right, "StarCraft campaigns", 22, 18, 326, 45, 23, Title, true);
@@ -273,7 +320,7 @@ internal sealed partial class CampaignWindow {
             if (String.IsNullOrWhiteSpace(install)) hint = "Choose your StarCraft folder in Game settings.";
             else if (BundledLua) hint = ClientPending ? "Review the script request to continue." :
                 "Scripts allowed for this pack. Revoke access in Mod details.";
-            else if (ClientPending) hint = "Choose a trusted game client to continue.";
+            else if (ClientPending) hint = "This pack can’t run with the included clients.";
             else if (ClientRequired) hint = "Custom client approved for this selection. Use Mod details to forget it.";
             else if (Mod && Yes(context, "hd")) hint = "This mod requests HD. If units are invisible, check Remastered graphics on this PC.";
             else if (Custom) hint = Str(context, "warning") != "" ? Str(context, "warning") :
@@ -610,7 +657,7 @@ internal sealed partial class CampaignWindow {
         string warning = Yes(m, "script") ? "Includes Lua scripts. " : "";
         if (Str(m, "client") != "") warning += Yes(m, "script") && Str(m, "client") == Str(context, "luaHash")
             ? "You’ll be asked for permission before they run."
-            : "You must select and trust a matching game client separately.";
+            : "This pack requires a different client. The room never sends a DLL.";
         Caption(card, warning, 44, 298, 808, 60, 16, Gold);
         ActionButton(card, "Decline and leave", 44, 391, 220, 48, false, LeaveRoom);
         ActionButton(card, "Download and join", 614, 391, 258, 48, true, () => {
@@ -649,13 +696,14 @@ internal sealed partial class CampaignWindow {
             ActionButton(card, "Allow scripts", 595, 389, 274, 48, true, () => AllowScripts(true));
             return;
         }
-        Caption(card, "Pack verified", 42, 28, 830, 55, 29, Title, true);
-        Caption(card, "This mod needs a separate game client. Ask the author for the exact build and review it before continuing. The host cannot install it for you.",
-            44, 102, 810, 90, 18, Dim);
-        Caption(card, "Required client SHA-256", 44, 208, 800, 32, 16, Accent, true);
-        CopyText(card, Str(context, "clientHash"), 44, 250, 806, 60, Title, 15);
+        Caption(card, ExtensionTitle, 42, 28, 830, 55, 29, Title, true);
+        Caption(card, Str(context, "packName"), 44, 99, 807, 63, 21, Title, true);
+        Caption(card, "Pack verified    /    " + Str(context, "packCode"), 44, 171, 805, 35, 17, Accent, true);
+        Caption(card, ExtensionHelp, 44, 223, 805, 85, 17, Dim);
+        Caption(card, "External DLLs are off by default. The host cannot send or approve one for you.",
+            44, 315, 805, 43, 16, Gold);
         ActionButton(card, "Leave room", 44, 389, 185, 48, false, LeaveRoom);
-        ActionButton(card, "Choose game client…", 595, 389, 274, 48, true, () => SelectClient(true));
+        ActionButton(card, "Developer options…", 595, 389, 274, 48, false, () => DeveloperOptions(true));
     }
 
     void Hosting(string invite) {

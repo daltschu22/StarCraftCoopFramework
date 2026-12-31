@@ -24,7 +24,9 @@ If your friend has a data project with `campaign/` and `assets/` side by side, a
 
 For a matching Lua pack, the launcher already includes the game client. Choose **Allow scripts** only for a mod you trust. Scripts can change gameplay, draw controls and play sounds. Each player gives permission separately. **Mod details → Revoke access**, switching packs, reloading or closing the launcher clears that permission.
 
-If the mod asks for a [separate game client](custom/MODS.md#require-a-separate-game-client), both players need the same trusted build. Open the mod and click **Choose game client…** to select `shieldbattery_64.dll`. Native code can access your Windows files. Confirm the publisher and checksum independently before approving it. Keep the DLL separate from the mod and launcher. Use **Mod details → Forget client** to clear approval. Reloading the mod or exiting also clears approval.
+If you see **Different script client**, check that the launcher and the author’s Map Kit match. Ask the author to rebuild the pack with the matching kit. For **Native extension required**, ask whether the author has a Lua version.
+
+**Developer options…** is for [separately reviewed native clients](custom/MODS.md#require-a-separate-game-client). Each player must supply a trusted full SHA-256 independently of the pack, select the local DLL and approve it. A DLL can access your Windows files. **Mod details → Forget client**, reloading, switching packs or closing the launcher clears approval.
 
 Open **Mod details** to review the version, game build, number of assets, changes to units and weapons, and any per-player bonus. Click **Check files**. Reopen the project after editing it. The launcher verifies the files and stages copies without changing the original map or game installation.
 
@@ -51,7 +53,7 @@ Use the same launcher build on both PCs. A private invitation admits one guest. 
 1. The host opens a custom co-op map, project or kit ZIP. Under **Host campaign**, check **Offer this pack to my guest if missing** before opening the room. Sharing is off by default.
 2. The guest pastes the invitation under **Join a friend** on the home screen and clicks **Join private room**. No map selection is needed first. If the selected pack already matches, the room skips the transfer.
 3. Check the title, size and pack code with the host. Only accept a trusted project. **Download and join** receives a verified copy over the private room. The guest can cancel at any time. A partial transfer is discarded.
-4. If you trust the downloaded Lua mod, choose **Allow scripts**. A separate native client always requires independent verification and local selection. The launcher checks both packs, maps and slots before play. Both players still have to ready up.
+4. If you trust the downloaded Lua mod, choose **Allow scripts**. The room never sends or approves a native client. The launcher checks both packs, maps and slots before play. Both players still have to ready up.
 
 The pack includes all its missions, rules and declared assets, which can include Lua source. The launcher keeps the ZIP in its profile under `Downloads` and reopens the selected copy on later launches. The host's save, game client, unrelated project files, the StarCraft installation and the reference campaign are never offered. If the host updates the pack, the guest gets another prompt. A new download keeps the old copy. If you decline or the connection closes, open a new room to try again.
 

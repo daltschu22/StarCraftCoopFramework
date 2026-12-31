@@ -168,11 +168,23 @@ The first command checks tools and existing checkout revisions. The second prepa
 
 ### GitHub Actions
 
+**A merged pull request to `main` publishes a Windows release.** The workflow checks GitHub’s merged PR record against the pushed commit. Merge commits, squash merges and rebase merges work. A direct push without a merged PR skips the build. Merge only when the change is ready to ship.
+
+The workflow queues merges, increments the patch number of the highest stable version tag (for example, `v0.4.1` becomes `v0.4.2`) and ignores prerelease suffixes when selecting the base. It tests the exact merge commit, stages the four downloads in a draft, compares their GitHub SHA-256 digests with the tested files, then publishes the release as Latest. Failed checks leave the current release in place. A rerun recognizes an already tagged commit and can resume its own interrupted upload. Check the [workflow runs](https://github.com/daltschu22/StarCraftModFramework/actions/workflows/release.yml) and [published assets](https://github.com/daltschu22/StarCraftModFramework/releases) after merging.
+
+#### Test a branch before merging
+
 Run [Build Windows release](https://github.com/daltschu22/StarCraftModFramework/actions/workflows/release.yml) manually and leave **version** empty for a candidate from the selected branch or tag. **Campaign-Coop-Windows-x64** contains the EXE, player ZIP and SHA-256 list. The separate **Coop-Map-Kit** artifact contains the authoring ZIP and its checksum. Both artifacts remain available for 14 days.
 
-For a draft release, select **main** and enter a new **version** such as `v1.2.0` or `v1.2.0-rc.1`. This builds once, verifies both downloads and creates the tag at the exact commit tested. GitHub can reuse [caches from the default branch](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache) across later versions. The workflow uses its [repository token](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow) to create the tag without triggering another build. An existing tag is never moved.
+#### Prepare a manual draft
 
-Pushing a version tag directly still builds a draft. Use one method per version. Only the draft job can write to Releases. The Windows job has read-only repository access. Add player-facing Markdown in **changes** for the release highlights. Each draft contains `StarCraftCoopLauncher.exe`, `StarCraftCoopLauncher.zip`, `StarCraftCoopMapKit.zip` and `Checksums.txt`. Download all four into a clean directory for `.\windows\prepare-downloads.ps1 -Directory PATH`. The workflow leaves publication to the maintainer.
+For a draft release, select **main** and enter a new **version** such as `v1.2.0` or `v1.2.0-rc.1`. This builds once, verifies both downloads and creates the tag at the exact commit tested. The workflow uses its [repository token](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow) to create the tag without triggering another build. An existing tag is never moved.
+
+Pushing a version tag directly also builds a draft. Use one method per version. Add player-facing Markdown in **changes** for manual release highlights. Manual drafts require the maintainer to publish them.
+
+#### Build and verify the downloads
+
+Only the release job can write to Releases. The Windows jobs have read-only repository access. Each release contains `StarCraftCoopLauncher.exe`, `StarCraftCoopLauncher.zip`, `StarCraftCoopMapKit.zip` and `Checksums.txt`. Test the release rules offline with `python -m unittest discover -s .github/scripts`.
 
 Five Windows jobs build the regular client, the Lua client and script tools, the desktop backend, the relay and the mission planner in parallel. Only the packaging job downloads Node and the map libraries. Native jobs that generate notices fetch just the pinned notice tool. If one component fails, the others can finish for a retry. Each job restores its own release files when the toolchain, build scripts and component inputs match. Otherwise it restores Cargo dependencies and rebuilds that component. A shared game patch rebuilds both game clients. Relay changes only rebuild the relay. Route changes rebuild the planner and the desktop backend that uses it.
 
@@ -180,18 +192,22 @@ The packaging job collects the five components from the same run, verifies depen
 
 When editing ShieldBattery game code, run `.\windows\build.ps1 -FullChecks` with the development prerequisites below. This runs the upstream Rust checks and builds both debug targets for local gameplay testing.
 
-Before publishing, exercise the actual GitHub downloads locally. The hosted runner checks the build, extractions and file integrity. Gameplay requires StarCraft and the campaign pack. Live checks wait for open player rooms to close before starting a pair. A launcher sitting on its setup screen can stay open.
+For local testing, use the branch artifacts before merging or the downloads from a manual draft. The hosted runner checks the build, extractions and file integrity. Gameplay requires StarCraft and the campaign pack. Live checks wait for open player rooms to close before starting a pair. A launcher sitting on its setup screen can stay open.
 
 1. Download the player and map kit artifacts from a trusted run of this repository. Extract the outer artifacts into separate empty directories. Keep the EXE, player ZIP and player checksum list together. Keep the map kit ZIP and its checksum list together. Compare the lists with the hashes printed in the completed workflow.
-2. Check out the matching source revision. Run `.\windows\prepare-downloads.ps1 -Directory <player-folder> -KitDirectory <kit-folder>`. This verifies both packages, extracts two player copies and tests the EXE unpacker in an isolated profile. It selects the copies in `local/release-package.json`. Omit `-KitDirectory` for player-only checks. For checksums alone, use `.\windows\verify-downloads.ps1 -Directory <player-folder>`.
+2. Check out the matching source revision. Run `.\windows\prepare-downloads.ps1 -Directory <player-folder> -KitDirectory <kit-folder>`. This verifies both packages, extracts two player copies and tests the EXE unpacker in an isolated profile. It selects the copies in `local/release-package.json`. Omit `-KitDirectory` for player-only checks. For [static checks](#check-an-update-without-starting-a-game) alone, use `.\windows\verify-downloads.ps1 -Directory <player-folder>`.
 3. With StarCraft closed, run `.\windows\audit.ps1 -Mode Release`. It uses the selected binaries and your local game and map files. With a kit selected, it also exercises both branches of a custom campaign. One run covers a retry, difficulty change and slot change. The other restarts both launchers, swaps the folder and ZIP between players and resumes the host checkpoint.
 4. To exercise the six mission corrections on Easy, run `.\windows\audit.ps1 -Mode ReleaseEasy` separately. For a single retry, add `-Only easy-landing`. List the plan names with `node windows/room-audit.mjs --list-easy`. The launcher stages the actual Easy map, including both camera votes on P10. The runner adds only the inputs from the matching Regular exercise. Both launchers must agree on the mission triggers, results and checkpoint. Follow-up openings end with a deliberate disconnect.
 
 ### Check an update without starting a game
 
+If Windows flags a download, leave it blocked and follow the [reporting steps](../CONTRIBUTING.md#if-windows-blocks-a-download). Skip the unpacker and desktop checks until the alert is resolved.
+
+`verify-downloads.ps1` checks the download hashes and inspects the player ZIP without executing its contents. Both the packager and verifier use the [player binary list](player-binaries.json). It fixes the paths of the launcher, helpers and two clients built from source, and pins SHA-256 values for Node, StormLib, the startup helper, the native bridge and the map reader. Review dependency changes against the original pinned inputs. Passing these checks establishes consistency with the checkout and download hashes. It cannot establish that a binary is safe.
+
 For a draft or published release, download all four files into one clean folder. Use the checkout for that release. `prepare-downloads.ps1` verifies the three SHA-256 checksums, compares the extracted files with the matching source and exercises the EXE unpacker and repair behavior. The player ZIP and EXE supply independent copies for the UI checks. The map kit is unpacked separately.
 
-Run the desktop checks one at a time with StarCraft closed. The launcher checks for a running game before opening a room, including tests that stop at the briefing. If Windows flags a file, follow [the reporting steps](../CONTRIBUTING.md#if-windows-blocks-a-download).
+Run the desktop checks one at a time with StarCraft closed. The launcher checks for a running game before opening a room, including tests that stop at the briefing.
 
 Before preparing a new version, save a copy of the previous `local/release-package.json` in `local/previous-package.json` and keep its extracted files. Set `$Downloads` to the directory containing those four files. For separate Actions artifacts use the two-directory command above in place of the first command. The last check runs both trusted builds in disposable profiles. It checks the original pair's settings, reopens a retry and an interrupted mission, then backs out of both briefings and compares the saved attempts.
 
