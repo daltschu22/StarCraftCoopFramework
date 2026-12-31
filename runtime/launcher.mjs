@@ -64,7 +64,14 @@ export async function verifyPlayerBuild() {
   }
   const game = JSON.parse(readFileSync(join(root, 'evidence', 'identity.json'))).x86_64.pe_sha
   const multiplayer = sha256(JSON.stringify(['campaign-room-1', game, common.map(n => [n, manifest[n]])]))
-  return { version: sha256(bytes), multiplayer, preview: Object.hasOwn(manifest, 'custom/preview.txt') }
+  let release
+  if (Object.hasOwn(manifest, 'release.txt')) {
+    release = readFileSync(join(root, 'release.txt'), 'utf8').trim()
+    if (!/^v[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)?$/.test(release)) {
+      throw Error('Invalid release tag in the launcher manifest.')
+    }
+  }
+  return { version: sha256(bytes), multiplayer, preview: Object.hasOwn(manifest, 'custom/preview.txt'), release }
 }
 
 export async function verifyPackage() {
@@ -237,7 +244,7 @@ async function main() {
     log(type, fields)
     if (!closing) process.stdout.write(JSON.stringify({ type, ...fields }) + '\n')
   }
-  const { version, multiplayer, preview } = await verifyPlayerBuild()
+  const { version, multiplayer, preview, release: releaseTag } = await verifyPlayerBuild()
   // A paired HD audit isolates launcher data while StarCraft retains the
   // player's normal Windows profile. No account files are copied or read.
   const profile = join(process.env.COOP_TEST_PROFILE ?? process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'),
@@ -269,7 +276,7 @@ async function main() {
     const melee = solo && !!catalog.get('C01')?.regular?.melee
     const code = source ? campaignCode(multiplayer, source) : multiplayer
     const warnings = source ? [...source.all.values()].flatMap(v => v.warnings.map(w => v.name + '  ' + w)) : []
-    send(event, { version: version.slice(0, 10), multiplayer: code.slice(0, 10),
+    send(event, { version: version.slice(0, 10), multiplayer: code.slice(0, 10), release: releaseTag,
       interfaces: solo ? [] : request(runtime.desktop, 'interfaces'), preview, solo,
       melee, opponents: melee ? catalog.get('C01').regular.opponents : undefined,
       modVersion: mod?.version, modId: mod?.id, assetCount: source?.assets?.files.length ?? 0,

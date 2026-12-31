@@ -203,7 +203,7 @@ Pushing a version tag directly also builds a draft. Use one method per version. 
 
 #### Build and verify the downloads
 
-Only the release job can write to Releases. The Windows jobs have read-only repository access. Each release contains `StarCraftCoopLauncher.exe`, `StarCraftCoopLauncher.zip`, `StarCraftCoopMapKit.zip` and `Checksums.txt`. Test the release rules offline with `python -m unittest discover -s .github/scripts`.
+Only the release job can write to Releases. The Windows jobs have read-only repository access. Each release contains `StarCraftCoopLauncher-<version>.exe`, `StarCraftCoopLauncher-<version>.zip`, `StarCraftCoopMapKit-<version>.zip` and `Checksums-<version>.txt`. Test the release rules offline with `python -m unittest discover -s .github/scripts`.
 
 Six Windows jobs build the regular client, the Lua client, the script tools, the desktop backend, the relay and the mission planner in parallel. Only the packaging job downloads Node and the map libraries. Native jobs that generate notices fetch just the pinned notice tool. If one component fails, the others can finish for a retry. Each job restores its own release files when the toolchain, build scripts and component inputs match. Otherwise it restores Cargo dependencies and rebuilds that component.
 

@@ -47,7 +47,7 @@ internal sealed partial class CampaignWindow : Form {
     readonly ToolTip tips = new ToolTip();
     readonly Dictionary<string,Font> type = new Dictionary<string,Font>();
     readonly Panel body;
-    readonly Label status, edition;
+    readonly Label status, edition, subtitle;
     readonly Button homeButton, settingsButton, logsButton;
     readonly ContextMenuStrip logsMenu = new ContextMenuStrip();
     readonly Label installation;
@@ -84,7 +84,7 @@ internal sealed partial class CampaignWindow : Form {
         banner.TabIndex = 1;
         banner.Paint += PaintBanner;
         Caption(banner, "StarCraft Mod Framework", 92, 12, 355, 40, 23, Title, true);
-        Caption(banner, "STARCRAFT   /   BROOD WAR", 94, 49, 350, 20, 13, Dim, true, true);
+        subtitle = Caption(banner, "STARCRAFT   /   BROOD WAR", 94, 49, 410, 20, 13, Dim, true, true);
         homeButton = ActionButton(banner, "Home", 595, 25, 88, 38, false, StartOver);
         settingsButton = ActionButton(banner, "Game settings", 693, 25, 147, 38, false, Settings);
         logsMenu.Items.Add("Game logs", null, delegate { OpenGameLogs(); });
@@ -376,6 +376,9 @@ internal sealed partial class CampaignWindow : Form {
                     selectedMission = Yes(m, "custom") ? "C01" : "T01";
                 }
                 context = m;
+                var release = Str(m, "release");
+                Text = string.IsNullOrEmpty(release) ? "StarCraft Mod Framework" : "StarCraft Mod Framework " + release;
+                subtitle.Text = string.IsNullOrEmpty(release) ? "STARCRAFT   /   BROOD WAR" : "STARCRAFT   /   BROOD WAR   /   " + release;
                 edition.Text = (Solo ? "SOLO " + Str(m, "packCode") : "CO-OP " + Str(m, "multiplayer")) + "   /   APP " + Str(m, "version");
                 if (Str(m, "type") == "home") Home();
                 else Busy("Pack verified", "Joining the room with the downloaded maps.");

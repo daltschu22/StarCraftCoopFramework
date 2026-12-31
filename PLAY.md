@@ -5,14 +5,14 @@ On **Home**, use **Custom maps & mods** for your own games or **Open story campa
 ## Start on both PCs
 
 1. Install **StarCraft** through the [Battle.net desktop app](https://us.forums.blizzard.com/en/starcraft/t/sc-and-sc-r-installation-guide/27) on 64-bit Windows. The [free edition](https://shieldbattery.net/faq) works. Close the game.
-2. Run the same version of `StarCraftCoopLauncher.exe` on both PCs. You only need one launcher download. If the previous pack reopens, click **Home** to choose another game or join a friend.
+2. Run the same version of `StarCraftCoopLauncher-<version>.exe` on both PCs. You only need one launcher download. If the previous pack reopens, click **Home** to choose another game or join a friend.
 3. Connect both PCs to the same private network or VPN with IPv4 support.
 
 ## If a download is blocked
 
 If Chrome says **Virus detected**, leave the file blocked. Open **Windows Security → Virus & threat protection → [Protection history](https://support.microsoft.com/en-us/windows/security/windows-security/protection-history-in-the-windows-security-app)** or the alert history in your antivirus. Report the detection name, filename and [release version](https://github.com/daltschu22/StarCraftModFramework/releases) without sharing personal paths. Keep your antivirus and firewall on.
 
-The launcher is unsigned. The release’s `Checksums.txt` can confirm that a file matches the download. A matching hash alone can’t tell you whether a file is safe.
+The launcher is unsigned. The release’s `Checksums-<version>.txt` can confirm that a file matches the download. A matching hash alone can’t tell you whether a file is safe.
 
 ## Choose your maps
 
@@ -69,7 +69,7 @@ For these six campaigns, both players need [StarCraft Cooperative Campaign v1.2.
 
 - **StarCraft wasn't found.** Open **Game settings** and click **Find StarCraft** or **Browse…** to select the StarCraft folder containing `x86_64`. Click **Save settings**. This location applies to every map, mod and campaign.
 - **The maps are already installed.** Choose **Home → Open story campaigns** if a custom campaign is open. Click **Installed maps…** and select the parent folder containing both `CoopCampaign` and `CoopCampaignbw`. You can skip the map ZIP if the files match.
-- **You downloaded the launcher ZIP.** Use **Extract All** on `StarCraftCoopLauncher.zip` from [GitHub Releases](https://github.com/daltschu22/StarCraftModFramework/releases/latest). Keep the extracted files together. Open `Campaign Co-op.exe` in the extracted folder.
+- **You downloaded the launcher ZIP.** Use **Extract All** on `StarCraftCoopLauncher-<version>.zip` from [GitHub Releases](https://github.com/daltschu22/StarCraftModFramework/releases/latest). Keep the extracted files together. Open `Campaign Co-op.exe` in the extracted folder.
 
 After changing a path, choose **Check files** again.
 

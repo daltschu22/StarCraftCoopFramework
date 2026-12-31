@@ -4,7 +4,7 @@
 
 Leave the file blocked and keep Windows Security enabled. Record the release version, filename, warning text and any detection name in [Protection history](https://support.microsoft.com/en-us/windows/security/windows-security/protection-history-in-the-windows-security-app). Omit personal paths.
 
-The launcher is unsigned. A [SmartScreen reputation warning](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation) can appear even when a scan reports no threats. A named malware detection needs investigation. If you can safely read the file, compare its SHA-256 with the same release's `Checksums.txt`. A match identifies the file but cannot establish that it is safe.
+The launcher is unsigned. A [SmartScreen reputation warning](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation) can appear even when a scan reports no threats. A named malware detection needs investigation. If you can safely read the file, compare its SHA-256 with the same release's `Checksums-<version>.txt`. A match identifies the file but cannot establish that it is safe.
 
 Maintainers can submit the affected public release file for [Microsoft analysis](https://www.microsoft.com/en-us/wdsi/filesubmission) if they suspect a false positive. Keep private mods, game files and logs out of submissions.
 
