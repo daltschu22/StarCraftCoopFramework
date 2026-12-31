@@ -173,7 +173,7 @@ pub(super) fn install(lua: &Lua, env: &Table, work: &Work) -> Result<()> {
             let mut ints = vec![];
             let mut strings = vec![];
             for item in t.pairs::<Value, Value>() {
-                if ints.len() + strings.len() >= 1024 {
+                if ints.len() + strings.len() >= 4096 {
                     return Err(Error::runtime("List too long"));
                 }
                 charge.charge(4)?;
@@ -195,6 +195,37 @@ pub(super) fn install(lua: &Lua, env: &Table, work: &Work) -> Result<()> {
             Ok(keys)
         })?,
     )?;
+    // Keep the list and any ordered keys in Lua upvalues, never in
+    // long-lived Rust handles. A scan of a full roster fits the tick budget.
+    let charge = work.clone();
+    env.set(
+        "_iter",
+        lua.create_function(move |lua, (table, keys): (Table, Option<Table>)| {
+            let charge = charge.clone();
+            let mut index = 0i64;
+            lua.create_function_mut(move |_, (t, order): (Table, Option<Table>)| {
+                charge.charge(1)?;
+                index += 1;
+                if let Some(keys) = order {
+                    let key: Value = keys.raw_get(index)?;
+                    if key.is_nil() {
+                        return Ok((Value::Nil, Value::Nil));
+                    }
+                    let value: Value = t.raw_get(key.clone())?;
+                    return Ok((key, value));
+                }
+                let value: Value = t.raw_get(index)?;
+                if value.is_nil() {
+                    return Ok((Value::Nil, Value::Nil));
+                }
+                if index > 4096 {
+                    return Err(Error::runtime("List too long"));
+                }
+                Ok((Value::Integer(index), value))
+            })?
+            .bind((table, keys))
+        })?,
+    )?;
     env.set(
         "_invalid",
         lua.create_function(|_, ()| {
@@ -211,7 +242,8 @@ pub(super) fn install(lua: &Lua, env: &Table, work: &Work) -> Result<()> {
 }
 
 const PRELUDE: &str = r#"
-local ordered, invalid = _ordered, _invalid
+local ordered, invalid, iter = _ordered, _invalid, _iter
+_iter=nil
 _ordered=nil
 _invalid=nil
 local function size(t)
@@ -219,29 +251,13 @@ local function size(t)
     for i=1,#k do if k[i]~=i then invalid() end end
     return #k
 end
-function pairs(t)
-    local keys,i=ordered(t),0
-    return function()
-        i=i+1
-        local k=keys[i]
-        if k~=nil then return k,t[k] end
-    end
-end
-function ipairs(t)
-    local i=0
-    return function()
-        i=i+1
-        if t[i]~=nil then
-            if i>1024 then invalid() end
-            return i,t[i]
-        end
-    end
-end
+function pairs(t) return iter(t,ordered(t)) end
+function ipairs(t) return iter(t) end
 table={}
 function table.insert(t,p,v)
     local n=size(t)
     if v==nil then v,p=p,n+1 end
-    if n>=1024 or p<1 or p>n+1 or p%1~=0 or v==nil then invalid() end
+    if n>=4096 or p<1 or p>n+1 or p%1~=0 or v==nil then invalid() end
     for i=n,p,-1 do t[i+1]=t[i] end
     t[p]=v
 end

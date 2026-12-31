@@ -10,7 +10,7 @@ use coop_desktop::{
     results::{self, Trace},
     room,
     scenario::{self, Records},
-    store::{Saved, Store},
+    store::{Autosave, Saved, Store},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -48,6 +48,8 @@ enum Request {
         mission: Option<Mission>,
         records: Option<Records>,
         trace: Trace,
+        #[serde(default)]
+        compact: bool,
     },
     Campaign {
         missions: Option<Vec<Mission>>,
@@ -73,6 +75,15 @@ enum Action {
         saved: Saved,
         guest: String,
         level: Level,
+        resume: Option<Autosave>,
+    },
+    Recovery {
+        saved: Saved,
+    },
+    Checkpoint {
+        saved: Saved,
+        snapshot: Autosave,
+        peer: String,
     },
     Agree {
         id: String,
@@ -128,7 +139,17 @@ fn campaign(dir: &Path, catalog: Catalog, action: Action) -> Result<Value> {
             saved,
             guest,
             level,
-        } => token(store.start(&saved, &guest, level)?),
+            resume,
+        } => token(store.start_from(&saved, &guest, level, resume.as_ref())?),
+        Action::Recovery { saved } => json!(store.recovery(&saved)?),
+        Action::Checkpoint {
+            saved,
+            snapshot,
+            peer,
+        } => {
+            store.checkpoint(&saved, &snapshot, &peer)?;
+            Value::Null
+        }
         Action::Settle {
             saved,
             decision,
@@ -201,6 +222,7 @@ fn run(root: &Path, request: Request) -> Result<Value> {
             mission,
             records,
             trace,
+            compact,
         } => {
             let (mission, records) = match (mission, records) {
                 (Some(m), Some(r)) if m.id == id && id.starts_with('C') => (m, r),
@@ -210,6 +232,9 @@ fn run(root: &Path, request: Request) -> Result<Value> {
                 ),
                 _ => anyhow::bail!("Missing scenario records"),
             };
+            if compact {
+                return trace.compact(&mission, &records);
+            }
             Ok(json!(trace.summary(&mission, &records)?))
         }
         Request::Campaign {
@@ -235,7 +260,12 @@ fn request() -> Result<Value> {
         .and_then(Path::parent)
         .context("Missing package directory")?;
     let mut input = Vec::new();
-    io::stdin().take(64 * 1024 * 1024).read_to_end(&mut input)?;
+    const LIMIT: u64 = 64 * 1024 * 1024;
+    io::stdin().take(LIMIT + 1).read_to_end(&mut input)?;
+    ensure!(
+        input.len() as u64 <= LIMIT,
+        "Desktop request exceeds 64 MiB"
+    );
     run(root, serde_json::from_slice(&input)?)
 }
 

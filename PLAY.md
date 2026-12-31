@@ -95,7 +95,8 @@ Both players see the same setting. Changing it clears both ready checks, so each
 
 - When your friend joins, both players see the mission briefing. **StarCraft starts automatically after both players click Ready to play.** Keep the launcher open. Alt+Tab shows current objectives, the last simulation check and both commanders' resources and unit counts.
 - When the mission ends, finish StarCraft's result screen or use **Return to room** in the launcher. Wait for both games to close. The host can continue or retry without sending another invitation.
-- The host saves the next mission after both results agree. A disconnect or conflicting result leaves the current mission available. Resuming restarts that mission from the beginning. Use the same host and guest Windows profiles.
+- The host saves the next mission after both results agree. A disconnect or conflicting result leaves the current mission available. Use the same host and guest Windows profiles.
+- **Mods with mid-mission autosaves** can rebuild a battle after a disconnect or defeat. Reopen the same pack, select the host's saved campaign and rejoin the room. **Continue from autosave** uses the saved difficulty. **Restart mission** clears that autosave when the new attempt starts. The map reloads and the mod restores what it recorded. Other campaigns restart the current mission from its beginning.
 - Start the next episode from setup when an episode ends. Your solo saves are separate.
 - For the community campaigns, the launcher plays the pack's voiced briefings. StarCraft runs in-map dialogue and camera changes. Some scenes differ from solo play, and the separate movies between missions are skipped.
 

@@ -102,7 +102,7 @@ export function customOptions(runtime, { install, preferences, multiplayer, stor
       mission = folder
       return variant
     },
-    launch({ id, game, seed, loaded, values, ...args }) {
+    launch({ id, game, seed, loaded, values, resume, ...args }) {
       const map = catalog.get(id)
       const variant = map[loaded.difficulty]
       if (variant.playHash !== loaded.digest || (pack.assets && !assets)) throw Error('Mission changed before launch.')
@@ -110,12 +110,13 @@ export function customOptions(runtime, { install, preferences, multiplayer, stor
       config.scenarioDifficulty = loaded.difficulty
       if (pack.mod?.campaignValues === 1) {
         if (typeof values !== 'string' || solo) throw Error('This pack needs a campaign values launcher.')
-        config.scenarioSaved = values
+        config.scenarioSaved = resume?.values ?? values
+        config.scenarioResumed = !!resume
       }
       const custom = { catalog, records: variant.records }
       if (directory && scanAssets(assets.directory).sha256 !== assets.sha256) throw Error('Staged client assets changed.')
       const dllPath = stageClient(runtime, pack, approval, mission)
-      return play({ ...args, client, protocol, dllPath, install, setup: config, custom, desktop, assets, solo,
+      return play({ ...args, opening: values, client, protocol, dllPath, install, setup: config, custom, desktop, assets, solo,
         preferences: { ...preferences, hd: pack.mod?.hd } })
     },
   }

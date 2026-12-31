@@ -81,7 +81,7 @@ impl Simulation {
             }
         }
         for s in &e.spawns {
-            if units.len() >= 1700 {
+            if units.len() >= super::MAX_UNITS {
                 self.record(frame, "full", 0, s);
                 continue;
             }

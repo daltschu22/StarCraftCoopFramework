@@ -4,8 +4,8 @@
 use serde::{Deserialize, Serialize, de};
 use std::collections::BTreeMap;
 
-const MAX_KEYS: usize = 64;
-const MAX_BYTES: usize = 4096;
+const MAX_KEYS: usize = 512;
+pub const MAX_BYTES: usize = 128 * 1024;
 const SAFE_INTEGER: i64 = 9_007_199_254_740_991;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -79,7 +79,7 @@ impl Values {
     pub fn encode(&self) -> Result<String, &'static str> {
         let text = serde_json::to_string(self).map_err(|_| "Cannot encode campaign values")?;
         if text.len() > MAX_BYTES || self.0.len() > MAX_KEYS {
-            return Err("Keep campaign values within 64 keys and 4096 UTF-8 bytes");
+            return Err("Keep campaign values within 512 keys and 131072 UTF-8 bytes");
         }
         Ok(text)
     }

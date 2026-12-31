@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { maps, table } from '../windows/results.mjs'
-import { proposalsAgree, validateValues } from './values.mjs'
+import { proposalsAgree, validateValues, valuesHash } from './values.mjs'
 
 const branches = table('events')
 
@@ -26,6 +26,9 @@ export class CampaignStore {
       'game TEXT PRIMARY KEY, campaign TEXT NOT NULL REFERENCES campaigns(id), ' +
       'attempt INTEGER NOT NULL, mission TEXT NOT NULL, decision TEXT, destination TEXT, ' +
       'frames INTEGER, branch INTEGER, UNIQUE(campaign,attempt));' +
+      'CREATE TABLE IF NOT EXISTS mission_autosaves (' +
+      'campaign TEXT PRIMARY KEY REFERENCES campaigns(id),mission TEXT NOT NULL,digest TEXT NOT NULL,' +
+      'difficulty TEXT NOT NULL,opening TEXT NOT NULL,game TEXT NOT NULL,frame INTEGER NOT NULL,snapshot TEXT NOT NULL);' +
       'CREATE TABLE IF NOT EXISTS campaign_values (' +
       'campaign TEXT PRIMARY KEY REFERENCES campaigns(id), snapshot TEXT NOT NULL);')
     this.identity = this.transaction(() => {
@@ -81,7 +84,31 @@ export class CampaignStore {
     return saved
   }
 
-  start(saved, guest, difficulty = saved.difficulty) {
+  recovery(saved) {
+    if (!this.values) return null
+    const row = this.current(saved.id)
+    const found = this.db.prepare('SELECT frame,snapshot FROM mission_autosaves WHERE ' +
+      'campaign=? AND mission=? AND digest=? AND difficulty=? AND opening=?')
+      .get(row.id, row.mission, row.digest, row.difficulty, valuesHash(row.values))
+    return found ? { frame: found.frame, values: validateValues(found.snapshot) } : null
+  }
+
+  checkpoint(saved, { frame, values }, peer) {
+    this.transaction(() => {
+      const row = this.current(saved.id)
+      if (!this.values || !row.active || row.active !== saved.active || row.values !== saved.values ||
+          row.attempt !== saved.attempt || row.difficulty !== saved.difficulty || row.mission !== saved.mission ||
+          !Number.isInteger(frame) || frame < 0 || frame > 0xffffffff || valuesHash(values) !== peer)
+        throw Error('Invalid or expired autosave')
+      const update = this.db.prepare('INSERT INTO mission_autosaves(campaign,mission,digest,difficulty,opening,game,frame,snapshot) ' +
+        'VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(campaign) DO UPDATE SET game=excluded.game,frame=excluded.frame,' +
+        'snapshot=excluded.snapshot WHERE game<>excluded.game OR excluded.frame>=frame+720')
+        .run(row.id, row.mission, row.digest, row.difficulty, valuesHash(row.values), row.active, frame, values)
+      if (!update.changes) throw Error('Out-of-order autosave')
+    })
+  }
+
+  start(saved, guest, difficulty = saved.difficulty, resume) {
     return this.transaction(() => {
       const row = this.current(saved.id)
       if (row.attempt !== saved.attempt || row.mission !== saved.mission || row.active !== saved.active ||
@@ -91,6 +118,11 @@ export class CampaignStore {
       if (!guest || guest === this.identity || (row.guest && row.guest !== guest)) {
         throw Error('This save belongs to a different pair of players')
       }
+      if (resume) {
+        const previous = this.recovery(row)
+        if (!previous || previous.values !== resume.values || previous.frame !== resume.frame || row.difficulty !== difficulty)
+          throw Error('The autosave changed. Reopen this campaign.')
+      } else if (this.values) this.db.prepare('DELETE FROM mission_autosaves WHERE campaign=?').run(row.id)
       if (row.active) {
         // Resumption after an interrupted host process. Never infer a win.
         this.db.prepare("UPDATE history SET decision='HOLD' WHERE game=? AND decision IS NULL").run(row.active)
@@ -135,6 +167,7 @@ export class CampaignStore {
               r.destination === report.destination && r.samples === report.samples && r.events === report.events)) {
           throw Error('Missing or different campaign values or game results.')
         }
+        this.db.prepare('DELETE FROM mission_autosaves WHERE campaign=?').run(row.id)
         this.db.prepare('INSERT INTO campaign_values(campaign,snapshot) VALUES(?,?) ' +
           'ON CONFLICT(campaign) DO UPDATE SET snapshot=excluded.snapshot').run(row.id, report.proposal.values)
       }

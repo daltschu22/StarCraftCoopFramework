@@ -32,6 +32,28 @@ pub struct Saved {
     #[serde(skip_serializing)]
     pub values: Option<String>,
 }
+#[derive(Debug, Serialize, serde::Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Autosave {
+    pub frame: u32,
+    pub values: String,
+}
+
+fn recovery(db: &Connection, saved: &Saved) -> Result<Option<Autosave>> {
+    let Some(opening) = &saved.values else {
+        return Ok(None);
+    };
+    let found = db.query_row(
+        "SELECT frame,snapshot FROM mission_autosaves WHERE campaign=? AND mission=? AND digest=? AND difficulty=? AND opening=?",
+        params![saved.id,saved.mission,saved.digest,saved.difficulty.name(),crate::maps::sha(opening)],
+        |r| Ok(Autosave {frame:r.get(0)?,values:r.get(1)?}),
+    ).optional()?;
+    if let Some(s) = &found {
+        crate::values::Values::parse(&s.values).map_err(anyhow::Error::msg)?;
+    }
+    Ok(found)
+}
+
 fn now() -> Result<i64> {
     Ok(SystemTime::now()
         .duration_since(UNIX_EPOCH)?
@@ -102,6 +124,9 @@ impl Store {
                 game TEXT PRIMARY KEY,campaign TEXT NOT NULL REFERENCES campaigns(id),
                 attempt INTEGER NOT NULL,mission TEXT NOT NULL,decision TEXT,destination TEXT,
                 frames INTEGER,branch INTEGER,UNIQUE(campaign,attempt));
+            CREATE TABLE IF NOT EXISTS mission_autosaves(
+                campaign TEXT PRIMARY KEY REFERENCES campaigns(id),mission TEXT NOT NULL,digest TEXT NOT NULL,
+                difficulty TEXT NOT NULL,opening TEXT NOT NULL,game TEXT NOT NULL,frame INTEGER NOT NULL,snapshot TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS campaign_values(
                 campaign TEXT PRIMARY KEY REFERENCES campaigns(id),snapshot TEXT NOT NULL);")?;
         for table in ["campaigns", "history"] {
@@ -160,7 +185,47 @@ impl Store {
     pub fn current(&self, id: &str) -> Result<Saved> {
         current(&self.db, &self.catalog, id)
     }
+    pub fn recovery(&self, saved: &Saved) -> Result<Option<Autosave>> {
+        ensure!(self.current(&saved.id)? == *saved, "The checkpoint changed");
+        recovery(&self.db, saved)
+    }
+
+    pub fn checkpoint(&mut self, saved: &Saved, snapshot: &Autosave, peer: &str) -> Result<()> {
+        crate::values::Values::parse(&snapshot.values).map_err(anyhow::Error::msg)?;
+        ensure!(
+            crate::maps::sha(&snapshot.values) == peer,
+            "Autosave disagreement"
+        );
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let row = current(&tx, &self.catalog, &saved.id)?;
+        ensure!(row == *saved && row.active.is_some(), "Expired autosave");
+        let opening = crate::maps::sha(row.values.as_ref().context("Unexpected autosave")?);
+        // A new game after recovery restarts the frame clock. Within one
+        // attempt, stale messages can never replace a newer snapshot.
+        ensure!(tx.execute(
+            "INSERT INTO mission_autosaves(campaign,mission,digest,difficulty,opening,game,frame,snapshot)
+             VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(campaign) DO UPDATE SET
+             game=excluded.game,frame=excluded.frame,snapshot=excluded.snapshot
+             WHERE game<>excluded.game OR excluded.frame>=frame+720",
+            params![row.id,row.mission,row.digest,row.difficulty.name(),opening,row.active,snapshot.frame,snapshot.values],
+        )? == 1, "Out-of-order autosave");
+        tx.commit()?;
+        Ok(())
+    }
+
     pub fn start(&mut self, saved: &Saved, guest: &str, level: Level) -> Result<Saved> {
+        self.start_from(saved, guest, level, None)
+    }
+
+    pub fn start_from(
+        &mut self,
+        saved: &Saved,
+        guest: &str,
+        level: Level,
+        resume: Option<&Autosave>,
+    ) -> Result<Saved> {
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -179,6 +244,15 @@ impl Store {
             level == Level::Regular || self.catalog.get(&row.mission)?.easy,
             "Unsupported difficulty"
         );
+        if let Some(snapshot) = resume {
+            ensure!(
+                level == row.difficulty && recovery(&tx, &row)?.as_ref() == Some(snapshot),
+                "The autosave changed. Reopen this campaign."
+            );
+        } else if self.catalog.values {
+            // Do not destroy a recovery point just for opening a briefing.
+            tx.execute("DELETE FROM mission_autosaves WHERE campaign=?", [&row.id])?;
+        }
         if let Some(active) = row.active {
             ensure!(tx.execute("UPDATE history SET decision='HOLD' WHERE game=? AND campaign=? AND attempt=? AND mission=? AND decision IS NULL",
                 params![active,row.id,row.attempt,row.mission])?==1,"Missing interrupted attempt");
@@ -244,6 +318,7 @@ impl Store {
                 "Campaign values changed before settlement"
             );
             if matches!(result, Decision::Next(_) | Decision::End) {
+                tx.execute("DELETE FROM mission_autosaves WHERE campaign=?", [&row.id])?;
                 tx.execute(
                     "INSERT INTO campaign_values(campaign,snapshot) VALUES(?,?)
                     ON CONFLICT(campaign) DO UPDATE SET snapshot=excluded.snapshot",

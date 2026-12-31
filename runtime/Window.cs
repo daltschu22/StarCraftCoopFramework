@@ -390,6 +390,15 @@ internal sealed partial class CampaignWindow : Form {
                     Yes(m, "room") ? "Testing the game through your private room. No network settings need to change." :
                     "Both PCs are testing the game relay. If direct UDP is unavailable, we’ll try the private room.");
                 break;
+            case "recovery": Recovery(m); break;
+            case "checkpointSaved":
+            case "checkpointSkipped":
+                if (screen == "match") {
+                    bool saved = Str(m, "type") == "checkpointSaved";
+                    status.Text = (saved ? "AUTOSAVED" : "AUTOSAVE SKIPPED") + "  /  " + Str(m, "frame");
+                    status.ForeColor = saved ? Accent : Gold;
+                }
+                break;
             case "loading":
                 role = Num(m, "role");
                 Busy("Preparing " + Str(m, "id"), "Checking the mission and reading its local briefing.");

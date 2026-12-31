@@ -96,10 +96,41 @@ for (const statement of [
   assert.match(child.stderr, /Frame 96 failed/, statement)
   assert.equal(existsSync(entry), false)
 }
-const restart = JSON.parse(execFileSync(checker, ['check', join(examples, 'dispatch.lua'), '14400'], options))
-assert.equal(restart.lastFrame, 14400)
+const restart = JSON.parse(execFileSync(checker, ['check', join(examples, 'dispatch.lua'), '14401'], options))
+assert.equal(restart.lastFrame, 14401)
 assert.equal(restart.firstWrite, 96)
-console.log('PASS ten controlled failures in the packaged checker and a fresh full-length rehearsal')
+console.log('PASS controlled failures and rehearsal past the old frame limit')
+
+const scale = join(work, 'large-fixture.json')
+const scaleScript = join(work, 'large.lua')
+const scaleConfig = join(work, 'large-config.json')
+writeFileSync(scaleConfig, JSON.stringify({ requires: ['info', 'helpers', 'save'] }))
+writeFileSync(scale, JSON.stringify({
+  units: Array.from({ length: 3400 }, () => ({ slot: 1, kind: 0, x: 256, y: 448, hp: 40, max_hp: 40 })),
+  changes: Array.from({ length: 1600 }, (_, i) => ({ frame: 2, id: i + 2, hp: 39, source: 1, weapon: 0 })),
+}))
+writeFileSync(scaleScript, `return function(f,g)
+  if f==0 then
+    local n=0
+    for i,id in ipairs(g.units()) do n=n+1 end
+    g.save("units",n)
+  elseif f==1 then
+    local n=0
+    for i,id in pairs(g.units()) do n=n+1 end
+    g.save("ordered",n)
+  elseif f==2 then
+    g.save("dropped",g.hits_dropped())
+    g.save("seen",#g.hits())
+    g.save("resume",g.info().resumed)
+    g.checkpoint()
+  end
+end`)
+const large = JSON.parse(execFileSync(checker, ['check', scaleScript, '3', '--config', scaleConfig, '--units', scale,
+  '--saved', join(examples, 'reserves-start.json'), '--resumed', 'true'], { ...options, maxBuffer: 16 * 1024 * 1024 }))
+assert.equal(large.checkpoint.frame, 2)
+assert.deepEqual(large.checkpoint.values, { ...large.saved, units: 3400, ordered: 3400, dropped: 1088, seen: 512, resume: true })
+assert.equal(large.hitsDropped, 1088)
+console.log('PASS 3400 units, 1600 simultaneous hits, resume and checkpoint')
 const solo = pack('script', join(project, 'solo.scx'), ...flags)
 assert.equal(solo.mod.mode, 'solo')
 assert.equal(solo.script.firstWrite, 96)
@@ -163,7 +194,7 @@ if (existsSync(join(kit, 'custom', 'lua.json'))) {
     reserves.campaignSha256)
   console.log('PASS Map Kit default targets the identical launcher client, including saved campaigns')
 } else reject(/--client/, 'script', project, '--lua', join(examples, 'dispatch.lua'))
-reject(/--frames/, 'script', project, ...flags, '--frames', '14401')
+reject(/--frames/, 'script', project, ...flags, '--frames', '518401')
 reject(/rehearsal failed/i, 'script', project, '--client', client, '--lua', join(examples, 'radio.lua'))
 assert.equal(pack('check', project).campaignSha256, base.campaignSha256)
 assert.equal(existsSync(join(project, 'assets')), false)

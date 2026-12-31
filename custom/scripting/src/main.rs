@@ -132,11 +132,16 @@ impl Change {
     }
 }
 
+const MAX_UNITS: usize = 3400;
+const LAST_FRAME: u32 = 518_400; // Six hours at 24 simulation frames per second.
+
 fn read_units(path: &str) -> Result<Rehearsal, Box<dyn std::error::Error>> {
     let mut data = Vec::new();
-    File::open(path)?.take(262145).read_to_end(&mut data)?;
-    if data.len() > 262144 {
-        return Err("Unit fixture exceeds 256 KiB".into());
+    File::open(path)?
+        .take(4 * 1024 * 1024 + 1)
+        .read_to_end(&mut data)?;
+    if data.len() > 4 * 1024 * 1024 {
+        return Err("Unit fixture exceeds 4 MiB".into());
     }
     let Fixture {
         blocked,
@@ -163,9 +168,9 @@ fn read_units(path: &str) -> Result<Rehearsal, Box<dyn std::error::Error>> {
         && counters.is_empty()
         && blocked.is_empty()
         && allies.is_empty())
-        || units.len() > 1700
+        || units.len() > MAX_UNITS
     {
-        return Err("Provide initial resources, actions or 1 to 1700 units".into());
+        return Err("Provide initial resources, actions or 1 to 3400 units".into());
     }
     let mut result = Units::new();
     for (i, mut u) in units.into_iter().enumerate() {
@@ -188,7 +193,7 @@ fn read_units(path: &str) -> Result<Rehearsal, Box<dyn std::error::Error>> {
         result.insert(i as u32 + 1, u);
     }
     for c in &changes {
-        if c.frame > 14400
+        if c.frame > LAST_FRAME
             || result.get(&c.id).is_none_or(|u| {
                 c.hp.is_some_and(|v| v > u.max_hp) || c.shields.is_some_and(|v| v > u.max_shields)
             })
@@ -204,7 +209,7 @@ fn read_units(path: &str) -> Result<Rehearsal, Box<dyn std::error::Error>> {
     }
     changes.sort_by_key(|c| c.frame);
     if actions.iter().any(|a| {
-        a.frame > 14400
+        a.frame > LAST_FRAME
             || a.id == 0
             || !(1..=8).contains(&a.slot)
             || a.issued >= a.frame
@@ -265,6 +270,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (mut config, mut data) = (None, None);
     let mut sounds = None;
     let mut saved = None;
+    let mut resumed = false;
     let (mut iscript, mut sd_iscript) = (None, None);
     let mut info = Context::default();
     let mut preview = preview::Preview::default();
@@ -282,9 +288,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "--config" => config = Some(Path::new(value)),
             "--data" => data = Some(Path::new(value)),
             "--sounds" => sounds = Some(Path::new(value)),
+            "--resumed" => resumed = value.parse()?,
             "--saved" => {
                 saved = Some(serde_json::from_slice::<scmod_script::values::Values>(
-                    &config::read(Path::new(value), 65536)?,
+                    &config::read(Path::new(value), scmod_script::values::MAX_BYTES * 2)?,
                 )?)
             }
             "--iscript" => iscript = Some(config::read(Path::new(value), 65536)?),
@@ -325,8 +332,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         _ => return Err("Use scmod-script check FILE.lua LAST_FRAME or scmod-script build FILE.lua NEW.json LAST_FRAME. Both accept --units FIXTURE.json and --images PNG_FOLDER".into()),
     };
     let stop: u32 = stop.parse()?;
-    if stop > 14400 {
-        return Err("Choose a final frame from 0 through 14400".into());
+    if stop > LAST_FRAME {
+        return Err("Choose a final frame from 0 through 518400".into());
     }
     let mut doc = config::document(Path::new(source), config)?;
     doc.images = folder.map(image_files).transpose()?.unwrap_or_default();
@@ -351,8 +358,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         config::read(&base.join(name), limit).ok()
     })?;
     script.context(info.clone(), None)?;
+    if resumed && saved.is_none() {
+        return Err("--resumed true needs --saved".into());
+    }
     if script.needs("save") || saved.is_some() {
-        script.start_values(saved.get_or_insert_default().clone())?;
+        script.start_snapshot(saved.get_or_insert_default().clone(), resumed)?;
     }
     let sizes = images
         .iter()
@@ -388,7 +398,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         map.selected[(p - 1) as usize] = ids
     }
     let mut first_overlay = None;
-    let mut hit_count = 0;
+    let mut hit_count = 0usize;
+    let mut dropped_hits = 0usize;
+    let mut checkpoint = None;
     let mut notes = Vec::new();
     let durations = script
         .sounds
@@ -416,6 +428,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .map_err(|e| format!("Frame {frame} failed: {e}"))?;
         }
         hit_count += hits.len();
+        dropped_hits += hits.len().saturating_sub(scmod_script::MAX_HITS);
         let mut incoming = vec![];
         while let Some(a) = actions.next_if(|a| a.frame == frame) {
             incoming.push(Action {
@@ -436,11 +449,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Inputs {
                     units: &units,
                     hits: &hits,
+                    dropped: 0,
                     actions: &incoming,
                 },
                 &map,
             )
             .map_err(|e| format!("Frame {frame} failed: {}", diagnostic(&e)))?;
+        if effects.checkpoint {
+            checkpoint = Some(json!({"frame":frame,"values":script.proposal()}));
+        }
         accepted += effects.accepted.len();
         simulation.apply(frame, &effects, &mut units, &mut counters)?;
         if frame == stop {
@@ -490,6 +507,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "api": 1, "lastFrame": stop, "initialCounters": initial, "images": sizes,
             "instructions": script.instructions(), "warnings": warnings, "skippedAnimations": skipped,
             "saved": saved, "proposal": script.proposal(),
+            "checkpoint": checkpoint, "resumed": resumed, "hitsDropped": dropped_hits,
             "requires":doc.requires,"commands":doc.commands,"notes":notes,"info":info,"draw":preview.path,
             "firstWrite": first_write, "counters": values, "firstUnitWrite": simulation.first,
             "unitEvents":simulation.events,"unitEventCount":simulation.count,
