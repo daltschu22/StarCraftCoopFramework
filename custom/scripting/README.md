@@ -122,7 +122,7 @@ Pass `--config` to `coop-pack script` and `scmod-script check`. Keep the config 
 | --- | --- |
 | `switches` | `game.switch(1..256)` reads a trigger switch. `game.set_switch(id, boolean)` stages a change visible immediately to Lua. The last write wins and commits only after a successful tick. Reserve these switches in your map. |
 | `locations` | `game.location(1..255)` returns a fresh copy of `left`, `top`, `right`, `bottom` in map pixels and `flags`. Bounds keep their editor order, including inverted locations. Unused rows default to zero. |
-| `nearby` | `game.nearby(x,y,radius[,slot[,type]])` lists active unit IDs in ascending order, including centers exactly on the radius. Coordinates are integers from 0 to 8192 and radius is 0 to 16384 pixels. Pass `nil` for any slot. Shares the 32 scans per tick with `game.units`. Pending removals are excluded. |
+| `nearby` | `game.nearby(x,y,radius[,slot[,type]])` lists active unit IDs in ascending order, including centers exactly on the radius. Coordinates are integers from 0 to 16384 and radius is 0 to 32768 pixels. Pass `nil` for any slot. Shares the 32 scans per tick with `game.units`. Pending removals are excluded. |
 | `diagnostics` | `game.log(text)` stages a single-line author note, up to 512 characters. Excess calls return false after 8 notes per frame or 2,000 per mission. Local logs may contain authored text. |
 | `soft-edits` | The four health, shield, stun and cooldown edits return true when staged, false for inactive or invincible units and unsupported unit kinds. Wrong types and ranges still stop the script. |
 | `stun-control` | Replace or clear the native Maelstrom timer with `game.set_stun`. Requires the v0.4.1 client or later. |

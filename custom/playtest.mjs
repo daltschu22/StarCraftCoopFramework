@@ -94,10 +94,10 @@ export function scriptReport(log) {
       if (cue[1] === 'game' || cue[1] === 'output') report.audio[cue[1]] = true
       else if (report.audio.play + report.audio.stop < 64) report.audio[cue[1]]++
     }
-    const action = /^action slot=([1-8]) id=(\d{1,5}) issued=(\d{1,10}) frame=(\d{1,10})(?: x=(\d{1,4}) y=(\d{1,4}))?$/.exec(line)
+    const action = /^action slot=([1-8]) id=(\d{1,5}) issued=(\d{1,10}) frame=(\d{1,10})(?: x=(\d{1,5}) y=(\d{1,5}))?$/.exec(line)
     if (action) {
       const [slot, id, issued, frame, x, y] = action.slice(1).map(Number)
-      if (id < 1 || id > 65535 || x >= 8192 || y >= 8192) continue
+      if (id < 1 || id > 65535 || x >= 16384 || y >= 16384) continue
       report.actionCount++
       report.recentActions.push({ slot, id, issued, frame, ...(Number.isInteger(x) ? { x, y } : {}) })
       if (report.recentActions.length > 8) report.recentActions.shift()

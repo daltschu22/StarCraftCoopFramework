@@ -160,8 +160,8 @@ impl Script {
             || !(1..=2).contains(&info.humans.len())
             || info.humans.iter().any(|p| !(1..=8).contains(p))
             || (info.humans.len() == 2 && info.humans[0] == info.humans[1])
-            || !(1..=8192).contains(&info.width)
-            || !(1..=8192).contains(&info.height)
+            || !(1..=16384).contains(&info.width)
+            || !(1..=16384).contains(&info.height)
         {
             return Err(Error::runtime(
                 "Invalid mission, player slots or map dimensions",

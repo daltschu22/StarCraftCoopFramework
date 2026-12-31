@@ -236,7 +236,7 @@ fn read_units(path: &str) -> Result<Rehearsal, Box<dyn std::error::Error>> {
         return Err("Use a valid slot, button ID and issue frame before delivery".into());
     }
     actions.sort_by_key(|a| a.frame);
-    if blocked.iter().flatten().any(|v| !(0..8192).contains(v))
+    if blocked.iter().flatten().any(|v| !(0..16384).contains(v))
         || allies.iter().flatten().any(|v| !(1..=8).contains(v))
         || selected.iter().any(|(p, ids)| {
             !(1..=8).contains(p) || ids.len() > 12 || ids.iter().any(|v| !result.contains_key(v))

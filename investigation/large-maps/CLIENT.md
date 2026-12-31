@@ -248,9 +248,10 @@ dispatching mouse events. The packaged build omits the diagnostic code.
 
 ## Known limits
 
-- The large layout is for non-EUD scenarios and solo or lockstep co-op.
-  Rollback sessions are rejected. Separately approved clients, including
-  Lua, keep their existing limits and approval rules.
+- The large layout is for non-EUD scenarios and solo or lockstep co-op,
+  including the bundled Lua client (coordinates up to 16,384 × 16,384 pixels).
+  Rollback sessions are rejected. Separately approved external native clients
+  keep their existing limits and approval rules.
 - Saves, replays, longer matches, reconnects and separate-PC
   synchronization remain unverified.
   Classic minimaps inspect each four-by-four tile block to preserve narrow

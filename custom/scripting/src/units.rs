@@ -195,9 +195,9 @@ pub(super) fn bind<'s, 'e: 's>(
             scope.create_function(
                 move |lua, (x, y, r, p, kind): (Value, Value, Value, Value, Value)| {
                     let circle = (
-                        number(x, 0, 8192, "x")?,
-                        number(y, 0, 8192, "y")?,
-                        number(r, 0, 16384, "radius")?,
+                        number(x, 0, 16384, "x")?,
+                        number(y, 0, 16384, "y")?,
+                        number(r, 0, 32768, "radius")?,
                     );
                     scan(lua, p, kind, Some(circle))
                 },

@@ -168,6 +168,48 @@ impl BwScr {
             if ptr.is_null() {
                 return false;
             }
+            if self.large_map_active() {
+                let (Ok(px), Ok(py)) = (u32::try_from(x), u32::try_from(y)) else {
+                    return false;
+                };
+                let (tx, ty) = (px / 32, py / 32);
+                if tx >= 512 || ty >= 512 {
+                    return false;
+                }
+                let raw = ptr
+                    .byte_add(std::mem::offset_of!(bw::Pathing, map_tile_regions))
+                    .cast::<u16>()
+                    .add((ty * 512 + tx) as usize)
+                    .read();
+                let extra = crate::game_thread::pathing::EXTRA_BYTES;
+                let id = if raw < 0x2000 {
+                    raw
+                } else {
+                    let index = usize::from(raw - 0x2000);
+                    if index >= 25000 {
+                        return false;
+                    }
+                    let split = ptr
+                        .byte_add(std::mem::offset_of!(bw::Pathing, split_regions) + extra)
+                        .cast::<bw::SplitRegion>()
+                        .add(index)
+                        .read();
+                    let subtile = (px & 31) / 8 + ((py & 31) / 8) * 4;
+                    if split.minitile_flags & (1 << subtile) != 0 {
+                        split.region_true
+                    } else {
+                        split.region_false
+                    }
+                };
+                if id >= 5000 {
+                    return false;
+                }
+                let region = ptr
+                    .byte_add(std::mem::offset_of!(bw::Pathing, regions) + extra)
+                    .cast::<bw::Region>()
+                    .add(usize::from(id));
+                return (*region).walkability != 0x1ffd;
+            }
             let path = bw_dat::Pathing::from_ptr(ptr);
             let Some(id) = path.region_id_for_point(&bw::Point { x, y }) else {
                 return false;

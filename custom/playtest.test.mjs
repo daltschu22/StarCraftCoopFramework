@@ -61,10 +61,14 @@ test('script reports accept only bounded command counts and targeted points', ()
     '[INFO] SCMOD_SCRIPT card type=107 original=4 kept=5 icons=3',
     '[INFO] SCMOD_SCRIPT card type=108 original=5 kept=3 icons=4',
     '[INFO] SCMOD_SCRIPT action slot=2 id=54 issued=24 frame=28 x=351 y=489',
-    '[INFO] SCMOD_SCRIPT action slot=2 id=54 issued=24 frame=28 x=8192 y=489',
+    '[INFO] SCMOD_SCRIPT action slot=2 id=54 issued=24 frame=28 x=12000 y=14000',
+    '[INFO] SCMOD_SCRIPT action slot=2 id=54 issued=24 frame=28 x=16384 y=489',
   ].join('\n'))
   assert.deepEqual(report.cards, { 106: { original: 10, kept: 4, icons: 3 } })
-  assert.deepEqual(report.recentActions, [{ slot: 2, id: 54, issued: 24, frame: 28, x: 351, y: 489 }])
+  assert.deepEqual(report.recentActions, [
+    { slot: 2, id: 54, issued: 24, frame: 28, x: 351, y: 489 },
+    { slot: 2, id: 54, issued: 24, frame: 28, x: 12000, y: 14000 },
+  ])
 })
 
 test('script reports distinguish local audio and graphics from engine kill statistics', () => {

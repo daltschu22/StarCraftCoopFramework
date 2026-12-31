@@ -134,8 +134,10 @@ export function customOptions(runtime, { install, preferences, multiplayer, stor
       const custom = { catalog, records: variant.records }
       if (directory && scanAssets(assets.directory).sha256 !== assets.sha256) throw Error('Staged client assets changed.')
       const dllPath = stageClient(runtime, pack, approval, mission)
+      const bundledLua = pack.mod?.client?.api === 'snapshot-v1' &&
+        pack.mod.client.sha256 === runtime.manifest['bin/lua/shieldbattery_64.dll']
       return play({ ...args, opening: values, client, protocol, dllPath, install, setup: config, custom, desktop, assets, solo,
-        separateClient: !!pack.mod?.client,
+        separateClient: !!pack.mod?.client && !bundledLua,
         preferences: { ...preferences, hd: pack.mod?.hd } })
     },
   }

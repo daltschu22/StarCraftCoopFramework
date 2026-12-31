@@ -47,7 +47,7 @@ impl Action {
             let (id, issued) = (parts.next()?, parts.next()?);
             let x: u16 = parts.next()?.parse().ok()?;
             let y: u16 = parts.next()?.parse().ok()?;
-            if x >= 8192 || y >= 8192 || parts.next().is_some() {
+            if x >= 16384 || y >= 16384 || parts.next().is_some() {
                 return None;
             }
             (id, issued, Some([x, y]))
