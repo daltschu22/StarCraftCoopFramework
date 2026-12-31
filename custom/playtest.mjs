@@ -423,7 +423,9 @@ export async function testProject(cmd, pack, options, reader, helper, assetRepor
         if (permission) {
           requireTest(choice.clientPack === staged.digest && choice.clientHash === staged.mod.client.sha256,
             'Client requirement changed.')
-          requireTest(!permission.bundledLua || choice.bundledLua === true,
+          // Automated rehearsals target the kit's exact build. Only an
+          // interactive player can accept a different included client.
+          requireTest(!permission.bundledLua || (choice.bundledLua === true && choice.luaHash === included.sha256),
             'Extract the launcher ZIP from the same release as this Map Kit.')
           side.send('client', { ...permission, pack: choice.clientPack })
           requireTest((await side.wait('home')).clientApproved, 'Client approval failed.')

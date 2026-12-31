@@ -9,11 +9,10 @@ import { isDeepStrictEqual } from 'node:util'
 import { inspectArt } from './art.mjs'
 import { stagedScenario, mapLocations } from './author.mjs'
 import { clientRequirement, inspectClient } from './client.mjs'
+import { luaCapabilities } from './lua.mjs'
 import { checkProjectFiles } from './repair.mjs'
 import { exportPack, fileDigest, initMod, loadPack, openPack } from './pack.mjs'
 import { scriptStageHash } from './playtest.mjs'
-
-const clientMarker = 'SCMOD_SCRIPT ready api=1 units=1 hits=1 images=1 actions=1 unwind=1'
 
 function local(file) {
   if (!file || !/^[a-z]:\\/i.test(resolve(file)) || resolve(file).slice(2).includes(':')) {
@@ -44,12 +43,10 @@ function checkSource(pack, output) {
 // change this default or point the kit at another executable.
 export function scriptClient(file) {
   const { bytes, client } = inspectClient(file)
-  if (client.api !== 'snapshot-v1' || !bytes.includes(clientMarker)) {
+  const capabilities = luaCapabilities(bytes)
+  if (client.api !== 'snapshot-v1' || !capabilities) {
     throw Error('Select the current Lua client with callback error handling. Older previews and the regular client are unsupported.')
   }
-  const start = bytes.indexOf('SCMOD_CAPS/1 ')
-  const record = start < 0 ? '' : bytes.toString('latin1', start, start + 512)
-  const capabilities = /^SCMOD_CAPS\/1 ([a-z0-9-]+(?: [a-z0-9-]+)*);/.exec(record)?.[1].split(' ') ?? []
   return { client, capabilities }
 }
 

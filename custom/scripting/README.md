@@ -2,7 +2,7 @@
 
 Use a shared script client to try game rules, control [individual units](#work-with-units) and draw your own HUD. Edit the Lua file and rebuild the pack for each change. The same client can run different projects. Ordinary maps, data packs and [native extensions](../extensions/README.md) keep their existing paths.
 
-This build targets trusted private games on Windows x64, StarCraft build 13515. Use the same launcher on both PCs. Its included Lua client interprets `assets/scmod/script.json` only for a matching pack after **Allow scripts**. Review the script and the launcher independently. Restricted Lua is experimental. The native game client has full user permissions. Never use a modified client on Battle.net.
+This build targets trusted private games on Windows x64, StarCraft build 13515. Use the same launcher on both PCs. Its included Lua client interprets `assets/scmod/script.json` only after **Allow scripts**. Review the script and the launcher independently. Restricted Lua is experimental. The native game client has full user permissions. Never use a modified client on Battle.net.
 
 **Start with the [Map Kit quick start](QUICKSTART.md).** The matching download includes the examples, `LUA-API.md`, `scmod-script.exe` for offline checks and `coop-pack.exe script` for creating a new ZIP. It pins the included Lua client automatically. The [Windows guide](../../windows/README.md#build-the-script-kit) covers developer builds.
 
@@ -48,7 +48,7 @@ From the matching extracted Map Kit, set your own paths and choose a new ZIP out
 .\coop-pack.exe script 'C:\Maps\Signal' 'C:\Share\Signal-v1.zip' --lua .\examples\dispatch.lua
 ```
 
-Choose **Open file…** on the launcher home screen, select the ZIP and review the mod before **Allow scripts**. For co-op, either give your friend the verified ZIP or offer it through the private room. If the included client doesn’t match, rebuild with the matching Map Kit.
+Choose **Open file…** on the launcher home screen, select the ZIP and review the mod before **Allow scripts**. For co-op, either give your friend the verified ZIP or offer it through the private room. When a pack targets another build, the desktop can still offer the included client if it supports the script’s API and requested features. Gameplay may differ. Use the same launcher on both PCs.
 
 ### Build a separate client from source
 
@@ -188,7 +188,7 @@ The offline check should list `operator.png` as 128 by 32 with 240 visible frame
 
 ## Work with units
 
-The Map Kit and the launcher must agree on the client hash. Rebuild new projects with the matching kit. Keep the original client and ZIP for older packs pinned to earlier checksums.
+Use the matching Map Kit for authoring and automated playtests. Keep the original ZIP and launcher to reproduce the behavior of an earlier build.
 
 ```lua
 return function(frame, game, ui)
@@ -473,7 +473,7 @@ Use `--graphics classic` or `--graphics hd` on a Map Kit `playtest` with the mat
 
 ### Rehearse a relay encounter
 
-The [relay script](examples/relay.lua) combines a weapon reaction, timed stun, portrait and one supply button per commander. Reserve the guard's stun timer for this script. Use the matching Map Kit to rebuild packs when the included Lua client changes.
+The [relay script](examples/relay.lua) combines a weapon reaction, timed stun, portrait and one supply button per commander. Reserve the guard's stun timer for this script. Use the matching Map Kit to verify behavior against a new Lua build.
 
 ```powershell
 .\scmod-script.exe check .\examples\relay.lua 48 --config .\examples\relay.json --units .\examples\relay-field.json --images .\examples\ui

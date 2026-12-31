@@ -29,7 +29,9 @@ The desktop requires the Rust backend. The JavaScript store and room implementat
 
 ## Lua and native clients
 
-The ordinary client handles data packs. The [Lua client](../custom/scripting/README.md) ships separately in `bin/lua/shieldbattery_64.dll`. Both use the same asset snapshot. The [Map Kit](../windows/kit-lua.mjs) records the Lua client hash and capabilities in `custom/lua.json`. The [desktop worker](../runtime/launcher.mjs) offers **Allow scripts** when the manifest, API, hash and script path agree. Each player grants permission locally, including for room downloads.
+The ordinary client handles data packs. The [Lua client](../custom/scripting/README.md) ships separately in `bin/lua/shieldbattery_64.dll`. Both use the same asset snapshot. The [Map Kit](../windows/kit-lua.mjs) records the Lua client hash and capabilities in `custom/lua.json`. The [desktop worker](../runtime/launcher.mjs) offers **Allow scripts** for a scripted snapshot pack pinned to the included client. For a different hash it [checks](../custom/lua.mjs) the API 1 document, required capabilities and campaign save declaration against the included build. Each player grants permission locally, including for room downloads.
+
+For a compatible alternative, only the local play session uses the included DLL’s manifest hash. Approval and staging verify those bytes. The CO-OP code also includes that hash so both players must use the same client. Exports, downloads, pack codes and saves keep the original pack identity.
 
 | Component | Responsibility |
 | --- | --- |
