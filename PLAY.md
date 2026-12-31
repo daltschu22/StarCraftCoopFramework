@@ -79,6 +79,12 @@ For these six campaigns, both players need [StarCraft Cooperative Campaign v1.2.
 
 After changing a path, choose **Check files** again.
 
+### Camera controls
+
+To see more of the map during play, open **Game settings**, check **Allow extended zoom out** and click **Save settings**. This option starts off and applies only to your PC. Your teammate can leave it off.
+
+Each mission starts at 100%. Scroll down to zoom out in steps of 10 percentage points, scroll up to move closer or press **Home** to return to 100%. At 50% you can see twice as far across and down. Small maps may stop sooner. Zooming out keeps the fog of war in place.
+
 In **Game settings**, **Move the camera to story scenes** is on by default for the six community campaigns. If either player clears it before connecting, the room uses the co-op pack's camera behavior. When both leave it on, the briefing shows **Story cameras** on Z04, P01, P10, BP01 and BP04. It restores selected views of the scene without pausing combat. Either player can move their view again immediately. Other missions keep their existing camera cues.
 
 ## Host

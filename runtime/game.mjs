@@ -118,6 +118,7 @@ function configure(send, role, setup, credentials, folder, preferences, assets) 
   send('serverConfig', { serverUrl: 'http://127.0.0.1:1' })
   send('settings', {
     local: { gameWinX: x, gameWinY: y, gameWinWidth: width, gameWinHeight: height,
+      extendedZoom: preferences.extendedZoom === true,
       scenarioAssets: assets?.path && { path: assets.path, sha256: assets.sha256 } },
     scr: { displayMode: 0, musicOn: !muted, soundOn: !muted, selectedSkin: 'default',
       unitPortraits: assets?.directory && hd ? 2 : undefined,

@@ -324,6 +324,7 @@ async function main() {
       packFile: source?.input, warning: warnings.slice(0, 2).join(' '), changed,
       archive: settings.archive ?? '', install: settings.install ?? '',
       muted: Boolean((mod && settings.modAudio?.[source.digest]) ?? settings.muted),
+      extendedZoom: settings.extendedZoom === true,
       views: settings.views !== false, campaigns: solo ? [] : store.list().filter(c => !c.completed).map(c =>
         store.catalog.get(c.mission)?.easy === null ? { ...c, difficulty: 'regular' } : c),
       missions: [...catalog.values()].map(m => ({ id: m.id, title: m.title, easyAvailable: m.easy !== null,
@@ -364,6 +365,7 @@ async function main() {
       settings = { install: '', archive: '', ...settings, ...preferences(input) }
       if (typeof input.install === 'string') settings.install = input.install
       if (typeof input.askBeforeLua === 'boolean') settings.askBeforeLua = input.askBeforeLua
+      if (typeof input.extendedZoom === 'boolean') settings.extendedZoom = input.extendedZoom
       if (updates && typeof input.autoUpdates === 'boolean') settings.autoUpdates = input.autoUpdates
       writeFileSync(config, JSON.stringify(settings))
       return
@@ -414,7 +416,8 @@ async function main() {
     if (/\bStarCraft\.exe\b/i.test(running)) throw Error('Close StarCraft before starting another game.')
     // Respect ShieldBattery's local background-launch setting when running
     // paired desktop checks. A remote guest cannot change focus preferences.
-    const prefs = { muted: Boolean(input.muted), views: requested.views, background: process.env.SB_GAME_BACKGROUND === '1' }
+    const prefs = { muted: Boolean(input.muted), views: requested.views,
+      extendedZoom: settings.extendedZoom === true, background: process.env.SB_GAME_BACKGROUND === '1' }
     // Only a local playtest requests a graphics mode. Keep this outside
     // persisted settings, pack identity and all room messages.
     if (custom && ['classic', 'hd'].includes(input.testGraphics)) prefs.testHd = input.testGraphics === 'hd'

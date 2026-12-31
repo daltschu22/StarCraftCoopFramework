@@ -87,15 +87,19 @@ async function files(index) {
   let side = launch(index, name)
   const first = await side.home()
   assert.equal(first.views, true)
+  assert.equal(first.extendedZoom, false)
   assert.ok(first.missions.every(m => m.easyAvailable === true))
-  side.send('preferences', { muted: true, views: false })
+  const extendedZoom = index === 0
+  side.send('preferences', { muted: true, views: false, extendedZoom })
   side.send('leave')
   const updated = await side.home()
   assert.ok(updated.muted && !updated.views)
+  assert.equal(updated.extendedZoom, extendedZoom)
   await side.close()
   side = launch(index, name)
   const restored = await side.home()
   assert.ok(restored.muted && !restored.views && !restored.archive && !restored.install)
+  assert.equal(restored.extendedZoom, extendedZoom)
   for (const [invalid, pattern] of [[{ install: work }, /StarCraft/], [{ archive: work }, /ZIP/]]) {
     side.send('check', { ...config, ...invalid })
     const failure = await side.wait('failure')
@@ -114,7 +118,7 @@ async function files(index) {
   assert.equal(state.campaigns.length, 0)
   await side.close()
   const stored = JSON.parse(readFileSync(join(side.profile, 'settings.json')))
-  assert.deepEqual(stored, { install, archive, muted: true, views })
+  assert.deepEqual(stored, { install, archive, muted: true, views, extendedZoom })
   console.log('PASS side', index + 1, 'rejected incorrect inputs, verified files and restored preferences')
 }
 
@@ -233,6 +237,8 @@ async function connection() {
   assert.equal((await guest.wait('failure')).code, 'INVITE')
   guest.send('leave')
   await guest.home()
+  // Exercise a room with different local camera preferences.
+  host.send('preferences', { muted: true, views: true, extendedZoom: true })
   host.send('host', { ...config, ip, mission: 'BP01' })
   const { invite } = await host.wait('hosting')
   guest.send('join', { ...config, invite })
