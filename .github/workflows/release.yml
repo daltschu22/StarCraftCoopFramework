@@ -79,11 +79,13 @@ jobs:
               local/sb-play/game/dist/THIRD_PARTY_NOTICES.txt
               local/sb-play/game/dist/fonts/NotoSansKR-Hangul.ttf
               local/sb-play/game/dist/fonts/NotoSansSC-GB2312.ttf
-          - component: lua
-            workspace: custom/scripting
+          - component: lua-client
             files: |
               local/lua-release/shieldbattery_64.dll
               local/lua-release/DEPENDENCIES.txt
+          - component: lua-tools
+            workspace: custom/scripting
+            files: |
               local/lua-release/scmod-script.exe
               local/lua-release/SCRIPT-NOTICES.txt
               local/lua-release/operator.png
@@ -108,6 +110,9 @@ jobs:
 
       # Keep only the exact release files in this cache. Cargo intermediates
       # live in a separate cache and never enter the packaging job.
+      # The DLL uses the library modules copied by build-client.ps1 and the
+      # game lockfile in client.patch. The checker owns the other modules,
+      # the standalone Cargo.lock and the tests (including client sources).
       - name: Restore ${{ matrix.component }} release files
         id: binaries
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -117,9 +122,12 @@ jobs:
             windows-2025-v3-${{ matrix.component }}-${{ env.RUSTUP_TOOLCHAIN }}-${{
               hashFiles('windows/player-build.ps1', 'windows/build-release.ps1', 'windows/env.ps1', 'windows/get-runtime.ps1', 'windows/download.ps1', '.cargo/**') }}-${{
               matrix.component == 'game' && hashFiles('windows/patches/coop-locators.patch', 'windows/patches/coop-session.patch') ||
-              matrix.component == 'lua' && hashFiles('windows/build-client.ps1', 'windows/build-script-code.ps1',
+              matrix.component == 'lua-client' && hashFiles('windows/build-client.ps1', 'windows/build-script-code.ps1',
                 'windows/patches/coop-locators.patch', 'windows/patches/coop-session.patch', 'custom/extensions/extension.rs', 'custom/extensions/hooks.patch',
-                'custom/scripting/client.patch', 'custom/scripting/client/**', 'custom/scripting/src/**', 'custom/scripting/Cargo.*',
+                'custom/scripting/client.patch', 'custom/scripting/client/**/*.rs', 'custom/scripting/Cargo.toml', 'custom/scripting/src/**',
+                '!custom/scripting/src/main.rs', '!custom/scripting/src/config.rs', '!custom/scripting/src/preview.rs', '!custom/scripting/src/simulation.rs') ||
+              matrix.component == 'lua-tools' && hashFiles('windows/build-script-code.ps1',
+                'custom/scripting/client/**/*.rs', 'custom/scripting/src/**', 'custom/scripting/Cargo.*',
                 'custom/scripting/about.*', 'custom/scripting/examples/**', 'custom/scripting/tests/**') ||
               hashFiles('windows/build-helpers.ps1', format('{0}/src/**', matrix.component), format('{0}/Cargo.*', matrix.component),
                 format('{0}/about.*', matrix.component), format('{0}/build.rs', matrix.component)) }}-${{
@@ -128,7 +136,10 @@ jobs:
               matrix.component == 'native' && hashFiles('evidence/identity.json', 'custom/scripting/src/values.rs') || 'none' }}
 
       - name: Prepare the pinned sources and Rust compiler
+        id: source
         if: steps.binaries.outputs.cache-hit != 'true'
+        env:
+          COMPONENT: ${{ matrix.component }}
         run: |
           git config --global core.longpaths true
           git config --global core.autocrlf false
@@ -136,12 +147,17 @@ jobs:
           rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --no-self-update
           if ($LASTEXITCODE) { throw 'Could not install the pinned Rust toolchain.' }
           rustc --version
+          if ($env:COMPONENT -eq 'lua-client') {
+            # Read the patched game dependency graph and cache its --target-dir.
+            $game = .\windows\build-client.ps1 -Lua -PrepareOnly
+            "workspace=$game -> ../../client-target" >> $env:GITHUB_OUTPUT
+          }
 
       - name: Reuse Cargo downloads and compiled dependencies
         if: steps.binaries.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          workspaces: ${{ matrix.workspace }}
+          workspaces: ${{ steps.source.outputs.workspace || matrix.workspace }}
           key: windows-2025-${{ matrix.component }}
           cache-bin: false
 
@@ -152,10 +168,12 @@ jobs:
         run: |
           if ($env:COMPONENT -eq 'game') {
             .\windows\player-build.ps1 -Step release-x64
-          } elseif ($env:COMPONENT -eq 'lua') {
+          } elseif ($env:COMPONENT -eq 'lua-client') {
+            .\windows\player-build.ps1 -Step lua-client
+          } elseif ($env:COMPONENT -eq 'lua-tools') {
             cargo test --locked --manifest-path custom/scripting/Cargo.toml
             if ($LASTEXITCODE) { throw 'Lua runtime tests failed.' }
-            .\windows\player-build.ps1 -Step lua
+            .\windows\player-build.ps1 -Step lua-tools
           } else {
             .\windows\player-build.ps1 -Step helpers -Component $env:COMPONENT
           }

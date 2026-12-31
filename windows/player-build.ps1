@@ -2,7 +2,7 @@
 # saved profiles or game launches are required by this command.
 [CmdletBinding()]
 param([switch]$CheckOnly,
-      [ValidateSet('all','source','launcher','helpers','release-x64','lua','package')]
+      [ValidateSet('all','source','launcher','helpers','release-x64','lua','lua-client','lua-tools','package')]
       [string]$Step = 'all',
       [ValidateSet('all','route','relay','native')][string]$Component = 'all')
 $ErrorActionPreference = 'Stop'
@@ -29,7 +29,7 @@ function Confirm-CoopCheckout {
 
 try {
     # Each step on the hosted runner starts in a new PowerShell process.
-    $native = $CheckOnly -or $Step -in 'all','helpers','release-x64','lua'
+    $native = $CheckOnly -or $Step -in 'all','helpers','release-x64','lua','lua-client','lua-tools'
     if ($env:GITHUB_ACTIONS -eq 'true' -and $native) {
         $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
         $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath

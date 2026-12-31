@@ -303,10 +303,10 @@ index 4372d9b..86396da 100644
  name = "winapi"
  version = "0.3.9"
 diff --git a/game/Cargo.toml b/game/Cargo.toml
-index 61955ee..a9b7a03 100644
+index 61955ee..5db6559 100644
 --- a/game/Cargo.toml
 +++ b/game/Cargo.toml
-@@ -14,11 +14,13 @@ crate-type = ["cdylib"]
+@@ -14,13 +14,15 @@ crate-type = ["cdylib"]
  # opt-level 1 should enable basic optimizations but not heavy inlining that makes
  # debugging / compiling rougher.
  opt-level = 1
@@ -318,10 +318,14 @@ index 61955ee..a9b7a03 100644
  [profile.release]
  debug = 1
 -panic = "abort"
+-lto = "fat"
+-codegen-units = 1
 +panic = "unwind"
- lto = "fat"
- codegen-units = 1
++lto = "thin"
++codegen-units = 16
  
+ # Release optimizations with the debug-only tooling (rollback bench, harness, probe) compiled in,
+ # for measuring performance: `cargo build --profile bench-dll`.
 @@ -32,6 +34,7 @@ codegen-units = 256
  incremental = true
  
