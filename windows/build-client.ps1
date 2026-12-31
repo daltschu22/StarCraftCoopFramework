@@ -31,7 +31,7 @@ try {
     # Give Git a patch root here even when local/ is under another checkout.
     & git.exe init --quiet
     if ($LASTEXITCODE) { throw 'Could not initialize the build directory.' }
-    foreach ($patch in "$coopRoot\coop-locators.patch","$coopRoot\coop-session.patch","$sdk\hooks.patch") {
+    foreach ($patch in ($coopPatches + "$sdk\hooks.patch")) {
         & git.exe apply --no-index --whitespace=error $patch
         if ($LASTEXITCODE) { throw "Could not apply $patch." }
     }

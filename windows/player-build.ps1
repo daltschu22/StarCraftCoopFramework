@@ -11,8 +11,7 @@ $initialPath = $env:Path
 $pin = 'a8fc361d18ae3c10fad631b82c830fbba11fc7b6'
 $base = [IO.Path]::GetFullPath((Join-Path $coopRoot '..\ShieldBattery-coop-dev'))
 $player = Join-Path $coopTools 'sb-play'
-$patches = (Resolve-Path -LiteralPath (Join-Path $coopRoot 'coop-locators.patch'),
-    (Join-Path $coopRoot 'coop-session.patch')).Path
+$patches = (Resolve-Path -LiteralPath $coopPatches).Path
 
 function Invoke-CoopGit {
     param([string[]]$Arguments)

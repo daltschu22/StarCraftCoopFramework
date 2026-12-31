@@ -32,10 +32,10 @@ A match through the last shared frame says nothing about later frames. A partial
 
 ## Propose a change
 
-1. Read the [Windows guide](windows/README.md) and [architecture](HANDOFF.md). Use the pinned source revision and your own installation.
-2. Reproduce the behavior before changing a map rule. Compare both commanders' trigger sequences and the [original solo behavior](SINGLE-PLAYER.md). Preserve deliberate [co-op balance choices](BALANCE.md).
+1. Read the [Windows guide](windows/README.md) and [architecture](docs/ARCHITECTURE.md). Use the pinned source revision and your own installation.
+2. Reproduce the behavior before changing a map rule. Compare both commanders' trigger sequences and the [original solo behavior](docs/SINGLE-PLAYER.md). Preserve deliberate [co-op balance choices](docs/BALANCE.md).
 3. Keep changes to playable maps narrow. Validate the exact source digest, expected records and resulting bytes. Test inputs stay in disposable diagnostic copies.
-4. Run the relevant [scenario checks](windows/README.md#scenario-mod-checks) or [co-op cases](AUDIT.md). Describe the initial state, outcomes, frame numbers, untested paths and why the change is needed.
+4. Run the relevant [scenario checks](windows/README.md#scenario-mod-checks) or [co-op cases](docs/AUDIT.md). Describe the initial state, outcomes, frame numbers, untested paths and why the change is needed.
 5. Review the staged diff for personal details, generated files and unrelated changes. Include reproducible code and compact measurements. Keep executables and private data out of Git.
 
 Game integration changes belong in the patches against ShieldBattery. Build through the upstream gates, keep notices intact and use private games only. The project does not use Battle.net services.

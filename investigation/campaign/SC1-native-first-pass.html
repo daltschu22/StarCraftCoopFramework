@@ -70,6 +70,6 @@ cargo run --offline -- T02 win win
 <ul>
 <li><code>maps.tsv</code> contains relative filenames, scenario and full-file digests, human slots, races and progression.</li>
 <li><code>events.tsv</code> lists branch markers with one-based source trigger records and action positions. String IDs are local to the exact map revision.</li>
-<li><code>decisions.tsv</code> records the offline walkthrough. Expected destinations come from the same manifest. Scripted decision inputs do not establish that the game fired those events.</li>
+<li>The <a href="route-preview.html">offline walkthrough</a> shows the simulated decisions. Expected destinations come from the same manifest. Scripted decision inputs do not establish that the game fired those events.</li>
 <li><code>src/lib.rs</code> contains the portable Rust decision code. <code>src/main.rs</code> is the trace player. No game assets or executable patches are bundled.</li>
 </ul></main><script>const picker=document.getElementById("event");function render(){document.getElementById("result").textContent=picker.value}picker.addEventListener("change",render);render()</script></body></html>

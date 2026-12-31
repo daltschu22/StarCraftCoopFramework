@@ -4,7 +4,7 @@ Regular preserves the supplied pack's difficulty. This review checks whether bot
 
 ## Easy
 
-Easy uses a temporary copy of the same mission. The [catalog](route/difficulty.tsv) lists all 78 maps and the five optional camera variations. Rebuild it with `python windows/difficulty.py` using only the verified co-op archive. The Windows map tool independently applies the rules and checks both the resulting scenario and the final map against the catalog.
+Easy uses a temporary copy of the same mission. The [catalog](../route/difficulty.tsv) lists all 78 maps and the five optional camera variations. Rebuild it with `python windows/difficulty.py` using only the verified co-op archive. The Windows map tool independently applies the rules and checks both the resulting scenario and the final map against the catalog.
 
 - On 66 maps, eligible enemy [campaign AI scripts](https://havonz.github.io/SCRMapDocs/epScript-Reference/Constants-Reference/TrgAIScript/) move down one difficulty level within the same race and expansion. The generator verifies that no changed record runs on a human slot. Scripted waves, utility orders and mission-specific scripts keep their original commands.
 - On the 12 maps without a generic difficulty script, plus T02, selected initial enemy troops and defenses start at up to 75% health. Units already below that keep their health. The changes leave heroes, civilians, scripted spawns, rescue forces, invulnerable units and shields alone. Regeneration and repairs still work.
@@ -14,7 +14,7 @@ The approach draws on the comparisons below. It retains every placement and leav
 
 ## What the two community alternatives change
 
-The [comparison table](evidence/addon-comparison.tsv) measures the supplied archives against v1.2.3.35 and the installed English solo scenarios. The launcher needs only the standard pack.
+The [comparison table](../evidence/addon-comparison.tsv) measures the supplied archives against v1.2.3.35 and the installed English solo scenarios. The launcher needs only the standard pack.
 
 - [Even Easier Mode by Smackstar](https://www.moddb.com/mods/starcraft-coop-campaign/addons/starcraft-co-op-campaign-even-easier-mode) keeps both player slots, terrain and normalized briefing words in all 78 files. The AI script IDs change in 66. It removes 1,545 preplaced static defenses across 71 files, increases 874 mineral fields and 199 geysers, and adds no unit placements. Counting the 21 BZ04 variants separately inflates totals. These are file counts, not a typical playthrough.
 - [BALANCED by TheHuntress](https://www.moddb.com/mods/starcraft-coop-campaign/addons/starcraft-co-op-campaign-balanced) covers the original three episodes plus two unused Terran missions. For the 30 corresponding levels, AI script IDs match 75 of 89 solo actions by count, up from 32 in the standard pack. This includes utility orders and does not establish that the commands run at the same time. The human slot pairs differ on 23 maps and terrain tiles differ on eight. None of the 30 trigger lists match byte for byte after masking AI script IDs.
@@ -23,7 +23,7 @@ Changing whole maps would also change the triggers and slots used to confirm cam
 
 ### Deposits and starting resources
 
-[Even Easier's resource changes](evidence/addon-economy.tsv) affect how much is available to mine. All 298 bank actions match the standard maps, including their positions, owners and conditions. Each increased mineral field holds 1,750 and each increased geyser holds 7,500. T07, for example, gains ten richer mineral fields and two richer geysers while retaining the 170-mineral grant per commander.
+[Even Easier's resource changes](../evidence/addon-economy.tsv) affect how much is available to mine. All 298 bank actions match the standard maps, including their positions, owners and conditions. Each increased mineral field holds 1,750 and each increased geyser holds 7,500. T07, for example, gains ten richer mineral fields and two richer geysers while retaining the 170-mineral grant per commander.
 
 Of the changed deposits, 768 mineral fields and 72 geysers lie within 12 tiles of a preplaced player base. A further 23 mineral fields and nine geysers are within 12 tiles of a computer base. The rest lie outside those ranges. Distance describes the opening layout only. Bases can change hands and an expansion can benefit either side. The `amounts` columns show old amount, new amount and number of sites, such as `1500>1750x10`.
 
@@ -31,7 +31,7 @@ To repeat the comparison, follow the [solo reader setup](SINGLE-PLAYER.md#repeat
 
 ## Starting layout
 
-The [layout table](evidence/balance-layout.tsv) covers all 78 files before their scripts run. Each pair is in the same first and second commander order as [maps.tsv](route/maps.tsv). The 21 versions of BZ04 are separate rows. Counting them as independent missions would overstate patterns in that level.
+The [layout table](../evidence/balance-layout.tsv) covers all 78 files before their scripts run. Each pair is in the same first and second commander order as [maps.tsv](../route/maps.tsv). The 21 versions of BZ04 are separate rows. Counting them as independent missions would overstate patterns in that level.
 
 - 75 files place equal numbers of workers. The exceptions are T07, P10 and BP03.
 - 38 use identical counts of every mobile unit type. The other 40 include transport, support and hero differences. P10 and BP06 also pair different races.
@@ -54,11 +54,11 @@ The start columns use frame 240 of each untouched mission. The handoff columns u
 
 ## Live checks
 
-The [P10 startup and timing runs](evidence/intro-13515-x86_64.tsv) confirmed that P7 receives its Terran base. At frame 240 both players have one production base, four workers, 100 minerals and 100 gas. P2 has six mobile units and P7 has fifteen. The tests check the new structures, infantry and hero availability before destroying the target. The introduction change aligns the objectives and speech while preserving those starting counts.
+The [P10 startup and timing runs](../evidence/intro-13515-x86_64.tsv) confirmed that P7 receives its Terran base. At frame 240 both players have one production base, four workers, 100 minerals and 100 gas. P2 has six mobile units and P7 has fifteen. The tests check the new structures, infantry and hero availability before destroying the target. The introduction change aligns the objectives and speech while preserving those starting counts.
 
-In [the T02 to T03 handoff](evidence/room-recovery-13515-x86_64.tsv), both games reported the same T03 start at frame 240. Each commander had 250 minerals, zero gas, five workers, one base and 14 mobile units. Static defenses were 9 and 12. The single availability difference was unit 30, the deployed Siege Tank. Both roles disable the trainable tank (unit 5) and Siege Mode research. The different flag therefore gives no ordinary tank production advantage in this mission.
+In [the T02 to T03 handoff](../evidence/room-recovery-13515-x86_64.tsv), both games reported the same T03 start at frame 240. Each commander had 250 minerals, zero gas, five workers, one base and 14 mobile units. Static defenses were 9 and 12. The single availability difference was unit 30, the deployed Siege Tank. Both roles disable the trainable tank (unit 5) and Siege Mode research. The different flag therefore gives no ordinary tank production advantage in this mission.
 
-The [paired economy runs](evidence/economy-13515-x86_64.tsv) exercise all three unequal worker placements. On T07 both roles receive 170 minerals. The fifth SCV starts at the carrier site. An early handoff started the win sequence before the hero fell, and both players won. Moving the escort away and leaving the carrier in place produced two defeats. Sending the escort to the carrier and relocating the hero to safety allowed a later delivery with no death sequence.
+The [paired economy runs](../evidence/economy-13515-x86_64.tsv) exercise all three unequal worker placements. On T07 both roles receive 170 minerals. The fifth SCV starts at the carrier site. An early handoff started the win sequence before the hero fell, and both players won. Moving the escort away and leaving the carrier in place produced two defeats. Sending the escort to the carrier and relocating the hero to safety allowed a later delivery with no death sequence.
 
 On BP03 the first commander received eight dragoons by frame 695. The diagnostic protected the dragoons and ordered them to attack. After the fight the game transferred a base by frame 1,315 and supplied at least four probes by frame 1,611. The partner began with six probes and a base. Both players completed extraction. This verifies access to the later economy under those conditions. Counting the initial zero as a permanent loss of income would miss the transfer.
 
@@ -66,7 +66,7 @@ The unmodified T08 opening began with no controllable troops at frame 240. At fr
 
 ### Reinforcements and attack order
 
-On BP05 both squads started with eight mobile units. Clearing the five generators in forward and reverse order produced the same four reinforcement totals for each commander. The [gameplay check](windows/checks.mjs) reads the army counts on the frame the original grant finishes and also requires the companion's scene to finish.
+On BP05 both squads started with eight mobile units. Clearing the five generators in forward and reverse order produced the same four reinforcement totals for each commander. The [gameplay check](../windows/checks.mjs) reads the army counts on the frame the original grant finishes and also requires the companion's scene to finish.
 
 | Grant record | Frame | P1 mobile units | P2 mobile units |
 | --- | --- | --- | --- |
@@ -79,19 +79,19 @@ BZ10 shows why starting counts need context. Both runs began with 13 mobile unit
 
 ### Worker ownership
 
-The [ownership review](evidence/worker-gates.tsv) found three positive worker or production base conditions that name a human slot of a different race. BZ02 explicitly supplies the required SCV to P4 in record 40. The BP06 condition names P2 for a drone, with no direct grant. This scan looks for named slots, unit creation and transfers. A scripted pickup, rescue or other source of units can make a flagged case work.
+The [ownership review](../evidence/worker-gates.tsv) found three positive worker or production base conditions that name a human slot of a different race. BZ02 explicitly supplies the required SCV to P4 in record 40. The BP06 condition names P2 for a drone, with no direct grant. This scan looks for named slots, unit creation and transfers. A scripted pickup, rescue or other source of units can make a flagged case work.
 
-[Both BP06 pickup tests](evidence/pickup-13515-x86_64.tsv) passed on the original rules. A P2 probe entering the beacon ran record 9. A P4 drone entered the same beacon at frame 343. The crystal left the location at frame 374, which ran record 11. Record 10 ran in neither case. Both players won and advanced to BP07 in each run. The diagnostic protected the team and moved one worker to the beacon each time. The original game handled the pickup, mission switches and victory.
+[Both BP06 pickup tests](../evidence/pickup-13515-x86_64.tsv) passed on the original rules. A P2 probe entering the beacon ran record 9. A P4 drone entered the same beacon at frame 343. The crystal left the location at frame 374, which ran record 11. Record 10 ran in neither case. Both players won and advanced to BP07 in each run. The diagnostic protected the team and moved one worker to the beacon each time. The original game handled the pickup, mission switches and victory.
 
-In BZ02 the original opening gives the SCV to P4 after the battle. With no orders, P1 still had no workers at three game minutes. In the [rescue runs](evidence/emitter-13515-x86_64.tsv) the diagnostic protected the SCV and issued a move order to the drone pen west of the landing site. Record 70 gave one drone to each player, then record 45 supplied 850 minerals and 200 gas to each. The launcher shows this first order to both players and clears it once P1 has a worker. It issues no orders for the players. Both the original and corrected scenarios reached the same 11 checkpoints at matching frames. The [timing change](AUDIT.md#bz02-rescue-timing) affects the ending after the target is destroyed.
+In BZ02 the original opening gives the SCV to P4 after the battle. With no orders, P1 still had no workers at three game minutes. In the [rescue runs](../evidence/emitter-13515-x86_64.tsv) the diagnostic protected the SCV and issued a move order to the drone pen west of the landing site. Record 70 gave one drone to each player, then record 45 supplied 850 minerals and 200 gas to each. The launcher shows this first order to both players and clears it once P1 has a worker. It issues no orders for the players. Both the original and corrected scenarios reached the same 11 checkpoints at matching frames. The [timing change](AUDIT.md#bz02-rescue-timing) affects the ending after the target is destroyed.
 
-In the [full defense](evidence/defense-13515-x86_64.tsv), the first drop below 14 mobile units appeared at 195 seconds for P2 and 75 seconds for P3. P3 had no mobile units left by 195 seconds. P2 reached zero at 1,680 seconds. Both had lost all workers by 435 seconds. Samples are 15 game seconds apart. The test issued no player orders and protected buildings, which can change what attackers target. These results flag the opening pressure on P3 for an ordinary playthrough. They cannot establish a fair turret count or win rate.
+In the [full defense](../evidence/defense-13515-x86_64.tsv), the first drop below 14 mobile units appeared at 195 seconds for P2 and 75 seconds for P3. P3 had no mobile units left by 195 seconds. P2 reached zero at 1,680 seconds. Both had lost all workers by 435 seconds. Samples are 15 game seconds apart. The test issued no player orders and protected buildings, which can change what attackers target. These results flag the opening pressure on P3 for an ordinary playthrough. They cannot establish a fair turret count or win rate.
 
 Use `node windows/pressure.mjs` with the paired defense captures to inspect the first sampled loss of each unit group. The script requires matching source and scenario digests, the same game DLL and full agreement between the two traces. Use `--publish` after both the full-clock and unmodified idle runs.
 
 ## Method
 
-Run `python windows/balance.py` after preparing [StormLib and the pack](windows/README.md#live-trigger-evidence). The reader verifies both the archive member and scenario digest. It reads unit placement and the per-player overrides and defaults described by the [CHK format reference](https://www.starcraftai.com/map-making/chk-format). The table uses expansion rules where present. A runtime check is necessary to confirm which limits the game applies.
+Run `python windows/balance.py` after preparing [StormLib and the pack](../windows/README.md#live-trigger-evidence). The reader verifies both the archive member and scenario digest. It reads unit placement and the per-player overrides and defaults described by the [CHK format reference](https://www.starcraftai.com/map-making/chk-format). The table uses expansion rules where present. A runtime check is necessary to confirm which limits the game applies.
 
 `near_base`, `patches` and `geysers` use a 12-tile straight-line radius from a command center, hatchery, lair, hive or nexus. A dash means no such building is pre-placed. A nearby resource can be shared or blocked by terrain. The radius is a screening tool. No mineral income is inferred.
 

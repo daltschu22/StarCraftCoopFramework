@@ -54,7 +54,7 @@ We ran [Reverse Engineer Anything](https://github.com/morluto/rea) (REA)
 7.2.0 locally through its [standalone CLI](https://github.com/morluto/rea/blob/main/docs/getting-started/cli.md).
 
 - **Game identity.** `inspect-pe-resources` identified a 15,734,912-byte x64
-  PE32+ file. Its SHA-256 matched the project's [pinned game identity](../evidence/identity.json).
+  PE32+ file. Its SHA-256 matched the project's [pinned game identity](../../evidence/identity.json).
   REA examined 79 resource entries and reported 39 resources with complete
   inventory coverage. The version resource matched the recorded location.
 - **Scenario contents.** REA reported the raw CHK as an unsupported standalone
@@ -114,8 +114,8 @@ The offline probe found the campaign table but
 missed six relevant queries. The live observer resolved
 all six on the same build. They cover loading a map by path, terrain
 initialization, region lookup, pathing, tile flags and the synchronization row.
-This is consistent with the project's earlier [disk](../evidence/locators.tsv)
-and [loaded](../evidence/loaded-13515-x86_64.tsv) results. A positive
+This is consistent with the project's earlier [disk](../../evidence/locators.tsv)
+and [loaded](../../evidence/loaded-13515-x86_64.tsv) results. A positive
 query only establishes that the analyzer recognized a candidate.
 
 The [pinned ShieldBattery client](https://github.com/ShieldBattery/ShieldBattery/blob/a8fc361d18ae3c10fad631b82c830fbba11fc7b6/game/src/bw_scr.rs)
@@ -204,8 +204,8 @@ passed the stock terrain decoder. These fixtures omit playable editor data.
    trace. Steps are four-direction model moves. The model omits real unit
    footprints, collisions, AI, native region links, fog, rendering and networking.
 4. **Lua and HUD.** The probe allowed 16,384 pixels. The standard
-   [context](../custom/scripting/src/context.rs) and
-   [action parser](../custom/scripting/src/actions.rs) keep the 8,192-pixel limit. Camera projection round-tripped pixel 16,383
+   [context](../../custom/scripting/src/context.rs) and
+   [action parser](../../custom/scripting/src/actions.rs) keep the 8,192-pixel limit. Camera projection round-tripped pixel 16,383
    offline, while Lua world labels rejected coordinates above 12,288.
 
 The [starcraft-match project](https://github.com/nicodlz/starcraft-match)
@@ -242,8 +242,8 @@ are experimental. This report leaves the shipped client and Lua limits unchanged
 
 The following steps reproduce the two scenarios and the file comparison
 without the observer. Use a disposable checkout on Windows, Python 3.10 or
-newer, the [Windows build prerequisites](../windows/README.md) and the verified
-community campaign archive under `local/`. The [solo fixture builder](../custom/test_maps.py)
+newer, the [Windows build prerequisites](../../windows/README.md) and the verified
+community campaign archive under `local/`. The [solo fixture builder](../../custom/test_maps.py)
 uses editor settings from BP02. Supply an extracted matching Map Kit at
 `local/kit`. Run from the project root in PowerShell 7 with a fresh fixture
 directory.
@@ -306,7 +306,7 @@ $pair = @{
 rea compare-artifacts $pair --json --evidence_output "$dir/section-evidence.json"
 ```
 
-For a live comparison, follow the [solo playtest instructions](../custom/MODS.md#test-a-solo-scenario)
+For a live comparison, follow the [solo playtest instructions](../../custom/MODS.md#test-a-solo-scenario)
 on an idle private game copy with a matching player ZIP. Run the control first,
 then the wide scenario. The ordinary playtest reports the outcome or lobby
 error. The numeric selection results and four-frame samples in this report

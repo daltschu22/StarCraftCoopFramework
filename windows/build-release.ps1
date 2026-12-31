@@ -9,8 +9,8 @@ $sb = (Resolve-Path -LiteralPath $ShieldBattery).Path
 if ((git -C $sb rev-parse HEAD) -ne 'a8fc361d18ae3c10fad631b82c830fbba11fc7b6') {
     throw 'Unexpected ShieldBattery revision.'
 }
-foreach ($patch in 'coop-locators.patch', 'coop-session.patch') {
-    git -C $sb apply -R --check (Join-Path $coopRoot $patch)
+foreach ($patch in $coopPatches) {
+    git -C $sb apply -R --check $patch
     if ($LASTEXITCODE) { throw "Apply the current $patch in the pinned checkout first." }
 }
 $env:CARGO_NET_OFFLINE = if ($Offline) { 'true' } else { 'false' }

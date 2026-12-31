@@ -5,7 +5,7 @@
 - [Build the launcher and release packages](#build-player-downloads)
 - [Verify the downloads](#check-an-update-without-starting-a-game)
 - [Test solo, a mod folder or a co-op campaign](#scenario-mod-checks)
-- [Review the Windows, Rust and Node.js components](../HANDOFF.md#how-the-game-runs)
+- [Review the Windows, Rust and Node.js components](../docs/ARCHITECTURE.md#how-the-game-runs)
 
 The [release build](#build-player-downloads) is the normal path for players and authors. It includes the script client in both launcher formats and the checker and examples in the Map Kit. The smaller development builds below let contributors change individual components without compiling the entire project.
 
@@ -244,9 +244,9 @@ To repeat just one custom branch, use `node windows/desktop-audit.mjs release cu
 
 ## Build
 
-The expected checkout is `..\ShieldBattery-coop-dev` at `a8fc361d18ae3c10fad631b82c830fbba11fc7b6`. See [HANDOFF.md](../HANDOFF.md) for the fresh checkout commands. Apply [coop-locators.patch](../coop-locators.patch) and [coop-session.patch](../coop-session.patch) there once. The script checks the pin and that Git can reverse both patches.
+Run `.\windows\player-build.ps1 -Step source` to prepare `..\ShieldBattery-coop-dev` and the release worktree without compiling. For an existing checkout, use revision `a8fc361d18ae3c10fad631b82c830fbba11fc7b6` with [coop-locators.patch](patches/coop-locators.patch) and [coop-session.patch](patches/coop-session.patch) applied in that order. The script verifies the revision and checks that Git can reverse both patches.
 
-Use x64 Node 24, Git, Rust stable MSVC with rustfmt and both Windows MSVC targets, plus Visual C++ and a Windows SDK. On a fresh machine follow the [pinned setup guide](https://github.com/ShieldBattery/ShieldBattery/blob/a8fc361d18ae3c10fad631b82c830fbba11fc7b6/docs/GETTING_STARTED.md). The existing PC also has a project-local toolchain under the ignored `local` directory. The scripts pick that up if present. No binaries, user configuration or game files ship with this repository.
+Use x64 Node 24, Git, Rust stable MSVC with rustfmt and both Windows MSVC targets, plus Visual C++ and a Windows SDK. On a fresh machine follow the [pinned setup guide](https://github.com/ShieldBattery/ShieldBattery/blob/a8fc361d18ae3c10fad631b82c830fbba11fc7b6/docs/GETTING_STARTED.md). The scripts also recognize a project-local toolchain under the ignored `local/` directory.
 
 From the co-op project root in PowerShell, run the following. Omit `-Offline` for the initial Cargo fetch.
 
@@ -306,7 +306,7 @@ The connection check rejects an invalid invitation, then starts BP01 with P3 and
 
 With the helpers and a lab package built, set `$env:COOP_PACKAGE = 'lab'` (or `'release'` for the prepared downloads) and run `node --test windows/network.test.mjs`. It tests real TLS rooms, pinned QUIC handshakes, an unresponsive UDP socket, a failed second check and credential renewal. The game launch is simulated. For the installed game, run `node windows/network-play.mjs release` with the prepared downloads. This controlled test uses the JavaScript room path to send the guest’s first probe to a silent loopback socket. It requires both game clients to play BP01 through the private room without changing any firewall rules. The `recovery` room plan also uses the fallback through a defeat, difficulty change, retry and transfer to T03.
 
-The reconnect and connection checks use loopback by default. To exercise the launcher's private-network settings on one computer, append the exact adapter name, for example `node windows/desktop-audit.mjs release reconnect "VirtualBox Host-Only Network"`. Choose an isolated adapter on your machine. The test requires one matching private IPv4 address, binds the room and relay to it and keeps the invitation inside the test. A pass still leaves the [two-PC check](../AUDIT.md#remaining-two-pc-check) open.
+The reconnect and connection checks use loopback by default. To exercise the launcher's private-network settings on one computer, append the exact adapter name, for example `node windows/desktop-audit.mjs release reconnect "VirtualBox Host-Only Network"`. Choose an isolated adapter on your machine. The test requires one matching private IPv4 address, binds the room and relay to it and keeps the invitation inside the test. A pass still leaves the [two-PC check](../docs/AUDIT.md#remaining-two-pc-check) open.
 
 ### Portable release
 
@@ -343,7 +343,7 @@ This check uses each extraction's own reader, game setup and dependencies. It co
 
 The reader checks the ZIP digest, selected member digest and embedded scenario digest before reading the briefing. It stages a selected mission and its local voice clips in a new private folder. In audit mode only a verified, temporary map is written. The [78-map briefing audit](../evidence/briefings.tsv) found 559 text cues, 481 voice clips and 126 objective text entries across the maps. Each mission has objectives, voiced text and one unvoiced text cue. The reader checks the PCM format, data length and duration of each voice against its transmission window. The table records counts and total voice milliseconds, rounded up per clip. Audio hardware and subjective playback quality need separate checks.
 
-Audit mode also verifies the final scenario and map hashes of the [BP02](../AUDIT.md#bp02-ambush), [BT06](../AUDIT.md#bt06-landing-and-defeat), [BT08](../AUDIT.md#bt08-medic-evacuation), [P07](../AUDIT.md#p07-retreat-timing), [P10](../AUDIT.md#p10-intro-timing) and [BZ02](../AUDIT.md#bz02-rescue-timing) corrections.
+Audit mode also verifies the final scenario and map hashes of the [BP02](../docs/AUDIT.md#bp02-ambush), [BT06](../docs/AUDIT.md#bt06-landing-and-defeat), [BT08](../docs/AUDIT.md#bt08-medic-evacuation), [P07](../docs/AUDIT.md#p07-retreat-timing), [P10](../docs/AUDIT.md#p10-intro-timing) and [BZ02](../docs/AUDIT.md#bz02-rescue-timing) corrections.
 
 ## Camera positions
 
@@ -355,7 +355,7 @@ node windows/views.mjs --run
 node windows/views.mjs
 ```
 
-The extra [debug patch](../coop-views.patch) lives in the `local/sb-view` worktree. Each game records only its own viewport. The package and ordinary debug build exclude this logging. No camera data goes over the game connection.
+The extra [debug patch](patches/coop-views.patch) lives in the `local/sb-view` worktree. Each game records only its own viewport. The package and ordinary debug build exclude this logging. No camera data goes over the game connection.
 
 The first run starts two clients for each missing measurement. The last command rechecks the saved traces without starting StarCraft. Supply mission IDs after `--run` for a partial retest. Only the complete check writes the results table. If a camera misses its target, check the action frame, the map boundaries and each local viewport before changing a trigger.
 
@@ -379,7 +379,7 @@ cargo build --locked --manifest-path relay\Cargo.toml
 node windows/pair.mjs T02 x86_64 480
 ```
 
-Each run starts two real games with distinct temporary data directories and independently verified copies of the selected map. The runner uses the pinned ShieldBattery packages and a private, two-player Rally Point relay bound to loopback. Session keys are passed by pipe and lost when the runner exits. No public account, external relay, solo save or open LAN port is needed. See the [live audit](../AUDIT.md) for conditional tests, branch choices and result checks.
+Each run starts two real games with distinct temporary data directories and independently verified copies of the selected map. The runner uses the pinned ShieldBattery packages and a private, two-player Rally Point relay bound to loopback. Session keys are passed by pipe and lost when the runner exits. No public account, external relay, solo save or open LAN port is needed. See the [live audit](../docs/AUDIT.md) for conditional tests, branch choices and result checks.
 
 The final argument is a positive multiple of 240 frames. A pass requires both games to reach the simulation, agree on the two identities and their assigned map slots, and produce identical sync hashes and trigger timers at frame zero and each 240-frame sample. The runner then closes its own processes and removes the temporary directories. These samples cannot establish which triggers ran, the outcome of a mission or behavior across two computers.
 

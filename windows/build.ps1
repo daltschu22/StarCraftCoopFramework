@@ -3,20 +3,20 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\env.ps1"
 $sb = (Resolve-Path "$coopRoot\..\ShieldBattery-coop-dev").Path
 if ((git -C $sb rev-parse HEAD) -ne 'a8fc361d18ae3c10fad631b82c830fbba11fc7b6') {
-    throw 'Unexpected ShieldBattery revision. See HANDOFF.md.'
+    throw 'Unexpected ShieldBattery revision. See docs/ARCHITECTURE.md.'
 }
-$patches = @('coop-locators.patch', 'coop-session.patch')
+$patches = $coopPatches
 if ($ViewAudit) {
     # Keep the extra debug logging separate from ordinary run evidence.
     $base = $sb
     $sb = Join-Path $coopTools 'sb-view'
-    $patches += 'coop-views.patch'
+    $patches += "$PSScriptRoot\patches\coop-views.patch"
     if (!(Test-Path -LiteralPath $sb)) {
         git -C $base worktree add --quiet --detach $sb HEAD
         if ($LASTEXITCODE) { throw 'Failed to prepare the viewport checkout.' }
-        foreach ($name in $patches) {
-            git -C $sb apply (Join-Path $coopRoot $name)
-            if ($LASTEXITCODE) { throw "Failed to apply $name" }
+        foreach ($patch in $patches) {
+            git -C $sb apply $patch
+            if ($LASTEXITCODE) { throw "Failed to apply $patch" }
         }
     }
     if ((git -C $sb rev-parse HEAD) -ne (git -C $base rev-parse HEAD)) {
@@ -24,7 +24,7 @@ if ($ViewAudit) {
     }
 }
 foreach ($patch in $patches) {
-    git -C $sb apply -R --check (Join-Path $coopRoot $patch)
+    git -C $sb apply -R --check $patch
     if ($LASTEXITCODE) { throw "Apply the current $patch in the pinned checkout first." }
 }
 

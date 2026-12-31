@@ -116,9 +116,9 @@ jobs:
           key: >-
             windows-2025-v3-${{ matrix.component }}-${{ env.RUSTUP_TOOLCHAIN }}-${{
               hashFiles('windows/player-build.ps1', 'windows/build-release.ps1', 'windows/env.ps1', 'windows/get-runtime.ps1', 'windows/download.ps1', '.cargo/**') }}-${{
-              matrix.component == 'game' && hashFiles('coop-locators.patch', 'coop-session.patch') ||
+              matrix.component == 'game' && hashFiles('windows/patches/coop-locators.patch', 'windows/patches/coop-session.patch') ||
               matrix.component == 'lua' && hashFiles('windows/build-client.ps1', 'windows/build-script-code.ps1',
-                'coop-locators.patch', 'coop-session.patch', 'custom/extensions/extension.rs', 'custom/extensions/hooks.patch',
+                'windows/patches/coop-locators.patch', 'windows/patches/coop-session.patch', 'custom/extensions/extension.rs', 'custom/extensions/hooks.patch',
                 'custom/scripting/client.patch', 'custom/scripting/client/**', 'custom/scripting/src/**', 'custom/scripting/Cargo.*',
                 'custom/scripting/about.*', 'custom/scripting/examples/**', 'custom/scripting/tests/**') ||
               hashFiles('windows/build-helpers.ps1', format('{0}/src/**', matrix.component), format('{0}/Cargo.*', matrix.component),
