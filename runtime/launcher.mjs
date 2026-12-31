@@ -88,7 +88,7 @@ export function localRuntime() {
 }
 
 export async function verifyInputs(install, archive) {
-  if (!install) throw Error('Choose your StarCraft folder or use Find files to look for it.')
+  if (!install) throw Error('Open Game settings and choose Find StarCraft or Browse to select the game folder.')
   checkInstall(install)
   const wrong = 'Select ' + pack + ' with Choose map ZIP, or use Installed maps to select the campaign folders.'
   if (!archive) throw Error(wrong)

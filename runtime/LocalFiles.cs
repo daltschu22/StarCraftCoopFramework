@@ -7,7 +7,7 @@ using System.Linq;
 using Microsoft.Win32;
 
 internal static class LocalFiles {
-    const string Pack = "CoopCampaign_v1.2.3.35.zip";
+    public const string Pack = "CoopCampaign_v1.2.3.35.zip";
     const long PackSize = 516918152;
     const string Uninstall = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\StarCraft";
 

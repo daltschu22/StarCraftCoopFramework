@@ -13,10 +13,10 @@ Install **StarCraft** through [Battle.net](https://us.forums.blizzard.com/en/sta
 
 | Mode | In the launcher |
 | --- | --- |
-| Solo | Drop a one-player `.scm` or `.scx` onto **Play a map or mod** and choose **Play solo**. |
-| Mods | Drop in the mod ZIP or use **Open folder…** on the [project folder](custom/MODS.md#share-a-folder-from-an-existing-client). |
+| Solo | Drop a one-player `.scm` or `.scx` onto **Custom maps & mods** and choose **Play solo**. |
+| Mods | Choose **Open file…** for a mod ZIP or **Open folder…** for an unpacked [project](custom/MODS.md#share-a-folder-from-an-existing-client). |
 | Co-op | Paste your invitation under **Join a friend**. Choose **Join private room** to [get the pack from the host](PLAY.md#download-a-pack-from-the-host). |
-| Campaigns | Choose **StarCraft campaigns → Choose map ZIP…**. Keep the [community pack](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update) zipped. It includes [78 missions](SINGLE-PLAYER.md#what-the-launcher-fixes) across six campaigns. |
+| Story co-op | Choose **Open story campaigns → Choose map ZIP…**. Keep the [community pack](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update) zipped. It includes [78 missions](SINGLE-PLAYER.md#what-the-launcher-fixes) across six campaigns. |
 
 ### Host a private game
 

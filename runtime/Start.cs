@@ -14,23 +14,34 @@ internal sealed partial class CampaignWindow {
         if (Custom) SelectSource(""); else Home();
     }
 
+    void StoryCampaigns() {
+        startPage = guest = false;
+        Home();
+    }
+
     void OpenFolder() {
         using (var picker = new FolderBrowserDialog {
-            Description = "Choose a mod project or a folder of maps", ShowNewFolderButton = false
+            Description = "Choose the whole mod or campaign folder, including any maps and assets.",
+            ShowNewFolderButton = false
         }) {
             if (picker.ShowDialog(this) == DialogResult.OK) SelectSource(picker.SelectedPath);
         }
     }
 
     void StartPage() {
-        var play = Box(body, 0, 0, 525, 290, Surface);
+        var play = Box(body, 0, 0, 525, 255, Surface);
         play.Paint += PaintOrbit;
-        Caption(play, "SOLO  /  CO-OP", 27, 23, 283, 29, 15, Accent, true, true);
-        Caption(play, "Play a map or mod", 25, 57, 362, 51, 31, Title, true);
-        Caption(play, "Choose a map, mod ZIP or folder.\r\nYou can also drop it here.", 28, 117, 381, 69, 17, Dim);
-        var open = ActionButton(play, "Open file…", 30, 210, 227, 50, true, OpenCustom);
-        ActionButton(play, "Open folder…", 268, 210, 227, 50, false, OpenFolder);
-        tips.SetToolTip(open, "Choose a ZIP, SCM, SCX, campaign.json or mod.json. Leave ZIPs compressed.");
+        Caption(play, "SOLO  /  CO-OP", 27, 20, 283, 29, 15, Accent, true, true);
+        Caption(play, "Custom maps & mods", 25, 49, 365, 48, 29, Title, true);
+        Caption(play, "Drop a map, mod or campaign here.", 28, 97, 375, 35, 17, Dim);
+        Caption(play, "Single map or ZIP", 30, 146, 227, 30, 15, Dim, true).TextAlign = ContentAlignment.MiddleCenter;
+        Caption(play, "Unpacked mod or campaign", 268, 146, 227, 30, 15, Dim, true).TextAlign = ContentAlignment.MiddleCenter;
+        var open = ActionButton(play, "Open file…", 30, 181, 227, 48, true, OpenCustom);
+        var folder = ActionButton(play, "Open folder…", 268, 181, 227, 48, false, OpenFolder);
+        open.AccessibleDescription = "Choose a ZIP, SCM, SCX, campaign.json or mod.json. Leave ZIPs compressed.";
+        folder.AccessibleDescription = "Choose the whole unpacked mod, campaign or folder of maps.";
+        tips.SetToolTip(open, open.AccessibleDescription);
+        tips.SetToolTip(folder, folder.AccessibleDescription);
         play.AllowDrop = true;
         Func<DragEventArgs, string> dropped = e => {
             var files = e.Data.GetData(DataFormats.FileDrop) as string[];
@@ -50,22 +61,20 @@ internal sealed partial class CampaignWindow {
             if (path != null && startPage && screen == "home" && body.Enabled) SelectSource(path);
         };
 
-        var campaigns = Box(body, 0, 309, 525, 172, Surface);
-        Caption(campaigns, "Campaign co-op", 27, 16, 470, 41, 23, Title, true);
-        Caption(campaigns, "Play the six campaigns with the community map pack.", 28, 57, 469, 33, 16, Dim);
-        ActionButton(campaigns, "StarCraft campaigns", 30, 103, 227, 44, false, () => {
-            startPage = guest = false;
-            Home();
-        });
+        var campaigns = Box(body, 0, 275, 525, 206, Surface);
+        Caption(campaigns, "2-PLAYER CO-OP  /  78 MISSIONS", 27, 18, 470, 29, 15, Accent, true, true);
+        Caption(campaigns, "StarCraft & Brood War campaigns", 25, 47, 470, 44, 26, Title, true);
+        Caption(campaigns, "Both players need the community map pack.", 28, 91, 469, 32, 17, Dim);
+        ActionButton(campaigns, "Open story campaigns", 30, 136, 227, 44, false, StoryCampaigns);
         var saves = Items(context, "campaigns").Count();
-        Caption(campaigns, saves == 0 ? "78 missions" : CountLabel(saves, "saved campaign"),
-            274, 104, 222, 42, 15, saves == 0 ? Dim : Accent, true);
+        Caption(campaigns, saves == 0 ? "6 campaigns" : CountLabel(saves, "saved campaign"),
+            274, 137, 222, 42, 15, saves == 0 ? Dim : Accent, true);
 
         var join = Box(body, 545, 0, 371, 481, Surface);
-        Caption(join, "PRIVATE ROOM", 25, 23, 317, 29, 15, Accent, true, true);
-        Caption(join, "Join a friend", 23, 57, 320, 51, 29, Title, true);
+        Caption(join, "PRIVATE ROOM", 25, 20, 317, 29, 15, Accent, true, true);
+        Caption(join, "Join a friend", 23, 49, 320, 48, 29, Title, true);
         Caption(join, "Paste your invitation. Your friend can share a missing mod when you join.",
-            26, 113, 318, 84, 17, Dim);
+            26, 91, 318, 72, 17, Dim);
         roomForm = Box(join, 27, 209, 317, 247, Surface);
         Invitation(roomForm, true);
     }
@@ -76,7 +85,8 @@ internal sealed partial class CampaignWindow {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         var state = g.Save();
         g.ScaleTransform(scale, scale);
-        g.TranslateTransform(465, 75);
+        g.TranslateTransform(463, 54);
+        g.ScaleTransform(.76f, .76f);
         g.RotateTransform(-32);
         using (var ring = new Pen(Color.FromArgb(55, Accent), 1))
         using (var glow = new Pen(Color.FromArgb(36, Accent), 5))
