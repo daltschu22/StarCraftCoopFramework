@@ -396,7 +396,7 @@ function trustedClient(args) {
 function permission(pack, trusted) {
   assert.equal(pack.clientApproved, false)
   assert.equal(pack.clientHash, trusted.sha256)
-  if (!trusted.bundled) return { pack: pack.clientPack, file: trusted.file }
+  if (!trusted.bundled) return { pack: pack.clientPack, file: trusted.file, trustSha256: trusted.sha256 }
   assert.equal(pack.bundledLua, true)
   return { pack: pack.clientPack, bundledLua: true }
 }

@@ -1,6 +1,6 @@
 # Build a Rust game extension
 
-If your idea needs counters or a custom HUD, the [Lua preview](../scripting/README.md) lets multiple projects use a single opt-in client. Use the Rust path below for native logic. The ordinary player and the Rust example do not interpret Lua.
+Start new gameplay and HUD work with the [included Lua client](../scripting/QUICKSTART.md). Use this advanced workflow for existing native mods and engine features outside the [Lua API](../scripting/README.md). The ordinary player and the Rust example do not interpret Lua.
 
 Use this when a map needs a simulation rule or an overlay that the [data format](../MODS.md) cannot express. The stock launcher, private rooms, native saves and map tools stay the same. The author maintains a Rust module. The build script compiles it into a separate x64 ShieldBattery client with the framework's pinned game integration. The launcher never compiles code or loads libraries from a map.
 
@@ -18,7 +18,7 @@ This builds a separate `shieldbattery_64.dll` from pinned sources under `local/`
 
 1. Use the matching Map Kit to `init` a copy of a scenario that has a P1 player. Enable `"assets": true` and copy [supply.json](example/supply.json) to `assets/supply.json`.
 2. Follow [Require a separate game client](../MODS.md#require-a-separate-game-client) to pin your build in `mod.json`. Verify the project and ZIP. The only new files players need are the data pack and the separate trusted client.
-3. Select the mod, approve the client and play. At frame 96, P1 gets 25 minerals. Both players see a notification for 144 simulation frames. The log should contain one `Supply drop at frame 96 for P1 (+25)` per game. On a map without P1, that slot is unused. Choose an active player in your data.
+3. Select the mod and open **Developer options…**. Enter the SHA-256 from your independently reviewed build, then choose and approve the local client on each PC. At frame 96, P1 gets 25 minerals. Both players see a notification for 144 simulation frames. The log should contain one `Supply drop at frame 96 for P1 (+25)` per game. On a map without P1, that slot is unused. Choose an active player in your data.
 4. Test the [real two-player fixture](../../windows/README.md#test-a-native-extension) and an ordinary mod afterward. Compare results, retries and saved progress. A local pair cannot confirm separate-PC behavior.
 
 ## Implement another module

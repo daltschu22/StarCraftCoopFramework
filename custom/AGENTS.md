@@ -4,6 +4,8 @@ This folder contains the Windows x64 map kit. Work in PowerShell. Run `coop-pack
 
 In a source checkout, start with [Find the tools](MAP-READINESS.md#find-the-tools).
 
+Default to the included Lua client for new gameplay, dialogue, abilities and overlays. Use ordinary map triggers and data when they already cover the request. For an existing native mod, [port one encounter at a time](#port-a-custom-client-to-lua) and keep the original working version available. Report gaps before changing a mechanic.
+
 For a solo scenario, gameplay edits or custom assets, start with [Build a scenario mod](MODS.md). Use `coop-pack.exe inspect MyMap.scx --solo` for a one-human map. For a [live solo test](MODS.md#test-a-solo-scenario) use a kit with `playtest --solo`. Report the human slot and distinguish a time limit from a verified ending. Use `coop-pack.exe init MyMap.scx MyProject` to make an editable project. Always open the enclosing mod when verifying its rules and assets.
 
 ## Share an existing mod folder
@@ -17,7 +19,7 @@ For custom graphics or an older standalone project, start with [Check and repair
 
 Both players install the same mod-capable launcher once. For ordinary projects the author sends only data. The recipient can use **Open folder…** on the parent directory. The map kit is optional for players.
 
-First check whether the project needs a separate native client. If it does, use the v0.3.0 or newer launcher and Map Kit. Follow [Require a separate game client](MODS.md#require-a-separate-game-client). For mechanics that require native integration, start with [the Rust example](https://github.com/daltschu22/StarCraftModFramework/blob/v0.3.0/custom/extensions/README.md). Preserve the declaration on export and report the API, full checksum and required launcher version. Keep the DLL outside the mod and leave approval to each player. Never drop a client requirement to make a pack pass validation. Use the data-only steps below only for projects that work with the bundled client.
+Preserve any existing native requirement on export. Follow [Require a separate game client](MODS.md#require-a-separate-game-client) and report the API, full checksum and required launcher version. Keep the DLL outside the mod. Each player must verify the build independently in **Developer options…**. Never use a pack’s own hash as authorization or drop a client requirement to make validation pass. Use the data-only steps below only for projects that work with the standard client.
 
 For new gameplay, [choose the implementation](MODS.md#choose-where-to-implement-a-mechanic) first. For Lua, use the Map Kit from the same build as the launcher. Look for `script` and `--allow-scripts` in `.\coop-pack.exe --help`. Read the included `SCRIPTING.md` and `LUA-API.md` or the [online quick start](https://github.com/daltschu22/StarCraftModFramework/blob/v0.4.1/custom/scripting/QUICKSTART.md).
 

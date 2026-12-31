@@ -29,7 +29,7 @@ From the matching extracted Map Kit, set your own paths and choose a new ZIP out
 .\coop-pack.exe script 'C:\Maps\Signal' 'C:\Share\Signal-v1.zip' --lua .\examples\dispatch.lua
 ```
 
-Choose **Open file…** on the launcher home screen, select the ZIP and review the mod before **Allow scripts**. For co-op, either give your friend the verified ZIP or offer it through the private room. Only a separate native client needs **Choose game client…**.
+Choose **Open file…** on the launcher home screen, select the ZIP and review the mod before **Allow scripts**. For co-op, either give your friend the verified ZIP or offer it through the private room. If the included client doesn’t match, rebuild with the matching Map Kit.
 
 ### Build a separate client from source
 
@@ -47,7 +47,9 @@ $project = 'C:\Maps\Signal'
 
 Use a map, campaign, data-only project or kit ZIP as the starting point. For the example choose an active P1. Leave the Lua source outside the project. The helper makes a copy, pins the client, rehearses through frame 480 by default, builds the ZIP and checks the mission descriptions and map hashes against the original. Use `-LastFrame` for a different end frame up to 14400. It refuses a conflicting declared client, an existing script document or an existing output ZIP. Check legacy projects for undeclared custom code first. A project that already depends on another client needs an explicit integration with its author.
 
-To iterate, edit the Lua, keep the same base project and choose another ZIP name. Share the verified ZIP and exact trusted client separately, together with its notices and full SHA-256. If the selected client differs from the included one, both players choose **Open file…** then **Choose game client…**. Check both codes. Editing a script changes pack identity, co-op compatibility and the custom save. Preserve earlier packs to continue old campaigns. Follow the [client approval guide](../MODS.md#require-a-separate-game-client).
+To iterate, edit the Lua, keep the same base project and choose another ZIP name. Check both codes. Editing a script changes pack identity, co-op compatibility and the custom save. Preserve earlier packs to continue old campaigns.
+
+For a custom development build only, keep the verified ZIP and exact trusted client separate. Supply notices and publish the full SHA-256 through an independent channel. Both players use **Developer options…** to verify the local file. Follow the [client approval guide](../MODS.md#require-a-separate-game-client).
 
 ## Write your own behavior
 

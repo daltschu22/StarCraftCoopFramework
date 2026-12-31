@@ -328,7 +328,7 @@ const sides = await Promise.all(copies.map(async (dir, role) => {
   assert.ok(!existsSync(join(dir, 'bin', 'coop-edit-copy.exe')))
   assert.ok(!existsSync(join(dir, 'custom', 'author.mjs')))
   const load = name => import(pathToFileURL(join(dir, name + '.mjs')))
-  const { verifyPlayerBuild, localRuntime, runSolo } = await load('runtime/launcher')
+  const { verifyPlayerBuild, localRuntime, runSolo, clientFile } = await load('runtime/launcher')
   const { multiplayer, preview, version } = await verifyPlayerBuild()
   assert.equal(preview, !release)
   if (release) assert.equal(version, build.version)
@@ -341,7 +341,7 @@ const sides = await Promise.all(copies.map(async (dir, role) => {
   const { setup } = await load('runtime/native')
   const { openCampaign, customOptions, approveClient, checkClient, campaignCode } = await load('custom/player')
   return { Session, summarize, gameSetup, setup, runSolo, runtime, multiplayer, folder,
-    openCampaign, customOptions, approveClient, checkClient, campaignCode }
+    openCampaign, customOptions, approveClient, checkClient, campaignCode, clientFile }
 }))
 
 {
@@ -396,7 +396,13 @@ const sides = await Promise.all(copies.map(async (dir, role) => {
     assert.equal(side.campaignCode(side.multiplayer, a), side.campaignCode(side.multiplayer, b))
     assert.throws(() => side.checkClient(a), /approve/)
     assert.throws(() => side.approveClient(a, 'stale', file), /Reopen/)
-    const approval = side.approveClient(a, a.digest, file)
+    const { clientPermission } = await import(pathToFileURL(join(dirname(kit), 'custom/playtest.mjs')))
+    const pin = createHash('sha256').update(readFileSync(file)).digest('hex')
+    const grant = clientPermission(a, { '--client': file, '--trust-sha256': pin })
+    const select = input => side.clientFile({ pack: a.digest, ...input }, a, side.runtime.manifest)
+    assert.throws(() => select({ file }), /Developer options/)
+    assert.equal(select(grant), file)
+    const approval = side.approveClient(a, a.digest, select(grant))
     side.checkClient(a, approval)
     approval.bytes[0] ^= 1
     assert.throws(() => side.checkClient(a, approval), /approve/)

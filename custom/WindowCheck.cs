@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -14,6 +15,31 @@ static class CustomWindowCheck {
             yield return child;
             foreach (var item in Children(child)) yield return item;
         }
+    }
+
+    // No file picker, DLL execution or consent. The fixture requires the
+    // ordinary client whose hash we compute independently of the pack.
+    static void CheckDeveloperOptions(Form window, string hash, bool downloaded) {
+        Func<string, Button> button = name => Children(window).OfType<Button>().FirstOrDefault(b => b.Text == name);
+        if (button("Developer options…") == null || button("Choose game client…") != null ||
+            button("Allow scripts") != null || window.AcceptButton != null)
+            throw new Exception("An external client must require a deliberate developer action");
+        button("Developer options…").PerformClick();
+        var input = Children(window).OfType<TextBox>().Single(c => c.AccessibleName == "Trusted client SHA-256");
+        var choose = button("Choose game client…");
+        if (input.Text != "" || choose == null || choose.Enabled || window.AcceptButton != null ||
+            (downloaded && button("Leave room") == null)) throw new Exception("Missing external client checks");
+        input.Text = hash.Substring(0, 10);
+        if (choose.Enabled) throw new Exception("Short hash accepted");
+        input.Text = new string('0', 64);
+        if (choose.Enabled) throw new Exception("Incorrect hash accepted");
+        input.Text = hash.ToUpperInvariant();
+        if (!choose.Enabled) throw new Exception("Matching developer hash rejected");
+        input.Clear();
+        if (choose.Enabled) throw new Exception("Cleared hash accepted");
+        button("Back").PerformClick();
+        if (button("Developer options…") == null || button("Choose game client…") != null ||
+            (downloaded && button("Leave room") == null)) throw new Exception("Lost pack permission page");
     }
 
     [STAThread]
@@ -123,7 +149,7 @@ static class CustomWindowCheck {
                 if (File.Exists(script)) {
                     select.Invoke(window, new object[] { script });
                     until("Lua prompt", () => button("Allow scripts") != null);
-                    if (button("Host campaign") != null || button("Choose game client…") != null ||
+                    if (button("Host campaign") != null || button("Choose game client…") != null || button("Developer options…") != null ||
                         button("Check files").Enabled || window.AcceptButton != null || button("Allow scripts").Focused)
                         throw new Exception("Lua permission must require an explicit action");
                     button("Allow scripts").PerformClick();
@@ -139,14 +165,14 @@ static class CustomWindowCheck {
                     until("reload clears permission", () => button("Allow scripts") != null);
                     type.GetMethod("Read", flags).Invoke(window, new object[] { "{\"type\":\"packClient\"}" });
                     if (button("Allow scripts") == null || button("Leave room") == null ||
-                        button("Choose game client…") != null || window.AcceptButton != null)
+                        button("Choose game client…") != null || button("Developer options…") != null || window.AcceptButton != null)
                         throw new Exception("Downloaded Lua permission must be separate from accepting the ZIP");
                     Console.WriteLine("PASS packaged Lua permission, approval, revocation, reload and downloaded prompt");
                 }
                 string choices = Path.Combine(exercise, "choices.zip");
                 bool values = File.Exists(choices);
                 select.Invoke(window, new object[] { values ? choices : Path.Combine(exercise, "client.zip") });
-                until("client approval", () => button("Choose game client…") != null);
+                until("client approval", () => button("Developer options…") != null);
                 if (button("Play solo") != null || button("Host campaign") != null ||
                     button("Join a friend") != null || button("Check files").Enabled)
                     throw new Exception("Client approval was bypassed");
@@ -155,9 +181,17 @@ static class CustomWindowCheck {
                     if (!Children(window).OfType<Label>().Any(c => c.Text.Contains("Host saves shared choices")))
                         throw new Exception("Missing shared choice indicator");
                     button("Back to setup").PerformClick();
-                    if (button("Choose game client…") == null) throw new Exception("Lost client approval");
+                    if (button("Developer options…") == null) throw new Exception("Lost client approval");
                     Console.WriteLine("PASS co-op choices indicator before client approval");
                 }
+                string hash;
+                using (var sha = SHA256.Create())
+                using (var file = File.OpenRead(Path.Combine(root, "bin", "shieldbattery_64.dll")))
+                    hash = BitConverter.ToString(sha.ComputeHash(file)).Replace("-", "");
+                CheckDeveloperOptions(window, hash, false);
+                type.GetMethod("Read", flags).Invoke(window, new object[] { "{\"type\":\"packClient\"}" });
+                CheckDeveloperOptions(window, hash, true);
+                Console.WriteLine("PASS developer access requires independent verification for local and downloaded packs");
                 select.Invoke(window, new object[] { Path.Combine(exercise, "scenario.zip") });
                 until("co-op mod", () => button("Join a friend") != null && button("Mod details") != null);
                 if (button("Play solo") != null || menu("Starting mission").Items.Count != 2)
@@ -182,10 +216,7 @@ static class CustomWindowCheck {
                 show("{\"type\":\"packProgress\",\"guest\":true,\"percent\":96,\"position\":9600,\"size\":10000}");
                 if (Children(window).OfType<ProgressBar>().Single().Value != 96 || button("Cancel") == null)
                     throw new Exception("Missing transfer progress or cancellation.");
-                show("{\"type\":\"packClient\"}");
-                if (button("Choose game client…") == null || button("Leave room") == null)
-                    throw new Exception("Missing downloaded client approval.");
-                Console.WriteLine("PASS transfer prompt, explicit consent, progress, cancel and client approval controls");
+                Console.WriteLine("PASS transfer prompt, explicit consent, progress and cancellation");
                 var process = (Process)type.GetField("worker", flags).GetValue(window);
                 using (var child = Process.GetProcessById(process.Id)) {
                     window.Close();

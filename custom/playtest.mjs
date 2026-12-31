@@ -279,7 +279,7 @@ export function clientPermission(pack, options, included) {
     'For a matching Lua pack, review the script and use --allow-scripts. For a separate client, supply --client and an independently trusted full --trust-sha256.')
   const file = pathOption(options, '--client')
   requireTest(isDeepStrictEqual(inspectClient(file).client, required), 'Different game client.')
-  return { file }
+  return { file, trustSha256: options['--trust-sha256'] }
 }
 
 async function paired(sides, config, mission, difficulty, slots, frames) {

@@ -137,7 +137,7 @@ For `game.save` and `game.saved`, use matching launchers on both PCs. Add `"save
 
 ## Require a separate game client
 
-Use the v0.3.0 or newer Map Kit for `coop-pack client` and the same launcher release on both PCs. The v0.2.0 launcher can only open data-only mods. Keep using a data-only project unless gameplay or an interface actually depends on custom native code.
+Use the included Lua client for new gameplay and interfaces. Reserve this developer workflow for older native projects and mechanics outside the Lua API. Use the same release of the Map Kit and launcher on both PCs. Keep the native version intact until the port passes its gameplay tests.
 
 For a trusted framework-compatible x64 ShieldBattery build, specify its exact API and SHA-256. Start with a copy that already has a `mod.json`. Use `init` first if migrating an older project. These commands run in PowerShell 7 from the Map Kit.
 
@@ -160,7 +160,13 @@ The command reads the binary without running it. It screens for a compatible for
 | `snapshot-v1` | Current framework clients. Solo or co-op. The game must acknowledge the exact SHA-256 of any asset snapshot. Use the normal asset report. |
 | `directory-v1` | Older co-op clients using `SB_COOP_ASSETS` and `SC1_COOP_DATA`. Requires assets. The launcher verifies a disposable copy. These clients do not acknowledge the snapshot or support the normal asset report. Confirm the actual game behavior separately. |
 
-Each player opens the project, chooses **Choose game client…** and selects the DLL from a separately trusted source. Check the full SHA-256 with the author. Approval allows native code to run with the player's Windows permissions. A matching checksum alone cannot establish trust. Decline unfamiliar clients. Approval lasts for the current selection, including retries. **Mod details → Forget client**, reloading, changing projects or closing the launcher clears it. The original launcher files stay intact. Never replace files in its `bin/` directory.
+Each player approves a native build independently. This also applies after a room download.
+
+1. Review the publisher and code. Obtain the full SHA-256 from your own reviewed build or the publisher through a trusted channel independent of the pack. A checksum alone cannot establish trust.
+2. Open the mod, choose **Developer options…** and enter all 64 characters. The launcher enables **Choose game client…** only for a match. If you expected **Allow scripts**, check the Map Kit and launcher versions first.
+3. Select the separate `shieldbattery_64.dll` and review the confirmation. Approval permits native code to run with your Windows permissions. The launcher checks the actual file against the required API and hash before use.
+
+Approval lasts for this selection, including retries. **Mod details → Forget client**, reloading, switching projects or closing the launcher clears it. Keep the DLL outside the pack and the launcher’s `bin/` directory. A room cannot send a DLL or grant permission.
 
 ## Test a solo scenario
 
