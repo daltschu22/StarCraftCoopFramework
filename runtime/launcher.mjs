@@ -14,6 +14,7 @@ import { NativeStore, request, setup } from './native.mjs'
 import { checkInstall, play } from './game.mjs'
 import { playableDigest, sha256 } from './mission.mjs'
 import { Session } from './session.mjs'
+import { desktopUpdates } from './update.mjs'
 import { connectionLog } from './diagnostics.mjs'
 
 const root = resolve(import.meta.dirname, '..')
@@ -253,6 +254,8 @@ async function main() {
   mkdirSync(work, { recursive: true })
   const log = connectionLog(profile, version)
   log('opened')
+  const updates = !preview && process.argv.includes('--desktop') && releaseTag
+    ? desktopUpdates(releaseTag, profile, send) : undefined
   const runtime = localRuntime()
   const reference = new NativeStore(runtime.desktop, profile)
   const config = join(profile, 'settings.json')
@@ -277,6 +280,7 @@ async function main() {
     const code = source ? campaignCode(multiplayer, source) : multiplayer
     const warnings = source ? [...source.all.values()].flatMap(v => v.warnings.map(w => v.name + '  ' + w)) : []
     send(event, { version: version.slice(0, 10), multiplayer: code.slice(0, 10), release: releaseTag,
+      updates: !!updates, autoUpdates: settings.autoUpdates !== false,
       interfaces: solo ? [] : request(runtime.desktop, 'interfaces'), preview, solo,
       melee, opponents: melee ? catalog.get('C01').regular.opponents : undefined,
       modVersion: mod?.version, modId: mod?.id, assetCount: source?.assets?.files.length ?? 0,
@@ -307,6 +311,11 @@ async function main() {
   }
   async function act(input) {
     const { action, round } = input
+    // Discovery runs independently so even a stalled connection can't block play.
+    if (action === 'cancelUpdate') return updates?.cancel()
+    if (updates?.busy) return
+    if (!room && action === 'checkUpdates') { void updates?.check(); return }
+    if (!room && action === 'installUpdate') { void updates?.install(input.tag); return }
     if (action === 'leave') {
       await release()
       log('leave')
@@ -326,6 +335,7 @@ async function main() {
       if (typeof input.muted !== 'boolean' || typeof input.views !== 'boolean') throw Error('Invalid game settings.')
       settings = { install: '', archive: '', ...settings, ...preferences(input) }
       if (typeof input.install === 'string') settings.install = input.install
+      if (updates && typeof input.autoUpdates === 'boolean') settings.autoUpdates = input.autoUpdates
       writeFileSync(config, JSON.stringify(settings))
       return
     }
@@ -454,13 +464,16 @@ async function main() {
   })
   ui.once('close', async () => {
     closing = true
+    updates?.close()
     await sequence
     await release()
     log('closed')
     custom?.close()
     reference.close()
   })
+  if (!process.argv.includes('--original')) updates?.startup()
   home()
+  updates?.activated()
 }
 
 if (import.meta.main) main().catch(() => {

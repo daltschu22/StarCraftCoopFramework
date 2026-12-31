@@ -290,6 +290,8 @@ jobs:
     permissions:
       contents: write
       pull-requests: read
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -306,15 +308,12 @@ jobs:
           name: Coop-Map-Kit
           path: downloads
 
-      - name: Verify the transferred files and release the tested commit
+      - name: Verify the transferred files and name the downloads
+        id: files
         env:
           APP: ${{ needs.build.outputs.app }}
           COOP: ${{ needs.build.outputs.coop }}
-          CHANGES: ${{ inputs.changes }}
-          GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.plan.outputs.tag }}
-          MODE: ${{ needs.plan.outputs.mode }}
-          PR: ${{ needs.plan.outputs.pr }}
         working-directory: downloads
         shell: bash
         run: |
@@ -335,6 +334,43 @@ jobs:
           cp "${zip[0]}" "$launcher_zip"
           cp Coop-Map-Kit.zip "$kit_zip"
           sha256sum "$launcher_exe" "$launcher_zip" "$kit_zip" > "$checksums"
+          echo "digest=sha256:$(sha256sum "$launcher_exe" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "launcher=$launcher_exe" >> "$GITHUB_OUTPUT"
+
+      - name: Sign the versioned launcher with GitHub Actions
+        if: github.ref == 'refs/heads/main'
+        id: signature
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.files.outputs.launcher }}
+          subject-digest: ${{ steps.files.outputs.digest }}
+          create-storage-record: false
+
+      - name: Release the tested commit
+        env:
+          APP: ${{ needs.build.outputs.app }}
+          COOP: ${{ needs.build.outputs.coop }}
+          CHANGES: ${{ inputs.changes }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          MODE: ${{ needs.plan.outputs.mode }}
+          PR: ${{ needs.plan.outputs.pr }}
+          BUNDLE: ${{ steps.signature.outputs.bundle-path }}
+        working-directory: downloads
+        shell: bash
+        run: |
+          launcher_exe="StarCraftCoopLauncher-$TAG.exe"
+          launcher_zip="StarCraftCoopLauncher-$TAG.zip"
+          kit_zip="StarCraftCoopMapKit-$TAG.zip"
+          checksums="Checksums-$TAG.txt"
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            gh attestation verify "$launcher_exe" --repo "$GITHUB_REPOSITORY" --bundle "$BUNDLE" \
+              --cert-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@refs/heads/main"
+            # Keep all four asset names and a standard sha256sum file. The
+            # comment carries the offline proof for the launcher's verifier.
+            printf '# sigstore %s\n' "$(base64 -w0 "$BUNDLE")" >> "$checksums"
+            sha256sum --strict --check "$checksums"
+          fi
           base="https://github.com/$GITHUB_REPOSITORY"
           download="$base/releases/download/$TAG"
           if [[ "$MODE" == "publish" ]]; then
