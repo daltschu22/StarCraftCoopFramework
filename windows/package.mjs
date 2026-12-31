@@ -57,7 +57,7 @@ for (const font of ['NotoSansKR-Hangul.ttf', 'NotoSansSC-GB2312.ttf']) {
   include('bin/fonts/' + font, join(dist, 'fonts', font), sha256(git('show', 'HEAD:game/files/fonts/dynamic/' + font)))
 }
 if (release) {
-  // Only a locally built, separately consented Lua client belongs here.
+  // Only the locally built Lua client belongs here.
   // Keep the stock path unchanged for all reference maps and ordinary mods.
   const lua = join(local, 'lua-release')
   const dll = join(lua, 'shieldbattery_64.dll')

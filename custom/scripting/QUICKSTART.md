@@ -77,7 +77,7 @@ $run.script.instructions
 $run.development
 ```
 
-Change `local pause = 13` to `17` in `Fight.lua` and repeat the command starting with `$run =`. The fixture hits at frame 8. Recovery moves from 21 to 25. Both players send gas once. For a live rehearsal, open the reported `development.folder` in the matching launcher. Each player reviews and approves scripts locally.
+Change `local pause = 13` to `17` in `Fight.lua` and repeat the command starting with `$run =`. The fixture hits at frame 8. Recovery moves from 21 to 25. Both players send gas once. For a live rehearsal, open the reported `development.folder` in the matching launcher. Each player should review the scripts before playing.
 
 Every successful run creates a new folder. Treat all builds as disposable and read-only. On volumes that support hard links, identical assets share storage **between builds** after byte comparison. Editing a generated asset can change older builds. Source assets are copied separately. `copiedBytes` and `reusedBytes` cover input assets only. `elapsedMs` covers the script build after source import. Delete the workspace when finished.
 
@@ -181,9 +181,9 @@ Build the pack as above using `--lua .\examples\reserves.lua --config .\examples
 
 ## Test and share
 
-Keep the ZIP compressed. From the launcher’s home screen use **Open file…**. Select **Allow scripts** only after reviewing the mod. A pack built for another Lua client can use the included client when it supports the script’s API and listed features. Gameplay may differ. Both players approve separately. A host can check **Offer this pack to my guest if missing**. The guest pastes the invitation under **Join a friend**, checks the name, size and code, and chooses **Download and join**. The room never installs a DLL. Keep previous versions for existing campaigns.
+Keep the ZIP compressed. From the launcher’s home screen use **Open file…**. The included client runs compatible Lua scripts by default when you play. Each player can enable **Game settings → Ask before running Lua scripts** to require **Allow scripts**. A pack built for another Lua client can use the included client when it supports the script’s API and listed features. Gameplay may differ. A host can check **Offer this pack to my guest if missing**. The guest pastes the invitation under **Join a friend**, checks the name, size and code, and chooses **Download and join**. The room never installs a DLL. Keep previous versions for existing campaigns.
 
-If you expected **Allow scripts** but see **Different script client**, compare the launcher and Map Kit builds. Rebuild from the original unscripted project using the matching kit. A standard Lua pack needs no external DLL or developer approval.
+If you see **Different script client**, compare the launcher and Map Kit builds. Rebuild from the original unscripted project using the matching kit. A standard Lua pack needs no external DLL or developer approval.
 
 For a trusted two-player Lua ZIP, extract the matching `StarCraftCoopLauncher-<version>.zip` to its own folder. Close other games. Start a private test on this PC from the Map Kit folder.
 

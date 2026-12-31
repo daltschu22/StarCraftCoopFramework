@@ -310,7 +310,7 @@ async function main() {
     const code = source ? campaignCode(selection.multiplayer, source) : multiplayer
     const warnings = source ? [...source.all.values()].flatMap(v => v.warnings.map(w => v.name + '  ' + w)) : []
     send(event, { version: version.slice(0, 10), multiplayer: code.slice(0, 10), release: releaseTag,
-      updates: !!updates, autoUpdates: settings.autoUpdates !== false,
+      updates: !!updates, autoUpdates: settings.autoUpdates !== false, askBeforeLua: settings.askBeforeLua === true,
       interfaces: solo ? [] : request(runtime.desktop, 'interfaces'), preview, solo,
       melee, opponents: melee ? catalog.get('C01').regular.opponents : undefined,
       modVersion: mod?.version, modId: mod?.id, assetCount: source?.assets?.files.length ?? 0,
@@ -363,6 +363,7 @@ async function main() {
       if (typeof input.muted !== 'boolean' || typeof input.views !== 'boolean') throw Error('Invalid game settings.')
       settings = { install: '', archive: '', ...settings, ...preferences(input) }
       if (typeof input.install === 'string') settings.install = input.install
+      if (typeof input.askBeforeLua === 'boolean') settings.askBeforeLua = input.askBeforeLua
       if (updates && typeof input.autoUpdates === 'boolean') settings.autoUpdates = input.autoUpdates
       writeFileSync(config, JSON.stringify(settings))
       return

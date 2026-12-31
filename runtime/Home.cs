@@ -29,6 +29,8 @@ internal sealed partial class CampaignWindow {
     bool ClientPending { get { return ClientRequired && !Yes(context, "clientApproved"); } }
 
     bool BundledLua { get { return ClientRequired && Yes(context, "bundledLua"); } }
+    bool AskBeforeLua { get { return Yes(context, "askBeforeLua"); } }
+    bool AutoAllowLua { get { return ClientPending && BundledLua && !AskBeforeLua; } }
     bool DifferentLuaBuild { get { return BundledLua && Str(context, "clientHash") != Str(context, "luaHash"); } }
     bool CanChooseNative { get { return ClientPending && (!BundledLua || DifferentLuaBuild); } }
     string ScriptHelp {
@@ -43,6 +45,11 @@ internal sealed partial class CampaignWindow {
         if (!BundledLua || !ClientPending) return;
         body.Enabled = false;
         Send(new { action = downloaded ? "downloadClient" : "client", pack = Str(context, "clientPack"), bundledLua = true });
+    }
+
+    void ForgetClient() {
+        body.Enabled = false;
+        Send(new { action = "client", pack = Str(context, "clientPack"), file = "" });
     }
 
     string ExtensionTitle {
@@ -271,8 +278,9 @@ internal sealed partial class CampaignWindow {
             string hash = Str(context, BundledLua ? "luaHash" : "clientHash");
             Caption(card, (BundledLua ? "Lua scripts allowed" : "Approved    /    " + Str(context, "clientApi")) + "    /    " + hash.Substring(0, 12),
                 36, 392, 407, 46, 15, Gold, true);
-            ActionButton(card, BundledLua ? "Revoke access" : "Forget client", 453, 392, 192, 48, false,
-                () => Send(new { action = "client", pack = Str(context, "clientPack"), file = "" }));
+            var forget = ActionButton(card, BundledLua ? "Revoke access" : "Forget client", 453, 392, 192, 48, false, ForgetClient);
+            if (BundledLua && !AskBeforeLua)
+                tips.SetToolTip(forget, "Block scripts for this selection. Reopening the mod allows them again.");
         } else Caption(card, "Only open mods from authors you trust.", 36, 392, 575, 46, 16, Dim);
         AcceptButton = ActionButton(card, "Back to setup", 668, 392, 211, 48, true, () => Home());
     }
@@ -320,7 +328,7 @@ internal sealed partial class CampaignWindow {
             Box(right, 26, 207, 321, 1, Hairline);
             var reload = ActionButton(right, "Reload maps", 25, 233, 154, 40, false,
                 () => SelectSource(Str(context, "packFile")));
-            tips.SetToolTip(reload, "Check for edits to this project. Reloading clears script and native client permissions.");
+            tips.SetToolTip(reload, "Check for edits, apply your Lua setting and clear any native client approval.");
             ActionButton(right, "Change map", 190, 233, 157, 40, false, StartOver);
         } else {
             Caption(right, "STORY CAMPAIGNS", 24, 20, 324, 32, 15, Accent, true, true);
@@ -349,6 +357,7 @@ internal sealed partial class CampaignWindow {
         if (hint == "") {
             if (!LocalFiles.GameFound(install)) hint = "Choose your StarCraft folder in Game settings.";
             else if (BundledLua) hint = ClientPending ? "Review the script request to continue." :
+                DifferentLuaBuild ? "Using the included Lua client. This mod targets another build, so gameplay may differ." :
                 "Scripts allowed for this pack. Revoke access in Mod details.";
             else if (ClientPending) hint = "This pack can’t run with the included clients.";
             else if (ClientRequired) hint = "Custom client approved for this selection. Use Mod details to forget it.";
@@ -386,18 +395,22 @@ internal sealed partial class CampaignWindow {
         locate.BackColor = Surface;
         Box(card, 36, 174, 844, 1, Hairline);
         var silent = Place(card, new CheckBox { Text = "Mute briefing and game audio", ForeColor = Title,
-            Font = Face(17, true), Checked = mute, Cursor = Cursors.Hand }, 38, 192, 819, 35);
-        Caption(card, Mod ? "Applies to this mod on this PC." : "Applies to this PC.", 57, 229, 796, 30, 15, Dim);
+            Font = Face(17, true), Checked = mute, Cursor = Cursors.Hand }, 38, 181, 819, 32);
+        Caption(card, Mod ? "Applies to this mod on this PC." : "Applies to this PC.", 57, 212, 796, 25, 15, Dim);
         CheckBox views = null;
         if (Custom) {
-            Caption(card, "Camera movement", 36, 277, 812, 34, 17, Title, true);
-            Caption(card, "This project uses the camera moves set by its author.", 36, 314, 836, 44, 16, Dim);
+            Caption(card, "Camera movement", 36, 248, 812, 32, 17, Title, true);
+            Caption(card, "This project uses the camera moves set by its author.", 36, 279, 836, 25, 15, Dim);
         } else {
             views = Place(card, new CheckBox { Text = "Move the camera to story scenes", ForeColor = Title,
-                Font = Face(17, true), Checked = storyViews, Cursor = Cursors.Hand }, 38, 277, 819, 35);
-            Caption(card, "Applies to five co-op campaign missions. Both players must enable this to see the original camera moves.",
-                57, 315, 803, 52, 16, Dim);
+                Font = Face(17, true), Checked = storyViews, Cursor = Cursors.Hand }, 38, 248, 819, 32);
+            Caption(card, "Both players must enable this to see the original camera moves in five co-op missions.",
+                57, 279, 803, 25, 15, Dim);
         }
+        var ask = Place(card, new CheckBox { Text = "Ask before running Lua scripts", ForeColor = Title,
+            Font = Face(17, true), Checked = AskBeforeLua, Cursor = Cursors.Hand }, 38, 315, 819, 32);
+        Caption(card, "When off, the included Lua client runs compatible scripts from mods you open or download.",
+            57, 346, 819, 28, 15, Dim);
         CheckBox automatic = null;
         if (Yes(context, "updates")) {
             automatic = Place(card, new CheckBox { Text = "Check GitHub for launcher updates on startup", ForeColor = Title,
@@ -414,9 +427,13 @@ internal sealed partial class CampaignWindow {
             mute = silent.Checked;
             if (views != null) storyViews = views.Checked;
             if (automatic != null) context["autoUpdates"] = automatic.Checked;
+            bool askChanged = ask.Checked != AskBeforeLua;
+            context["askBeforeLua"] = ask.Checked;
             Send(new { action = "preferences", muted = mute, views = storyViews, install,
-                autoUpdates = Yes(context, "autoUpdates") });
-            Home(prior == install ? verified : "");
+                askBeforeLua = ask.Checked, autoUpdates = Yes(context, "autoUpdates") });
+            if (askChanged && AutoAllowLua) AllowScripts(false);
+            else if (askChanged && ask.Checked && BundledLua && !ClientPending) ForgetClient();
+            else Home(prior == install ? verified : "");
         });
     }
 
@@ -714,10 +731,11 @@ internal sealed partial class CampaignWindow {
             44, 175, 815, 32, 16, Accent, true);
         Caption(card, "Only download content from someone you trust. The launcher verifies the ZIP and keeps a separate copy in your local profile.",
             44, 222, 808, 65, 17, Dim);
-        string warning = Yes(m, "script") ? "Includes Lua scripts. " : "";
-        if (Str(m, "client") != "") warning += Yes(m, "script")
-            ? "The launcher checks compatibility after download and asks before running scripts."
-            : "This pack requires a separate client. The room never sends a DLL.";
+        string warning = "";
+        if (Yes(m, "script")) warning = AskBeforeLua
+            ? "Includes Lua scripts. The launcher checks compatibility and asks before running them."
+            : "Includes Lua scripts. Compatible scripts will run with the included client when you play.";
+        else if (Str(m, "client") != "") warning = "This pack requires a separate client. The room never sends a DLL.";
         Caption(card, warning, 44, 298, 808, 60, 16, Gold);
         ActionButton(card, "Decline and leave", 44, 391, 220, 48, false, LeaveRoom);
         ActionButton(card, "Download and join", 614, 391, 258, 48, true, () => {

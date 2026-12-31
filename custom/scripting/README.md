@@ -2,7 +2,7 @@
 
 Use a shared script client to try game rules, control [individual units](#work-with-units) and draw your own HUD. Edit the Lua file and rebuild the pack for each change. The same client can run different projects. Ordinary maps, data packs and [native extensions](../extensions/README.md) keep their existing paths.
 
-This build targets trusted private games on Windows x64, StarCraft build 13515. Use the same launcher on both PCs. Its included Lua client interprets `assets/scmod/script.json` only after **Allow scripts**. Review the script and the launcher independently. Restricted Lua is experimental. The native game client has full user permissions. Never use a modified client on Battle.net.
+This build targets trusted private games on Windows x64, StarCraft build 13515. Use the same launcher on both PCs. Its included Lua client runs compatible scripts in `assets/scmod/script.json` by default when you play. Review the script and the launcher independently. Restricted Lua is experimental. The native game client has full user permissions. Never use a modified client on Battle.net.
 
 **Start with the [Map Kit quick start](QUICKSTART.md).** The matching download includes the examples, `LUA-API.md`, `scmod-script.exe` for offline checks and `coop-pack.exe script` for creating a new ZIP. It pins the included Lua client automatically. The [Windows guide](../../windows/README.md#build-the-script-kit) covers developer builds.
 
@@ -48,7 +48,7 @@ From the matching extracted Map Kit, set your own paths and choose a new ZIP out
 .\coop-pack.exe script 'C:\Maps\Signal' 'C:\Share\Signal-v1.zip' --lua .\examples\dispatch.lua
 ```
 
-Choose **Open file…** on the launcher home screen, select the ZIP and review the mod before **Allow scripts**. For co-op, either give your friend the verified ZIP or offer it through the private room. When a pack targets another build, the desktop can still offer the included client if it supports the script’s API and requested features. Gameplay may differ. Use the same launcher on both PCs.
+Review the mod and choose **Open file…** on the launcher home screen to select the ZIP. Enable **Game settings → Ask before running Lua scripts** to require **Allow scripts** on this PC. For co-op, either give your friend the verified ZIP or offer it through the private room. When a pack targets another build, the desktop can still offer the included client if it supports the script’s API and requested features. Gameplay may differ. Use the same launcher on both PCs.
 
 ### Build a separate client from source
 
@@ -116,7 +116,7 @@ Use `--units` to exercise the busiest encounter, including hits and actions. An 
 
 ## Choose capabilities
 
-Pass `--config` to `coop-pack script` and `scmod-script check`. Keep the config and Lua files outside the pack. Start with [briefing.json](examples/briefing.json) and [briefing.lua](examples/briefing.lua). The kit checks every required name against the selected client's capability record, and the runtime rejects unknown names. These checks establish compatibility. Each player should review the mod before choosing **Allow scripts**. Only a separate native client requires choosing a DLL.
+Pass `--config` to `coop-pack script` and `scmod-script check`. Keep the config and Lua files outside the pack. Start with [briefing.json](examples/briefing.json) and [briefing.lua](examples/briefing.lua). The kit checks every required name against the selected client's capability record, and the runtime rejects unknown names. These checks establish compatibility. Each player should review the mod before playing. Only a separate native client requires choosing a DLL.
 
 | Requirement | Calls and behavior |
 | --- | --- |

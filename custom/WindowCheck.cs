@@ -148,6 +148,17 @@ static class CustomWindowCheck {
                 var script = Path.Combine(exercise, "lua.zip");
                 if (File.Exists(script)) {
                     select.Invoke(window, new object[] { script });
+                    until("Lua setup without a prompt", () => button("Host campaign") != null);
+                    button("Mod details").PerformClick();
+                    button("Revoke access").PerformClick();
+                    until("permission revoked with prompts off", () => button("Allow scripts") != null);
+                    button("Reload maps").PerformClick();
+                    until("automatic Lua approval on reload", () => button("Host campaign") != null);
+                    button("Game settings").PerformClick();
+                    var ask = Children(window).OfType<CheckBox>().Single(c => c.Text == "Ask before running Lua scripts");
+                    if (ask.Checked) throw new Exception("Lua prompt should default to off");
+                    ask.Checked = true;
+                    button("Save settings").PerformClick();
                     until("Lua prompt", () => button("Allow scripts") != null);
                     if (button("Host campaign") != null || button("Choose game client…") != null || button("Developer options…") != null ||
                         button("Check files").Enabled || window.AcceptButton != null || button("Allow scripts").Focused)
@@ -167,7 +178,15 @@ static class CustomWindowCheck {
                     if (button("Allow scripts") == null || button("Leave room") == null ||
                         button("Choose game client…") != null || button("Developer options…") != null || window.AcceptButton != null)
                         throw new Exception("Downloaded Lua permission must be separate from accepting the ZIP");
-                    Console.WriteLine("PASS packaged Lua permission, approval, revocation, reload and downloaded prompt");
+                    button("Leave room").PerformClick();
+                    until("back to setup", () => button("Reload maps") != null);
+                    button("Game settings").PerformClick();
+                    ask = Children(window).OfType<CheckBox>().Single(c => c.Text == "Ask before running Lua scripts");
+                    if (!ask.Checked) throw new Exception("Lost Lua prompt preference on reload");
+                    ask.Checked = false;
+                    button("Save settings").PerformClick();
+                    until("Lua prompt disabled", () => button("Host campaign") != null);
+                    Console.WriteLine("PASS packaged Lua default, optional prompt, revocation, reload and downloaded prompt");
                 }
                 string choices = Path.Combine(exercise, "choices.zip");
                 bool values = File.Exists(choices);
