@@ -2,7 +2,7 @@ using System;
 using System.Drawing;
 using System.IO;
 using System.Linq;
-using System.Media;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Message = System.Collections.Generic.Dictionary<string,object>;
 
@@ -15,8 +15,62 @@ internal sealed partial class CampaignWindow {
     Label cueNumber, readyMark, sync, audio;
     ComboBox difficulty;
     Button previous, playAgain, nextCue, ready;
-    SoundPlayer voice;
-    Timer timing;
+    object[] previousSlots;
+    Message resultSummary;
+    Label votes;
+    Button pauseCue;
+    bool voice, paused;
+    int began;
+
+    [DllImport("winmm.dll", CharSet=CharSet.Unicode)]
+    static extern int mciSendString(string command, IntPtr buffer, int size, IntPtr callback);
+
+    static bool AudioCommand(string command) {
+        return mciSendString(command,IntPtr.Zero,0,IntPtr.Zero) == 0;
+    }
+
+    void TogglePause() {
+        if (timing == null) return;
+        if (paused) {
+            if (voice) AudioCommand("resume coopVoice");
+            began = Environment.TickCount;
+            timing.Start();
+        } else {
+            timing.Stop();
+            timing.Interval = Math.Max(1,timing.Interval - unchecked(Environment.TickCount - began));
+            if (voice) AudioCommand("pause coopVoice");
+        }
+        paused = !paused;
+        pauseCue.Text = pauseCue.AccessibleName = paused ? "Resume" : "Pause";
+    }
+
+    Timer timing, readyTimer;
+
+    void CancelReady() {
+        if (readyTimer == null) return;
+        readyTimer.Dispose();
+        readyTimer = null;
+        ready.Text = ready.AccessibleName = "Ready to play";
+    }
+
+    void ConfirmReady() {
+        if (readyTimer != null) { CancelReady(); return; }
+        Action vote = () => {
+            CancelReady();
+            StopVoice();
+            ready.Enabled = false;
+            Send(new { action = "ready", round });
+        };
+        if (!readyCountdown) { vote(); return; }
+        int seconds = 3;
+        Action show = () => ready.Text = ready.AccessibleName = "Cancel ready  ·  " + seconds;
+        show();
+        readyTimer = new Timer { Interval = 1000 };
+        readyTimer.Tick += delegate {
+            if (--seconds == 0) vote(); else show();
+        };
+        readyTimer.Start();
+    }
 
     void StopVoice() {
         if (timing != null) {
@@ -24,11 +78,9 @@ internal sealed partial class CampaignWindow {
             timing.Dispose();
             timing = null;
         }
-        if (voice != null) {
-            voice.Stop();
-            voice.Dispose();
-            voice = null;
-        }
+        if (voice) AudioCommand("close coopVoice");
+        voice = paused = false;
+        if (pauseCue != null && !pauseCue.IsDisposed) pauseCue.Enabled = false;
     }
 
     void Briefing(Message data) {
@@ -45,27 +97,34 @@ internal sealed partial class CampaignWindow {
         Caption(body, Str(data, "id") + "    /    MISSION BRIEFING" +
             (Yes(data, "resumed") ? "    /    FROM AUTOSAVE" : "") +
             (Yes(data, "views") ? "    /    STORY CAMERAS" : ""), 0, 0, 574, 23, 15, Accent, true, true);
-        Caption(body, Str(data, "title"), 0, 22, 670, 48, 29, Title, true);
+        Caption(body, Str(data, "title"), 0, 22, 625, 48, 29, Title, true);
         var label = Caption(body, (role == 0 ? "Host" : "Guest") + "   ·   You  P" + slots[role] +
             "     /     Friend  P" + slots[1 - role], 640, 11, 276, 42, 15, Dim, true);
         label.TextAlign = ContentAlignment.MiddleRight;
+        if (previousSlots != null && !Equals(slots[role], previousSlots[role])) {
+            var change = Caption(body,"Previously P" + previousSlots[role] + "   ·   Now P" + slots[role],
+                628,49,288,28,15,Gold,true);
+            change.TextAlign = ContentAlignment.MiddleRight;
+        }
+        previousSlots = slots;
         var pane = Box(body, 0, 84, 546, 298, Surface);
         cueNumber = Caption(pane, "", 24, 15, 278, 31, 14, Accent, true, true);
         audio = Caption(pane, "", 275, 15, 244, 31, 14, Dim);
         audio.TextAlign = ContentAlignment.MiddleRight;
         transcript = CopyText(pane, "", 26, 60, 498, 152, Title, 17);
         transcript.AccessibleName = "Mission dialogue";
-        previous = ActionButton(pane, "Previous", 25, 235, 119, 40, false, () => ShowCue(cue - 1));
-        playAgain = ActionButton(pane, "Replay", 155, 235, 113, 40, false,
+        previous = ActionButton(pane, "Previous", 20, 235, 105, 40, false, () => ShowCue(cue - 1));
+        playAgain = ActionButton(pane, "Replay", 132, 235, 96, 40, false,
             () => ShowCue(cue == cues.Length ? 0 : cue));
-        nextCue = ActionButton(pane, "Next", 279, 235, 119, 40, false, () => ShowCue(cue + 1));
-        ActionButton(pane, "Skip", 410, 235, 111, 40, false, EndBriefing);
+        pauseCue = ActionButton(pane,"Pause",235,235,98,40,false,TogglePause);
+        nextCue = ActionButton(pane, "Next", 340, 235, 89, 40, false, () => ShowCue(cue + 1));
+        ActionButton(pane, "Skip", 436, 235, 90, 40, false, EndBriefing);
         var objectives = Box(body, 566, 84, 350, 298, Surface);
         Caption(objectives, "Objectives", 23, 13, 290, 36, 19, Gold, true);
         var goal = CopyText(objectives, BriefingObjectives(Str(data, "id")), 26, 63, 303, 211, Title, 16);
         goal.AccessibleName = "Mission objectives";
         Caption(body, "Difficulty", 0, 414, 85, 50, 15, Dim, true);
-        difficulty = Options(body, "Mission difficulty", 87, 421, 125);
+        difficulty = Options(body, "Mission difficulty", 87, 421, 134);
         bool easy = !data.ContainsKey("easyAvailable") || Yes(data, "easyAvailable");
         difficulty.Items.AddRange(easy ? new[] { "Regular", "Easy" } : new[] { "Regular" });
         difficulty.SelectedIndex = Str(data, "difficulty") == "easy" ? 1 : 0;
@@ -74,17 +133,15 @@ internal sealed partial class CampaignWindow {
             Custom ? "The host can select the map author's Easy variant." :
             "Easy reduces enemy pressure and adds resources near starting bases. " +
             "The host can change difficulty before each mission or retry. Both players must confirm again.");
-        readyMark = Caption(body, "Ready when you are", 232, 406, 235, 65, 15, Dim);
+        votes = Caption(body,"You · Waiting    Friend · Waiting",236,400,243,34,14,Title,true);
+        readyMark = Caption(body, "Ready when you are",236,434,243,38,15,Dim);
         ActionButton(body, "Leave room", 484, 414, 164, 50, false, LeaveRoom);
-        ready = ActionButton(body, "Ready to play", 666, 414, 250, 50, true, () => {
-            StopVoice();
-            ready.Enabled = false;
-            Send(new { action = "ready", round });
-        });
+        ready = ActionButton(body, "Ready to play", 666, 414, 250, 50, true, ConfirmReady);
         difficulty.SelectedIndexChanged += delegate {
             if (role != 0 || !difficulty.Enabled || screen != "briefing") return;
             string choice = difficulty.SelectedIndex == 1 ? "easy" : "regular";
             if (choice == Str(missionInfo, "difficulty")) return;
+            CancelReady();
             difficulty.Enabled = ready.Enabled = false;
             Send(new { action = "difficulty", round, difficulty = choice });
         };
@@ -99,29 +156,29 @@ internal sealed partial class CampaignWindow {
         cue = number;
         Message entry = cues[cue];
         previous.Enabled = cue > 0;
-        playAgain.Text = "Replay";
+        playAgain.Text = playAgain.AccessibleName = "Replay";
+        pauseCue.Enabled = true;
+        pauseCue.Text = pauseCue.AccessibleName = "Pause";
         nextCue.Enabled = true;
-        nextCue.Text = cue < cues.Length - 1 ? "Next" : "Finish";
+        nextCue.Text = nextCue.AccessibleName = cue < cues.Length - 1 ? "Next" : "Finish";
         cueNumber.Text = "TRANSMISSION     " + (cue + 1).ToString("00") + "  /  " + cues.Length.ToString("00");
         transcript.Text = Lines(Str(entry, "text"));
         transcript.Select(0, 0);
         transcript.ScrollToCaret();
         string sound = Str(entry, "sound");
         audio.Text = mute ? "Muted" : "Text";
-        if (!mute && sound.Length > 0) {
-            try {
-                voice = new SoundPlayer(Path.Combine(Str(missionInfo, "folder"), sound));
-                voice.Load();
-                voice.Play();
-                audio.Text = "Voice on";
-            } catch (Exception) {
-                StopVoice();
-                audio.Text = "Text only";
-            }
+        // Only the reference stager supplies numbered, locally verified WAVs.
+        if (!mute && !Custom && sound == "voice-" + cue + ".wav") {
+            var path = Path.Combine(Str(missionInfo,"folder"),sound);
+            if (path.IndexOf('"') < 0 && AudioCommand("open \"" + path + "\" type waveaudio alias coopVoice")) {
+                voice = true;
+                audio.Text = AudioCommand("play coopVoice") ? "Voice on" : "Text only";
+            } else audio.Text = "Text only";
         }
         int pause = entry.ContainsKey("pause") ? Num(entry, "pause") : 0;
         timing = new Timer { Interval = Math.Max(1500, Math.Min(150000, Num(entry, "ms") + pause)) };
         timing.Tick += delegate { ShowCue(cue + 1); };
+        began = Environment.TickCount;
         timing.Start();
     }
 
@@ -133,7 +190,7 @@ internal sealed partial class CampaignWindow {
         transcript.Text = "Both commanders can start when ready. Use Previous to review a transmission.";
         audio.Text = "";
         previous.Enabled = true;
-        playAgain.Text = "Restart";
+        playAgain.Text = playAgain.AccessibleName = "Restart";
         nextCue.Enabled = false;
         nextCue.Text = "Next";
     }
@@ -142,10 +199,12 @@ internal sealed partial class CampaignWindow {
         if (screen != "briefing") return;
         // Leave the current voice cue and its progress alone while the
         // two players independently check their new copy of the map.
+        CancelReady();
         difficulty.Enabled = false;
         difficulty.SelectedIndex = Str(data, "difficulty") == "easy" ? 1 : 0;
         ready.Enabled = complete;
-        ready.Text = "Ready to play";
+        ready.Text = ready.AccessibleName = "Ready to play";
+        votes.Text = complete ? "Both players must confirm again" : "Checking both copies…";
         readyMark.Text = complete ? "Difficulty changed. Ready up." : "Checking mission…";
         readyMark.ForeColor = complete ? Gold : Dim;
         if (complete) {
@@ -160,12 +219,13 @@ internal sealed partial class CampaignWindow {
     void UpdateReady(bool local, bool peer) {
         if (screen != "briefing") return;
         if (local && peer) difficulty.Enabled = false;
+        votes.Text = "You · " + (local ? "Ready" : "Waiting") + "    Friend · " + (peer ? "Ready" : "Waiting");
         readyMark.Text = local ? (peer ? "Both ready" : "Waiting for your friend…") :
             (peer ? "Your friend is ready." : "Ready when you are");
         readyMark.ForeColor = peer ? Accent : Dim;
         if (local) {
             ready.Enabled = false;
-            ready.Text = "Ready";
+            ready.Text = ready.AccessibleName = "Ready";
         }
     }
 
@@ -261,31 +321,75 @@ internal sealed partial class CampaignWindow {
     }
 
     void Complete(Message data) {
-        string kind = Str(data, "kind"), next = Str(data, "next");
+        resultSummary = data;
+        DrawSummary(false);
+    }
+
+    void DrawSummary(bool departed) {
+        var data = resultSummary;
+        string kind = Str(data,"kind"), id = Str(data,"id"), next = Str(data,"next");
         bool held = kind == "HOLD", end = kind == "END", retry = kind == "RETRY";
-        Page("complete", held ? "PROGRESS HELD" : "CHECKPOINT SAVED");
-        var panel = Box(body, 0, 0, 916, 481, Surface);
+        Page("complete", departed ? "ROOM CLOSED" : held ? "PROGRESS HELD" :
+            retry ? "RETRY AVAILABLE" : end ? "CAMPAIGN COMPLETE" : "CHECKPOINT SAVED");
+        var panel = Box(body,0,0,916,481,Surface);
+        Caption(panel,MissionName(id),28,16,855,40,20,Accent,true);
+        Caption(panel,end ? (Custom ? "Campaign complete" : "Episode complete") :
+            held ? "Result unconfirmed" : retry ? "Mission failed" : "Victory",
+            26,61,860,54,33,Title,true);
+        string save = role == 0 ? "Saved on this PC" : "Saved by the host";
+        string description = end ? "Both commanders finished the campaign." :
+            held ? id + " is still available. The results could not be confirmed." :
+            retry ? id + " remains your current mission." + (Yes(context,"campaignValues") ?
+                " The host can use a shared autosave if available." : " Retry from the start.") :
+            save + "   ·   Next up   " + next + "   " + Str(data,"nextTitle");
+        Caption(panel,description,28,116,852,60,18,held ? Gold : Title,true);
+        Box(panel,30,189,856,1,Hairline);
+        if (latestSample != null) {
+            int elapsed = Num(latestSample,"elapsed");
+            Caption(panel,"Game time    " + (elapsed / 60).ToString("00") + ":" + (elapsed % 60).ToString("00"),
+                28,201,242,35,17,Title,true);
+            Caption(panel,"Last army counts",28,242,238,37,15,Dim);
+            for (int i=0;i<2;i++) {
+                var counts = Counts(latestSample,i);
+                int x = 292 + i * 304;
+                Caption(panel,(i == role ? "You" : "Friend") + "    P" + commanderSlots[i],x,201,288,35,17,Accent,true);
+                Caption(panel,counts[0] + " workers  ·  " + counts[2] + " mobile units",x,242,293,37,15,Title);
+            }
+        } else Caption(panel,Level(missionInfo) + " difficulty",28,211,500,45,18,Dim);
         var report = (Message)data["report"];
-        Caption(panel, MissionName(Str(data, "id")), 37, 28, 840, 40, 20, Accent, true);
-        Caption(panel, end ? "Episode complete" : held ? "Mission held" : retry ? "Mission failed" : "Victory",
-            34, 85, 840, 63, 36, Title, true);
-        string description = end ? "Both commanders reached the end of the episode." :
-            held ? "The two games could not confirm the same result. The host can retry this mission." :
-            retry && Yes(context, "campaignValues") ? "Both commanders can try again. The host can use a shared autosave if available." :
-            retry ? "Both commanders can try again from the start of this mission." :
-            "Next mission     " + next + "    /    " + Str(data, "nextTitle");
-        Caption(panel, description, 38, 158, 818, 77, 20, held ? Gold : Title, true);
-        var note = held ? Str(data, "reason") : Str(report, "samples") + " matching simulation samples     /     " +
-            Str(report, "events") + " trigger changes";
-        Caption(panel, note, 39, 240, 818, 49, 15, Dim);
-        Box(panel, 40, 312, 836, 1, Hairline);
-        Caption(panel, end ? "Return to setup to choose another episode." :
-            role == 1 ? "Waiting for the host to continue…" : "Your friend stays in the room.",
-            39, 349, 406, 65, 16, Dim);
-        ActionButton(panel, "Back to setup", 450, 353, 179, 49, false, LeaveRoom);
-        if (!end && role == 0) {
-            AcceptButton = ActionButton(panel, retry || held ? "Retry mission" : "Continue to " + next,
-                646, 353, 230, 49, true, () => Send(new { action = "advance", round }));
+        tips.SetToolTip(saveReport, "Last matching frame   " + (lastSync < 0 ? "—" : lastSync.ToString("N0")) +
+            "     ·     " + Str(report,"samples") + " matching samples     ·     " + Str(report,"events") + " trigger changes");
+        string note = held ? Str(data,"reason") : "";
+        if (retry && !Yes(missionInfo,"resumed") && Yes(missionInfo,"easyAvailable"))
+            note = role == 0 ? "You can change the difficulty at the next briefing." :
+                "The host can change the difficulty at the next briefing.";
+        if (kind == "NEXT") {
+            var upcoming = Items(context,"missions").FirstOrDefault(m => Str(m,"id") == next);
+            if (upcoming != null && upcoming.ContainsKey("slots")) {
+                var slots = (object[])upcoming["slots"];
+                if (slots.Length == 2) note = "Next mission    ·    You  P" + slots[role] + "    /    Friend  P" + slots[1-role];
+            }
+        }
+        Caption(panel,note,28,283,852,42,15,held ? Gold : Dim);
+        Box(panel,30,337,856,1,Hairline);
+        string hint = end ? "Choose another campaign from setup." :
+            departed ? (role == 0 ? "Your guest left. Open a new room and send a fresh invitation." :
+                "The host left. Ask for a new invitation.") :
+            role == 1 ? "Stay here. Your host can " + (retry || held ? "retry" : "continue") + " without another invitation." :
+                "Your friend stays in the room.";
+        Caption(panel,hint,28,359,435,90,16,departed ? Gold : Dim);
+        if (departed || end) {
+            AcceptButton = ActionButton(panel,end ? "Back to setup" : role == 0 ? "Set up a new room" :
+                "Enter new invitation",595,380,290,49,true,LeaveRoom);
+        } else {
+            ActionButton(panel,"Leave room",492,380,153,49,false,LeaveRoom);
+            if (role == 0) {
+                AcceptButton = ActionButton(panel,retry || held ? "Retry mission" : "Continue to " + next,
+                    657,380,228,49,true,() => {
+                        body.Enabled = false;
+                        Send(new { action = "advance", round });
+                    });
+            }
         }
         WindowState = FormWindowState.Normal;
         BringToFront();

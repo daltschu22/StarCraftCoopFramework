@@ -60,6 +60,10 @@ static partial class WindowAudit {
                     if (button("Open file…") == null || button("Open folder…") == null ||
                         button("Join private room").Enabled || button("Home").Visible)
                         throw new Exception("Missing first-run actions");
+                    button("Library").PerformClick();
+                    if (button("Resume campaign") != null || button("Open story campaigns") == null)
+                        throw new Exception("Empty library must offer a new game");
+                    button("Back to Home").PerformClick();
                     var menu = (ContextMenuStrip)type.GetField("logsMenu", flags).GetValue(view);
                     if (!menu.Items.Cast<ToolStripItem>().Select(i => i.Text).SequenceEqual(new[] { "Game logs", "Open latest log" }))
                         throw new Exception("Missing log commands");
@@ -80,6 +84,7 @@ static partial class WindowAudit {
                         button("Browse…") != null || button("Find StarCraft") != null)
                         throw new Exception("Game location belongs in Game settings only");
                     box("Campaign ZIP or folder").Clear();
+                    if (button("Choose story maps") == null) throw new Exception("Missing setup guidance");
                     button("Game settings").PerformClick();
                     box("StarCraft folder").Clear();
                     button("Find StarCraft").PerformClick();
@@ -112,6 +117,11 @@ static partial class WindowAudit {
                     if (button("Join private room").Enabled) throw new Exception("Empty invitation accepted");
                     box("Private invitation").Text = "local input only";
                     if (!button("Join private room").Enabled) throw new Exception("Invitation field failed");
+                    button("Join private room").PerformClick();
+                    WaitFor(() => All(view).OfType<Label>().Any(l => l.Text.StartsWith("Paste the full invitation")), "inline error");
+                    if (!button("Join private room").Enabled || box("Private invitation").SelectedText != "local input only")
+                        throw new Exception("Invitation correction lost the input");
+                    box("Private invitation").Clear();
                     button("Host campaign").PerformClick();
                     box("Campaign ZIP or folder").Text = profile;
                     button("Check files").PerformClick();
@@ -131,6 +141,9 @@ static partial class WindowAudit {
                     option(zoom).Checked = true;
                     option(camera).Checked = false;
                     option("Mute briefing and game audio").Checked = true;
+                    option("Animate the Home screen").Checked = false;
+                    option("3 seconds to cancel Ready in co-op").Checked = true;
+                    All(view).OfType<ComboBox>().Single(c => c.AccessibleName == "Frame limit").SelectedIndex = 0;
                     button("Save settings").PerformClick();
                     button("Check files").PerformClick();
                     WaitFor(() => All(view).OfType<Label>().Any(l => l.Text.Contains("78 maps verified")), "verified inputs");
@@ -139,13 +152,28 @@ static partial class WindowAudit {
                     if (!String.Equals((string)foundPack.GetValue(view), args[0], StringComparison.OrdinalIgnoreCase))
                         throw new Exception("Incorrect campaign folder or ZIP path");
                     button("Game settings").PerformClick();
-                    if (!option("Mute briefing and game audio").Checked || option(camera).Checked || !option(zoom).Checked)
+                    if (!option("Mute briefing and game audio").Checked || option(camera).Checked || !option(zoom).Checked ||
+                        option("Animate the Home screen").Checked || !option("3 seconds to cancel Ready in co-op").Checked ||
+                        All(view).OfType<ComboBox>().Single(c => c.AccessibleName == "Frame limit").Text != "60 FPS")
                         throw new Exception("Setup preferences were reset");
                     option(zoom).Checked = false;
                     button("Cancel").PerformClick();
                     button("Game settings").PerformClick();
                     if (!option(zoom).Checked) throw new Exception("Cancel changed extended zoom");
                     button("Cancel").PerformClick();
+                    if (args.Length == 2) {
+                        Func<string, ComboBox> pick = label => All(view).OfType<ComboBox>().Single(c => c.AccessibleName == label);
+                        pick("Episode").SelectedIndex = 0;
+                        pick("Starting mission").SelectedIndex = 1;
+                        button("Map preview").PerformClick();
+                        WaitFor(() => All(view).OfType<TextBox>().Any(b => b.AccessibleName == "Preview objectives"), "map preview");
+                        if (box("Preview objectives").Text.Length == 0 ||
+                            !All(view).OfType<Label>().Any(l => l.Text.Contains("64 × 64 tiles")) ||
+                            !All(view).OfType<Label>().Any(l => l.Text.Contains("Host  P1") && l.Text.Contains("Guest  P2")))
+                            throw new Exception("Missing T02 terrain, player starts or briefing");
+                        button("Back to setup").PerformClick();
+                        if (!pick("Starting mission").Text.StartsWith("T02 ")) throw new Exception("Preview changed selection");
+                    }
                     if (args.Length == 3 && (args[2] == "--host" || args[2] == "--guest"))
                         PlayTogether(view, button, box, args[2] == "--host");
                     if (args.Length > 2 && args[2] == "--report") {
@@ -171,10 +199,10 @@ static partial class WindowAudit {
                 Directory.Delete(profile, true);
             }
             if (args.Length == 2)
-                Console.WriteLine("PASS native window, automatic discovery, 78 selections, invalid ZIP, recovery and file check");
+                Console.WriteLine("PASS Home, library, settings, invitation correction, 78 selections, T02 preview and file checks");
             return 0;
         } catch (Exception e) {
-            Console.Error.WriteLine(e.Message);
+            Console.Error.WriteLine(e);
             return 1;
         }
     }

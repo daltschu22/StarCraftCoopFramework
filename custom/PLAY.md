@@ -4,6 +4,14 @@ Use a 64-bit Windows PC with StarCraft installed through Battle.net. This previe
 
 This ZIP is for a local source build. The normal Windows download includes Lua and keeps the standard profile. In a development build the client depends on the base you selected. The included Lua client runs compatible scripts by default. Enable **Game settings → Ask before running Lua scripts** to require **Allow scripts** on this PC. If a Lua pack requests a different client, check the launcher and kit versions. For a reviewed native build, open **Developer options…**, enter the full SHA-256 from your independent review, then choose and approve the file.
 
+## Find a game
+
+**Resume campaign** takes the host to the latest played checkpoint. **Library** lists story saves and up to ten recent custom games. Choose the same version to resume. **Remove from list** keeps the files and saves. Reopening a game checks its identity and follows this PC’s script settings. Native extensions still require independent approval.
+
+**Home** lets you start a different game or paste a private invitation. **Esc** backs out of menus. Use **Leave room** to disconnect. In setup, **Map preview** shows available objectives, terrain and player starts from a temporary copy.
+
+**Game settings** includes a window size limit, frame limit, menu sounds, Home animation and an optional three-second window to cancel a ready vote. At the briefing, use **Pause**, **Resume** or **Skip**. A difficulty change cancels pending votes and both players must confirm again.
+
 ## Play your own map
 
 For mods, select a trusted `mod.json` or kit ZIP with **Open file…**. Select the outer manifest to include the assets and rules. **Mod details** shows what you selected. Older base builds cannot load asset overrides. A solo mod or loose one-human map offers **Play solo** and leaves co-op saves alone.

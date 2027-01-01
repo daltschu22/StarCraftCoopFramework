@@ -129,7 +129,7 @@ if (!$KitOnly) {
     Copy-Item -LiteralPath "$local\runtime\Campaign Co-op.exe" -Destination $app
     & $compiler /nologo /optimize+ /platform:x64 /codepage:65001 /warnaserror+ /reference:System.IO.Compression.dll,System.Web.Extensions.dll "/out:$app\bin\coop-map.exe" "$root\runtime\MapTool.cs" "$root\runtime\Difficulty.cs"
     if ($LASTEXITCODE) {throw 'Reference map helper build failed'}
-    foreach ($name in @('runtime/mission.mjs','runtime/checkpoint.mjs','runtime/session.mjs','runtime/sharing.mjs','runtime/values.mjs','runtime/game.mjs','runtime/native.mjs',
+    foreach ($name in @('runtime/mission.mjs','runtime/checkpoint.mjs','runtime/session.mjs','runtime/sharing.mjs','runtime/values.mjs','runtime/game.mjs','runtime/native.mjs','runtime/library.mjs',
         'runtime/launcher.mjs','runtime/update.mjs','runtime/room.mjs','runtime/diagnostics.mjs','runtime/network.mjs','windows/results.mjs','custom/pack.mjs','custom/scenario.mjs','custom/mod.mjs','custom/client.mjs','custom/lua.mjs','custom/rules.mjs','custom/player.mjs')) {
         Copy-CoopPart $root $name $app
     }

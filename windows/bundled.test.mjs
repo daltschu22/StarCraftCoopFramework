@@ -68,10 +68,12 @@ test('native file selection requires a separate full SHA-256 for the current loc
 })
 
 test('the packaged desktop accepts one Windows UTF-8 preamble only at the start of its command stream',
-  { skip: process.env.COOP_PACKAGE !== 'release', timeout: 30000 }, async t => {
-    const { host } = JSON.parse(readFileSync(join(import.meta.dirname, '../local/release-package.json')))
+  { skip: !['preview', 'release'].includes(process.env.COOP_PACKAGE), timeout: 30000 }, async t => {
+    const preview = process.env.COOP_PACKAGE === 'preview'
+    const build = JSON.parse(readFileSync(join(import.meta.dirname, '../local', preview ? 'custom.json' : 'release-package.json')))
+    const host = preview ? build.app : build.host
     const profile = mkdtempSync(join(tmpdir(), 'coop-commands-'))
-    const worker = spawn(join(host, 'bin/node.exe'), ['--no-warnings', 'runtime/launcher.mjs'], {
+    const worker = spawn(join(host, 'bin/node.exe'), ['--no-warnings', 'runtime/launcher.mjs', '--home'], {
       cwd: host, windowsHide: true, env: { ...process.env, COOP_TEST_PROFILE: profile }, signal: t.signal,
     })
     const closed = once(worker, 'close')

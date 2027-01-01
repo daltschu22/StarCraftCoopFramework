@@ -90,7 +90,9 @@ async function files(index) {
   assert.equal(first.extendedZoom, false)
   assert.ok(first.missions.every(m => m.easyAvailable === true))
   const extendedZoom = index === 0
-  side.send('preferences', { muted: true, views: false, extendedZoom })
+  const display = { size: 1280, fps: 60, sounds: false, motion: false, countdown: true }
+  const options = index ? { display } : {}
+  side.send('preferences', { muted: true, views: false, extendedZoom, ...options })
   side.send('leave')
   const updated = await side.home()
   assert.ok(updated.muted && !updated.views)
@@ -100,6 +102,7 @@ async function files(index) {
   const restored = await side.home()
   assert.ok(restored.muted && !restored.views && !restored.archive && !restored.install)
   assert.equal(restored.extendedZoom, extendedZoom)
+  assert.deepEqual(restored.display, options.display)
   for (const [invalid, pattern] of [[{ install: work }, /StarCraft/], [{ archive: work }, /ZIP/]]) {
     side.send('check', { ...config, ...invalid })
     const failure = await side.wait('failure')
@@ -118,7 +121,7 @@ async function files(index) {
   assert.equal(state.campaigns.length, 0)
   await side.close()
   const stored = JSON.parse(readFileSync(join(side.profile, 'settings.json')))
-  assert.deepEqual(stored, { install, archive, muted: true, views, extendedZoom })
+  assert.deepEqual(stored, { install, archive, muted: true, views, extendedZoom, ...options })
   console.log('PASS side', index + 1, 'rejected incorrect inputs, verified files and restored preferences')
 }
 

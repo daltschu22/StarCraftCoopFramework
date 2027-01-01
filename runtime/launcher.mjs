@@ -17,6 +17,8 @@ import { hubObjectives, playableDigest, sha256 } from './mission.mjs'
 import { valuesHash } from './values.mjs'
 import { Session } from './session.mjs'
 import { desktopUpdates } from './update.mjs'
+import { Library, missionPreview } from './library.mjs'
+import { invitation } from './room.mjs'
 import { connectionLog } from './diagnostics.mjs'
 
 const root = resolve(import.meta.dirname, '..')
@@ -56,7 +58,7 @@ export async function verifyPlayerBuild() {
     throw Error('Invalid Lua client in the launcher manifest.')
   }
   if (![...common, 'evidence/identity.json', 'Campaign Co-op.exe', 'runtime/launcher.mjs',
-    'custom/lua.mjs', 'bin/coop-map.exe', 'bin/node.exe'].every(name => /^[a-f0-9]{64}$/.test(manifest[name]))) {
+    'custom/lua.mjs', 'runtime/library.mjs', 'bin/coop-map.exe', 'bin/node.exe'].every(name => /^[a-f0-9]{64}$/.test(manifest[name]))) {
     throw Error('Incomplete co-op build')
   }
   for (const [path, hash] of entries) {
@@ -282,6 +284,13 @@ export function playSelection(source, multiplayer, included) {
   }
 }
 
+function displayOptions(value) {
+  if (!value) return
+  const { size, fps, sounds, motion, countdown = false } = value
+  if ([0, 1024, 1280, 1600].includes(size) && [60, 90, 120, 144].includes(fps) &&
+      [sounds, motion, countdown].every(v => typeof v === 'boolean')) return { size, fps, sounds, motion, countdown }
+}
+
 async function main() {
   let closing = false
   const send = (type, fields) => {
@@ -307,7 +316,9 @@ async function main() {
     const previous = JSON.parse(readFileSync(config))
     if (typeof previous.install === 'string' && typeof previous.archive === 'string') settings = previous
   } catch {}
-  let room, custom, chosen
+  const library = new Library(profile)
+  settings.display = displayOptions(settings.display)
+  let room, custom, chosen, returnedSave
   function approve(input) {
     const source = custom.pack
     const file = clientFile(input, source, runtime.manifest, runtime.capabilities)
@@ -318,8 +329,15 @@ async function main() {
     if (custom) checkClient(chosen?.pack ?? custom.pack, chosen?.approval)
   }
   let sequence = Promise.resolve()
-  if (settings.custom) {
-    try { custom = openCampaign(settings.custom, runtime, profile) }
+  if (settings.custom && (!process.argv.includes('--home') || !library.entries.some(e => e.file === settings.custom))) {
+    try {
+      custom = openCampaign(settings.custom, runtime, profile)
+      if (process.argv.includes('--home')) {
+        library.remember(custom.pack, custom.store?.list() ?? [])
+        custom.close()
+        custom = undefined
+      }
+    }
     catch { delete settings.custom }
   }
   function home(changed = false, event = 'home', selected) {
@@ -334,9 +352,20 @@ async function main() {
     const selection = chosen ?? playSelection(source, multiplayer, bundledLua && luaHash)
     const code = source ? campaignCode(selection.multiplayer, source) : multiplayer
     const warnings = source ? [...source.all.values()].flatMap(v => v.warnings.map(w => v.name + '  ' + w)) : []
+    const campaigns = solo && !custom.store ? [] : store.list().filter(c => !c.completed).map(c => ({
+      ...c, difficulty: catalog.get(c.mission)?.easy === null ? 'regular' : c.difficulty,
+      // Compatible save copies start at attempt zero, just like unused rooms.
+      // The original player binding distinguishes a copy. Keep that identity local.
+      copied: source?.save && c.attempt === 0 && !!store.current(c.id).guest,
+      objectives: solo && catalog.has(c.mission) ? hubObjectives(catalog, c.mission, c.won).slice(0, 300) : undefined
+    }))
+    if (source) library.remember(source, campaigns)
+    const interfaces = solo ? [] : request(runtime.desktop, 'interfaces')
     send(event, { version: version.slice(0, 10), multiplayer: code.slice(0, 10), release: releaseTag,
       updates: !!updates, autoUpdates: settings.autoUpdates !== false, askBeforeLua: settings.askBeforeLua === true,
-      interfaces: solo ? [] : request(runtime.desktop, 'interfaces'), preview, solo, selected,
+      interfaces, preview, solo, selected, campaigns, display: settings.display,
+      recent: library.entries, adapter: library.preferred(interfaces),
+      returnedSave: !changed && campaigns.find(c => c.id === returnedSave && c.attempt > 0)?.id || undefined,
       soloCampaign: solo && !!custom.store, hubs: [...catalog.values()].some(m => m.hub),
       migrations: custom?.store?.previews() ?? [], savePack: source?.save && source.digest,
       melee, opponents: melee ? catalog.get('C01').regular.opponents : undefined,
@@ -352,17 +381,16 @@ async function main() {
       archive: settings.archive ?? '', install: settings.install ?? '',
       muted: Boolean((mod && settings.modAudio?.[source.digest]) ?? settings.muted),
       extendedZoom: settings.extendedZoom === true,
-      views: settings.views !== false, campaigns: solo && !custom.store ? [] : store.list().filter(c => !c.completed).map(c => ({
-        ...c, difficulty: catalog.get(c.mission)?.easy === null ? 'regular' : c.difficulty,
-        objectives: solo && catalog.has(c.mission) ? hubObjectives(catalog, c.mission, c.won).slice(0, 300) : undefined
-      })),
+      views: settings.views !== false,
       missions: [...catalog.values()].map(m => ({ id: m.id, title: m.title, objectives: solo && hubObjectives(catalog, m.id).slice(0, 300), easyAvailable: m.easy !== null,
-        races: m.regular?.races ?? [m.first_race, m.second_race], slots: m.regular?.slots })) })
+        races: m.regular?.races ?? [m.first_race, m.second_race], slots: m.regular?.slots ?? [Number(m.first_slot), Number(m.second_slot)] })) })
+    returnedSave = undefined
   }
   const release = async () => {
     const previous = room
     room = null
     await previous?.close()
+    if (previous?.role === 0 && previous.store === (custom?.store ?? reference)) returnedSave = previous.saved?.id
   }
   function preferences(input) {
     const source = custom?.pack
@@ -392,6 +420,11 @@ async function main() {
     if (!room && action === 'preferences') {
       if (typeof input.muted !== 'boolean' || typeof input.views !== 'boolean') throw Error('Invalid game settings.')
       settings = { install: '', archive: '', ...settings, ...preferences(input) }
+      if (input.display) {
+        const display = displayOptions(input.display)
+        if (!display) throw Error('Invalid display settings.')
+        settings.display = display
+      }
       if (typeof input.install === 'string') settings.install = input.install
       if (typeof input.askBeforeLua === 'boolean') settings.askBeforeLua = input.askBeforeLua
       if (typeof input.extendedZoom === 'boolean') settings.extendedZoom = input.extendedZoom
@@ -399,9 +432,32 @@ async function main() {
       writeFileSync(config, JSON.stringify(settings))
       return
     }
+    if (!room && action === 'forget') {
+      library.entries = library.entries.filter(e => e.digest !== input.digest)
+      library.save()
+      if (!library.entries.some(e => e.file === settings.custom)) {
+        delete settings.custom
+        writeFileSync(config, JSON.stringify(settings))
+      }
+      return home()
+    }
+    if (!room && action === 'preview') {
+      const { serial } = input
+      try {
+        if (!custom) await verifyInputs(input.install, input.archive)
+        const result = missionPreview({ ...runtime, catalog: maps }, work, custom?.pack,
+          input.archive, input.mission, input.difficulty)
+        send('preview', { serial, ...result })
+      } catch (error) { send('preview', { serial, message: error.message }) }
+      return
+    }
     if (!room && action === 'select') {
       send('checking', {})
       const next = input.file ? openCampaign(input.file, runtime, profile) : null
+      if (input.digest && next?.pack.digest !== input.digest) {
+        next?.close()
+        throw Error('This project changed. Your old save is separate. Open the original version to resume, or open the edited project as a new game.')
+      }
       custom?.close()
       custom = next
       chosen = undefined
@@ -419,6 +475,7 @@ async function main() {
       return home()
     }
     if (room || !['host', 'join', 'check', 'solo'].includes(action)) return
+    if (action === 'join') invitation(input.invite)
     const solo = custom?.pack.mod?.mode === 'solo'
     checkSelection()
     if (action !== 'check' && solo !== (action === 'solo')) throw Error('Select the matching game mode.')
@@ -439,11 +496,16 @@ async function main() {
       } else await verifyInputs(install, archive)
       settings = requested
       writeFileSync(config, JSON.stringify(settings))
+      if (custom) library.remember(custom.pack, custom.store?.list() ?? [])
+      if (room) send('localVerified')
     }
     if (action === 'check') {
       await verify()
       return send('checked', { maps: custom?.pack.maps.size ?? store.catalog.size })
     }
+    // Don't invite another player to a broken setup. Still verify again after
+    // the handshake, since the source can change while the room is open.
+    if (action === 'host') await verify()
     if (!solo) send('connecting', { guest: action === 'join' })
     const running = execFileSync(join(process.env.SystemRoot, 'System32', 'tasklist.exe'),
       ['/FI', 'IMAGENAME eq StarCraft.exe', '/NH'], { encoding: 'utf8', windowsHide: true })
@@ -457,7 +519,25 @@ async function main() {
     if (custom && ['classic', 'hd'].includes(input.testGraphics)) prefs.testHd = input.testGraphics === 'hd'
     if (Number.isInteger(input.width)) prefs.width = Math.max(640, Math.min(input.width - 96, 1600))
     if (Number.isInteger(input.height)) prefs.height = Math.max(480, Math.min(input.height - 128, 1000))
-    const selection = { install, archive, preferences: prefs, multiplayer, store, work, emit: send }
+    const display = requested.display
+    if ([1024, 1280, 1600].includes(display?.size)) {
+      prefs.width = Math.min(prefs.width ?? 1600, display.size)
+      prefs.height = Math.min(prefs.height ?? 1000, display.size * 5 / 8)
+    }
+    if ([60, 90, 120, 144].includes(display?.fps)) prefs.fps = display.fps
+    const publish = (type, fields) => {
+      if (type === 'briefing' && action === 'host' && input.ip !== '127.0.0.1' &&
+          library.adapter?.ip !== input.ip) {
+        library.adapter = { ip: input.ip, name: input.networkName }
+        library.save()
+      }
+      if (type === 'complete' && action === 'host' && custom?.store) {
+        try { library.remember(custom.pack, custom.store.list()) }
+        catch { /* An optional history update must never interrupt settlement. */ }
+      }
+      send(type, fields)
+    }
+    const selection = { install, archive, preferences: prefs, multiplayer, store, work, emit: publish }
     function customGame() {
       const pack = chosen?.pack ?? custom.pack
       return customOptions(runtime, { ...selection, store: custom.store,

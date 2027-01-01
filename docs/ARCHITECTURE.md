@@ -6,7 +6,8 @@ Use the [player guide](../PLAY.md) to start a game, the [mod guide](../custom/MO
 
 | Component | Responsibility |
 | --- | --- |
-| [Windows Forms](../runtime/Window.cs), [home screen](../runtime/Start.cs) and [desktop worker](../runtime/launcher.mjs) | Show the selected content, check the player build and route UI commands. Node ships with the launcher. |
+| [Windows Forms](../runtime/Window.cs), [home screen](../runtime/Start.cs), [room status](../runtime/Lobby.cs) and [desktop worker](../runtime/launcher.mjs) | Show the selected content, check the player build and route UI commands. Node ships with the launcher. |
+| [Library](../runtime/Library.cs) and [local history](../runtime/library.mjs) | Store recent custom pack paths, display hints and the last successful host adapter in the local profile. Recheck the pack and load saves from the host store on selection. Generate map previews on disposable copies. |
 | [Rust backend](../native/src/main.rs) | Verify the game installation, stage reference maps, check the final map bytes, build player slots, evaluate observations and manage SQLite checkpoints. The [adapter](../runtime/native.mjs) sends bounded requests through local pipes to `bin/coop-desktop.exe`. |
 | [Rust room process](../native/src/channel.rs) and [relay](../relay/README.md) | Keep the private TLS room open across missions. Verify the relay endpoint and [check the connection](../native/src/preflight.rs) before the briefing and again at launch. Fall back through the room when direct UDP is unavailable. |
 | [Session coordinator](../runtime/session.mjs) and [game bridge](../runtime/game.mjs) | Coordinate votes, difficulty, rounds and synchronized observations. Start a fresh StarCraft process for each mission through the pinned ShieldBattery add-on and local WebSocket. |

@@ -13,7 +13,13 @@ internal sealed partial class CampaignWindow {
     bool guest, mute, startPage, offerPack, storyViews = true;
     string startDifficulty = "regular";
     Panel roomForm;
-    Label fileStatus;
+    Label fileStatus, selectedEpisode;
+    Button hostAction, chooseMaps, previewMap, checkFiles;
+    TextBox inviteInput;
+    Button inviteGo;
+    Label inviteHint;
+    string networkName;
+    bool roomSharing;
     Button hostTab, joinTab;
     Label transferStatus;
     ProgressBar transferProgress;
@@ -67,6 +73,7 @@ internal sealed partial class CampaignWindow {
     void DeveloperOptions(bool downloaded) {
         if (!CanChooseNative) return;
         Page("developer", "DEVELOPER OPTIONS");
+        back = () => { if (downloaded) DownloadedClient(); else Home(); };
         var card = Box(body, 0, 0, 916, 481, Surface);
         Caption(card, "Verify a native extension", 40, 21, 830, 50, 27, Title, true);
         Caption(card, Str(context, "packName") + "    /    " + Str(context, "packCode") + "    /    " + Str(context, "clientApi"),
@@ -177,11 +184,11 @@ internal sealed partial class CampaignWindow {
             e.Graphics.Clear(Field);
             using (var border = new Pen(Focused ? Accent : Hairline))
                 e.Graphics.DrawRectangle(border, 0, 0, Width - 1, Height - 1);
-            TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(11, 0, Width - 52, Height),
+            TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(6, 0, Width - (Enabled && Items.Count > 1 ? 31 : 10), Height),
                 Enabled ? Title : Dim, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis |
                 TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
             if (!Enabled || Items.Count < 2) return;
-            int x = Width - 19, y = Height / 2;
+            int x = Width - 14, y = Height / 2;
             using (var line = new Pen(Dim, 2))
                 e.Graphics.DrawLines(line, new[] { new Point(x - 5, y - 2), new Point(x, y + 3), new Point(x + 5, y - 2) });
         }
@@ -211,6 +218,7 @@ internal sealed partial class CampaignWindow {
 
     void PreviousSaves() {
         Page("saves", "CAMPAIGN UPDATE");
+        back = () => Home();
         var card = Box(body, 0, 0, 916, 481, Surface);
         Caption(card, "Copy a checkpoint", 36, 26, 840, 48, 27, Title, true);
         Caption(card, "The original stays available with its old pack. The copy starts at the beginning of the saved mission.",
@@ -291,6 +299,7 @@ internal sealed partial class CampaignWindow {
 
     void ModDetails() {
         Page("mod", Solo ? "SOLO MOD" : "CO-OP MOD");
+        back = () => Home();
         var card = Box(body, 0, 0, 916, 481, Surface);
         Caption(card, Str(context, "packName"), 34, 20, 848, 51, 27, Title, true);
         Caption(card, Str(context, "modId") + "    /    v" + Str(context, "modVersion") + "    /    Build 13515",
@@ -329,7 +338,10 @@ internal sealed partial class CampaignWindow {
             storyViews = !context.ContainsKey("views") || Yes(context, "views");
         }
         Page("home", "");
-        fileStatus = null;
+        fileStatus = selectedEpisode = null;
+        hostAction = previewMap = chooseMaps = checkFiles = null;
+        inviteInput = null;
+        if (returnLibrary && startPage) { returnLibrary = false; Library(); return; }
         if (startPage) {
             StartPage();
             return;
@@ -375,7 +387,8 @@ internal sealed partial class CampaignWindow {
                 ActionButton(right, "Review previous saves", 25, 276, 322, 31, false, PreviousSaves).Font = Face(14, true);
             }
         } else {
-            Caption(right, "STORY CAMPAIGNS", 24, 20, 324, 32, 15, Accent, true, true);
+            selectedEpisode = Caption(right, "", 24, 20, 324, 32, 15, Accent, true, true);
+            EpisodeLabel();
             Caption(right, "Community map pack", 22, 52, 326, 41, 23, Title, true);
             Caption(right, "Keep the ModDB download zipped or use maps you already installed.", 24, 94, 325, 54, 16, Dim);
             var link = ActionButton(right, "Get maps on ModDB  ↗", 25, 149, 190, 30, false, () => {
@@ -391,11 +404,58 @@ internal sealed partial class CampaignWindow {
         Box(right, 26, 311, 321, 1, Hairline);
         fileStatus = Caption(right, "", 25, 322, 323, 65, 15, Dim);
         FileHint(notice);
-        var check = ActionButton(right, "Check files", 25, 400, 322, 48, false, () => Request("check", ""));
-        check.Enabled = !ClientPending;
+        previewMap = ActionButton(right, "Map preview", 25, 400, 155, 48, false, Preview);
+        previewMap.Enabled = !ClientPending;
+        tips.SetToolTip(previewMap, "Preview the selected mission, starting slots and objectives.");
+        checkFiles = ActionButton(right, "Check files", 191, 400, 156, 48, false, () => Request("check", ""));
+        checkFiles.Enabled = !ClientPending;
+        FileActions();
+    }
+
+    void FileActions() {
+        if (previewMap == null || previewMap.IsDisposed) return;
+        bool showPreview = Solo || !guest;
+        previewMap.Visible = showPreview;
+        checkFiles.SetBounds(Px(showPreview ? 191 : 25), Px(400), Px(showPreview ? 156 : 322), Px(48));
+    }
+
+    void EpisodeLabel() {
+        if (selectedEpisode == null || selectedEpisode.IsDisposed) return;
+        int index = Array.FindIndex(prefixes,p => selectedMission.StartsWith(p,StringComparison.Ordinal));
+        if (guest || index < 0) {
+            selectedEpisode.Text = "STORY CAMPAIGNS";
+            return;
+        }
+        // Variants like BZ04a and BZ04b are routes through the same mission.
+        string prefix = prefixes[index];
+        int number;
+        string step = "BONUS";
+        if (Int32.TryParse(selectedMission.Substring(prefix.Length,2),out number)) {
+            var count = Items(context,"missions").Select(m => Str(m,"id"))
+                .Where(id => id.StartsWith(prefix,StringComparison.Ordinal) && Char.IsDigit(id[prefix.Length]))
+                .Select(id => id.Substring(prefix.Length,2)).Distinct().Count();
+            step = number + " / " + count;
+        }
+        var episode = String.Join(" ",episodes[index].Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries));
+        selectedEpisode.Text = episode.ToUpperInvariant() + "  ·  " + step;
+    }
+
+    void HostAction() {
+        if (!LocalFiles.GameFound(install)) Settings();
+        else if (!Custom && String.IsNullOrWhiteSpace(archive)) chooseMaps.PerformClick();
+        else if (String.IsNullOrEmpty(selectedNetwork)) LeaveRoom();
+        else Request("host", "");
+    }
+
+    void RefreshHostAction() {
+        if (hostAction == null || hostAction.IsDisposed) return;
+        hostAction.Text = hostAction.AccessibleName = !LocalFiles.GameFound(install) ? "Locate StarCraft" :
+            !Custom && String.IsNullOrWhiteSpace(archive) ? "Choose story maps" :
+            String.IsNullOrEmpty(selectedNetwork) ? "Refresh networks" : "Open private room";
     }
 
     void FileHint(string notice = "") {
+        RefreshHostAction();
         if (fileStatus == null || fileStatus.IsDisposed) return;
         string hint = notice;
         if (hint == "") {
@@ -423,6 +483,7 @@ internal sealed partial class CampaignWindow {
         string verified = fileStatus != null && !fileStatus.IsDisposed && fileStatus.ForeColor == Accent ? fileStatus.Text : "";
         string prior = install;
         Page("settings", "GAME SETTINGS");
+        back = () => { install = prior; Home(verified); };
         var card = Box(body, 0, 0, 916, 481, Surface);
         Caption(card, "Game settings", 33, 20, 835, 48, 27, Title, true);
         var folder = Box(card, 10, 83, 370, 77, Surface);
@@ -439,31 +500,42 @@ internal sealed partial class CampaignWindow {
         locate.BackColor = Surface;
         Box(card, 36, 174, 844, 1, Hairline);
         var silent = Place(card, new CheckBox { Text = "Mute briefing and game audio", ForeColor = Title,
-            Font = Face(17, true), Checked = mute, Cursor = Cursors.Hand }, 38, 181, 390, 32);
-        Caption(card, Mod ? "Applies to this mod on this PC." : "Applies to this PC.", 57, 212, 371, 25, 15, Dim);
+            Font = Face(16,true), Checked = mute, Cursor = Cursors.Hand }, 36, 178, 409, 30);
+        Caption(card, Mod ? "For this mod on this PC." : "For this PC.", 54, 208, 376, 23, 14, Dim);
         var zoom = Place(card, new CheckBox { Text = "Allow extended zoom out", ForeColor = Title,
-            Font = Face(17, true), Checked = Yes(context, "extendedZoom"), Cursor = Cursors.Hand }, 448, 181, 431, 32);
-        Caption(card, "Scroll down to 50% or up to 100%. Home resets zoom.", 467, 212, 412, 25, 15, Dim);
-        CheckBox views = null;
-        if (Custom) {
-            Caption(card, "Camera movement", 36, 248, 812, 32, 17, Title, true);
-            Caption(card, "This project uses the camera moves set by its author.", 36, 279, 836, 25, 15, Dim);
-        } else {
-            views = Place(card, new CheckBox { Text = "Move the camera to story scenes", ForeColor = Title,
-                Font = Face(17, true), Checked = storyViews, Cursor = Cursors.Hand }, 38, 248, 819, 32);
-            Caption(card, "Both players must enable this to see the original camera moves in five co-op missions.",
-                57, 279, 803, 25, 15, Dim);
-        }
+            Font = Face(16,true), Checked = Yes(context,"extendedZoom"), Cursor = Cursors.Hand }, 458,178,420,30);
+        Caption(card,"Scroll to zoom between 50% and 100%. Home resets.",476,208,412,23,14,Dim);
         var ask = Place(card, new CheckBox { Text = "Ask before running Lua scripts", ForeColor = Title,
-            Font = Face(17, true), Checked = AskBeforeLua, Cursor = Cursors.Hand }, 38, 315, 819, 32);
-        Caption(card, "When off, the included Lua client runs compatible scripts from mods you open or download.",
-            57, 346, 819, 28, 15, Dim);
+            Font = Face(16,true), Checked = AskBeforeLua, Cursor = Cursors.Hand },36,235,409,30);
+        Caption(card,"When off, compatible mods run scripts automatically.",54,265,390,32,14,Dim);
+        CheckBox views = null;
+        if (!Custom) views = Place(card,new CheckBox { Text = "Move the camera to story scenes", ForeColor = Title,
+            Font = Face(16,true), Checked = storyViews, Cursor = Cursors.Hand },458,235,420,30);
+        else Caption(card,"Camera movement",458,235,420,30,16,Title,true);
+        Caption(card,Custom ? "This project uses the author’s camera moves." : "Both players must enable this for five story maps.",
+            476,265,409,32,14,Dim);
+        Caption(card,"Game window",34,302,209,29,15,Dim,true);
+        var size = Options(card,"Game window",36,333,195);
+        size.Items.AddRange(new string[] { "Fit to screen", "1024 × 640", "1280 × 800", "1600 × 1000" });
+        size.SelectedIndex = Math.Max(0,Array.IndexOf(sizes,gameSize));
+        tips.SetToolTip(size,"Maximum window size. Smaller screens use the available work area.");
+        Caption(card,"Frame limit",255,302,173,29,15,Dim,true);
+        var fps = Options(card,"Frame limit",256,333,160);
+        foreach (var value in rates) fps.Items.Add(value + " FPS");
+        fps.SelectedIndex = Array.IndexOf(rates,frameLimit);
+        var sounds = Place(card,new CheckBox { Text="Menu sounds", ForeColor=Title,
+            Font=Face(15,true),Checked=menuSounds },458,302,157,32);
+        var motion = Place(card,new CheckBox { Text="Animate the Home screen", ForeColor=Title,
+            Font=Face(15,true),Checked=menuMotion },619,302,265,32);
+        var countdown = Place(card,new CheckBox { Text="3 seconds to cancel Ready in co-op", ForeColor=Title,
+            Font=Face(15,true),Checked=readyCountdown },458,340,424,32);
+        tips.SetToolTip(countdown,"Wait three seconds before sending your ready vote. Click again to cancel.");
         CheckBox automatic = null;
         if (Yes(context, "updates")) {
             automatic = Place(card, new CheckBox { Text = "Check GitHub for launcher updates on startup", ForeColor = Title,
                 Font = Face(15, true), Checked = Yes(context, "autoUpdates"), Cursor = Cursors.Hand }, 196, 397, 458, 44);
         }
-        ActionButton(card, "Cancel", 36, 395, 140, 48, false, () => { install = prior; Home(verified); });
+        ActionButton(card, "Cancel", 36, 395, 140, 48, false, back);
         AcceptButton = ActionButton(card, "Save settings", 671, 395, 209, 48, true, () => {
             install = LocalFiles.Normalize(install);
             if (install != prior && !LocalFiles.GameFound(install)) {
@@ -473,11 +545,17 @@ internal sealed partial class CampaignWindow {
             }
             mute = silent.Checked;
             if (views != null) storyViews = views.Checked;
+            gameSize = sizes[size.SelectedIndex];
+            frameLimit = rates[fps.SelectedIndex];
+            menuSounds = sounds.Checked;
+            menuMotion = motion.Checked;
+            readyCountdown = countdown.Checked;
             if (automatic != null) context["autoUpdates"] = automatic.Checked;
             bool askChanged = ask.Checked != AskBeforeLua;
             context["askBeforeLua"] = ask.Checked;
             context["extendedZoom"] = zoom.Checked;
             Send(new { action = "preferences", muted = mute, views = storyViews, extendedZoom = zoom.Checked, install,
+                display = new { size=gameSize, fps=frameLimit, sounds=menuSounds, motion=menuMotion, countdown=readyCountdown },
                 askBeforeLua = ask.Checked, autoUpdates = Yes(context, "autoUpdates") });
             if (askChanged && AutoAllowLua) AllowScripts(false);
             else if (askChanged && ask.Checked && BundledLua && !ClientPending) ForgetClient();
@@ -560,6 +638,7 @@ internal sealed partial class CampaignWindow {
             preview();
         });
         if (pack) {
+            chooseMaps = browse;
             browse.Font = Face(14, true);
             tips.SetToolTip(browse, "Choose the original co-op campaign ZIP.");
             var folders = ActionButton(parent, "Installed maps…", 190, y + 68, 157, 37, false, () => {
@@ -581,6 +660,8 @@ internal sealed partial class CampaignWindow {
 
     void SwitchTab(bool join) {
         guest = join;
+        EpisodeLabel();
+        FileActions();
         AcceptButton = null;
         hostTab.BackColor = join ? Field : Raised;
         joinTab.BackColor = join ? Raised : Field;
@@ -594,7 +675,7 @@ internal sealed partial class CampaignWindow {
     }
 
     void HostForm() {
-        var saves = Items(context, "campaigns").ToArray();
+        var saves = Played();
         ComboBox saved = null;
         int selected = 0;
         if (saves.Length == 0) {
@@ -605,10 +686,7 @@ internal sealed partial class CampaignWindow {
             saved = Options(roomForm, "Campaign", 0, 27, 475);
             saved.Items.Add("Start a new campaign");
             foreach (var row in saves) {
-                var time = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)
-                    .AddMilliseconds(Convert.ToDouble(row["updated"])).ToLocalTime().ToString("MMM d, HH:mm");
-                var difficultyName = Str(row, "difficulty") == "easy" ? "Easy" : "Regular";
-                saved.Items.Add("Resume  ·  " + time + "  ·  " + difficultyName + "  ·  " + MissionName(Str(row, "mission")));
+                saved.Items.Add(MissionName(Str(row,"mission")) + "  ·  " + Level(row) + "  ·  " + PlayedOn(row));
                 if (Str(row, "id") == selectedCampaign) selected = saved.Items.Count - 1;
             }
         }
@@ -638,6 +716,7 @@ internal sealed partial class CampaignWindow {
             if (mission.SelectedIndex < 0) return;
             var choice = choices[mission.SelectedIndex];
             selectedMission = Str(choice, "id");
+            EpisodeLabel();
             tips.SetToolTip(mission, MissionName(selectedMission));
             if (players != null) {
                 var slots = (object[])choice["slots"];
@@ -672,7 +751,7 @@ internal sealed partial class CampaignWindow {
             if (nextCampaign != selectedCampaign) startDifficulty = resume ? Str(item, "difficulty") : "regular";
             selectedCampaign = nextCampaign;
             if (resume) selectedMission = Str(item, "mission");
-            missionLabel.Text = resume ? "Current mission" : "Starting mission";
+            missionLabel.Text = resume ? "Resume saved mission" : "Starting mission";
             if (Custom) fill();
             else {
                 chapter.Text = resume ? "Saved episode" : "Episode";
@@ -706,10 +785,11 @@ internal sealed partial class CampaignWindow {
         Caption(roomForm, "Private network", 0, 215, 455, 24, 15, Dim, true);
         var network = Options(roomForm, "Private network", 0, 242, 475);
         var adapters = Items(context, "interfaces").ToArray();
-        foreach (var row in adapters) network.Items.Add(Str(row, "ip") + "     " + Str(row, "name"));
+        foreach (var row in adapters) network.Items.Add(Str(row, "name") + "     " + Str(row, "ip"));
         if (adapters.Length == 0) network.Items.Add("No private network found");
         network.SelectedIndexChanged += delegate {
             selectedNetwork = adapters.Length == 0 ? null : Str(adapters[network.SelectedIndex], "ip");
+            networkName = adapters.Length == 0 ? "" : Str(adapters[network.SelectedIndex],"name");
         };
         network.SelectedIndex = Math.Max(0, Array.FindIndex(adapters, m => Str(m, "ip") == selectedNetwork));
         if (Custom && adapters.Length > 0) {
@@ -719,9 +799,9 @@ internal sealed partial class CampaignWindow {
             tips.SetToolTip(sharePack, "Share maps, rules and declared assets. The ZIP excludes game clients and save files.");
         } else Caption(roomForm, adapters.Length == 0 ? "Connect to a LAN or private VPN, then refresh." :
             "Choose the LAN or VPN you share with your friend.", 1, 282, 474, 34, 14, Dim);
-        AcceptButton = adapters.Length > 0 ?
-            ActionButton(roomForm, "Open private room", 0, 325, 475, 48, true, () => Request("host", "")) :
-            ActionButton(roomForm, "Refresh networks", 0, 325, 475, 48, true, LeaveRoom);
+        hostAction = ActionButton(roomForm,"Open private room",0,325,475,48,true,HostAction);
+        RefreshHostAction();
+        AcceptButton = hostAction;
     }
 
     void GuestForm() {
@@ -744,6 +824,9 @@ internal sealed partial class CampaignWindow {
         background.Click += delegate { invitation.Focus(); };
         invitation.Enter += delegate { background.Invalidate(); };
         invitation.Leave += delegate { background.Invalidate(); };
+        inviteInput = invitation;
+        inviteHint = Caption(form,"",0,h - 71,width,23,13,Gold,true);
+        inviteGo = null;
         invitation.AccessibleName = "Private invitation";
         invitation.MaxLength = 4096;
         var paste = ActionButton(form, "Paste", width - 86, 0, 86, 34, false, () => {
@@ -755,9 +838,12 @@ internal sealed partial class CampaignWindow {
             guest = true;
             Request("join", invitation.Text.Trim());
         });
+        inviteGo = go;
         go.Enabled = false;
         Action update = () => {
             typedInvite = invitation.Text.Trim();
+            inviteHint.Text = "";
+            invitation.AccessibleDescription = "Paste the invitation from your host.";
             go.Enabled = typedInvite.Length > 0;
             AcceptButton = go.Enabled || !firstPage ? go : null;
         };
@@ -775,10 +861,11 @@ internal sealed partial class CampaignWindow {
         install = LocalFiles.Normalize(install);
         var existing = LocalFiles.MapFolder(archive);
         if (existing != "") archive = existing;
+        if (op == "host") roomSharing = Custom && offerPack;
         if (op != "check") typedInvite = "";
         AcceptButton = null;
         body.Enabled = false;
-        Send(new { action = op, archive, install, ip = selectedNetwork, invite, campaign = selectedCampaign,
+        Send(new { action = op, archive, install, ip = selectedNetwork, networkName, invite, campaign = selectedCampaign,
             mission = selectedMission, difficulty = startDifficulty, muted = mute, views = storyViews,
             sharePack = op == "host" && Custom && offerPack, melee, restart,
             width = area.Width, height = area.Height });
@@ -826,7 +913,7 @@ internal sealed partial class CampaignWindow {
         int percent = Num(m, "percent");
         transferProgress.Value = percent;
         transferStatus.Text = percent < 100 ? percent + "%    ·    " + TransferSize(Num(m, "position")) +
-            " of " + TransferSize(Num(m, "size")) : receiving ? "Checking the downloaded pack…" : "Waiting for your guest to verify the pack…";
+            " of " + TransferSize(Num(m, "size")) : receiving ? "Checking the downloaded pack…" : "Waiting for your guest to verify the pack and review any permissions…";
     }
 
     void DownloadedClient() {
@@ -889,7 +976,10 @@ internal sealed partial class CampaignWindow {
             }
         });
         reveal = ActionButton(card, "Show invitation", 267, 176, 180, 44, false, () => show(!detail.Visible));
-        Caption(card, "Leave this room open while your friend connects.", 35, 400, 622, 44, 15, Dim);
+        string info = networkName + (Custom ? "    ·    Pack " + Str(context,"packCode") +
+            (roomSharing ? "    ·    Sharing on" : "    ·    Sharing off") : "    ·    Keep this room open.");
+        var connection = Caption(card,info,35,400,622,44,15,Dim);
+        tips.SetToolTip(connection,info);
         ActionButton(card, "Close room", 693, 400, 185, 44, false, LeaveRoom);
     }
 }

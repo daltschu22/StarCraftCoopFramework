@@ -117,6 +117,12 @@ The launcher prepares one snapshot per mission. The game verifies its hash befor
 - Up to 4,096 nonempty asset files, 128 MiB per asset, 64 MiB per map, 256 KiB per manifest and 1 GiB total expanded data. Leave room for paths and snapshot headers. ZIPs must have the manifests at their root. Use the kit to build them.
 - Only load trusted content. The kit checks names, limits, hashes and fields. It cannot certify game data as safe or ensure the engine requests each file. Packs cannot supply a DLL, executable or EUD map. The standard client has no script entry point. The included Lua client runs compatible `assets/scmod/script.json` scripts by default. Review the script before playing. A separate native client can run arbitrary code and requires independent verification and approval.
 
+## Show a description and cover in Library
+
+If your mod uses assets, you can include a short description in `assets/launcher/about.json`, for example `{"description":"Escort the convoy through two mountain passes."}`. Keep the file within 2 KiB. The launcher shows up to 240 characters. An optional `assets/launcher/cover.png` can be up to 512 × 512 pixels and 64 KiB. Use an 8-bit RGB or RGBA PNG without interlacing.
+
+Both files are ordinary pack assets. Include them in any checksum list. Adding or changing them changes the pack code and gives the new version separate saves. Keep the original version available for players who want to continue an existing campaign.
+
 ## Check and repair Classic art
 
 Use a Map Kit that lists `repair` in `.\coop-pack.exe --help`. These authoring tools produce packs for the standard v0.3.0 player. The original v0.3.0 Map Kit lacks these commands.
