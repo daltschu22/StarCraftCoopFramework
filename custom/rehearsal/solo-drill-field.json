@@ -1,0 +1,13 @@
+{
+  "resources": [{"slot": 1, "minerals": 1000, "gas": 1000}],
+  "units": [
+    {"slot": 1, "kind": 111, "x": 416, "y": 976, "hp": 1000, "max_hp": 1000, "building": true},
+    {"slot": 1, "kind": 113, "x": 608, "y": 976, "hp": 1250, "max_hp": 1250, "building": true},
+    {"slot": 1, "kind": 106, "x": 416, "y": 1328, "hp": 1500, "max_hp": 1500, "building": true},
+    {"slot": 1, "kind": 109, "x": 592, "y": 1344, "hp": 500, "max_hp": 500, "building": true}
+  ],
+  "actions": [
+    {"slot": 1, "id": 701, "issued": 232, "frame": 240},
+    {"slot": 1, "id": 702, "issued": 352, "frame": 360, "x": 816, "y": 832}
+  ]
+}

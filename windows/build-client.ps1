@@ -55,7 +55,7 @@ try {
         $scriptRoot = "$coopRoot\custom\scripting"
         $library = New-Item -ItemType Directory -Path "$stage\scripting\src" -Force
         Copy-Item -LiteralPath "$scriptRoot\Cargo.toml" -Destination "$stage\scripting"
-        foreach ($module in 'lib', 'units', 'events', 'images', 'actions', 'helpers', 'program', 'context', 'drawing', 'render', 'orders', 'damage', 'animations', 'cards', 'sound', 'mixer', 'values', 'saving') {
+        foreach ($module in 'lib', 'units', 'events', 'images', 'actions', 'helpers', 'program', 'context', 'drawing', 'render', 'orders', 'routing', 'damage', 'animations', 'cards', 'sound', 'mixer', 'values', 'saving') {
             Copy-Item -LiteralPath "$scriptRoot\src\$module.rs" -Destination $library.FullName
         }
         & git.exe apply --no-index --whitespace=error "$scriptRoot\client.patch"

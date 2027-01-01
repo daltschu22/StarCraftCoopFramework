@@ -63,6 +63,8 @@ Omit `rules` to keep the map's settings. For a one-human map, use `"mode": "solo
 
 ## RTS tools
 
+Follow the [Map Kit workshop](WORKSHOP.md) to paint terrain and edit triggers in `custom/map-editor/index.html`, build [factions](FACTIONS.md), or train Vultures at the Barracks with the experimental client. The workshop also covers Lua rehearsal, squad navigation, pair checks and two-mission playtests.
+
 Open [editor/index.html](editor/index.html) from the extracted Map Kit. Choose **Open mod.json**, edit a copy and choose **Download copy**. Save the download as `mod.json` in a duplicate project. Run `.\coop-pack.exe check .\MyProject` there. Review the slots, staged hashes and warnings for each variant. The editor runs locally and the kit checks the actual maps.
 
 | Goal | Where to start |

@@ -8,8 +8,8 @@ use scmod_script::{Command, Order, Spawn};
 use scr_analysis::VirtualAddress;
 
 // The pinned x64 button set and button layouts used by the analysis.
-// Callback addresses and conditions are copied only from the selected
-// game's own card. A document can only filter by the item's icon.
+// Only game-owned command rows are used. The production experiment moves
+// one stock training row. Scripts can never supply callbacks or offsets.
 #[repr(C)]
 struct Card {
     count: u32,
@@ -32,11 +32,13 @@ pub(super) struct Api {
     kill: Option<VirtualAddress>,
     actions: Option<VirtualAddress>,
     pub(super) cards: Option<VirtualAddress>,
+    unit_requirements: Option<VirtualAddress>,
 }
 impl Api {
     pub(super) fn new(analysis: &mut scr_analysis::Analysis<'_>) -> Self {
         let [damage, kill, actions] = analysis.scenario_functions();
         let cards = analysis.scenario_cards();
+        let unit_requirements = analysis.scenario_unit_requirements();
         info!(
             "SCMOD_ENGINE damage={} kill={} actions={} cards={}",
             damage.is_some(),
@@ -49,11 +51,96 @@ impl Api {
             kill,
             actions,
             cards,
+            unit_requirements,
         }
     }
 }
 
 impl BwScr {
+    /// An opt-in, single-mission change to existing gameplay data. The
+    /// factory loses its Vulture button when the Barracks gains it. No
+    /// orders, charges or queue operations are synthesized by the script.
+    pub(crate) unsafe fn script_barracks_vulture(&self) -> Option<()> {
+        let sets = self.script_api.cards?.0 as *mut Card;
+        let requirements = self.script_api.unit_requirements?.0 as *mut u16;
+        if sets.is_null()
+            || !sets.is_aligned()
+            || requirements.is_null()
+            || !requirements.is_aligned()
+        {
+            return None;
+        }
+        // The pinned analysis identifies this complete prefix in the
+        // unit-production data table. No variable-length walk is needed.
+        let entry = unsafe { requirements.add(15) };
+        if !scmod_script::stock_vulture(unsafe { std::slice::from_raw_parts(entry, 6) }) {
+            warn!("SCMOD_PRODUCTION unexpected Vulture prerequisites");
+            return None;
+        }
+        let copy = |kind: usize| -> Option<Vec<Button>> {
+            let card = unsafe { &*sets.add(kind) };
+            if !(1..=64).contains(&card.count)
+                || card.buttons.is_null()
+                || !card.buttons.is_aligned()
+            {
+                return None;
+            }
+            let rows = unsafe { std::slice::from_raw_parts(card.buttons, card.count as usize) };
+            if rows
+                .iter()
+                .any(|b| b.condition.is_null() || b.action.is_null())
+            {
+                return None;
+            }
+            Some(rows.to_vec())
+        };
+        let mut barracks = copy(111)?;
+        let mut factory = copy(113)?;
+        let describe = |rows: &[Button]| {
+            rows.iter()
+                .map(|r| (r.position, r.icon))
+                .collect::<Vec<_>>()
+        };
+        let (index, slot) = scmod_script::vulture_slot(&describe(&barracks), &describe(&factory))
+            .or_else(|| {
+            warn!(
+                "SCMOD_PRODUCTION unavailable slot barracks={:?} factory={:?}",
+                describe(&barracks),
+                describe(&factory)
+            );
+            None
+        })?;
+        let mut train = factory.remove(index);
+        let marine = barracks.iter().find(|row| row.icon == 0)?;
+        if train.action != marine.action || train.arguments[1] != 2 || marine.arguments[1] != 0 {
+            warn!(
+                "SCMOD_PRODUCTION unexpected train row {:?} {:?}",
+                train.arguments, marine.arguments
+            );
+            return None;
+        }
+        train.position = slot;
+        let index = barracks
+            .iter()
+            .position(|row| row.position > slot)
+            .unwrap_or(barracks.len());
+        barracks.insert(index, train);
+        // Validate and allocate both lists before changing any game data.
+        // Like filtered cards these are process-lifetime, one per mission.
+        let barracks = Box::leak(barracks.into_boxed_slice());
+        let factory = Box::leak(factory.into_boxed_slice());
+        unsafe {
+            *entry.add(2) = 111;
+            for (kind, rows) in [(111, barracks), (113, factory)] {
+                let set = &mut *sets.add(kind);
+                set.buttons = rows.as_ptr();
+                set.count = rows.len() as u32;
+            }
+        }
+        info!("SCMOD_PRODUCTION vulture barracks slot={slot}");
+        Some(())
+    }
+
     pub(crate) unsafe fn script_audio(&self) -> (u8, u8) {
         let slot = unsafe { self.local_player_id.resolve() } as u8;
         let settings = self.options.lock();

@@ -5,4 +5,5 @@
         'relay.lua','relay.json','relay-field.json',
         'rts.lua','rts-kit.lua','rts.json','rts-field.json',
         'rts-production.lua','rts-production.json','rts-production-field.json',
+        'native-production.lua','native-production.json',
         'outpost.lua','outpost.json','outpost-field.json')

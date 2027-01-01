@@ -4,6 +4,16 @@ import { addUnits, mapLocations, triggerReport } from './author.mjs'
 import { sections } from './scenario.mjs'
 import { observations, compareObservations, scriptReport, playtestLimit, clientPermission } from './playtest.mjs'
 
+test('campaign tests bound consecutive missions without changing the per-game timeout', () => {
+  for (const n of ['1', '2', '99']) {
+    assert.deepEqual(playtestLimit([2, 3], { '--missions': n, '--frames': '480' }), { requestedFrames: 480 })
+  }
+  for (const n of ['0', '00', '01', '100', '-1', '1.5', '1e1', '']) {
+    assert.throws(() => playtestLimit([1, 2], { '--missions': n }), /--missions/)
+  }
+  assert.throws(() => playtestLimit([1], { '--solo': true, '--missions': '2' }), /--missions/)
+})
+
 test('playtest reports script and texture observations without exposing raw lines', () => {
   const log = [
     '[INFO] SCMOD_SCRIPT ready api=1 units=1 hits=1 images=1 actions=1 unwind=1',

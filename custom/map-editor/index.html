@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Map editor · Map Kit</title>
+<link rel="stylesheet" href="editor.css">
+<script defer src="model.js"></script>
+<script defer src="editor.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 40 40" width="38" height="38" aria-hidden="true">
+      <path fill="#73e8c0" d="M20 1 39 11 20 21 1 11z"/>
+      <path fill="#41788d" d="M1 17 20 27 39 17 39 23 20 33 1 23z"/>
+      <path stroke="#73e8c0" stroke-width="2" fill="none" d="M2 29 20 38 38 29"/>
+      <path fill="#16494b" d="m8 11 9-4 5 2 6-2 4 2-9 4-5-2-6 2z"/>
+    </svg>
+    <div><small>MAP KIT</small><h1>Map editor</h1></div>
+  </div>
+  <div class="row">
+    <button id="help">How to use</button>
+    <button id="open">Open project</button>
+    <input hidden id="file" type="file" accept=".json,application/json">
+    <button id="save" class="primary" disabled>Export edits</button>
+  </div>
+</header>
+<main>
+  <div class="intro">
+    <div><div id="mode"></div><h2 id="name"></h2><p id="summary"></p></div>
+    <div class="row"><button id="undo" title="Ctrl + Z">↶ Undo</button><button id="redo" title="Ctrl + Y">↷ Redo</button><button id="reset">Reset</button></div>
+  </div>
+  <p id="message" aria-live="polite" role="status"></p>
+  <div class="layout">
+    <section class="map" aria-label="Tile map">
+      <div class="options">
+        <div class="row">
+          <label><input id="units" type="checkbox" checked> Units</label>
+          <label><input id="areas" type="checkbox" checked> Locations</label>
+          <label><input id="grid" type="checkbox"> Grid</label>
+        </div>
+        <div class="row"><button id="minus" aria-label="Zoom out">−</button>
+          <button id="fit">Fit</button><button id="plus" aria-label="Zoom in">+</button>
+        </div>
+      </div>
+      <div id="viewport">
+        <canvas id="canvas" tabindex="0" aria-label="Terrain editor. Arrow keys move. Space applies the tool. Shift and Space samples a tile."></canvas>
+      </div>
+      <div class="options readout">
+        <span id="coords"></span><span id="details"></span>
+      </div>
+    </section>
+    <aside aria-label="Map tools">
+      <nav class="tabs" aria-label="Editor section">
+        <button id="terrainTab" aria-controls="terrain" aria-pressed="true">Terrain</button>
+        <button id="locationsTab" aria-controls="locations" aria-pressed="false">Locations</button>
+        <button id="triggersTab" aria-controls="triggers" aria-pressed="false">Triggers</button>
+      </nav>
+      <div class="inspector">
+        <section id="terrain">
+          <h3>Drawing tools</h3>
+          <div id="tools">
+            <button data-tool="brush" aria-pressed="true">Brush</button>
+            <button data-tool="box">Rectangle</button>
+            <button data-tool="fill">Fill</button>
+            <button data-tool="pick">Sample</button>
+            <button data-tool="restore">Restore</button>
+            <button data-tool="pan">Pan</button>
+            <button data-tool="stamp">Copy pattern</button>
+            <button data-tool="paste" disabled>Stamp</button>
+          </div>
+          <label class="split">Brush width <select id="size"><option value="1">1 tile</option><option value="3">3 tiles</option><option value="5">5 tiles</option><option value="9">9 tiles</option></select></label>
+          <p id="toolHelp"></p>
+          <div class="split"><h3>Map palette</h3><span id="paletteCount"></span></div>
+          <input type="search" id="filter" aria-label="Find a tile ID" placeholder="Find a tile ID">
+          <div id="swatches"></div>
+          <div class="row" id="pages"><button id="prev">Previous</button><span id="page"></span><button id="next">Next</button></div>
+          <p id="colorHint">Colors identify tile groups and variations. Check terrain transitions and pathing in game.</p>
+        </section>
+        <section id="locations" hidden>
+          <h3>Trigger locations</h3>
+          <p>Choose a slot, then drag a rectangle on the map. Moving it affects every trigger that uses it.</p>
+          <select id="region" aria-label="Location"></select>
+          <div id="regionInfo"></div>
+          <button id="restoreRegion">Restore location</button>
+          <p>Anywhere is reserved. Unnamed slots keep their existing name index and altitude flags.</p>
+        </section>
+        <section id="triggers" hidden>
+          <div class="split"><h3>Scenario triggers</h3><button id="addTrigger">+ Trigger</button></div>
+          <select id="records" aria-label="Trigger record"></select>
+          <div id="trigger"></div>
+        </section>
+      </div>
+    </aside>
+  </div>
+  <footer>
+    <span id="changes" role="status"></span>
+    <div class="row"><span id="artMode">Schematic view</span>
+      <button id="loadArt" title="Choose local CV5, VX4 or VX4EX, VR4 and WPE files">Load tileset</button>
+      <input type="file" multiple hidden id="artFiles" accept=".cv5,.vx4,.vx4ex,.vr4,.wpe">
+      <a href="README.md">Editor guide</a>
+    </div>
+  </footer>
+  <noscript>Enable JavaScript to run this offline editor.</noscript>
+</main>
+<dialog id="guide" aria-labelledby="guideTitle">
+  <small>LOCAL WORKFLOW</small><h2 id="guideTitle">Edit an SCM or SCX map</h2>
+  <p>From the Map Kit folder, substitute your own filenames. Use a fresh output name for every copy.</p>
+  <h3>1 · Create a project</h3>
+  <pre>.\coop-pack.exe map-editor Base.scx base.json</pre>
+  <p>Open <b>base.json</b> here. Paint terrain, draw locations and edit your triggers. Export edits and put <b>map-edits.json</b> beside the kit. To resume later, open the project and then the edits.</p>
+  <h3>2 · Preview the changes</h3>
+  <pre>.\coop-pack.exe map-editor Base.scx --edits map-edits.json</pre>
+  <h3>3 · Save a new map</h3>
+  <pre>.\coop-pack.exe map-editor Base.scx New.scx --edits map-edits.json</pre>
+  <p>Review any warnings. Check objectives, navigation and both commanders’ starts in game. Keep project and edit files private.</p>
+  <h3>Optional terrain preview</h3>
+  <p>Use Load tileset and select your local CV5, VX4 or VX4EX, VR4 and WPE files together. Terrain art stays in this tab and is excluded from exports.</p>
+  <button id="close" class="primary">Got it</button>
+</dialog>
+</body>
+</html>

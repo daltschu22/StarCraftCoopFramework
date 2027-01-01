@@ -98,6 +98,10 @@ export function placeFormations({ data, summary }, recipe) {
 }
 
 export function formations(input, recipePath, output, reader, helper) {
+  return editScenario(input, recipePath, output, reader, helper, placeFormations)
+}
+
+export function editScenario(input, recipePath, output, reader, helper, transform) {
   const ext = extname(input).toLowerCase()
   check(ext === '.scm' || ext === '.scx', 'Select one SCM or SCX map.')
   check(!output || (local(output) && extname(output).toLowerCase() === ext && !existsSync(output)),
@@ -105,19 +109,19 @@ export function formations(input, recipePath, output, reader, helper) {
   const limit = 64 * 1024 * 1024
   const source = read(input, limit)
   const recipe = JSON.parse(read(recipePath, 65536).toString('utf8').replace(/^\uFEFF/, ''))
-  check(recipe?.sourceSha256 === digest(source), 'Source changed. Inspect the map again before adding formations.')
+  check(recipe?.sourceSha256 === digest(source), 'Source changed. Inspect the map again before editing.')
   const work = mkdtempSync(join(tmpdir(), 'coop-formations-'))
   try {
     const from = join(work, 'source' + ext), to = join(work, 'copy' + ext)
     writeFileSync(from, source, { flag: 'wx' })
-    const { revised, report } = placeFormations(readScenario(from, reader, helper), recipe)
+    const { revised, report } = transform(readScenario(from, reader, helper), recipe)
     check(revised.length <= 32 * 1024 * 1024, 'Revised scenario exceeds 32 MiB.')
     try {
       execFileSync(helper, ['--variant', from, to],
         { input: revised, windowsHide: true, timeout: 30000, stdio: ['pipe', 'pipe', 'pipe'] })
-    } catch { throw Error('Could not save and verify the scenario with its new formations.') }
+    } catch { throw Error('Could not save and verify the edited scenario.') }
     const updated = readScenario(to, reader, helper)
-    check(updated.data?.equals(revised), 'Formation data changed during export.')
+    check(updated.data?.equals(revised), 'Scenario data changed during export.')
     const solo = updated.summary.players.filter(p => p.controller === 6).length === 1
     const review = {}
     const map = inspect(to, reader, helper, review, updated, solo)

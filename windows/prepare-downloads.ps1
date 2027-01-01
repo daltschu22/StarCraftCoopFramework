@@ -91,6 +91,7 @@ if ($KitDirectory) {
     foreach ($part in 'LICENSE-APACHE','LICENSE-MIT','package.json','node-entry.js','pkg/broodmap_wasm.js','pkg/broodmap_wasm_bg.wasm') {
         $expected += "lib/broodmap/$part"
     }
+    $expected += (& "$PSScriptRoot\scenario-tools.ps1")
     $lua = $null -ne $files['bin/lua/shieldbattery_64.dll']
     if ($lua) {
         $compiled += 'scmod-script.exe','custom/script.sha256','custom/lua.json','LUA-API.md','examples/ui/operator.png','licenses/SCRIPT-NOTICES.txt'
@@ -107,7 +108,7 @@ if ($KitDirectory) {
         $source = if ($name.StartsWith('custom/')) { Join-Path $root $name }
             elseif ($name -eq 'SCRIPTING.md') { Join-Path $root 'custom\scripting\QUICKSTART.md' }
             elseif ($name -eq 'RTS.md') { Join-Path $root 'custom\scripting\RTS.md' }
-            elseif ($name -match '^(editor|review|doctrines)/') { Join-Path "$root\custom" $name }
+            elseif ($name -match '^(editor|review|doctrines|navigation)/') { Join-Path "$root\custom" $name }
             elseif ($name.StartsWith('examples/')) { Join-Path "$root\custom\scripting" $name }
             elseif ($name.EndsWith('.md')) { Join-Path "$root\custom" $name }
             else { Join-Path $left $name }
