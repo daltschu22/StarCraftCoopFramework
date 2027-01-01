@@ -288,12 +288,54 @@ function input(path, limit) {
   return readFileSync(path)
 }
 
-export function writeUnits(basePath, recipePath, outputPath, classicPath) {
+// The native scenario supports a bounded subset of the offline Dat+ writer.
+// Preserve the original recipe syntax while accepting whole HP and named donors.
+export function rosterRecipe(recipe) {
+  const templates = { marine: 0, ghost: 1, firebat: 32, zealot: 65 }
+  check(object(recipe) && Object.keys(recipe).length === 1 && Array.isArray(recipe.units) &&
+    valid(recipe.units.length, 1, 8), 'Roster needs 1 to 8 units.')
+  const units = recipe.units.map((row, index) => {
+    const id = FIRST + index
+    check(object(row) && (!Object.hasOwn(row, 'id') || row.id === id), 'Expected unit ' + id + '.')
+    const from = typeof row.from === 'string' && Object.hasOwn(templates, row.from)
+      ? templates[row.from] : row.from
+    check(Object.values(templates).includes(from), 'Choose marine, ghost, firebat or zealot for unit ' + id + '.')
+    const result = { id, from }
+    for (const [key, value] of Object.entries(row)) {
+      if (key === 'from' || key === 'id') continue
+      if (key === 'hitPoints' || key === 'hitPoints256') {
+        check(!Object.hasOwn(result, 'hitPoints256') && Number.isInteger(value),
+          'Supply one integer HP value for unit ' + id + '.')
+        const hp = key === 'hitPoints' ? value : value / 256
+        check(valid(hp, 1, 9999), 'Use 1 to 9999 whole HP for unit ' + id + '.')
+        result.hitPoints256 = hp * 256
+        continue
+      }
+      check(key === 'armor' || key === 'sightTiles', 'Unsupported Roster option ' + key)
+      const [, min, max] = edits[key]
+      check(valid(value, min, max), 'Invalid ' + key + ' for unit ' + id + '.')
+      result[key] = value
+    }
+    return result
+  })
+  return { units }
+}
+
+export function writeUnits(basePath, recipePath, outputPath, classicPath, roster = false) {
   const base = input(basePath, MAX)
-  const recipe = JSON.parse(input(recipePath, 1024 * 1024).toString('utf8').replace(/^\uFEFF/, ''))
+  const json = JSON.parse(input(recipePath, 1024 * 1024).toString('utf8').replace(/^\uFEFF/, ''))
+  if (roster) check(base.length === CLASSIC && classicPath === undefined, 'Roster requires classic units.dat.')
+  const recipe = roster ? rosterRecipe(json) : json
   const classic = classicPath === undefined ? undefined : input(classicPath, CLASSIC)
   const output = expandUnits(base, recipe, classic)
   const summary = describeUnits(output, recipe.units.map(row => row.id))
+  if (roster) {
+    const sight = readDat(output).fields.get(24)
+    summary.roster = summary.units.map((row, i) => ({
+      id: row.id, from: recipe.units[i].from, hp: row.hitPoints256 / 256,
+      armor: row.armor, sight: get(sight, row.id),
+    }))
+  }
   writeFileSync(outputPath, output, { flag: 'wx' })
   return { ...summary, baseSha256: sha(base), ...(classic && { classicSha256: sha(classic) }) }
 }
@@ -301,9 +343,10 @@ export function writeUnits(basePath, recipePath, outputPath, classicPath) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const args = process.argv.slice(2)
-    check(args.length === 3 || (args.length === 5 && args[3] === '--classic'),
-      'Usage: node units.mjs BASE.dat RECIPE.json OUTPUT.dat [--classic CLASSIC.dat]')
-    console.log(JSON.stringify(writeUnits(args[0], args[1], args[2], args[4]), null, 2))
+    const roster = args.length === 4 && args[3] === '--roster'
+    check(args.length === 3 || roster || (args.length === 5 && args[3] === '--classic'),
+      'Usage: node units.mjs BASE.dat RECIPE.json OUTPUT.dat [--classic CLASSIC.dat | --roster]')
+    console.log(JSON.stringify(writeUnits(args[0], args[1], args[2], args[4], roster), null, 2))
   } catch (error) {
     console.error(error.message)
     process.exitCode = 1

@@ -5,52 +5,103 @@
 use super::tables::{WIDTHS, stock_range};
 
 const NONE: usize = 228;
-const FIRST: usize = 261;
-const MARINES: [(u32, u8); 2] = [(120, 3), (90, 5)];
-pub const ROWS: usize = FIRST + MARINES.len();
+pub const FIRST: usize = super::tables::FIRST_NEW as usize;
+pub const MAX_UNITS: usize = 8;
+pub const MAX_ROWS: usize = FIRST + MAX_UNITS;
+pub const STOCK: Definition = Definition {
+    template: 0,
+    hp: 40,
+    armor: 0,
+    sight: 7,
+};
 
-/// Convert the two authored rows to the game's classic column width. For
-/// this trial only, accept the reviewed Marine variants. Never replace
-/// existing units or make reserved rows playable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Definition {
+    pub template: usize,
+    pub hp: u32,
+    pub armor: u8,
+    pub sight: u8,
+}
+
+impl Definition {
+    pub fn new(template: u32, hp256: u32, armor: u32, sight: u32) -> Result<Self, &'static str> {
+        if !matches!(template, 0 | 1 | 32 | 65)
+            || !(256..=9999 * 256).contains(&hp256)
+            || hp256 % 256 != 0
+            || armor > 255
+            || !(1..=11).contains(&sight)
+        {
+            return Err("unsupported native unit definition");
+        }
+        Ok(Self {
+            template: template as usize,
+            hp: hp256 / 256,
+            armor: armor as u8,
+            sight: sight as u8,
+        })
+    }
+}
+
+// Slot zero is the map's stock Marine. Split the others into two columns.
+pub fn start(slot: usize) -> (i16, i16) {
+    if slot == 0 {
+        return (992, 1040);
+    }
+    let i = slot - 1;
+    (1088 + (i % 2) as i16 * 96, [1040, 960, 1120, 880][i / 2])
+}
+
+pub fn id(slot: usize) -> usize {
+    if slot == 0 { 0 } else { FIRST + slot - 1 }
+}
+
+/// The only authored changes are HP, sight and base armor. The rest must
+/// match the selected live infantry type, even if a pack bypassed the writer.
 pub fn from_dat(
     field: usize,
     stock: &[u8],
     stride: usize,
     data: &[u8],
+    units: &[Definition],
 ) -> Result<Vec<u8>, &'static str> {
-    let mut out = expand(field, stock)?;
+    let out = expand(field, stock, units)?;
     let width = WIDTHS[field];
-    if !(width..=8).contains(&stride) || data.len() != stride * ROWS {
+    if !(width..=8).contains(&stride) || data.len() != stride * (FIRST + units.len()) {
         return Err("Dat+ column size");
     }
-    for (id, row) in data.chunks_exact(stride).enumerate().skip(FIRST) {
-        let dst = &mut out[id * width..(id + 1) * width];
+    for (i, unit) in units.iter().enumerate() {
+        let id = FIRST + i;
+        let row = &data[id * stride..(id + 1) * stride];
         if row[width..].iter().any(|&b| b != 0) {
             return Err("Dat+ reference does not fit");
         }
-        // The loader computes acquisition range after reading units.dat.
-        // Keep the live Marine's computed value for inherited rows.
-        if field == 23 && row == &data[..stride] {
-            continue;
-        }
-        if dst != &row[..width] {
+        // The game computes acquisition range after loading. An inherited
+        // value must stay inherited, even when the on-disk value is zero.
+        if field == 23 {
+            let donor = unit.template * stride;
+            if row != &data[donor..donor + stride] {
+                return Err("custom acquisition range");
+            }
+        } else if out[id * width..(id + 1) * width] != row[..width] {
             return Err("unexpected Roster row");
         }
-        dst.copy_from_slice(&row[..width]);
     }
     Ok(out)
 }
 
 /// Input is exactly one physical column, including only its stored rows.
 /// Output has a row for every logical ID, including the reserved range.
-pub fn expand(field: usize, stock: &[u8]) -> Result<Vec<u8>, &'static str> {
+fn expand(field: usize, stock: &[u8], units: &[Definition]) -> Result<Vec<u8>, &'static str> {
     let &width = WIDTHS.get(field).ok_or("Unknown units.dat field")?;
     let physical = stock_range(field);
     if stock.len() != physical.len() * width {
         return Err("Wrong classic units.dat column length");
     }
 
-    let mut out = vec![0; ROWS * width];
+    if !(1..=MAX_UNITS).contains(&units.len()) {
+        return Err("Roster needs 1 to 8 units");
+    }
+    let mut out = vec![0; (FIRST + units.len()) * width];
     // Defaults cover reserved IDs and omitted rows of short columns.
     // Missing infestation targets use None (228), since zero identifies
     // a Marine. Addon placement stays (0, 0).
@@ -69,14 +120,15 @@ pub fn expand(field: usize, stock: &[u8]) -> Result<Vec<u8>, &'static str> {
     }
     out[physical.start * width..physical.end * width].copy_from_slice(stock);
 
-    for (i, (hp, armor)) in MARINES.into_iter().enumerate() {
+    for (i, unit) in units.iter().enumerate() {
         let start = (FIRST + i) * width;
         match field {
-            8 => out[start..start + width].copy_from_slice(&(hp * 256).to_le_bytes()),
-            27 => out[start] = armor,
+            8 => out[start..start + width].copy_from_slice(&(unit.hp * 256).to_le_bytes()),
+            24 => out[start] = unit.sight,
+            27 => out[start] = unit.armor,
             // No creation program buffer accompanies a classic column.
             43 => {}
-            _ => out.copy_within(0..width, start),
+            _ => out.copy_within(unit.template * width..(unit.template + 1) * width, start),
         }
     }
     Ok(out)
@@ -86,29 +138,90 @@ pub fn expand(field: usize, stock: &[u8]) -> Result<Vec<u8>, &'static str> {
 mod tests {
     use super::*;
 
+    const ROWS: usize = FIRST + 2;
+    const DEMO: [Definition; 2] = [
+        Definition {
+            hp: 120,
+            armor: 3,
+            ..STOCK
+        },
+        Definition {
+            hp: 90,
+            armor: 5,
+            ..STOCK
+        },
+    ];
+
+    #[test]
+    fn recipe_limits_and_ids() {
+        for field in [0, 1, 32, 65] {
+            assert!(Definition::new(field, 9999 * 256, 255, 11).is_ok());
+        }
+        for (donor, hp, armor, sight) in [
+            (2, 256, 0, 1),
+            (228, 256, 0, 1),
+            (261, 256, 0, 1),
+            (0, 0, 1, 1),
+            (0, 257, 0, 1),
+            (0, 10000 * 256, 0, 1),
+            (0, 256, 256, 1),
+            (0, 256, 0, 0),
+            (0, 256, 0, 12),
+        ] {
+            assert!(Definition::new(donor, hp, armor, sight).is_err());
+        }
+        assert_eq!((id(0), id(1), id(MAX_UNITS)), (0, 261, 268));
+        let slots: std::collections::HashSet<_> = (0..=MAX_UNITS).map(start).collect();
+        assert_eq!(slots.len(), MAX_UNITS + 1);
+        assert!(expand(0, &[1; 228], &[]).is_err());
+        assert!(expand(0, &[1; 228], &[STOCK; MAX_UNITS + 1]).is_err());
+        assert_eq!(
+            expand(0, &[1; 228], &[STOCK; MAX_UNITS]).unwrap().len(),
+            MAX_ROWS
+        );
+    }
+
+    #[test]
+    fn mixed_templates_preserve_native_values_and_distinct_stats() {
+        let mut stock = [0; 228];
+        stock[32] = 87;
+        let firebat = Definition::new(32, 155 * 256, 8, 10).unwrap();
+        for (field, expected) in [(0, 87), (27, 8), (24, 10)] {
+            let out = expand(field, &stock, &[firebat]).unwrap();
+            assert_eq!(out.len(), 262);
+            assert_eq!(out[261], expected);
+        }
+    }
+
     #[test]
     fn widened_references_must_fit_and_match_the_native_template() {
         let stock = vec![1; 228];
         let mut data = vec![0; 4 * ROWS];
         data[261 * 4] = 1;
         data[262 * 4] = 1;
-        assert_eq!(&from_dat(0, &stock, 4, &data).unwrap()[261..], &[1, 1]);
+        assert_eq!(
+            &from_dat(0, &stock, 4, &data, &DEMO).unwrap()[261..],
+            &[1, 1]
+        );
         data[261 * 4 + 1] = 1;
-        assert!(from_dat(0, &stock, 4, &data).is_err());
+        assert!(from_dat(0, &stock, 4, &data, &DEMO).is_err());
         data[261 * 4 + 1] = 0;
         data[262 * 4] = 2;
-        assert!(from_dat(0, &stock, 4, &data).is_err());
-        assert!(from_dat(0, &stock, 0, &[]).is_err());
-        assert!(from_dat(0, &stock, 4, &data[1..]).is_err());
+        assert!(from_dat(0, &stock, 4, &data, &DEMO).is_err());
+        assert!(from_dat(0, &stock, 0, &[], &DEMO).is_err());
+        assert!(from_dat(0, &stock, 4, &data[1..], &DEMO).is_err());
     }
 
     #[test]
     fn inherited_acquisition_range_uses_the_live_value() {
         let mut data = vec![0; ROWS];
         let stock = vec![5; 228];
-        assert_eq!(&from_dat(23, &stock, 1, &data).unwrap()[261..], &[5, 5]);
+        assert_eq!(
+            &from_dat(23, &stock, 1, &data, &DEMO).unwrap()[261..],
+            &[5, 5]
+        );
         data[262] = 6;
-        assert!(from_dat(23, &stock, 1, &data).is_err());
+        assert!(from_dat(23, &stock, 1, &data, &DEMO).is_err());
     }
 
     #[test]
@@ -120,7 +233,7 @@ mod tests {
                 .map(|i| (i * 17 + 9) as u8)
                 .collect();
             size += src.len();
-            let out = expand(field, &src).unwrap();
+            let out = expand(field, &src, &DEMO).unwrap();
             assert_eq!(out.len(), 263 * width);
             assert_eq!(&out[range.start * width..range.end * width], src);
             let row = |id: usize| &out[id * width..(id + 1) * width];
@@ -128,6 +241,7 @@ mod tests {
                 match field {
                     3 => assert_eq!(row(id), 228u16.to_le_bytes()),
                     8 => assert_eq!(row(id), (hp * 256).to_le_bytes()),
+                    24 => assert_eq!(row(id), [7]),
                     27 => assert_eq!(row(id), [armor]),
                     37 => assert_eq!(row(id), [0; 4]),
                     43 => assert_eq!(row(id), [0; 2]),
@@ -141,7 +255,7 @@ mod tests {
     #[test]
     fn short_columns_keep_their_logical_origins() {
         for (field, width, missing) in [(3, 2, 228u32), (37, 4, 0)] {
-            let out = expand(field, &vec![99; 96 * width]).unwrap();
+            let out = expand(field, &vec![99; 96 * width], &DEMO).unwrap();
             for (id, row) in out.chunks_exact(width).enumerate() {
                 if (106..202).contains(&id) {
                     assert_eq!(row, vec![99; width]);
@@ -151,7 +265,7 @@ mod tests {
             }
         }
         for field in [29, 32, 33, 34, 35] {
-            let out = expand(field, &[77; 106 * 2]).unwrap();
+            let out = expand(field, &[77; 106 * 2], &DEMO).unwrap();
             assert_eq!(&out[..212], &[77; 212]);
             assert!(out[212..261 * 2].iter().all(|&v| v == 0));
             assert_eq!(&out[261 * 2..], &[77; 4]);
@@ -175,7 +289,7 @@ mod tests {
             (27, 0),
         ] {
             let w = WIDTHS[field];
-            let out = expand(field, &vec![42; 228 * w]).unwrap();
+            let out = expand(field, &vec![42; 228 * w], &DEMO).unwrap();
             for row in out[228 * w..261 * w].chunks_exact(w) {
                 assert_eq!(row, &expected.to_le_bytes()[..w]);
             }
@@ -185,13 +299,13 @@ mod tests {
     #[test]
     fn rejects_invalid_fields_and_any_wrong_physical_size() {
         for id in [54, usize::MAX] {
-            assert!(expand(id, &[]).is_err());
+            assert!(expand(id, &[], &DEMO).is_err());
         }
         for (field, width) in WIDTHS.into_iter().enumerate() {
             let len = stock_range(field).len() * width;
-            assert!(expand(field, &vec![0; len - 1]).is_err());
-            assert!(expand(field, &vec![0; len + 1]).is_err());
-            assert!(expand(field, &vec![0; 263 * width]).is_err());
+            assert!(expand(field, &vec![0; len - 1], &DEMO).is_err());
+            assert!(expand(field, &vec![0; len + 1], &DEMO).is_err());
+            assert!(expand(field, &vec![0; 263 * width], &DEMO).is_err());
         }
     }
 }

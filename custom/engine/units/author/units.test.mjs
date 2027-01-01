@@ -3,10 +3,40 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describeUnits, expandUnits, writeUnits } from './units.mjs'
+import { describeUnits, expandUnits, rosterRecipe, writeUnits } from './units.mjs'
 
 const recipe = JSON.parse(readFileSync(new URL('./example.json', import.meta.url)))
 const stock = () => Buffer.from(Array.from({ length: 19876 }, (_, i) => (i * 73 + 7) & 255))
+
+test('native infantry definitions use separate IDs and preserve the original example', () => {
+  assert.deepEqual(rosterRecipe(recipe), recipe)
+  const infantry = JSON.parse(readFileSync(new URL('./infantry.json', import.meta.url)))
+  const source = stock()
+  const table = inspect(expandUnits(source, rosterRecipe(infantry)))
+  assert.equal(table.count, 265)
+  for (const [i, from] of [0, 1, 32, 65].entries()) {
+    const row = infantry.units[i]
+    const id = 261 + i
+    assert.equal(table.value(8, id), row.hitPoints * 256)
+    assert.equal(table.value(24, id), row.sightTiles)
+    assert.equal(table.value(27, id), row.armor)
+    for (const field of [0, 17, 19, 22, 0x42, 0x43]) {
+      assert.equal(table.value(field, id), table.value(field, from))
+    }
+  }
+  const eight = rosterRecipe({ units: Array(8).fill({ from: 'ghost' }) })
+  assert.equal(eight.units.at(-1).id, 268)
+})
+
+test('native recipe rejects arbitrary references, missing IDs, partial HP and invalid counts', () => {
+  const base = { from: 'marine' }
+  for (const row of [
+    { id: 262 }, { from: 106 }, { from: 261 }, { from: 'constructor' },
+    { armor: 256 }, { sightTiles: 12 }, { groundWeapon: 1 }, { requirementsFrom: 0 },
+    { hitPoints: 0 }, { hitPoints: 10000 }, { hitPoints256: 257 }, { hitPoints: 3, hitPoints256: 768 },
+  ]) assert.throws(() => rosterRecipe({ units: [{ ...base, ...row }] }))
+  for (const units of [[], Array(9).fill(base), [null], [{}]]) assert.throws(() => rosterRecipe({ units }))
+})
 
 // Independently decode the Tatti3 field directory. Keep literal classic
 // offsets here so a wrong stride or partial-range mapping fails the comparison.

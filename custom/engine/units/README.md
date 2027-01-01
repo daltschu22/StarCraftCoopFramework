@@ -1,6 +1,6 @@
 # Extra unit IDs on x64 build 13515
 
-The [native Roster test](native/README.md) spawns units 261 and 262 beside a stock Marine in our experimental x64 client. It verifies their raw IDs, HP, counts and completion in a private solo game. It can also order both units to move and attack. This path uses the framework's own launcher and game client.
+The [native Roster test](native/README.md) spawns up to eight recipe-defined infantry types (261–268) beside a stock Marine in our experimental x64 client. It verifies their raw IDs, HP, counts and completion in a private solo game. It can also order the squad to move and attack. This path uses the framework's own launcher and game client.
 
 The [Dat+ runtime](runtime/README.md) reads extended data in the experimental Script Kit and co-op client. The [staging command](author/stage.mjs) imports source tables and one mission's settings without loading a Samase plugin. Scripts can use extended death counters and table values. Classic player settings and supported stock spawns are applied in the game. General map placement, scripted creation, training and co-op play remain limited to units 0–227.
 

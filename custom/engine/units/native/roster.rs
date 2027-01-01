@@ -12,10 +12,8 @@ use winapi::um::memoryapi::VirtualAlloc;
 use winapi::um::winnt::{MEM_COMMIT, MEM_RESERVE, PAGE_READWRITE};
 
 mod columns;
-mod verify;
-use columns::ROWS;
+use columns::{Definition, FIRST, MAX_ROWS, STOCK, id, start};
 use tables::{WIDTHS, stock_range};
-use verify::{START, Soldier, TYPES};
 
 static PLAN: OnceLock<Plan> = OnceLock::new();
 static IMAGE: OnceLock<usize> = OnceLock::new();
@@ -59,16 +57,18 @@ pub(crate) fn authorize(map: &str) {
             actual == expected
         })
     };
-    let ok =
-        map.eq_ignore_ascii_case(
-            "08d80628c3972c51c08e0f802251104b5c7153ef19c2ac2a1067b8f6b40b7bbb",
-        ) && matches(
-            b"scmod/data/units.dat",
-            "d0b3528febfbcc8c09d577c8c5bdd75ec5e7f15f86cc4352020893d21883ab22",
-        ) && matches(
+    // Only a local operator can select the digest for this process. Legacy
+    // callers without the extra flag still require the original two-row file.
+    const DEFAULT: &str = "d0b3528febfbcc8c09d577c8c5bdd75ec5e7f15f86cc4352020893d21883ab22";
+    let pin = std::env::var("SB_COOP_ROSTER_DAT_SHA256").unwrap_or_else(|_| DEFAULT.into());
+    let ok = map
+        .eq_ignore_ascii_case("08d80628c3972c51c08e0f802251104b5c7153ef19c2ac2a1067b8f6b40b7bbb")
+        && matches(b"scmod/data/units.dat", &pin)
+        && matches(
             b"scmod/data/engine.json",
             "d387a147994d06f5b83c25242977aaed1dda377444890313b399addd4086cc29",
-        ) && matches(
+        )
+        && matches(
             b"scmod/script.json",
             "3b324f7740d7f2f1444f03f65086329d9b8f8f0b4773972b542681965b92f164",
         );
@@ -80,7 +80,7 @@ pub(crate) fn authorize(map: &str) {
 }
 
 const BLOCK: usize = 65536;
-const STAT_BYTES: usize = ROWS * 12 * 4;
+const STAT_BYTES: usize = MAX_ROWS * 12 * 4;
 const _: () = {
     use std::mem::offset_of;
     assert!(STAT_BYTES * 4 <= BLOCK);
@@ -113,14 +113,38 @@ fn storage(origin: usize) -> Check<usize> {
 struct Live {
     game: usize,
     stats: usize,
+    units: Vec<Definition>,
 }
 impl Live {
-    unsafe fn counts(&self) -> verify::Counts {
-        [0, 5, 6, 261, 262].map(|id: usize| {
-            std::array::from_fn(|i| unsafe {
-                *((self.stats + STAT_BYTES * i + id * 48) as *const u32)
-            })
-        })
+    fn expected(&self) -> impl Iterator<Item = Definition> + '_ {
+        std::iter::once(STOCK).chain(self.units.iter().copied())
+    }
+    // Check total and completed counts for every unit and its low-byte
+    // alias after each individual creation. All pointers stay in the block.
+    unsafe fn check_counts(&self, created: usize) -> Check<Vec<(u32, u32)>> {
+        let mut observed = Vec::with_capacity(self.units.len() + 1);
+        for slot in 0..=self.units.len() {
+            let unit = id(slot);
+            for field in 0..2 {
+                let counts = (self.stats + STAT_BYTES * field) as *const u32;
+                let count = unsafe { *counts.add(unit * 12) };
+                let alias = if slot == 0 {
+                    0
+                } else {
+                    unsafe { *counts.add((unit & 255) * 12) }
+                };
+                if count != u32::from(slot <= created) {
+                    return Err("unit count mismatch");
+                }
+                if alias != 0 {
+                    return Err("aliased stock count");
+                }
+                if field == 1 {
+                    observed.push((count, alias));
+                }
+            }
+        }
+        Ok(observed)
     }
 }
 
@@ -145,8 +169,18 @@ unsafe fn bind(plan: &Plan, game: *mut bw::Game) -> Check<Live> {
     let source = crate::extension::asset(b"scmod/data/units.dat").ok_or("missing Dat+")?;
     let data =
         scmod_script::dat_runtime::dat::decode("units", source).map_err(|_| "invalid Dat+")?;
-    if data.entries != ROWS {
+    let rows = data.entries;
+    if !(FIRST + 1..=MAX_ROWS).contains(&rows) || data.minor != 4 || data.fields.len() != 57 {
         return Err("wrong Dat+ length");
+    }
+    let mut units = Vec::new();
+    for index in FIRST..rows {
+        let read = |field| data.value(field, index).ok_or("missing roster field");
+        let template = read(0x42)?;
+        if read(0x43)? != template || read(0x41)? != 0 {
+            return Err("unsupported UI donor");
+        }
+        units.push(Definition::new(template, read(8)?, read(27)?, read(24)?)?);
     }
     let mut edits = Vec::new();
     let mut bases = Vec::new();
@@ -166,11 +200,11 @@ unsafe fn bind(plan: &Plan, game: *mut bw::Game) -> Check<Live> {
             {
                 return Err("stock metadata");
             }
-            let entries = (ROWS * width / t.entry_size as usize) as u32;
+            let entries = (rows * width / t.entry_size as usize) as u32;
             // The two partial native descriptors still point at building 106.
             // bw_dat receives zero-based copies with a full logical row count.
             let first = stock_range(field).start;
-            let physical = ((ROWS - first) * width / t.entry_size as usize) as u32;
+            let physical = ((rows - first) * width / t.entry_size as usize) as u32;
             edits.push(word(plan.dat + 24 * field + 12, t.entries, physical));
             descriptors.push(DatTable {
                 data: addr as *mut _,
@@ -183,16 +217,18 @@ unsafe fn bind(plan: &Plan, game: *mut bw::Game) -> Check<Live> {
                 unsafe { std::slice::from_raw_parts(start as *const u8, size) },
                 col.width,
                 &col.bytes,
+                &units,
             )
             .inspect_err(|_| error!("SCMOD_ROSTER mismatch column={field}"))?
         } else {
-            let (rows, width) = UI[field - 54];
-            let mut b = vec![0; ROWS * width];
+            let (original, width) = UI[field - 54];
+            let mut b = vec![0; rows * width];
             unsafe {
-                std::ptr::copy_nonoverlapping(start as *const u8, b.as_mut_ptr(), rows * width);
+                std::ptr::copy_nonoverlapping(start as *const u8, b.as_mut_ptr(), original * width);
             }
-            for id in 261..ROWS {
-                b.copy_within(..width, id * width);
+            for (i, def) in units.iter().enumerate() {
+                let from = def.template * width;
+                b.copy_within(from..from + width, (FIRST + i) * width);
             }
             b
         };
@@ -206,7 +242,8 @@ unsafe fn bind(plan: &Plan, game: *mut bw::Game) -> Check<Live> {
         bases.push(addr);
     }
     for r in &plan.refs {
-        let target = bases[r.field].checked_add_signed(r.offset).ok_or("row")?;
+        let offset = r.offset.unwrap_or((rows * WIDTHS[38]) as isize);
+        let target = bases[r.field].checked_add_signed(offset).ok_or("row")?;
         edits.push(if r.absolute {
             Binding {
                 at: r.at,
@@ -241,11 +278,9 @@ unsafe fn bind(plan: &Plan, game: *mut bw::Game) -> Check<Live> {
             i32::try_from(new).map_err(|_| "stat distance")? as u32,
         ));
     }
-    let live = Live { game, stats };
-    let counts = unsafe { live.counts() };
-    info!("SCMOD_ROSTER preflight counts={counts:?}");
-    if !verify::counts_ok(counts, 0) {
-        return Err("stock counts");
+    let live = Live { game, stats, units };
+    unsafe {
+        live.check_counts(0)?;
     }
     edits.sort_by_key(|v| v.at);
     let mut prev = plan.base;
@@ -286,15 +321,17 @@ unsafe fn bind(plan: &Plan, game: *mut bw::Game) -> Check<Live> {
         }
         bw_dat::init_units(descriptors.leak().as_ptr(), 54);
     }
-    if UnitId::entry_amount() != ROWS as u32
-        || TYPES.iter().any(|&(id, hp, armor)| {
-            let unit = UnitId(id as u16);
-            unit.hitpoints() != hp as i32 * 256 || unit.armor() != armor
+    if UnitId::entry_amount() != rows as u32
+        || live.expected().enumerate().any(|(slot, def)| {
+            let unit = UnitId(id(slot) as u16);
+            unit.hitpoints() != def.hp as i32 * 256
+                || unit.armor() != def.armor as u32
+                || unit.sight_range() != def.sight
         })
     {
         return Err("typed row readback");
     }
-    info!("SCMOD_ROSTER published rows={ROWS}");
+    info!("SCMOD_ROSTER published rows={rows}");
     Ok(live)
 }
 
@@ -309,7 +346,7 @@ fn in_pool(pool: &bw_dat::UnitArray, p: *mut bw::Unit) -> bool {
 
 unsafe fn observe(bw: &'static BwScr, frame: u32, live: &Live, created: usize) -> Check<()> {
     let pool = unsafe { bw.unit_array() }.ok_or("missing unit pool")?;
-    let mut soldiers = [None; 3];
+    let mut soldiers = vec![None; live.units.len() + 1];
     let mut depot = None;
     let mut squad = Vec::new();
     for (i, u) in unsafe { bw.active_units() }.enumerate() {
@@ -322,66 +359,68 @@ unsafe fn observe(bw: &'static BwScr, frame: u32, live: &Live, created: usize) -
         if u.player() != 0 {
             continue;
         }
-        let id = u.id().0;
-        if matches!(id, 5 | 6) {
+        let kind = usize::from(u.id().0);
+        if (FIRST - 256..FIRST - 256 + live.units.len()).contains(&kind) {
             return Err("truncated type");
         }
-        let Some(slot) = TYPES.iter().position(|v| v.0 == id as usize) else {
+        let slot = if kind == 0 {
+            0
+        } else if (FIRST..FIRST + live.units.len()).contains(&kind) {
+            kind - FIRST + 1
+        } else {
             continue;
         };
         let pos = u.position();
-        if !u.is_completed() || soldiers[slot].is_some() {
-            return Err("duplicate or unfinished unit");
+        let def = if slot == 0 {
+            STOCK
+        } else {
+            live.units[slot - 1]
+        };
+        if !u.is_completed()
+            || slot > created
+            || soldiers[slot].is_some()
+            || u.hitpoints() != def.hp as i32 * 256
+            || (frame <= 24 && (pos.x, pos.y) != start(slot))
+        {
+            return Err("unit identity, health, position or completion");
         }
-        soldiers[slot] = Some(Soldier {
-            id,
-            hp256: u.hitpoints(),
-            x: pos.x,
-            y: pos.y,
-        });
+        soldiers[slot] = Some(u);
         if slot != 0 {
             squad.push(u);
         }
     }
-    let counts = unsafe { live.counts() };
-    let ok = (frame > 24 || depot.is_some())
-        && verify::counts_ok(counts, created)
-        && soldiers.iter().enumerate().all(|(i, s)| {
-            if i > created {
-                s.is_none()
-            } else {
-                s.is_some_and(|v| {
-                    if frame <= 24 {
-                        verify::soldier_ok(v, i)
-                    } else {
-                        v.id as usize == TYPES[i].0 && v.hp256 == TYPES[i].1 as i32 * 256
-                    }
-                })
-            }
-        });
-    info!(
-        "SCMOD_ROSTER live frame={frame} created={created} ok={ok} counts={counts:?} active={soldiers:?}"
-    );
-    if !ok {
-        return Err("live roster");
+    let counts = unsafe { live.check_counts(created)? };
+    if (frame <= 24 && depot.is_none()) || soldiers[..=created].iter().any(Option::is_none) {
+        return Err("missing live unit");
     }
-    if created == 2 {
-        let [a, b, c] = soldiers.map(Option::unwrap);
+    if created == live.units.len() {
         let hp = depot.map_or(0, |d| d.hitpoints());
-        let moved = b.x > START[1].0 + 128 && c.x > START[2].0 + 128 && (a.x, a.y) == START[0];
+        let mut moved = true;
+        let mut members = Vec::new();
+        for (slot, def) in live.expected().enumerate() {
+            let unit = soldiers[slot].ok_or("unit missing")?;
+            let kind = unit.id();
+            let pos = unit.position();
+            let (x, y) = start(slot);
+            moved &= if slot == 0 {
+                (pos.x, pos.y) == (x, y)
+            } else {
+                pos.x > x + 128
+            };
+            members.push(format!(
+                "{},{},{},{},{},{},{}",
+                kind.0,
+                def.template,
+                unit.hitpoints() / 256,
+                kind.armor(),
+                kind.sight_range(),
+                counts[slot].0,
+                counts[slot].1
+            ));
+        }
         info!(
-            "SCMOD_ROSTER verified frame={frame} ids={},{},{} hp256={},{},{} completed={},{},{} aliases={},{} moved={} depotHp256={hp}",
-            a.id,
-            b.id,
-            c.id,
-            a.hp256,
-            b.hp256,
-            c.hp256,
-            counts[0][1],
-            counts[3][1],
-            counts[4][1],
-            counts[1][0],
-            counts[2][0],
+            "SCMOD_ROSTER squad frame={frame} members={} moved={} depotHp256={hp}",
+            members.join("|"),
             u8::from(moved)
         );
         if matches!(frame, 24 | 168)
@@ -394,7 +433,8 @@ unsafe fn observe(bw: &'static BwScr, frame: u32, live: &Live, created: usize) -
                 bw.script_simulation(|| {
                     for u in squad {
                         if frame == 24 {
-                            let y = if u.id().0 == 261 { 992 } else { 1088 };
+                            let y = 1024 + (u.id().0 as i16 - FIRST as i16) * 40
+                                - (created as i16 - 1) * 20;
                             bw.script_order(
                                 u,
                                 Command {
@@ -435,9 +475,10 @@ unsafe fn spawn(bw: &'static BwScr, plan: &Plan, live: &Live) -> Check<()> {
     unsafe {
         observe(bw, 2, live, 0)?;
     }
-    for (i, &(id, _, _)) in TYPES.iter().enumerate().skip(1) {
+    for i in 1..=live.units.len() {
+        let id = id(i);
         let pool = unsafe { bw.unit_array() }.ok_or("no pool")?;
-        let (x, y) = START[i];
+        let (x, y) = start(i);
         info!("SCMOD_ROSTER create id={id} x={x} y={y}");
         let mut result = Err("creation failed");
         unsafe {
@@ -484,7 +525,7 @@ unsafe fn run(bw: &'static BwScr, game: *mut bw::Game, frame: u32) -> Check<()> 
         }
     } else if matches!(frame, 3 | 24 | 120 | 168 | 240 | 480 | 960) {
         unsafe {
-            observe(bw, frame, live, 2)?;
+            observe(bw, frame, live, live.units.len())?;
         }
     }
     Ok(())

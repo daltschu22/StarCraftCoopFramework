@@ -109,7 +109,7 @@ if ($Scripts) {
     Copy-CoopPart $root 'custom/scripts.mjs' $kit
     Copy-CoopPart $root 'custom/lua.mjs' $kit
     if ($Engine) {
-        foreach ($part in 'author/stage.mjs', 'author/place.mjs', 'author/units.mjs', 'author/example.json',
+        foreach ($part in 'author/stage.mjs', 'author/place.mjs', 'author/units.mjs', 'author/example.json', 'author/infantry.json',
             'runtime/README.md', 'runtime/example/config.json', 'runtime/example/roster.lua',
             'runtime/example/staredit/briefing.ini', 'runtime/example/staredit/availability.ini') {
             Copy-CoopPart $root "custom/engine/units/$part" $kit

@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "build": 13515,
+  "platform": "x86_64",
+  "mode": "solo",
+  "slot": 1,
+  "mission": "C01",
+  "difficulty": "regular",
+  "recipe": "custom/engine/units/author/infantry.json",
+  "clientSha256": "b1f2b0ad85a6ee821a17182eabd13c3949d0e00a33d93750e70b6ce0bfb47909",
+  "zipSha256": "57f7605afe14f7fba7eb4486c2ae0476de2ddc9fc9b5c8b445148e3c81b87ce8",
+  "tableSha256": "5855f27f62e0731aa07fd17503815ee3fc94e8ebc5c18ec8032cecb246a9c0f9",
+  "testPack": "0bf2540a41148b9ca2fc75396d1452409a9477e849e115b8f5d411a5fac60fcf",
+  "requestedSeconds": 70,
+  "stop": "time-limit",
+  "nativeRoster": {
+    "frame": 960,
+    "ids": [
+      0,
+      261,
+      262,
+      263,
+      264
+    ],
+    "templates": [
+      0,
+      0,
+      1,
+      32,
+      65
+    ],
+    "hp": [
+      40,
+      85,
+      70,
+      165,
+      135
+    ],
+    "armor": [
+      0,
+      2,
+      1,
+      4,
+      3
+    ],
+    "sight": [
+      7,
+      8,
+      11,
+      7,
+      9
+    ],
+    "completed": [
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "aliases": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "moved": true,
+    "depotHp256": 0,
+    "initialDepotHp256": 128000
+  }
+}

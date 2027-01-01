@@ -4,6 +4,26 @@ import { addUnits, mapLocations, triggerReport } from './author.mjs'
 import { sections } from './scenario.mjs'
 import { observations, compareObservations, scriptReport, playtestLimit, clientPermission } from './playtest.mjs'
 
+test('native infantry requires an unchanged mixed roster with valid template and contiguous IDs', () => {
+  const members = '0,0,40,0,7,1,0|261,32,175,3,8,1,0|262,1,70,1,11,1,0|263,65,135,4,9,1,0'
+  const sample = (frame, rows) => '[INFO] SCMOD_ROSTER squad frame=' + frame + ' members=' +
+    rows + ' moved=' + Number(frame >= 120) + ' depotHp256=' + (frame >= 240 ? 80000 : 128000) + '\n'
+  const both = rows => sample(2, rows) + sample(240, rows)
+  assert.deepEqual(scriptReport(both(members)).engine.nativeRoster, {
+    frame: 240, ids: [0, 261, 262, 263], templates: [0, 32, 1, 65], hp: [40, 175, 70, 135],
+    armor: [0, 3, 1, 4], sight: [7, 8, 11, 9], aliases: [0, 0, 0], completed: [1, 1, 1, 1],
+    moved: true, depotHp256: 80000, initialDepotHp256: 128000,
+  })
+  for (const invalid of [
+    sample(240, members), sample(2, members) + sample(240, members.replace('175', '150')),
+    both(members.replace('261', '5')), both(members.replace('262', '261')),
+    both(members.replace(',11,', ',12,')), both(members.replace('32,', '17,')),
+    both(members.replace('8,1,0|', '8,0,0|')), both(members.replace('8,1,0|', '8,1,1|')),
+    both(members.replace('175', '0')), both(members + '|264,0,82,3,7,4'),
+    both(members) + '[ERROR] SCMOD_ROSTER stopped frame=480 aliased stock count\n',
+  ]) assert.equal(scriptReport(invalid).engine, undefined)
+})
+
 test('native Roster requires exact post-creation and sustained observations', () => {
   const sample = (frame, moved, hp) => '[INFO] SCMOD_ROSTER verified frame=' + frame +
     ' ids=0,261,262 hp256=10240,30720,23040 completed=1,1,1 aliases=0,0 moved=' + moved + ' depotHp256=' + hp + '\r\n'

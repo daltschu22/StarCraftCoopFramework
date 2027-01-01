@@ -124,6 +124,28 @@ function engineReport(log) {
       aliases: [0, 0], moved: moved === '1', depotHp256: Number(hp), initialDepotHp256: initialHp,
     }
   }
+  // The current client emits one bounded record only after matching the
+  // pool, completion flags, total/completed counters and low-byte aliases.
+  let initialSquad
+  for (const [, frame, raw, moved, hp] of log.matchAll(/\[INFO\] SCMOD_ROSTER squad frame=(2|3|24|120|168|240|480|960) members=([\d,|]{1,240}) moved=([01]) depotHp256=(\d{1,8})(?=\r?\n|$)/g)) {
+    const members = raw.split('|')
+    if (members.length < 2 || members.length > 9 || members[0] !== '0,0,40,0,7,1,0') continue
+    const rows = members.map(member => member.split(',').map(Number))
+    if (!rows.every(([id, from, health, armor, sight, completed, alias], i) =>
+      members[i] === [id, from, health, armor, sight, completed, alias].join(',') &&
+      completed === 1 && alias === 0 && id === (i === 0 ? 0 : 260 + i) && [0, 1, 32, 65].includes(from) &&
+      health >= 1 && health <= 9999 && armor >= 0 && armor <= 255 && sight >= 1 && sight <= 11)) continue
+    if (frame === '2' && moved === '0' && Number(hp) > 0) {
+      initialSquad = { raw, hp: Number(hp) }
+    }
+    if (initialSquad?.raw !== raw || Number(frame) < 24 || Number(frame) <= (result.nativeRoster?.frame ?? 0)) continue
+    result.nativeRoster = {
+      frame: Number(frame), ids: rows.map(row => row[0]), templates: rows.map(row => row[1]),
+      hp: rows.map(row => row[2]), armor: rows.map(row => row[3]), sight: rows.map(row => row[4]),
+      completed: rows.map(row => row[5]), aliases: rows.slice(1).map(row => row[6]),
+      moved: moved === '1', depotHp256: Number(hp), initialDepotHp256: initialSquad.hp,
+    }
+  }
   if (/\[ERROR\] SCMOD_ROSTER /i.test(log)) delete result.nativeRoster
   for (const [, line] of log.matchAll(/\[INFO\] SCMOD_(POOLS [^\r\n]{1,160}|ROUTE [^\r\n]{1,100}|UNITS preview [^\r\n]{1,160})(?=\r?\n|$)/g)) {
     const pools = /^POOLS ready sprites=5760 images=11520 bullets=800 free=(\d{1,3}) active=(\d{1,3}) privateSprites=2400 privateImages=4480$/.exec(line)

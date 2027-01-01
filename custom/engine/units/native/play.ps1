@@ -4,6 +4,7 @@
 param(
     [Parameter(Mandatory)][string]$Install,
     [Parameter(Mandatory)][string]$Template,
+    [string]$Recipe = "$PSScriptRoot\..\author\example.json",
     [Parameter(Mandatory)][string]$Kit,
     [Parameter(Mandatory)][string]$Launcher,
     [Parameter(Mandatory)][string]$Client,
@@ -34,12 +35,14 @@ $source = Join-Path $root ($stock | ConvertFrom-Json).copy
 & python -B "$units\scenario\generate.py" $Template $map | Out-Host
 if ($LASTEXITCODE) { throw 'Could not generate Roster.scx.' }
 $null = New-Item -ItemType Directory -Path $assets
-& node "$units\author\units.mjs" $source "$units\author\example.json" "$assets\units.dat" | Out-Null
-if ($LASTEXITCODE) { throw 'Could not create the two authored unit rows.' }
+$description = & node "$units\author\units.mjs" $source $Recipe "$assets\units.dat" --roster
+if ($LASTEXITCODE) { throw 'Invalid infantry recipe.' }
+$table = $description | ConvertFrom-Json
 if ((Get-FileHash -LiteralPath "$map\Roster.scx").Hash -ne '9a906935a55e2866bba6810340fdc892abbc3f6be59bf6f7650bd22a6aa77abd' -or
-    (Get-FileHash -LiteralPath "$assets\units.dat").Hash -ne 'd0b3528febfbcc8c09d577c8c5bdd75ec5e7f15f86cc4352020893d21883ab22') {
-    throw 'Expected the reviewed Roster map and 263-row table.'
+    (Get-FileHash -LiteralPath "$assets\units.dat").Hash -ne $table.sha256) {
+    throw 'Expected the reviewed Roster map and the freshly authored table.'
 }
+$description | Set-Content -LiteralPath "$work\definitions.json" -Encoding utf8
 # The client checks exact script and engine file identities, including newlines.
 $manifest = '{"format":1,"id":"native-roster","version":"1.0.0","title":"Native Roster","mode":"solo","gameBuild":13515,"players":1,"assets":true,"entry":"Roster.scx"}'
 $config = '{"requires":["info","diagnostics","orders","engine-dat"]}'
@@ -55,7 +58,9 @@ if ($LASTEXITCODE) { throw 'The local pack did not verify.' }
 $probe = $env:SB_COOP_UNIT_PROBE
 $roster = $env:SB_COOP_ROSTER
 $orders = $env:SB_COOP_ROSTER_ORDERS
+$previousPin = $env:SB_COOP_ROSTER_DAT_SHA256
 try {
+    $env:SB_COOP_ROSTER_DAT_SHA256 = $table.sha256
     $env:SB_COOP_UNIT_PROBE = '1'
     $env:SB_COOP_ROSTER = if ($Control) { '0' } else { '1' }
     $env:SB_COOP_ROSTER_ORDERS = if ($Manual -or $Control) { '0' } else { '1' }
@@ -72,13 +77,25 @@ try {
     if ($Control) {
         if ($proof -or !$engine.unitTableCopy.verified) { throw 'Unexpected control result.' }
     } elseif (!$proof -or $proof.frame -lt 240) {
-        throw 'Both native IDs must survive through frame 240. Check the client, kit and time limit.'
-    } elseif (!$Manual -and (!$proof.moved -or $proof.depotHp256 -ge $proof.initialDepotHp256)) {
-        throw 'Did not observe both moves and target damage.'
+        throw 'All native IDs must survive through frame 240. Check the client, kit and time limit.'
+    } else {
+        if ($proof.ids.Count -ne $table.roster.Count + 1 -or !$proof.templates) {
+            throw 'Live roster length or client version mismatch.'
+        }
+        foreach ($row in $table.roster) {
+            $i = $row.id - 260
+            if ($proof.ids[$i] -ne $row.id -or $proof.templates[$i] -ne $row.from -or
+                $proof.hp[$i] -ne $row.hp -or $proof.armor[$i] -ne $row.armor -or
+                $proof.sight[$i] -ne $row.sight) { throw "Live unit $($row.id) differs from the recipe." }
+        }
+        if (!$Manual -and (!$proof.moved -or $proof.depotHp256 -ge $proof.initialDepotHp256)) {
+            throw 'Did not observe all moves and target damage.'
+        }
     }
     $engine | ConvertTo-Json -Depth 5
 } finally {
     $env:SB_COOP_UNIT_PROBE = $probe
     $env:SB_COOP_ROSTER = $roster
     $env:SB_COOP_ROSTER_ORDERS = $orders
+    $env:SB_COOP_ROSTER_DAT_SHA256 = $previousPin
 }

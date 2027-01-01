@@ -2,6 +2,14 @@
 
 This standalone Node 24 tool creates a SAMASE Dat+ table for an author using a compatible reader. It writes a new file and refuses to overwrite an existing one. It includes no game data. Use private copies of your own input files and keep generated assets out of Git.
 
+## Play a native infantry recipe
+
+For [the controlled solo map](../native/README.md), the authoring kit accepts one to eight entries with template names and whole hit points. Pass `--roster` to check that subset and write the table offline. The solo runner does this automatically.
+
+```powershell
+node custom/engine/units/author/units.mjs local/author/units.dat custom/engine/units/author/infantry.json local/output/infantry.dat --roster
+```
+
 ## Add two unit IDs
 
 Run from the repository root. Put the source table in local/author/ and create local/output/ first.

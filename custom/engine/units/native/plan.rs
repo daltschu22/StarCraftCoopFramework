@@ -11,7 +11,8 @@ pub const UI: [(usize, usize); 3] = [(228, 1), (250, 24), (228, 24)];
 pub struct ColumnRef {
     pub at: usize,
     pub field: usize,
-    pub offset: isize,
+    /// None is the dimension box end marker, resolved after loading the recipe.
+    pub offset: Option<isize>,
     pub original: usize,
     pub absolute: bool,
     pub encoded: u32,
@@ -83,9 +84,9 @@ pub(super) fn analyze<'e>(
                 };
                 let entry = match item.entry {
                     i32::MIN if field == 38 && item.orig_entry == 228 && item.byte_offset == 0 => {
-                        263
+                        None
                     }
-                    -1..=262 => item.entry,
+                    -1..=227 => Some(item.entry),
                     _ => return None,
                 };
                 if item.byte_offset as usize >= width {
@@ -115,7 +116,7 @@ pub(super) fn analyze<'e>(
                 refs.push(ColumnRef {
                     at: va.0 as usize,
                     field,
-                    offset: offset(entry),
+                    offset: entry.map(offset),
                     original,
                     absolute: kind == 0,
                     encoded,
