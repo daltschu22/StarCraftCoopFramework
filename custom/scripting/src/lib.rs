@@ -18,7 +18,7 @@ use std::sync::{
 };
 
 mod cards;
-pub use cards::{Card, Cards};
+pub use cards::{Card, Cards, vulture_slot, stock_vulture};
 mod actions;
 mod animations;
 pub use animations::{Animations, ISCRIPT, ISCRIPT_SD, Pose};
@@ -42,6 +42,7 @@ mod images;
 pub use images::{IMAGE_PREFIX, Images, MAX_IMAGE_BYTES, MAX_IMAGES, Pixels, image_name};
 mod mixer;
 mod orders;
+mod routing;
 pub use mixer::{MIX_RATE, Mixer};
 mod sound;
 pub use sound::{Clip, Cue, MAX_SOUND_BYTES, SOUND_PREFIX, Sounds};
@@ -461,6 +462,9 @@ impl Script {
                 needs("stun-control"),
                 needs("nearby"),
             )?;
+            if needs("routing") {
+                routing::bind(scope, &game, &self.info, map)?;
+            }
             if needs("orders") || needs("selection") {
                 orders::reads(scope, &game, &self.info, map, needs("selection"))?;
             }

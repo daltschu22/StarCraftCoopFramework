@@ -229,6 +229,7 @@ function startSide(launcher, work, role) {
   const stats = { role, phase: 'startup', samples: 0, lastSynced: null, triggerChanges: 0,
     recentTriggers: [], playing: false, snapshotConfirmed: false, directoryReports: 0 }
   let profile = 'StarCraft Co-op'
+  const finishedLogs = new Set()
   return {
     stats,
     send(action, fields = {}) { child.stdin.write(JSON.stringify({ action, ...fields }) + '\n') },
@@ -261,9 +262,16 @@ function startSide(launcher, work, role) {
         requireTest(exit === 0, role + ' launcher did not exit cleanly.')
       } finally { clearTimeout(timeout) }
     },
+    resetMission() {
+      const dir = join(base, profile, 'GameLogs')
+      if (existsSync(dir)) for (const name of readdirSync(dir)) finishedLogs.add(name)
+      for (const key of Object.keys(stats)) delete stats[key]
+      Object.assign(stats, { role, phase: 'advance', samples: 0, lastSynced: null, triggerChanges: 0,
+        recentTriggers: [], playing: false, snapshotConfirmed: false, directoryReports: 0 })
+    },
     assetLog() {
       const dir = join(base, profile, 'GameLogs')
-      const names = readdirSync(dir)
+      const names = readdirSync(dir).filter(name => !finishedLogs.has(name))
       requireTest(names.length === 1, 'Missing or ambiguous game log.')
       return join(dir, names[0], 'logs', 'coop.0.log')
     },
@@ -290,11 +298,15 @@ export function clientPermission(pack, options, included) {
   return { file, trustSha256: options['--trust-sha256'] }
 }
 
-async function paired(sides, config, mission, difficulty, slots, frames) {
+async function paired(sides, config, mission, difficulty, slots, frames, advance) {
   const [host, guest] = sides
-  host.send('host', { ...config, mission, difficulty, ip: '127.0.0.1' })
-  const { invite } = await host.wait('hosting')
-  guest.send('join', { ...config, invite })
+  if (advance !== undefined) {
+    host.send('advance', { round: advance })
+  } else {
+    host.send('host', { ...config, mission, difficulty, ip: '127.0.0.1' })
+    const { invite } = await host.wait('hosting')
+    guest.send('join', { ...config, invite })
+  }
   const briefs = await Promise.all(sides.map(s => s.wait('briefing')))
   requireTest(briefs.every((b, i) => b.role === i && b.id === mission && b.difficulty === difficulty &&
     b.round === briefs[0].round && isDeepStrictEqual(b.slots, slots) && isDeepStrictEqual(b.brief, briefs[0].brief)),
@@ -310,12 +322,18 @@ async function paired(sides, config, mission, difficulty, slots, frames) {
   const results = await Promise.all(sides.map(s => s.wait('complete')))
   requireTest(results[0].kind === results[1].kind && results[0].next === results[1].next,
     'The two launchers disagreed on the outcome.')
-  return { stop: 'result', frame: ends[0].frame, decision: results[0].kind, next: results[0].next }
+  requireTest(results[0].round === briefs[0].round && results[1].round === briefs[0].round,
+    'The result is from another round.')
+  return { stop: 'result', frame: ends[0].frame, decision: results[0].kind, next: results[0].next,
+    advance: briefs[0].round }
 }
 
 // Solo has no remote sync samples. Measure a wall-clock limit only after
 // the launcher confirms the human slot. Do not infer victory from a timeout.
 export function playtestLimit(slots, options) {
+  requireTest(options['--missions'] === undefined ||
+    (slots.length === 2 && /^[1-9]\d?$/.test(options['--missions'])),
+    'Use --missions 1 to 99 for a two-player campaign.')
   if (options['--graphics'] !== undefined) {
     requireTest(['classic', 'hd'].includes(options['--graphics']), 'Choose --graphics classic or --graphics hd.')
   }
@@ -474,7 +492,28 @@ export async function testProject(cmd, pack, options, reader, helper, assetRepor
       } else {
         requireTest(selected[0].multiplayer === selected[1].multiplayer, 'Different CO-OP codes.')
         report.coop = selected[0].multiplayer
-        Object.assign(report, await paired(sides, config, mission, difficulty, variant.slots, limit.requestedFrames))
+        const max = Number(options['--missions'] ?? 1)
+        if (max > 1) report.previous = []
+        let round
+        for (let n = 1; n <= max; n++) {
+          const { advance, ...outcome } = await paired(sides, config, report.mission,
+            report.difficulty, report.slots, limit.requestedFrames, round)
+          if (n === max || outcome.decision !== 'NEXT') {
+            Object.assign(report, outcome)
+            break
+          }
+          const next = staged.maps.get(outcome.next)
+          requireTest(next && advance, 'Missing a verified next mission.')
+          for (const side of sides) readEvidence(side, staged, assetReport, report.mission)
+          report.previous.push({ mission: report.mission, difficulty: report.difficulty,
+            slots: report.slots, ...outcome, players: structuredClone(report.players) })
+          for (const side of sides) side.resetMission()
+          round = advance
+          report.mission = outcome.next
+          if (!next[report.difficulty]) report.difficulty = 'regular'
+          report.slots = next[report.difficulty].slots
+          report.warnings = next[report.difficulty].warnings
+        }
       }
       completed = true
     } finally {
@@ -484,7 +523,7 @@ export async function testProject(cmd, pack, options, reader, helper, assetRepor
       // available evidence from each side without hiding the original error.
       let issue
       for (const side of sides) {
-        try { readEvidence(side, staged, assetReport, mission) }
+        try { readEvidence(side, staged, assetReport, report.mission) }
         catch (error) { issue ??= error }
       }
       if (completed && issue) throw issue

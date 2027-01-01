@@ -1,0 +1,115 @@
+:root {
+  color-scheme: dark;
+  --bg: #0a1019;
+  --panel: #121e2b;
+  --raised: #1c2b3b;
+  --line: #304455;
+  --ink: #ecf4f7;
+  --muted: #afc0ce;
+  --accent: #70e4be;
+  --amber: #ffbe7b;
+  --mono: Consolas, monospace;
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { background: var(--bg); color: var(--ink); margin: 0; font: 15px/1.45 "Segoe UI", sans-serif }
+header, .row, .intro, .brand, .options, footer, .split, .tabs { display: flex; align-items: center; gap: 10px }
+header, .intro, footer, .options, .split { justify-content: space-between }
+header, .intro, .row, footer, .options { flex-wrap: wrap }
+header { padding: 16px max(3vw, (100vw - 1540px) / 2); background: #101a25; border-bottom: 1px solid var(--line) }
+main { width: min(94%, 1540px); margin: 22px auto }
+h1,h2,h3,p { margin: 0 }
+h1 { font-size: 1.26rem; line-height: 1.15 }
+h2 { margin-top: 3px; font-size: 1.45rem; letter-spacing: -.02em; overflow-wrap: anywhere }
+h3 { font-size: 1rem; font-weight: 600 }
+small, #mode { font: bold .75rem/1.5 var(--mono); letter-spacing: .13em; text-transform: uppercase; color: var(--accent) }
+#summary, p, footer, #paletteCount, #page { color: var(--muted); font-size: .9rem }
+#message:not(:empty) { margin-top: .6rem; color: var(--accent) }
+#message.error, .error { color: var(--amber) !important }
+.intro > div:first-child { min-width: 0 }
+a { color: var(--accent) }
+button, select, input, .tabs { font: inherit; color: inherit; min-width: 0; accent-color: var(--accent) }
+button, select, input:not([type=checkbox]) {
+  background: var(--raised); border: 1px solid var(--line); padding: .5rem .72rem; border-radius: 6px
+}
+button, select { cursor: pointer }
+button { font-weight: 500; font-size: .9rem }
+button:disabled { cursor: default; opacity: .47 }
+button:not(:disabled):hover { border-color: #81afba; background: #263e50 }
+button[aria-pressed=true] { background: #153933; border-color: #549b8b; color: var(--accent) }
+button.primary { background: var(--accent); color: #0b2826; border-color: transparent; font-weight: 650 }
+button.primary:not(:disabled):hover { background: #8bfbd6 }
+:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px }
+input:not([type=checkbox]), select { width: 100%; padding: .43rem; font-size: .9rem }
+input:not([type=checkbox]) { background: #0d1722 }
+input:invalid { border-color: var(--amber) }
+input[type=checkbox] { margin: 0 4px 0 0; width: 15px; height: 15px; vertical-align: -2px }
+.layout {
+  display: grid; grid-template-columns: minmax(0, 1fr) clamp(340px, 29vw, 418px);
+  gap: 18px; margin-top: 18px; height: clamp(510px, 100dvh - 304px, 1160px)
+}
+.map, aside, dialog {
+  border: 1px solid var(--line); border-radius: 10px; background: var(--panel); min-width: 0; min-height: 0;
+  display: flex; flex-direction: column; overflow: hidden
+}
+.options { padding: 11px 16px; font-size: .85rem }
+.options button { padding: .26rem .6rem }
+.readout { font: .83rem var(--mono); color: var(--muted) }
+#viewport {
+  overflow: auto; flex: 1; min-height: 0; display: flex; padding: 8px; background: #080f17;
+  background-image: radial-gradient(#223542 .8px, transparent .8px);
+  background-size: 16px 16px; border-block: 1px solid #263747
+}
+#canvas { margin: auto; display: block; cursor: crosshair; touch-action: none; flex-shrink: 0; box-shadow: 0 0 0 1px #52606e }
+#canvas.pan { cursor: grab }
+#canvas.pan:active { cursor: grabbing }
+.tabs { gap: 0; border-bottom: 1px solid var(--line); flex-shrink: 0 }
+.tabs button { border-radius: 0; border: none; padding: 15px 0; flex: 1; background: transparent }
+.tabs [aria-pressed=true] { background: #18332f; box-shadow: inset 0 -2px var(--accent) }
+.inspector { overflow: auto; padding: 18px; scrollbar-gutter: stable; overscroll-behavior: contain }
+.inspector section, #trigger, #regionInfo { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) }
+.inspector p { line-height: 1.5 }
+#tools, #swatches, .fields { display: grid; gap: 8px; grid-template-columns: repeat(2,minmax(0,1fr)) }
+#tools button { padding: .36rem .45rem }
+#size { width: auto }
+#toolHelp { min-height: 2.6em; border-bottom: 1px solid var(--line); padding-bottom: 14px }
+#swatches button { display: flex; text-align: left; align-items: center; gap: .5rem; padding: .48rem; font: .88rem var(--mono) }
+#swatches span { display: block; font: .75rem "Segoe UI", sans-serif; color: var(--muted) }
+#swatches canvas { border: 1px solid #ffffff28; border-radius: 4px; flex-shrink: 0 }
+#pages { justify-content: space-between }
+#records { max-width: 100% }
+#trigger label { font-size: .84rem; color: var(--muted) }
+#trigger input,#trigger select { color: var(--ink) }
+.owners { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px }
+.owners label:nth-child(n+9) { grid-column: span 2 }
+.fields label { display: grid; gap: 3px }
+.fields label:last-child:nth-child(odd) { grid-column: span 2 }
+.operation { padding: 11px; border: 1px solid var(--line); border-radius: 8px; background: #0d1824 }
+.operation > .split { margin-bottom: 8px; gap: 6px }
+.operation button { font-size: .8rem; padding: .46rem .6rem }
+.operation span { font: .82rem var(--mono); color: var(--accent) }
+#trigger .split, #trigger > .row { min-width: 0 }
+#trigger select { flex: 1 }
+footer { margin: 14px 0 22px }
+#changes { font-family: var(--mono) }
+dialog:not([open]) { display: none }
+dialog { padding: 24px; width: min(94vw,620px); max-height: 90dvh; overflow: auto; gap: 13px; color: inherit }
+dialog::backdrop { background: #050a12cb }
+dialog h2 { margin: 0 }
+pre { padding: 12px; background: var(--bg); color: var(--accent); font: .88rem/1.5 var(--mono); border-radius: 6px; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); height: auto; grid-template-rows: clamp(345px, 94vw, 62dvh) auto }
+  .inspector { max-height: 72dvh }
+  .intro { gap: 14px }
+  header { padding: 12px 3% }
+  .row, .options { gap: 7px }
+  .options { padding: 9px }
+  main { margin-top: 12px }
+}
+@media (max-width: 460px) {
+  button { padding: .45rem .48rem; font-size: .84rem }
+  .readout { font-size: .74rem }
+  .intro .row { width: 100% }
+  .intro button { flex: 1 }
+  .options label { font-size: .79rem }
+}

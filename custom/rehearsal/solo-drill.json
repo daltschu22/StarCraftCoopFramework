@@ -1,0 +1,3 @@
+{
+  "requires": ["info", "orders", "switches", "soft-edits", "targeting", "diagnostics"]
+}

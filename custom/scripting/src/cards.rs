@@ -1,5 +1,5 @@
-//! Only a fixed list of icons can be supplied. Every command in a
-//! filtered card must already exist on the original engine card.
+//! Filters accept only icons already on a card. The optional fixed production
+//! experiment moves one stock train row. It accepts no user-provided rows.
 use super::Document;
 use mlua::Error;
 use serde::{
@@ -63,6 +63,11 @@ impl<'de> Deserialize<'de> for Cards {
 
 impl Document {
     pub(super) fn check_cards(&self) -> mlua::Result<()> {
+        if self.needs("barracks-vulture") && !self.commands.is_empty() {
+            return Err(Error::runtime(
+                "Test barracks-vulture separately from command card filters",
+            ));
+        }
         if self.needs("commands") == self.commands.is_empty() {
             return Err(Error::runtime(
                 "Declare commands and its capability together",
@@ -70,4 +75,38 @@ impl Document {
         }
         Ok(())
     }
+}
+
+/// The pinned unit requirements begin with Marine, Ghost and Vulture.
+/// Match the complete Vulture entry including its two stock conditions.
+pub fn stock_vulture(words: &[u16]) -> bool {
+    words == [2, 0xff02, 113, 0xff05, 0xff08, 0xffff]
+}
+
+/// Use a vacant production slot. The bottom row is reserved for building
+/// controls including rally, lift and cancel. Conditional rows share slots.
+pub fn vulture_slot(barracks: &[(u16, u16)], factory: &[(u16, u16)]) -> Option<(usize, u16)> {
+    if barracks.is_empty()
+        || barracks.len() >= 64
+        || factory.len() < 2
+        || factory.len() > 64
+        || barracks
+            .iter()
+            .chain(factory)
+            .any(|r| !(1..=9).contains(&r.0))
+        || !barracks.iter().any(|r| r.1 == 0)
+        || barracks.iter().any(|r| r.1 == 2)
+        || !factory.iter().any(|r| r.1 == 3)
+    {
+        return None;
+    }
+    let mut matches = factory.iter().enumerate().filter(|(_, r)| r.1 == 2);
+    let (index, row) = matches.next()?;
+    if matches.next().is_some() || row.0 > 6 {
+        return None;
+    }
+    let position = [5, 6, 4, 3, 2, 1]
+        .into_iter()
+        .find(|pos| !barracks.iter().any(|r| r.0 == *pos))?;
+    Some((index, position))
 }

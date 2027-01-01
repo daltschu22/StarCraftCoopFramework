@@ -72,7 +72,7 @@ pub enum Ending {
     Remove,
 }
 
-fn position(info: &Context, x: Value, y: Value) -> Result<(i16, i16)> {
+pub(super) fn position(info: &Context, x: Value, y: Value) -> Result<(i16, i16)> {
     Ok((
         number(x, 0, i64::from(info.width) - 1, "map x")? as i16,
         number(y, 0, i64::from(info.height) - 1, "map y")? as i16,

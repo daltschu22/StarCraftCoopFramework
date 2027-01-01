@@ -1,0 +1,55 @@
+{
+  "locations": [
+    {
+      "left": 768,
+      "top": 300,
+      "right": 832,
+      "bottom": 364
+    },
+    {
+      "left": 192,
+      "top": 560,
+      "right": 256,
+      "bottom": 624
+    }
+  ],
+  "switches": [
+    247,
+    248
+  ],
+  "units": [
+    {"slot":1,"kind":0,"x":840,"y":350,"hp":40,"max_hp":40},
+    {"slot":6,"kind":0,"x":128,"y":288,"hp":40,"max_hp":40},
+    {"slot":6,"kind":0,"x":160,"y":288,"hp":40,"max_hp":40},
+    {"slot":6,"kind":0,"x":192,"y":288,"hp":40,"max_hp":40},
+    {"slot":6,"kind":0,"x":224,"y":288,"hp":40,"max_hp":40},
+    {"slot":6,"kind":0,"x":128,"y":320,"hp":40,"max_hp":40},
+    {"slot":6,"kind":0,"x":160,"y":320,"hp":40,"max_hp":40},
+    {"slot":6,"kind":0,"x":192,"y":320,"hp":40,"max_hp":40},
+    {"slot":6,"kind":0,"x":224,"y":320,"hp":40,"max_hp":40},
+    {"slot":6,"kind":0,"x":128,"y":352,"hp":40,"max_hp":40},
+    {"slot":6,"kind":0,"x":160,"y":352,"hp":40,"max_hp":40},
+    {"slot":6,"kind":0,"x":192,"y":352,"hp":40,"max_hp":40},
+    {"slot":6,"kind":0,"x":224,"y":352,"hp":40,"max_hp":40},
+    {"slot":6,"kind":0,"x":128,"y":384,"hp":40,"max_hp":40},
+    {"slot":6,"kind":0,"x":160,"y":384,"hp":40,"max_hp":40},
+    {"slot":6,"kind":0,"x":192,"y":384,"hp":40,"max_hp":40},
+    {"slot":6,"kind":0,"x":224,"y":384,"hp":40,"max_hp":40}
+  ],
+  "changes": [
+    {
+      "frame": 8,
+      "id": 1,
+      "source": 2,
+      "weapon": 0,
+      "hp": 36
+    },
+    {
+      "frame": 8,
+      "id": 1,
+      "source": 3,
+      "weapon": 0,
+      "hp": 32
+    }
+  ]
+}

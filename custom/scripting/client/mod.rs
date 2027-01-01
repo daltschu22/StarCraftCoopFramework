@@ -16,6 +16,7 @@ mod roster;
 pub(crate) use impacts::Impact;
 
 struct Mission {
+    install_vulture: bool,
     script: Script,
     player: Option<audio::Player>,
     sfx_ready: bool,
@@ -97,6 +98,7 @@ pub(crate) fn prepare(setup: &crate::app_messages::GameSetupInfo) -> bool {
             }
             pictures::prepare(images);
             *VM.lock() = Some(Mission {
+                install_vulture: script.needs("barracks-vulture"),
                 player: (!script.sounds.is_empty()).then(audio::Player::new),
                 sfx_ready: false,
                 sfx_reported: false,
@@ -159,6 +161,11 @@ pub(super) fn step(game: &mut Frame, array: Option<bw_dat::UnitArray>, active: U
     let incoming = buttons::drain();
     let mut failure = None;
     let mut reason = String::new();
+    if std::mem::take(&mut mission.install_vulture)
+        && unsafe { crate::bw::get_bw().script_barracks_vulture() }.is_none()
+    {
+        failure = Some("Native Vulture production could not verify the stock cards and producer".to_owned());
+    }
     if !mission.script.commands.is_empty() {
         let requested = std::mem::take(&mut mission.script.commands);
         if unsafe { crate::bw::get_bw().script_cards(&requested) }.is_none() {

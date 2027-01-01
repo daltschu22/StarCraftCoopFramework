@@ -71,6 +71,10 @@ if ($standalone) {
     }
 }
 foreach ($name in $toolFiles) { Copy-CoopPart $root $name $kit }
+foreach ($name in (& "$PSScriptRoot\scenario-tools.ps1")) {
+    if ($name.StartsWith('custom/')) { Copy-CoopPart $root $name $kit }
+    else { Copy-CoopPart "$root\custom" $name $kit }
+}
 foreach ($name in 'TECH.md','ARSENAL.md','FORMATIONS.md','RESKIN.md','TERRAIN.md','DOCTRINES.md',
     'doctrines/infantry-first.json','doctrines/armor-first.json','review/index.html','review/review.js','review/review.css',
     'editor/index.html','editor/editor.css','editor/editor.js','editor/rules.js') {

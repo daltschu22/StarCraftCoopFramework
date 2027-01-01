@@ -1,3 +1,19 @@
+diff --git a/game/src/bw_scr/client_sprite_pool.rs b/game/src/bw_scr/client_sprite_pool.rs
+--- a/game/src/bw_scr/client_sprite_pool.rs
++++ b/game/src/bw_scr/client_sprite_pool.rs
+@@ -42,9 +42,10 @@
+ /// length SC:R gives it.
+ const IMAGE_TAIL_START: usize = 10000;
+ /// Private sprite records reserved past [`SPRITE_TAIL_START`].
+-const PRIVATE_SPRITES: usize = 1200;
++const PRIVATE_SPRITES: usize = 2400;
+ /// Private image records reserved past [`IMAGE_TAIL_START`].
+-const PRIVATE_IMAGES: usize = 4000;
++const PRIVATE_IMAGES: usize = 6000;
++const _: () = assert!(IMAGE_POOL_CAPACITY <= 0x4000);
+ /// Element capacity the sprite pool vector is given: the shared records, the record holding the
+ /// private list's heads, and the private records.
+ const SPRITE_POOL_CAPACITY: usize = SPRITE_TAIL_START + 1 + PRIVATE_SPRITES;
 diff --git a/game/Cargo.lock b/game/Cargo.lock
 index 4372d9b..86396da 100644
 --- a/game/Cargo.lock
@@ -346,7 +362,7 @@ diff --git a/game/scr-analysis/src/lib.rs b/game/scr-analysis/src/lib.rs
 index 2dbe931..26e3964 100644
 --- a/game/scr-analysis/src/lib.rs
 +++ b/game/scr-analysis/src/lib.rs
-@@ -48,6 +48,19 @@ pub struct Analysis<'e>(
+@@ -48,6 +48,24 @@ pub struct Analysis<'e>(
  );
  
  impl<'e> Analysis<'e> {
@@ -361,6 +377,11 @@ index 2dbe931..26e3964 100644
 +            [sets] => Some(*sets),
 +            _ => None,
 +        }
++    }
++
++    pub fn scenario_unit_requirements(&mut self) -> Option<VirtualAddress> {
++        let units = &self.0.firegraft_addresses().requirement_table_refs.units;
++        (!units.references.is_empty() && units.address.0 != u64::MAX).then_some(units.address)
 +    }
 +
      pub fn new(binary: &'e BinaryFile<VirtualAddress>, ctx: OperandCtx<'e>) -> Analysis<'e> {

@@ -225,6 +225,10 @@ IDs refer to completed, living units and buildings on the active list. The list 
 
 With `orders`, `game.map()` returns pixel `width` and `height`. Coordinates start at zero. `game.walkable(x,y)` queries terrain at the minitile, independent of unit collisions. `game.allied(a,b)` checks how slot A treats B. Edits return true for an accepted request and false when the unit cannot be used. Read a new snapshot on a later frame to check what the engine did.
 
+With `routing`, call `local path, reason = game.route(x, y, goalX, goalY, size)` once per frame. The native client searches the current terrain at 8-pixel intervals for a square footprint of 8, 16, 24 or 32 pixels. A successful path is an ordered list of points with `x` and `y`, ending at the exact destination. Failure returns `nil` with `blocked`, `unreachable` or `limit`. Searches stop at 4,096 nodes, 65,536 terrain probes or 128 waypoints. The checker uses the same algorithm on its fixture. Unit and building collisions still need live checks. This query issues no commands. Use `orders` separately to move a squad, and give subsequent player input priority.
+
+The experimental `barracks-vulture` capability moves Train Vulture from the Factory to a free Barracks slot for all players in this mission. It requires stock prerequisites and command rows, cannot be mixed with command filtering and ends when the game exits. Costs, supply, cancellation, training and rally orders use the normal game queue. The observer in `examples/native-production.lua` requests this change through `examples/native-production.json`. Check the map's Vulture permissions and consider computer build orders before enabling it.
+
 | Call | Behavior |
 | --- | --- |
 | `game.order(id, name, ...)` | Use `"stop"` or `"hold"` alone, `"attack"` with a unit ID, or `"move"`, `"attack_move"` and `"patrol"` with x and y or another unit's ID. For those last three, a unit supplies its current position. The engine can defer or reject a request. |

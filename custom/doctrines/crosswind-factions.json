@@ -1,0 +1,17 @@
+{
+  "sourceSha256": "REPLACE_WITH_ORIGINAL_MAP_SHA256",
+  "races": [
+    { "id": 16, "name": "Survey Corps", "base": "terran", "players": [1], "units": [256], "disable": [3] },
+    { "id": 17, "name": "Dune Patrol", "base": "terran", "players": [2], "units": [257], "disable": [34] }
+  ],
+  "units": [
+    { "id": 256, "name": "Survey Pyro", "native": 32,
+      "stats": { "hitPoints": 80, "shields": 0, "armor": 2, "minerals": 60, "gas": 15, "buildTime": 330 } },
+    { "id": 257, "name": "Dune Runner", "native": 2,
+      "stats": { "hitPoints": 100, "shields": 0, "armor": 1, "minerals": 85, "gas": 0, "buildTime": 425 } }
+  ],
+  "formations": [
+    { "slot": 1, "type": 256, "x": 384, "y": 752, "columns": 3, "rows": 1, "spacingX": 64, "spacingY": 64 },
+    { "slot": 2, "type": 257, "x": 1408, "y": 752, "columns": 3, "rows": 1, "spacingX": 64, "spacingY": 64 }
+  ]
+}

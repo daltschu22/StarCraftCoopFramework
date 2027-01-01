@@ -27,6 +27,16 @@ const usage = [
   'coop-pack inspect <map-or-folder> [--solo] [--details] [--before original-map]',
   'coop-pack adapt <map> <edits.json> [new-map]',
   'coop-pack formations <map> <recipe.json> [new-map]',
+  'coop-pack factions <map> <recipe.json> [new-map]',
+  'coop-pack map-editor <map> [new-project.json]',
+  'coop-pack map-editor <map> [new-map] --edits changes.json',
+  ...(scriptKit ? [
+    'coop-pack record FILE.lua NEW.json [--config FILE] [--units FILE] [--frames N] [--log FILE]',
+    'coop-pack replay RECORD.json [--frames N] [--timeline NEW.html] [--draw NEW.png --slot N --view WxH --camera LEFT,TOP,WIDTH]',
+    'coop-pack resume RECORD.json NEW.json [--frames N] [--units FILE]',
+    'coop-pack demo MAP.scx [NEW.zip] --recording RECORD.json',
+  ] : []),
+  'coop-pack archive-replay FILE.rep NEW.rep [--metadata replay.json]',
   'coop-pack terrain <map> <recipe.json> [tileset-folder]',
   'coop-pack reskin <mod-or-zip> [new.zip] --edits recipe.json',
   'coop-pack init <map-or-campaign-or-zip> <new-folder>',
@@ -36,7 +46,7 @@ const usage = [
   'coop-pack triggers <map-or-project> [--mission C01] [--difficulty regular|easy] [--record number]',
   'coop-pack compare-logs <host-coop.0.log> <guest-coop.0.log>',
   'coop-pack playtest <one-human-map-or-project> --solo --launcher extracted-folder --install game-folder [--seconds 30] [--graphics classic|hd] [--encounter file.json] ' + permission,
-  'coop-pack playtest <two-player-project> --launcher extracted-folder --install game-folder [--mission C01] [--difficulty regular|easy] [--frames 240] [--graphics classic|hd] [--encounter file.json] ' + permission,
+  'coop-pack playtest <two-player-project> --launcher extracted-folder --install game-folder [--mission C01] [--difficulty regular|easy] [--frames 240] [--missions 1] [--graphics classic|hd] [--encounter file.json] ' + permission,
   'coop-pack assets <mod-folder-or-zip> <coop.0.log> [--mission C01]',
   'coop-pack check <map-or-folder-or-campaign.json-or-mod.json-or-zip> [--title NAME]',
   'coop-pack pack <map-or-folder-or-campaign.json-or-mod.json> <new.zip> [--title NAME] [--playtest]',
@@ -136,13 +146,20 @@ async function main(args) {
   if (!cmd || ['help', '--help', '-h'].includes(cmd)) return { ok: true, usage }
   const pos = [], options = {}
   const valueOptions = {
+    'map-editor': ['--edits'],
+    record: ['--units', '--config', '--saved', '--resumed', '--mission', '--difficulty', '--humans',
+      '--width', '--height', '--locations', '--images', '--data', '--sounds', '--iscript', '--sd-iscript', '--frames', '--log'],
+    replay: ['--frames', '--draw', '--slot', '--view', '--camera', '--timeline'],
+    resume: ['--frames', '--units'],
+    demo: ['--recording'],
+    'archive-replay': ['--metadata'],
     assets: ['--mission'],
     arsenal: ['--edits'],
     reskin: ['--edits'],
     script: ['--lua', '--client', '--dev', '--units', '--frames', '--config', '--mission', '--difficulty', '--saved', '--resumed'],
     repair: ['--client', '--sd-from'],
     triggers: ['--mission', '--difficulty', '--record'],
-    playtest: ['--launcher', '--install', '--seconds', '--mission', '--difficulty', '--frames', '--encounter', '--client', '--trust-sha256', '--graphics'],
+    playtest: ['--launcher', '--install', '--seconds', '--mission', '--missions', '--difficulty', '--frames', '--encounter', '--client', '--trust-sha256', '--graphics'],
   }
   for (let i = 0; i < args.length; ++i) {
     const a = args[i]
@@ -159,6 +176,15 @@ async function main(args) {
       options[a] = args[++i]
     } else throw Error('Invalid option ' + a)
   }
+  if (cmd === 'map-editor' && [1, 2].includes(pos.length)) {
+    const { mapEditor } = await import('./map-editor/index.mjs')
+    return await mapEditor(resolve(pos[0]), options['--edits'] && resolve(options['--edits']),
+      pos[1] && resolve(pos[1]), reader, helper)
+  }
+  if (cmd === 'factions' && [2, 3].includes(pos.length)) {
+    const { factions } = await import('./factions.mjs')
+    return { ok: true, ...factions(resolve(pos[0]), resolve(pos[1]), pos[2] && resolve(pos[2]), reader, helper) }
+  }
   if (cmd === 'terrain' && [2, 3].includes(pos.length)) {
     return { ok: true, ...terrain(resolve(pos[0]), resolve(pos[1]), pos[2] && resolve(pos[2]), reader, helper) }
   }
@@ -167,12 +193,17 @@ async function main(args) {
     return { ok: true, ...edit(resolve(pos[0]), resolve(pos[1]), pos[2] && resolve(pos[2]), reader, helper) }
   }
   const counts = { inspect: [1], check: [1], verify: [1], pack: [2], init: [2], arsenal: [1, 2], reskin: [1, 2], assets: [2], client: [1],
+    record: scriptKit ? [2] : [], replay: scriptKit ? [1] : [], resume: scriptKit ? [2] : [], 'archive-replay': [2],
+    demo: scriptKit ? [1, 2] : [],
     script: scriptKit ? [1, 2] : [], repair: [1, 2], triggers: [1], playtest: [1], 'compare-logs': [2] }
   if (!Object.hasOwn(counts, cmd) || !counts[cmd].includes(pos.length) || pos.some(p => !p)) {
     throw Error('Unexpected command or number of paths.')
   }
   const [input, output] = pos.map(p => resolve(p))
   if (!/^[a-z]:\\/i.test(input) || input.slice(2).includes(':')) throw Error('Use a local file or folder.')
+  if (['record', 'replay', 'resume', 'archive-replay'].includes(cmd)) {
+    return await (await import('./rehearsal/index.mjs')).rehearsal(cmd, input, output, options)
+  }
   if (cmd === 'client') return { ok: true, client: inspectClient(input).client }
   if (cmd === 'compare-logs') return compareLogs(input, output)
   if (cmd === 'inspect') {
@@ -189,6 +220,7 @@ async function main(args) {
   if (options['--sha256'] !== undefined && options['--sha256'].toLowerCase() !== sha) throw Error('ZIP checksum mismatch.')
   const pack = openPack(input, reader, helper, options['--title'])
   try {
+    if (cmd === 'demo') return await (await import('./rehearsal/demo.mjs')).demoPack(pack, output, options, reader, helper, describe)
     if (cmd === 'arsenal' || cmd === 'reskin') {
       const recipe = options['--edits'] && resolve(options['--edits'])
       if (recipe && (!/^[a-z]:\\/i.test(recipe) || recipe.slice(2).includes(':'))) throw Error('Use a local recipe.')
