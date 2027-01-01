@@ -1,5 +1,5 @@
 //! Host saves use the same schema, IDs, transactions and clock as the desktop since v0.1.
-use crate::campaign::{Catalog, Decision, Level, Report};
+use crate::campaign::{Catalog, Decision, Level, Report, SoloResult};
 use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde::Serialize;
@@ -8,6 +8,9 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 use uuid::Uuid;
+
+#[path = "migration.rs"]
+mod migration;
 
 pub struct Store {
     db: Connection,
@@ -29,6 +32,8 @@ pub struct Saved {
     #[serde(skip_serializing)]
     pub digest: String,
     pub completed: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub won: Vec<String>,
     #[serde(skip_serializing)]
     pub values: Option<String>,
 }
@@ -82,6 +87,7 @@ fn read(row: &rusqlite::Row<'_>) -> rusqlite::Result<Saved> {
         active: row.get(6)?,
         digest: row.get(7)?,
         completed: row.get(8)?,
+        won: vec![],
         values: None,
     })
 }
@@ -95,6 +101,9 @@ fn current(db: &Connection, catalog: &Catalog, id: &str) -> Result<Saved> {
         catalog.get(&row.mission)?.digest == row.digest,
         "Invalid campaign checkpoint"
     );
+    if catalog.has_hubs() {
+        row.won = victories(db, id)?;
+    }
     if catalog.values {
         let raw: String = db
             .query_row(
@@ -108,6 +117,13 @@ fn current(db: &Connection, catalog: &Catalog, id: &str) -> Result<Saved> {
         row.values = Some(raw);
     }
     Ok(row)
+}
+
+fn victories(db: &Connection, id: &str) -> Result<Vec<String>> {
+    Ok(db
+        .prepare("SELECT mission FROM campaign_wins WHERE campaign=? ORDER BY mission")?
+        .query_map([id], |r| r.get(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
 impl Store {
@@ -127,6 +143,8 @@ impl Store {
             CREATE TABLE IF NOT EXISTS mission_autosaves(
                 campaign TEXT PRIMARY KEY REFERENCES campaigns(id),mission TEXT NOT NULL,digest TEXT NOT NULL,
                 difficulty TEXT NOT NULL,opening TEXT NOT NULL,game TEXT NOT NULL,frame INTEGER NOT NULL,snapshot TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS campaign_wins(
+                campaign TEXT NOT NULL REFERENCES campaigns(id),mission TEXT NOT NULL,PRIMARY KEY(campaign,mission));
             CREATE TABLE IF NOT EXISTS campaign_values(
                 campaign TEXT PRIMARY KEY REFERENCES campaigns(id),snapshot TEXT NOT NULL);")?;
         for table in ["campaigns", "history"] {
@@ -165,6 +183,9 @@ impl Store {
             .query_map([], read)?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         for save in &mut saves {
+            if self.catalog.has_hubs() {
+                save.won = victories(&self.db, &save.id)?;
+            }
             if let Ok(map) = self.catalog.get(&save.mission)
                 && !map.easy
             {
@@ -175,6 +196,10 @@ impl Store {
     }
     pub fn create(&self, mission: &str) -> Result<Saved> {
         let map = self.catalog.get(mission)?;
+        ensure!(
+            !self.catalog.has_hubs() || mission == "C01",
+            "Start a hub campaign on its first mission"
+        );
         let id = uuid();
         self.db.execute(
             "INSERT INTO campaigns(id,mission,digest,updated) VALUES (?,?,?,?)",
@@ -235,7 +260,8 @@ impl Store {
             "The checkpoint changed. Reopen this campaign."
         );
         ensure!(
-            !guest.is_empty()
+            self.catalog.solo() == (guest == "solo")
+                && !guest.is_empty()
                 && guest != self.identity
                 && row.guest.as_deref().is_none_or(|v| v == guest),
             "This save belongs to a different pair of players"
@@ -279,6 +305,31 @@ impl Store {
         active: &Saved,
         reports: Option<[&Report; 2]>,
     ) -> Result<(Decision, Option<Saved>)> {
+        ensure!(
+            !self.catalog.solo() || reports.is_none(),
+            "Solo campaigns require a local result"
+        );
+        self.finish(active, reports, None)
+    }
+
+    pub fn settle_solo(
+        &mut self,
+        active: &Saved,
+        result: &SoloResult,
+    ) -> Result<(Decision, Option<Saved>)> {
+        ensure!(
+            self.catalog.solo(),
+            "Solo results cannot advance a shared campaign"
+        );
+        self.finish(active, None, Some(result))
+    }
+
+    fn finish(
+        &mut self,
+        active: &Saved,
+        reports: Option<[&Report; 2]>,
+        solo: Option<&SoloResult>,
+    ) -> Result<(Decision, Option<Saved>)> {
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -287,28 +338,53 @@ impl Store {
             row.active.is_some() && row == *active,
             "Expired or duplicate campaign decision"
         );
-        let result = reports.map_or(Decision::Hold, |r| {
-            self.catalog.agree(&row.mission, row.attempt.into(), r)
-        });
-        let evidence = reports.filter(|_| result != Decision::Hold).map(|a| a[0]);
-        let record = evidence.and_then(|e| e.record);
         let mission = self.catalog.get(&row.mission)?;
+        let result = if let Some(local) = solo {
+            let valid = match (&local.proposal, &row.values) {
+                (None, None) => true,
+                (Some(p), Some(initial)) => {
+                    crate::maps::sha(initial) == p.from
+                        && crate::values::Values::parse(&p.values).is_ok()
+                }
+                _ => false,
+            };
+            match (
+                local.result,
+                mission.next.as_str(),
+                local.records.as_slice(),
+            ) {
+                (2, _, _) => Decision::Retry,
+                (3, "branch", [n]) if valid => self.catalog.victory(mission, Some(*n), &row.won),
+                (3, _, []) if valid => self.catalog.victory(mission, None, &row.won),
+                _ => Decision::Hold,
+            }
+        } else {
+            reports.map_or(Decision::Hold, |r| {
+                self.catalog
+                    .agree_with_wins(&row.mission, row.attempt.into(), r, &row.won)
+            })
+        };
+        let evidence = reports.filter(|_| result != Decision::Hold).map(|a| a[0]);
+        let record = evidence.and_then(|e| e.record).or_else(|| {
+            solo.filter(|_| matches!(result, Decision::Next(_) | Decision::End))
+                .and_then(|r| r.records.first().copied())
+        });
         let next = match &result {
-            Decision::Next(id) => {
-                ensure!(
-                    mission.destination(record) == Some(id),
-                    "Unexpected campaign destination"
-                );
-                self.catalog.get(id)?
-            }
-            Decision::End => {
-                ensure!(mission.next == "end", "Unexpected episode ending");
-                mission
-            }
+            Decision::Next(id) => self.catalog.get(id)?,
             _ => mission,
         };
         let finished = result == Decision::End;
-        if let Some(proposal) = evidence.and_then(|report| report.proposal.as_ref()) {
+        let advanced = matches!(result, Decision::Next(_) | Decision::End);
+        if advanced && self.catalog.has_hubs() {
+            tx.execute(
+                "INSERT OR IGNORE INTO campaign_wins(campaign,mission) VALUES(?,?)",
+                params![row.id, row.mission],
+            )?;
+        }
+        if let Some(proposal) = evidence
+            .and_then(|report| report.proposal.as_ref())
+            .or_else(|| solo.filter(|_| advanced).and_then(|r| r.proposal.as_ref()))
+        {
             let initial = row
                 .values
                 .as_deref()
@@ -317,7 +393,7 @@ impl Store {
                 crate::maps::sha(initial) == proposal.from,
                 "Campaign values changed before settlement"
             );
-            if matches!(result, Decision::Next(_) | Decision::End) {
+            if advanced {
                 tx.execute("DELETE FROM mission_autosaves WHERE campaign=?", [&row.id])?;
                 tx.execute(
                     "INSERT INTO campaign_values(campaign,snapshot) VALUES(?,?)
@@ -327,8 +403,8 @@ impl Store {
             }
         }
         tx.execute(
-            "UPDATE campaigns SET active=NULL,mission=?,digest=?,completed=?,updated=? WHERE id=?",
-            params![next.id, next.digest, finished, now()?, row.id],
+            "UPDATE campaigns SET active=NULL,mission=?,digest=?,completed=?,updated=?,difficulty=? WHERE id=?",
+            params![next.id, next.digest, finished, now()?, if next.easy {row.difficulty.name()} else {"regular"}, row.id],
         )?;
         ensure!(tx.execute("UPDATE history SET decision=?,destination=?,frames=?,branch=? WHERE game=? AND campaign=? AND attempt=? AND mission=? AND decision IS NULL",
             params![result.kind(),next.id,evidence.map(|e|e.frame),record,row.active,row.id,row.attempt,row.mission])?==1,"Missing active match");

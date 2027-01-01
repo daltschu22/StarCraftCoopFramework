@@ -151,6 +151,38 @@ Only `file` is required per mission. Remove the `easy` line if you have no Easy 
 
 ## Branching routes
 
-`next` defaults to the following mission or the end. It may be `"end"`, a later regular map's filename, or `"branch"`. For a branch, put a separate shared **Set Next Scenario** action for each outcome in a unique trigger. Name a later regular file exactly, including relative folders. Both commanders must pass the same action before victory. Put a wait after the marker so it can be observed before the result. Use the same record numbers and destinations on Easy. Ambiguous or missing runtime evidence leaves the mission available for retry.
+`next` defaults to the following mission or the end. It may be `"end"`, a later regular map’s filename, `"branch"` or an explicit return to its hub. For a branch, put a separate shared **Set Next Scenario** action for each outcome in a unique trigger. Name a later regular file exactly, including relative folders. The solo player or both co-op commanders must pass the same action before victory. Put a wait after the marker so it can be observed before the result. Use the same record numbers and destinations on Easy. Ambiguous or missing runtime evidence leaves the mission available for retry.
 
-The ZIP contains the manifest and referenced maps only. Only share maps and assets you are permitted to distribute. Both players use the same unchanged ZIP. Never send game installations, launchers, account files, invitations, saves or logs as part of a map pack.
+### Playable hubs
+
+Use the hub map's own triggers to send the player to either side mission. For example, set the next scenario to `West.scx` or `East.scx` when the squad reaches the corresponding departure pad. End the hub map in victory after the choice.
+
+```json
+{
+  "format": 1,
+  "title": "Relay station",
+  "save": { "schema": 1 },
+  "missions": [
+    {
+      "file": "Station.scx",
+      "next": "branch",
+      "hub": { "requires": ["West.scx", "East.scx"], "then": "Finale.scx" }
+    },
+    { "file": "West.scx", "next": "Station.scx" },
+    { "file": "East.scx", "next": "Station.scx" },
+    { "file": "Finale.scx", "next": "end" }
+  ]
+}
+```
+
+Start at C01. A win in the west returns the campaign to the station. Winning the west again still counts once. When all required destinations have been won, the last return goes directly to the finale. Use `"then": "end"` and omit Finale.scx for a three-map campaign. Every branch target of a hub must point directly back to that hub. The nonempty requirements may be a subset of those targets. The kit checks reachability and return paths. Test that each trigger can actually fire in game.
+
+Put this file beside a [mod manifest](MODS.md) with `"entry": "campaign.json"`. For a one-player story use `"mode": "solo", "players": 1` and one human on every map. For two players use `"mode": "coop", "players": 2`. A plain co-op campaign without a mod manifest can use hubs if you omit the optional `save` policy.
+
+### Compatible updates
+
+Set `"save": {"schema": 1}` in campaign.json **before** publishing a version whose saves you want to support. In a later version keep the schema and add `"from"` inside `save`, an array of up to 16 previous full lowercase `campaignSha256` strings from `coop-pack check`. Use pack hashes, not ZIP hashes. Change the schema if saved script values change meaning.
+
+The loader also checks the mod ID, mode, saved-values capability, ordered regular filenames, slots, routes, branch record numbers and hub requirements. Compatible changes include art, balance, briefing text and map bytes with the same structure. Removing an Easy variant falls back to Regular. The player previews the source and copies a checkpoint explicitly. The copy retains the original guest, completed missions and committed choices. A mid-mission autosave stays with the old version. An interrupted attempt must be settled there first. Both co-op players must still open the same new pack.
+
+The ZIP contains the manifest, referenced maps and declared assets. Only share maps and assets you are permitted to distribute. Both players use the same unchanged ZIP. Never send game installations, launchers, account files, invitations, saves or logs as part of a map pack.

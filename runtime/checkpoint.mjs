@@ -14,6 +14,7 @@ export class CampaignStore {
     if (values && catalog === maps) throw Error('Campaign values require a custom pack.')
     this.values = values
     this.catalog = catalog
+    this.hubs = [...catalog.values()].some(m => m.hub)
     mkdirSync(dir, { recursive: true })
     const db = this.db = new DatabaseSync(join(dir, 'campaigns.sqlite3'))
     db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;')
@@ -26,6 +27,8 @@ export class CampaignStore {
       'game TEXT PRIMARY KEY, campaign TEXT NOT NULL REFERENCES campaigns(id), ' +
       'attempt INTEGER NOT NULL, mission TEXT NOT NULL, decision TEXT, destination TEXT, ' +
       'frames INTEGER, branch INTEGER, UNIQUE(campaign,attempt));' +
+      'CREATE TABLE IF NOT EXISTS campaign_wins (campaign TEXT NOT NULL REFERENCES campaigns(id),' +
+      'mission TEXT NOT NULL,PRIMARY KEY(campaign,mission));' +
       'CREATE TABLE IF NOT EXISTS mission_autosaves (' +
       'campaign TEXT PRIMARY KEY REFERENCES campaigns(id),mission TEXT NOT NULL,digest TEXT NOT NULL,' +
       'difficulty TEXT NOT NULL,opening TEXT NOT NULL,game TEXT NOT NULL,frame INTEGER NOT NULL,snapshot TEXT NOT NULL);' +
@@ -67,6 +70,7 @@ export class CampaignStore {
   create(mission) {
     const map = this.catalog.get(mission)
     if (!map) throw Error('Unknown mission')
+    if (this.hubs && mission !== 'C01') throw Error('Start a hub campaign on its first mission')
     const id = randomUUID()
     this.db.prepare('INSERT INTO campaigns(id,mission,digest,updated) VALUES (?,?,?,?)')
       .run(id, mission, map.map_sha256, Date.now())
@@ -77,6 +81,8 @@ export class CampaignStore {
     const saved = this.db.prepare('SELECT * FROM campaigns WHERE id=?').get(id)
     if (!saved || this.catalog.get(saved.mission)?.map_sha256 !== saved.digest) throw Error('Invalid campaign checkpoint')
     if (saved.completed) throw Error('This episode is already complete')
+    if (this.hubs) saved.won = this.db.prepare('SELECT mission FROM campaign_wins WHERE campaign=? ORDER BY mission')
+      .all(id).map(row => row.mission)
     if (this.values) {
       const row = this.db.prepare('SELECT snapshot FROM campaign_values WHERE campaign=?').get(id)
       saved.values = validateValues(row?.snapshot ?? '{}')
@@ -147,13 +153,15 @@ export class CampaignStore {
       if (!['NEXT', 'END', 'HOLD', 'RETRY'].includes(decision.kind)) throw Error('Unknown outcome')
       const mission = this.catalog.get(row.mission)
       const expected = mission.next
-      if (decision.kind === 'NEXT') {
-        const destination = expected !== 'branch' ? expected : mission.targets ?
+      if (decision.kind === 'NEXT' || decision.kind === 'END') {
+        let destination = expected !== 'branch' ? expected : mission.targets ?
           mission.targets.get(report.record) : branches.find(b =>
             b.from === row.mission && Number(b.trigger_record) === report.record)?.to
-        if (decision.next !== destination) throw Error('Unexpected campaign destination')
+        const hub = this.catalog.get(destination)?.hub
+        if (hub && hub.requires.every(required => required === row.mission || row.won.includes(required))) destination = hub.then
+        if (decision.kind === 'END' ? destination !== 'end' : decision.next !== destination) throw Error('Unexpected campaign destination')
+        if (this.hubs) this.db.prepare('INSERT OR IGNORE INTO campaign_wins VALUES(?,?)').run(row.id, row.mission)
       }
-      if (decision.kind === 'END' && expected !== 'end') throw Error('Unexpected episode ending')
       const next = decision.kind === 'NEXT' ? this.catalog.get(decision.next) : mission
       if (!next) throw Error('Missing next mission')
       const finished = Number(decision.kind === 'END')
@@ -171,8 +179,8 @@ export class CampaignStore {
         this.db.prepare('INSERT INTO campaign_values(campaign,snapshot) VALUES(?,?) ' +
           'ON CONFLICT(campaign) DO UPDATE SET snapshot=excluded.snapshot').run(row.id, report.proposal.values)
       }
-      this.db.prepare('UPDATE campaigns SET active=NULL, mission=?, digest=?, completed=?, updated=? WHERE id=?')
-        .run(next.id, next.map_sha256, finished, Date.now(), row.id)
+      this.db.prepare('UPDATE campaigns SET active=NULL, mission=?, digest=?, completed=?, updated=?, difficulty=? WHERE id=?')
+        .run(next.id, next.map_sha256, finished, Date.now(), next.easy === null ? 'regular' : row.difficulty, row.id)
       const updated = this.db.prepare('UPDATE history SET decision=?, destination=?, frames=?, branch=? ' +
         'WHERE game=? AND decision IS NULL').run(decision.kind, next.id, report.frame ?? null,
         report.record ?? null, row.active)

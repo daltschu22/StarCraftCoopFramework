@@ -38,7 +38,7 @@ fn missing_or_invalid_launch_cannot_silently_empty_the_save() {
     let mut vm = make("g.save('x',1)");
     assert!(vm.step(0, |_| 0).is_err());
     assert!(vm.proposal().is_none());
-    let mut solo = make("");
+    let mut solo = make("g.save('jobs',g.saved('jobs') + 1)");
     solo.context(
         Context {
             humans: vec![3],
@@ -47,7 +47,10 @@ fn missing_or_invalid_launch_cannot_silently_empty_the_save() {
         None,
     )
     .unwrap();
-    assert!(solo.start_values(Values::default()).is_err());
+    solo.start_values(Values::parse(r#"{"jobs":1}"#).unwrap())
+        .unwrap();
+    solo.step(0, |_| 0).unwrap();
+    assert_eq!(solo.proposal().unwrap().encode().unwrap(), r#"{"jobs":2}"#);
     let mut basic = Script::load(br#"{"api":1,"source":"return function(f,g) if g.saved or g.save then g.set_gas(0,1) end end"}"#).unwrap();
     assert!(basic.start_values(Values::default()).is_err());
     basic.step(0, |_| 0).unwrap();

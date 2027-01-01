@@ -1,7 +1,9 @@
 // The same data loader backs the agent CLI and both desktop clients.
 import { createRequire } from 'node:module'
 import { basename, join, resolve } from 'node:path'
-import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { stageMissionAssets } from './mod.mjs'
 import { exportPack, initMod, openPack, fileDigest } from './pack.mjs'
 import { inspect, readScenario } from './scenario.mjs'
 import { adapt, compareWith, details } from './author.mjs'
@@ -28,7 +30,7 @@ const usage = [
   'coop-pack compare-logs <host-coop.0.log> <guest-coop.0.log>',
   'coop-pack playtest <one-human-map-or-project> --solo --launcher extracted-folder --install game-folder [--seconds 30] [--graphics classic|hd] [--encounter file.json] ' + permission,
   'coop-pack playtest <two-player-project> --launcher extracted-folder --install game-folder [--mission C01] [--difficulty regular|easy] [--frames 240] [--graphics classic|hd] [--encounter file.json] ' + permission,
-  'coop-pack assets <mod-folder-or-zip> <coop.0.log>',
+  'coop-pack assets <mod-folder-or-zip> <coop.0.log> [--mission C01]',
   'coop-pack check <map-or-folder-or-campaign.json-or-mod.json-or-zip> [--title NAME]',
   'coop-pack pack <map-or-folder-or-campaign.json-or-mod.json> <new.zip> [--title NAME] [--playtest]',
   'coop-pack verify <pack.zip> [--sha256 HEX]',
@@ -36,7 +38,7 @@ const usage = [
 
 function describe(pack) {
   const missions = [...pack.maps.values()].map(m => ({
-    id: m.id, title: m.title, next: m.next, branches: Object.fromEntries(m.targets),
+    id: m.id, title: m.title, next: m.next, hub: m.hub, rules: m.regular.rules, assets: pack.spec.missions[Number(m.id.slice(1)) - 1].assets, branches: Object.fromEntries(m.targets),
     variants: [m.regular, m.easy].filter(Boolean).map(v => ({
       difficulty: v === m.regular ? 'regular' : 'easy', file: v.name, sha256: v.hash, players: v.slots,
       stagedSha256: v.rules ? v.playHash : undefined,
@@ -50,9 +52,17 @@ function describe(pack) {
 
 // Only report paths already present in this pack. Never echo the game log
 // or include unrelated paths, chat, addresses or machine information.
-function assetReport(pack, path) {
+function assetReport(pack, path, mission = 'C01') {
   if (!pack.assets) throw Error('Select a mod with asset overrides.')
-  const { files, sha256 } = pack.assets
+  const map = pack.maps.get(mission)
+  if (!map) throw Error('Choose a valid mission for the asset log.')
+  let assets = pack.assets
+  if (map.resources) {
+    const folder = mkdtempSync(join(tmpdir(), 'coop-assets-'))
+    try { assets = stageMissionAssets(map.resources, folder) }
+    finally { rmSync(folder, { recursive: true, force: true, maxRetries: 4 }) }
+  }
+  const { files, sha256 } = assets
   let log
   try {
     if (!/^[a-z]:\\/i.test(path) || path.slice(2).includes(':') || !/\.log$/i.test(path)) throw Error()
@@ -108,6 +118,7 @@ async function main(args) {
   if (!cmd || ['help', '--help', '-h'].includes(cmd)) return { ok: true, usage }
   const pos = [], options = {}
   const valueOptions = {
+    assets: ['--mission'],
     script: ['--lua', '--client', '--dev', '--units', '--frames', '--config', '--mission', '--difficulty', '--saved', '--resumed'],
     repair: ['--client', '--sd-from'],
     triggers: ['--mission', '--difficulty', '--record'],
@@ -164,7 +175,7 @@ async function main(args) {
       if (output && !result.canPackage) return { ok: false, ...result, error: result.art.blockers.join(' ') }
       return { ok: true, ...result, output, archiveSha256: output && await fileDigest(output) }
     }
-    if (cmd === 'assets') return assetReport(pack, output)
+    if (cmd === 'assets') return assetReport(pack, output, options['--mission'])
     if (cmd === 'init') {
       initMod(pack, output, reader, helper)
       return { ok: true, ...describe(openPack(output, reader, helper)), output }

@@ -393,8 +393,9 @@ impl Pack {
             catalog.push(Mission {
                 id: id(i),
                 title,
-                slots: regular.scenario.slots,
-                races: regular.scenario.races.clone(),
+                slots: regular.scenario.slots.to_vec(),
+                races: regular.scenario.races.to_vec(),
+                hub: None,
                 digest: regular.hash.clone(),
                 easy: easy.is_some(),
                 next,

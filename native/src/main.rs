@@ -5,7 +5,7 @@ mod channel;
 
 use anyhow::{Context, Result, ensure};
 use coop_desktop::{
-    campaign::{Catalog, Decision, Level, Mission, Report},
+    campaign::{Catalog, Decision, Level, Mission, Report, SoloResult},
     maps::{self, Roster},
     results::{self, Trace},
     room,
@@ -64,6 +64,17 @@ enum Request {
 #[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
 enum Action {
     Identity,
+    Bind {
+        family: String,
+    },
+    Preview {
+        source: String,
+    },
+    ImportSave {
+        source: String,
+        id: String,
+        revision: String,
+    },
     List,
     Create {
         mission: String,
@@ -85,7 +96,13 @@ enum Action {
         snapshot: Autosave,
         peer: String,
     },
+    SoloResult {
+        saved: Saved,
+        result: SoloResult,
+    },
     Agree {
+        #[serde(default)]
+        won: Vec<String>,
         id: String,
         attempt: u64,
         reports: [Value; 2],
@@ -102,7 +119,7 @@ enum Action {
 fn token(saved: Saved) -> Value {
     let mut token = json!({"id":saved.id,"attempt":saved.attempt,"mission":saved.mission,
         "updated":saved.updated,"difficulty":saved.difficulty,"completed":saved.completed,
-        "guest":saved.guest,"active":saved.active,"digest":saved.digest});
+        "won":saved.won, "guest":saved.guest,"active":saved.active,"digest":saved.digest});
     if let Some(raw) = saved.values {
         token["values"] = Value::String(raw);
     }
@@ -119,19 +136,30 @@ fn pair(values: [Value; 2]) -> Option<[Report; 2]> {
 
 fn campaign(dir: &Path, catalog: Catalog, action: Action) -> Result<Value> {
     if let Action::Agree {
+        won,
         id,
         attempt,
         reports,
     } = action
     {
         let decision = pair(reports).map_or(Decision::Hold, |r| {
-            catalog.agree(&id, attempt, r.each_ref())
+            catalog.agree_with_wins(&id, attempt, r.each_ref(), &won)
         });
         return Ok(json!(decision));
     }
     let mut store = Store::open(dir, catalog)?;
     Ok(match action {
         Action::Identity => json!(store.identity),
+        Action::Bind { family } => {
+            store.bind(&family)?;
+            Value::Null
+        }
+        Action::Preview { source } => store.migrate(dir, &source, None)?,
+        Action::ImportSave {
+            source,
+            id,
+            revision,
+        } => store.migrate(dir, &source, Some((&id, &revision)))?,
         Action::List => json!(store.list()?),
         Action::Create { mission } => token(store.create(&mission)?),
         Action::Current { id } => token(store.current(&id)?),
@@ -150,6 +178,10 @@ fn campaign(dir: &Path, catalog: Catalog, action: Action) -> Result<Value> {
             store.checkpoint(&saved, &snapshot, &peer)?;
             Value::Null
         }
+        Action::SoloResult { saved, result } => {
+            let (decision, next) = store.settle_solo(&saved, &result)?;
+            json!({"decision":decision,"next":next.map(token)})
+        }
         Action::Settle {
             saved,
             decision,
@@ -158,7 +190,9 @@ fn campaign(dir: &Path, catalog: Catalog, action: Action) -> Result<Value> {
             let reports = reports.and_then(pair);
             let evidence = reports.as_ref().map(|p| p.each_ref());
             let verified = evidence.map_or(Decision::Hold, |p| {
-                store.catalog.agree(&saved.mission, saved.attempt.into(), p)
+                store
+                    .catalog
+                    .agree_with_wins(&saved.mission, saved.attempt.into(), p, &saved.won)
             });
             ensure!(
                 verified == decision,

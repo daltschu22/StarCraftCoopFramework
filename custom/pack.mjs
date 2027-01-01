@@ -5,8 +5,8 @@ import { copyFileSync, constants, createReadStream, existsSync, lstatSync, mkdir
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { inspect, readScenario } from './scenario.mjs'
-import { mapPath, readMod, scanAssets, exportAssets, starter } from './mod.mjs'
-import { writeVariant } from './rules.mjs'
+import { mapPath, readMod, scanAssets, exportAssets, starter, missionAssets } from './mod.mjs'
+import { writeVariant, missionRules } from './rules.mjs'
 
 const sha256 = data => createHash('sha256').update(data).digest('hex')
 const zip = (helper, ...args) => execFileSync(helper, args, { windowsHide: true, encoding: 'utf8',
@@ -68,6 +68,53 @@ function fromFolder(dir, title) {
   return { format: 1, title: title ?? basename(dir), missions }
 }
 
+// A hub is a playable branch map. Its side missions explicitly return to it.
+// All other edges point forward, so finishing a hub cannot trap the campaign.
+export function validateRoutes(maps) {
+  const reachable = new Set(['C01'])
+  const hubs = [...maps.values()].some(m => m.hub)
+  for (const m of maps.values()) {
+    if (hubs && !reachable.has(m.id)) throw Error('Unreachable mission ' + m.id)
+    const children = new Set(m.targets.values())
+    if (m.hub) {
+      const { requires, then } = m.hub
+      if (m.next !== 'branch' || !requires.length || requires.some(id => !children.has(id)) ||
+          new Set(requires).size !== requires.length || [...children].some(id => maps.get(id)?.next !== m.id) ||
+          (then !== 'end' && (!maps.has(then) || then <= m.id || children.has(then)))) {
+        throw Error(m.id + ' needs returning branch maps, unique requirements and a later ending or "end".')
+      }
+      reachable.add(then)
+    }
+    if (m.next === 'branch') {
+      for (const to of children) {
+        if (!maps.has(to) || to <= m.id) throw Error('Expected a later branch destination.')
+        reachable.add(to)
+      }
+    } else if (m.next !== 'end') {
+      const target = maps.get(m.next)
+      if (!target || (m.next <= m.id && !(target.hub && [...target.targets.values()].includes(m.id)))) {
+        throw Error('next must name a later map or return to its own hub.')
+      }
+      reachable.add(m.next)
+    }
+  }
+}
+
+function savePolicy(value, mod, maps) {
+  if (value === undefined) return
+  fields(value, ['schema', 'from'])
+  const { schema, from = [] } = value
+  if (mod?.entry !== 'campaign.json' || !Number.isSafeInteger(schema) || schema < 1 ||
+      !Array.isArray(from) || from.length > 16 || new Set(from).size !== from.length ||
+      from.some(v => typeof v !== 'string' || !/^[0-9a-f]{64}$/.test(v))) {
+    throw Error('Declare a positive save schema in a campaign mod and up to 16 previous full pack hashes.')
+  }
+  const layout = [...maps.values()].map(m =>
+    [m.id, m.regular.name, m.next, [...m.targets], m.hub, m.regular.slots])
+  const family = sha256(JSON.stringify([mod.id, mod.mode, schema, mod.campaignValues, layout]))
+  return { family, from }
+}
+
 export function loadPack(path, reader, helper, titleOverride) {
   if (!path || !/^[a-z]:\\/i.test(resolve(path))) throw Error('Choose a local campaign or map.')
   const folder = lstatSync(path).isDirectory()
@@ -108,18 +155,25 @@ export function loadPack(path, reader, helper, titleOverride) {
       assets = scanAssets(root)
     } else if (existsSync(root)) throw Error('Declare assets in mod.json or remove the assets/ folder.')
   } else spec = json(input)
-  fields(spec, ['format', 'title', 'missions'])
+  fields(spec, ['format', 'title', 'missions', 'save'])
   if (spec.format !== 1 || !Array.isArray(spec.missions) || !spec.missions.length || spec.missions.length > 99) {
     throw Error('Use campaign format 1 with 1 to 99 missions.')
   }
   const missions = spec.missions
+  const scoped = missions.some(m => m?.assets !== undefined)
+  const destination = file => {
+    if (file === 'end') return file
+    const to = missions.findIndex(entry => entry?.file === file)
+    if (typeof file !== 'string' || to < 0) throw Error('Unknown campaign destination.')
+    return id(to)
+  }
   const files = new Set()
   const all = new Map()
   const maps = new Map()
   let expanded = assets?.bytes ?? 0
   const work = mkdtempSync(join(tmpdir(), 'coop-read-'))
   try {
-    function load(name) {
+    function load(name, rules) {
       const file = member(dir, name)
       const key = name.toLowerCase()
       if ((mod || bundled) && key.startsWith('assets/')) throw Error('Keep map files outside assets/.')
@@ -130,16 +184,14 @@ export function loadPack(path, reader, helper, titleOverride) {
       const temp = join(work, 'map-' + files.size + extname(file))
       writeFileSync(temp, data, { flag: 'wx' })
       const hash = sha256(data)
-      const rules = mod?.rules
       const playable = rules ? join(work, 'variant-' + files.size + extname(file)) : temp
       if (rules) writeVariant(helper, temp, playable, rules)
       const playHash = rules ? sha256(bytes(playable, 64 * 1024 * 1024)) : hash
       const scenario = readScenario(playable, reader, helper)
-      // A loose map can be opened directly. A campaign always requires
-      // two humans and a declared mod must match its advertised mode.
+      // A loose map infers solo mode. Manifest campaigns declare a consistent roster size.
       const solo = standalone ? scenario.summary.players.filter(p => p.controller === 6).length === 1 : mod?.mode === 'solo'
       const info = inspect(playable, reader, helper, {}, scenario, solo)
-      if (info.melee && (missions.length !== 1 || mod?.client || mod?.rules || mod?.hd || mod?.campaignValues)) {
+      if (info.melee && (missions.length !== 1 || mod?.entry === 'campaign.json' && mod?.mode === 'solo' || mod?.client || rules || mod?.hd || mod?.campaignValues)) {
         throw Error('Native melee requires one map with the built-in classic client and standard game rules.')
       }
       const variant = { ...info, hash, playHash, path: file, name, rules, helper,
@@ -149,9 +201,11 @@ export function loadPack(path, reader, helper, titleOverride) {
     }
     for (const [i, m] of missions.entries()) {
       try {
-        fields(m, ['file', 'title', 'easy', 'objectives', 'briefing', 'next'])
-        const regular = load(m.file)
-        const easy = m.easy === undefined ? null : load(m.easy)
+        fields(m, ['file', 'title', 'easy', 'objectives', 'briefing', 'next', 'hub', 'rules', 'assets'])
+        const rules = missionRules(mod?.rules, m.rules)
+        const resources = scoped ? missionAssets(assets, m.assets) : undefined
+        const regular = load(m.file, rules)
+        const easy = m.easy === undefined ? null : load(m.easy, rules)
         if (easy && (regular.hash === easy.hash || regular.playHash === easy.playHash || String(regular.slots) !== String(easy.slots) ||
             regular.team !== easy.team || String(regular.races) !== String(easy.races))) {
           throw Error('Easy must be a different map with the same human slots, races and team.')
@@ -167,7 +221,7 @@ export function loadPack(path, reader, helper, titleOverride) {
             for (const { row, key, target, position } of variant.choices) {
               const to = missions.findIndex(entry => typeof entry?.file === 'string' &&
                 entry.file.toLowerCase() === target.replaceAll('\\', '/').toLowerCase())
-              if (to <= i || row.roles !== '12' || !variant.records.has(key) || row.destination) {
+              if (to <= i || row.roles !== (variant.slots.length === 1 ? '1' : '12') || !variant.records.has(key) || row.destination) {
                 throw Error('Each branch needs a unique shared Set Next Scenario trigger naming a later map.')
               }
               Object.assign(row, { destination: id(to), position })
@@ -183,16 +237,21 @@ export function loadPack(path, reader, helper, titleOverride) {
           }
         }
         if (m.next !== undefined && !['end', 'branch'].includes(next)) {
-          const to = missions.findIndex(entry => entry?.file === next)
-          if (to <= i || typeof next !== 'string') throw Error('next must name a later map, "branch" or "end".')
-          next = id(to)
+          next = destination(next)
         }
-        maps.set(id(i), { id: id(i), title, regular, easy, targets, briefing, next,
+        let hub
+        if (m.hub !== undefined) {
+          fields(m.hub, ['requires', 'then'])
+          if (!Array.isArray(m.hub.requires)) throw Error('List required hub missions.')
+          hub = { requires: m.hub.requires.map(destination), then: destination(m.hub.then) }
+        }
+        maps.set(id(i), { id: id(i), title, regular, easy, targets, briefing, next, hub, resources,
           map_sha256: regular.hash, first_slot: regular.slots[0], second_slot: regular.slots[1],
           first_race: regular.races[0], second_race: regular.races[1] })
       } catch (e) { throw Error(id(i) + '  ' + e.message) }
     }
   } finally { rmSync(work, { recursive: true, force: true, maxRetries: 3 }) }
+  validateRoutes(maps)
   const title = label(mod?.title ?? titleOverride ?? (standalone ? maps.get('C01').title : spec.title), 80)
   if (standalone && maps.get('C01').regular.slots.length === 1) {
     mod = starter(title, maps.get('C01').regular.hash, basename(input), true)
@@ -206,8 +265,14 @@ export function loadPack(path, reader, helper, titleOverride) {
     mod = { ...starter(title, campaign, 'campaign.json'), assets: true,
       hd: assets.files.some(f => f.key.startsWith('hd2/')) }
   }
-  const digest = mod ? sha256(JSON.stringify(['mod-1', mod, campaign, assets?.sha256])) : campaign
-  return { title, digest, maps, all, input, mod, assets, spec: { format: 1, title, missions } }
+  const save = savePolicy(spec.save, mod, maps)
+  // Keep the original identity for packs without new campaign features.
+  const extras = [...maps.values()].map((m, i) => [m.hub, missions[i].rules && m.regular.rules,
+    missions[i].assets && Object.entries(missions[i].assets).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)])
+  const identity = save || extras.some(row => row.some(Boolean))
+    ? sha256(JSON.stringify(['campaign-2', campaign, extras, save])) : campaign
+  const digest = mod ? sha256(JSON.stringify(['mod-1', mod, identity, assets?.sha256])) : identity
+  return { title, digest, maps, all, input, mod, assets, save, spec: { ...spec, title } }
 }
 
 export function stageCustom(map, folder, difficulty) {

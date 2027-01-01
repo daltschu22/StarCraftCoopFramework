@@ -699,8 +699,8 @@ new file mode 100644
 index 00000000..71a66a9b
 --- /dev/null
 +++ b/game/src/rollback/snapshot/campaign.rs
-@@ -0,0 +1,224 @@
-+//! Optional, read-only evidence for a two-human, lockstep campaign match.
+@@ -0,0 +1,240 @@
++//! Optional, read-only evidence for solo and co-op campaigns.
 +//! Observe progress through live records on the simulation thread. Never hold a
 +//! reference to a trigger across the step that can free its owner's list.
 +use std::cell::RefCell;
@@ -713,6 +713,13 @@ index 00000000..71a66a9b
 +use crate::bw::Bw;
 +use crate::bw_scr::BwScr;
 +use crate::{game_thread, rollback};
++
++// Solo campaigns need the human's actual trigger cursor for route choices.
++// Keep co-op state, roster and samples exclusive to two-player matches.
++static SOLO: LazyLock<Option<usize>> = LazyLock::new(|| {
++    let index = std::env::var("SB_SOLO_SLOT").ok()?.parse::<usize>().ok()?.checked_sub(1)?;
++    (index < 8).then_some(index)
++});
 +
 +static SLOTS: LazyLock<Option<[usize; 2]>> = LazyLock::new(|| {
 +    let spec = std::env::var("SB_COOP_SLOTS").ok()?;
@@ -809,7 +816,16 @@ index 00000000..71a66a9b
 +}
 +
 +pub(crate) unsafe fn observe(bw: &BwScr, after: bool) {
-+    let Some(slots) = slots() else { return };
++    let (slots, humans) = if let Some(pair) = slots() {
++        (pair, 2)
++    } else if let Some(slot) = *SOLO
++        && !rollback::tick_running() && !game_thread::is_replay() && game_thread::is_ums()
++        && game_thread::setup_info().is_some_and(|s| s.users.len() == 1)
++    {
++        ([slot, 0], 1)
++    } else {
++        return;
++    };
 +    // SAFETY: Called immediately around the existing trigger step. Resolve
 +    // the same headers as TriggerLists and walk each current list anew.
 +    unsafe {
@@ -823,7 +839,7 @@ index 00000000..71a66a9b
 +        let frame = game.frame_count;
 +        WATCH.with_borrow_mut(|watch| {
 +            let mut changed = false;
-+            for (role, p) in slots.into_iter().enumerate() {
++            for (role, p) in slots.into_iter().take(humans).enumerate() {
 +                let records = &mut watch.records[role];
 +                for (index, node) in list_nodes(head(heads, p)).enumerate() {
 +                    let t = std::slice::from_raw_parts(
@@ -848,7 +864,7 @@ index 00000000..71a66a9b
 +                    send("TRIG", event);
 +                }
 +            }
-+            if !after {
++            if !after || humans == 1 {
 +                return;
 +            }
 +            let [a, b] = slots;

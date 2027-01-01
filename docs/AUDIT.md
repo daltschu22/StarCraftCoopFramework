@@ -118,6 +118,25 @@ The [separate T03 shortcut check](../evidence/shortcut-13515-x86_64.tsv) destroy
 
 [The local room audit](../windows/room-audit.mjs) uses the private invitation, actual relay, two installation profiles and separate temporary SQLite databases. Each launcher independently opens the pack, verifies the briefing, checks its in-game mapping and sends simulation samples. At the end, they compare the full shared observation digest, result, terminal frame, and local Rust decisions. Only the host commits a confirmed decision. Interrupting a room before consensus leaves that mission available to retry. Saves are mission checkpoints. They do not include units or mid-mission progress.
 
+### Campaign preview
+
+The [desktop checks](../windows/README.md#scenario-mod-checks) use generated maps and separate disposable profiles. These results are from one Windows PC running StarCraft build 13515 and both extracted copies of the v0.6.0 preview. They do not establish separate-PC or VPN behavior.
+
+| Co-op mission | Difficulty | Both players observed | Host checkpoint |
+| --- | --- | --- | --- |
+| C01 hub | Easy | P1/P2, branch record 2, victory at frame 312 | C02 Regular |
+| C02 west | Regular | P1/P2, 91 minerals each at frame 240, victory at 312 | C01 with west complete |
+| C01 after restarting both workers | Regular | P1/P2, zero minerals at frame 240, branch record 3, victory at 312 | C03 Regular |
+| C03 east | Regular | P3/P8, zero minerals at frame 240, victory at 312 | Complete |
+
+The guest database had no history. Both briefings listed the same remaining missions.
+
+In the solo story, P3 took the Easy branch to C03 via record 3 at frame 157. P2 won C03 on Regular. After a launcher restart, the player copied the checkpoint into a compatible update. P3 then took record 2 at frame 157 on Regular. P1 lost C02 on Easy and won the retry on Regular. Only four victories committed the Lua counter set at frame 24. The original database retained its two visits, and neither version wrote to the co-op save directory.
+
+A separate scripted co-op run included the guest download. Both clients reported defeat on C01 Regular, a win on C01 Easy and a win on C03 Regular at frame 312 in each game. The first two used P1/P2 and the last used P3/P8. At frame 240 each player had 250 minerals on C01 and 275 on C03. The defeat left saved values unchanged. Only the host committed the winning choices. An interrupted T02 Easy pair reached frame 240, rejected a different guest and resumed with the original guest.
+
+The [synthetic tests](../windows/values.test.mjs) also exercise duplicate victories, retry, interrupted attempts and rejection of stale or incompatible save copies.
+
 ### Reliability checks in development
 
 These checks used development builds on one Windows PC. They cover different parts of the result and recovery paths.

@@ -8,6 +8,13 @@ import { maps, storyViews, table } from '../windows/results.mjs'
 const root = resolve(import.meta.dirname, '..')
 export const users = [{ id: 1001, name: 'PilotOne' }, { id: 1002, name: 'PilotTwo' }]
 export const sha256 = data => createHash('sha256').update(data).digest('hex')
+export function hubObjectives(catalog, id, won = []) {
+  const mission = catalog.get(id)
+  const remaining = mission.hub?.requires.filter(key => !won.includes(key)).map(key => catalog.get(key).title)
+  const text = mission.briefing?.objectives ?? ''
+  return remaining?.length ? ['Still required: ' + remaining.join(', '), text].filter(Boolean).join('\n\n') : text
+}
+
 export const roles = (id, catalog = maps) => [Number(catalog.get(id).first_slot), Number(catalog.get(id).second_slot)]
 // The original pack hash remains the campaign identity. The two players
 // additionally compare the exact bytes of any verified compatibility copy.

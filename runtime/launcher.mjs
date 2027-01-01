@@ -13,7 +13,8 @@ import { luaCapabilities, supportsScript } from '../custom/lua.mjs'
 import { openPack } from '../custom/pack.mjs'
 import { NativeStore, request, setup } from './native.mjs'
 import { checkInstall, play } from './game.mjs'
-import { playableDigest, sha256 } from './mission.mjs'
+import { hubObjectives, playableDigest, sha256 } from './mission.mjs'
+import { valuesHash } from './values.mjs'
 import { Session } from './session.mjs'
 import { desktopUpdates } from './update.mjs'
 import { connectionLog } from './diagnostics.mjs'
@@ -195,20 +196,43 @@ export function withGameLogs(options, profile, version, log) {
   }
 }
 
-// One local attempt has no invitation, relay, votes or checkpoint. Keep the
-// launcher command loop free to cancel it while the native client runs.
-export async function runSolo(options, signal, returnSignal) {
+// A campaign gets a durable local attempt. A standalone scenario has no store.
+export async function runSolo(options, signal, returnSignal, input = {}) {
   const folder = mkdtempSync(join(options.work, 'solo-'))
+  const { store } = options
+  let active, settled
   try {
-    const id = 'C01'
-    const loaded = await options.load(id, folder, false, 'regular')
+    const saved = store && input.campaign ? store.current(input.campaign) : null
+    const id = store ? saved?.mission ?? input.mission ?? 'C01' : 'C01'
+    const level = store ? input.difficulty ?? saved?.difficulty ?? 'regular' : 'regular'
+    const loaded = await options.load(id, folder, false, level)
     signal.throwIfAborted()
+    const resume = saved && store.values && !input.restart && saved.difficulty === level ? store.recovery(saved) : null
+    if (store) active = store.start(saved ?? store.create(id), 'solo', level, resume)
+    function notify(type, fields, evidence) {
+      if (type === 'checkpoint' && active) {
+        store.checkpoint(active, fields, valuesHash(fields.values))
+        return
+      }
+      if (type === 'soloResult' && active) {
+        signal.throwIfAborted()
+        settled = store.soloResult(active, evidence)
+        fields = { ...fields, ...settled.decision, campaign: settled.next?.id }
+        active = null
+      }
+      options.emit(type, fields)
+    }
     options.emit('starting', { id, solo: true })
-    return await options.launch({ id, loaded, folder, signal, returnSignal, role: 0, solo: true,
-      game: randomUUID(), seed: randomInt(2147483647), notify: options.emit })
+    const report = await options.launch({ id, loaded, folder, signal, returnSignal, role: 0, solo: true,
+      game: active?.active ?? randomUUID(), seed: randomInt(2147483647), notify, values: active?.values, resume })
+    return settled ?? report
   } finally {
-    options.capture?.(folder)
-    rmSync(folder, { recursive: true, force: true, maxRetries: 4 })
+    try {
+      if (active) store.settle(active, { kind: 'HOLD' })
+    } finally {
+      options.capture?.(folder)
+      rmSync(folder, { recursive: true, force: true, maxRetries: 4 })
+    }
   }
 }
 
@@ -297,7 +321,7 @@ async function main() {
     try { custom = openCampaign(settings.custom, runtime, profile) }
     catch { delete settings.custom }
   }
-  function home(changed = false, event = 'home') {
+  function home(changed = false, event = 'home', selected) {
     const store = custom?.store ?? reference
     const source = custom?.pack
     const mod = source?.mod
@@ -311,7 +335,9 @@ async function main() {
     const warnings = source ? [...source.all.values()].flatMap(v => v.warnings.map(w => v.name + '  ' + w)) : []
     send(event, { version: version.slice(0, 10), multiplayer: code.slice(0, 10), release: releaseTag,
       updates: !!updates, autoUpdates: settings.autoUpdates !== false, askBeforeLua: settings.askBeforeLua === true,
-      interfaces: solo ? [] : request(runtime.desktop, 'interfaces'), preview, solo,
+      interfaces: solo ? [] : request(runtime.desktop, 'interfaces'), preview, solo, selected,
+      soloCampaign: solo && !!custom.store, hubs: [...catalog.values()].some(m => m.hub),
+      migrations: custom?.store?.previews() ?? [], savePack: source?.save && source.digest,
       melee, opponents: melee ? catalog.get('C01').regular.opponents : undefined,
       modVersion: mod?.version, modId: mod?.id, assetCount: source?.assets?.files.length ?? 0,
       campaignValues: mod?.campaignValues === 1, valuesSupported: true, graphicsTest: true,
@@ -325,9 +351,11 @@ async function main() {
       archive: settings.archive ?? '', install: settings.install ?? '',
       muted: Boolean((mod && settings.modAudio?.[source.digest]) ?? settings.muted),
       extendedZoom: settings.extendedZoom === true,
-      views: settings.views !== false, campaigns: solo ? [] : store.list().filter(c => !c.completed).map(c =>
-        store.catalog.get(c.mission)?.easy === null ? { ...c, difficulty: 'regular' } : c),
-      missions: [...catalog.values()].map(m => ({ id: m.id, title: m.title, easyAvailable: m.easy !== null,
+      views: settings.views !== false, campaigns: solo && !custom.store ? [] : store.list().filter(c => !c.completed).map(c => ({
+        ...c, difficulty: catalog.get(c.mission)?.easy === null ? 'regular' : c.difficulty,
+        objectives: solo && catalog.has(c.mission) ? hubObjectives(catalog, c.mission, c.won).slice(0, 300) : undefined
+      })),
+      missions: [...catalog.values()].map(m => ({ id: m.id, title: m.title, objectives: solo && hubObjectives(catalog, m.id).slice(0, 300), easyAvailable: m.easy !== null,
         races: m.regular?.races ?? [m.first_race, m.second_race], slots: m.regular?.slots })) })
   }
   const release = async () => {
@@ -377,6 +405,11 @@ async function main() {
       custom = next
       chosen = undefined
       return home(true)
+    }
+    if (!room && action === 'migrate') {
+      if (!custom?.pack.save || input.pack !== custom.pack.digest) throw Error('Reopen the updated campaign.')
+      const copy = custom.store.importSave(input.source, input.id, input.revision)
+      return home(false, 'home', copy.id)
     }
     if (!room && action === 'client') {
       if (!custom?.pack.mod?.client || input.pack !== custom.pack.digest) throw Error('Select a mod requiring a client.')
@@ -436,16 +469,16 @@ async function main() {
       await verify()
       const cancel = new AbortController()
       const exit = new AbortController()
-      const job = runSolo(logged, cancel.signal, exit.signal)
+      const job = runSolo(logged, cancel.signal, exit.signal, input)
       const attempt = room = {
         returnToRoom() { exit.abort() },
         async close() { cancel.abort(); await job.catch(() => {}) },
       }
-      job.then(() => {
+      job.then(result => {
         if (room !== attempt) return
         room = null
         log('leave')
-        home()
+        home(false, 'home', result?.next?.id)
       }).catch(error => {
         if (room !== attempt) return
         room = null

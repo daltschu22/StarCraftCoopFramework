@@ -209,6 +209,42 @@ internal sealed partial class CampaignWindow {
         return box;
     }
 
+    void PreviousSaves() {
+        Page("saves", "CAMPAIGN UPDATE");
+        var card = Box(body, 0, 0, 916, 481, Surface);
+        Caption(card, "Copy a checkpoint", 36, 26, 840, 48, 27, Title, true);
+        Caption(card, "The original stays available with its old pack. The copy starts at the beginning of the saved mission.",
+            36, 83, 840, 53, 17, Dim);
+        var list = Options(card, "Previous checkpoints", 37, 159, 835);
+        var rows = Items(context, "migrations").ToArray();
+        var detail = Caption(card, "", 37, 226, 835, 105, 17, Title);
+        var copy = ActionButton(card, "Copy and select", 635, 389, 237, 46, true, () => {
+            var row = rows[list.SelectedIndex];
+            body.Enabled = false;
+            guest = false;
+            Send(new { action = "migrate", pack = Str(context, "savePack"), source = Str(row, "source"),
+                id = Str(row, "id"), revision = Str(row, "revision") });
+        });
+        foreach (var row in rows) {
+            string name = Str(row, "source").Substring(0, 10) + "    ·    ";
+            if (Str(row, "error") != "") name += "Unavailable";
+            else name += new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+                .AddMilliseconds(Convert.ToDouble(row["updated"])).ToLocalTime().ToString("MMM d, HH:mm") +
+                "    ·    " + MissionName(Str(row, "mission"));
+            list.Items.Add(name);
+        }
+        list.SelectedIndexChanged += delegate {
+            var row = rows[list.SelectedIndex];
+            copy.Enabled = Str(row, "error") == "";
+            detail.Text = copy.Enabled ? MissionName(Str(row, "mission")) + "    ·    " +
+                (Str(row, "difficulty") == "easy" ? "Easy" : "Regular") +
+                "\r\nCompleted missions and saved choices will carry over to " + Str(context, "packCode") + "." :
+                Str(row, "error");
+        };
+        list.SelectedIndex = 0;
+        ActionButton(card, "Back", 37, 389, 170, 46, false, () => Home());
+    }
+
     void SoloForm(Panel parent) {
         var map = Items(context, "missions").Single();
         var slot = ((object[])map["slots"])[0];
@@ -264,7 +300,7 @@ internal sealed partial class CampaignWindow {
         Caption(card, CountLabel(Items(context, "missions").Count(), "mission") + "    ·    " +
             CountLabel(Num(context, "assetCount"), "asset") +
             (Yes(context, "hd") ? "    ·    HD requested" : "") +
-            (Yes(context, "campaignValues") ? "    ·    Host saves shared choices" : ""),
+            (Yes(context, "campaignValues") ? (Solo ? "    ·    Saves choices locally" : "    ·    Host saves shared choices") : ""),
             36, 184, 839, 35, 17, Dim);
         int units = Num(context, "units"), weapons = Num(context, "weapons");
         int minerals = Num(context, "minerals"), gas = Num(context, "gas");
@@ -305,6 +341,11 @@ internal sealed partial class CampaignWindow {
             // Opening a mod must not give its permission button keyboard focus.
             homeButton.Select();
         }
+        else if (Yes(context, "soloCampaign")) {
+            Caption(left, "SOLO CAMPAIGN", 25, 23, 470, 37, 16, Accent, true, true);
+            roomForm = Box(left, 24, 82, 475, 379, Surface);
+            HostForm();
+        }
         else if (Solo) SoloForm(left);
         else {
             hostTab = ActionButton(left, "Host campaign", 24, 23, 236, 44, false, () => SwitchTab(false));
@@ -330,6 +371,9 @@ internal sealed partial class CampaignWindow {
                 () => SelectSource(Str(context, "packFile")));
             tips.SetToolTip(reload, "Check for edits, apply your Lua setting and clear any native client approval.");
             ActionButton(right, "Change map", 190, 233, 157, 40, false, StartOver);
+            if (!ClientPending && context.ContainsKey("migrations") && Items(context, "migrations").Any()) {
+                ActionButton(right, "Review previous saves", 25, 276, 322, 31, false, PreviousSaves).Font = Face(14, true);
+            }
         } else {
             Caption(right, "STORY CAMPAIGNS", 24, 20, 324, 32, 15, Accent, true, true);
             Caption(right, "Community map pack", 22, 52, 326, 41, 23, Title, true);
@@ -588,6 +632,7 @@ internal sealed partial class CampaignWindow {
         level.SelectedIndexChanged += delegate {
             if (level.SelectedIndex >= 0) startDifficulty = level.SelectedIndex == 1 ? "easy" : "regular";
         };
+        var objective = Solo ? Caption(roomForm, "", 0, 215, 475, 70, 15, Dim) : null;
         Message[] choices = null;
         mission.SelectedIndexChanged += delegate {
             if (mission.SelectedIndex < 0) return;
@@ -596,7 +641,11 @@ internal sealed partial class CampaignWindow {
             tips.SetToolTip(mission, MissionName(selectedMission));
             if (players != null) {
                 var slots = (object[])choice["slots"];
-                players.Text = "Host   P" + slots[0] + "      ·      Guest   P" + slots[1];
+                players.Text = Solo ? "Player   P" + slots[0] : "Host   P" + slots[0] + "      ·      Guest   P" + slots[1];
+                if (objective != null) {
+                    objective.Text = Str(choice, "objectives");
+                    tips.SetToolTip(objective, objective.Text);
+                }
             }
             bool easy = Yes(choice, "easyAvailable");
             level.Items.Clear();
@@ -631,12 +680,28 @@ internal sealed partial class CampaignWindow {
                 int slot = Array.FindIndex(prefixes, p => selectedMission.StartsWith(p, StringComparison.Ordinal));
                 if (campaign.SelectedIndex == slot) fill(); else campaign.SelectedIndex = slot;
             }
-            mission.Enabled = !resume && mission.Items.Count > 1;
+            if (resume && objective != null) {
+                objective.Text = Str(item, "objectives");
+                tips.SetToolTip(objective, objective.Text);
+            }
+            if (!resume && Yes(context, "hubs")) mission.SelectedIndex = 0;
+            mission.Enabled = !resume && !Yes(context, "hubs") && mission.Items.Count > 1;
         };
         if (saved == null) select();
         else {
             saved.SelectedIndexChanged += delegate { select(); };
             saved.SelectedIndex = selected;
+        }
+        if (Solo) {
+            var restart = Place(roomForm, new CheckBox { Text = "Start mission over without its autosave", ForeColor = Title,
+                Font = Face(14, true), Cursor = Cursors.Hand }, 1, 283, 474, 33);
+            restart.Visible = Yes(context, "campaignValues") && selectedCampaign != null;
+            if (saved != null) saved.SelectedIndexChanged += delegate {
+                restart.Visible = Yes(context, "campaignValues") && selectedCampaign != null;
+                restart.Checked = false;
+            };
+            AcceptButton = ActionButton(roomForm, "Play solo", 0, 325, 475, 48, true, () => Request("solo", "", null, restart.Checked));
+            return;
         }
         Caption(roomForm, "Private network", 0, 215, 455, 24, 15, Dim, true);
         var network = Options(roomForm, "Private network", 0, 242, 475);
@@ -701,7 +766,7 @@ internal sealed partial class CampaignWindow {
         update();
     }
 
-    void Request(string op, string invite, object melee = null) {
+    void Request(string op, string invite, object melee = null, bool restart = false) {
         if (String.IsNullOrWhiteSpace(install)) {
             Settings();
             return;
@@ -715,7 +780,7 @@ internal sealed partial class CampaignWindow {
         body.Enabled = false;
         Send(new { action = op, archive, install, ip = selectedNetwork, invite, campaign = selectedCampaign,
             mission = selectedMission, difficulty = startDifficulty, muted = mute, views = storyViews,
-            sharePack = op == "host" && Custom && offerPack, melee,
+            sharePack = op == "host" && Custom && offerPack, melee, restart,
             width = area.Width, height = area.Height });
         if (op != "check") offerPack = false;
     }

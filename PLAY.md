@@ -39,6 +39,12 @@ Open **Mod details** to review the version, game build, number of assets, change
 - **One human** — Choose **Play solo**. You need only one PC and a supported StarCraft installation. Finish the game or use **End solo game**. No room or co-op checkpoint is required.
 - **Two humans** — Compare pack and CO-OP codes with your friend and follow the host and guest instructions below. Changes to a mod create a separate save. Reopen the earlier version to resume its campaign.
 
+**Solo campaigns** show a campaign selector. Pick a new story or a saved mission, choose Regular or Easy when available, then select **Play solo**. Winning saves the next mission on this PC. A defeat keeps the current mission. At the same difficulty, a script autosave can restore progress within that mission. Select **Start mission over without its autosave** to discard it. A standalone solo map still starts fresh.
+
+**Mission hubs** let you choose a destination inside a playable map. The game restarts on each destination. Return to the hub after a win and finish the remaining jobs to unlock the exit. Repeating a job counts once.
+
+**Review previous saves** appears when a mod update lists an older pack you played. Review the mission and difficulty, then choose **Copy and select**. The copy starts at that mission with completed objectives and saved choices from prior wins. The original checkpoint and any mid-mission autosave remain with the old pack. Both co-op players still need the same updated pack.
+
 Audio preferences are separate for each mod. Switch back with **Home → Open story campaigns**, or reopen your earlier custom campaign. Private game logs remain available after you leave. A mod cannot add an executable plugin or replace the launcher.
 
 ### Custom map or campaign

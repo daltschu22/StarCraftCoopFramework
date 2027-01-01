@@ -4,7 +4,7 @@ import { randomInt, randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { decide, maps } from '../windows/results.mjs'
-import { roles } from './mission.mjs'
+import { hubObjectives, roles } from './mission.mjs'
 import { credential, hostRoom, invitation, joinRoom, relayAddress, startRelay } from './room.mjs'
 import { NativeRoom } from './native.mjs'
 import { probeRelay, roomRoute } from './network.mjs'
@@ -19,7 +19,7 @@ function ensure(ok, why = 'The two launchers disagree on the current mission') {
   if (!ok) throw Error(why)
 }
 
-function consensus(id, attempt, reports, planner, values) {
+function consensus(id, attempt, reports, planner, values, won) {
   const [a, b] = reports
   if (reports.every(r => r.trace === 'unknown' && r.reason === 'draw') && a.frame === b.frame) {
     return { kind: 'HOLD', reason: 'StarCraft recorded a draw. Check which slots receive Victory.' }
@@ -31,7 +31,7 @@ function consensus(id, attempt, reports, planner, values) {
   if (!proposalsAgree(values, reports)) {
     return { kind: 'HOLD', reason: 'Campaign values are missing or different. Retry the mission.' }
   }
-  return typeof planner === 'function' ? planner(id, attempt, reports) : decide(id, attempt, reports, planner)
+  return typeof planner === 'function' ? planner(id, attempt, reports, won) : decide(id, attempt, reports, planner)
 }
 
 export class Session {
@@ -364,6 +364,7 @@ export class Session {
       return this.replaceBriefing(m.replacement, m.difficulty)
     }
     if (m.type === 'ready' && this.phase === 'briefing') {
+      ensure(m.progress === this.hubProgress, 'The completed missions differ.')
       ensure(m.valuesHash === this.valuesHash && m.resumeHash === this.resumeHash, 'The campaign values differ. Rejoin the room.')
       if (this.otherReady || m.difficulty !== this.difficulty || m.brief !== this.loaded.briefHash ||
           m.map !== this.loaded.digest || JSON.stringify(m.slots) !== JSON.stringify(roles(this.id, this.catalog))) {
@@ -436,13 +437,21 @@ export class Session {
     const requested = initialDifficulty ?? this.saved.difficulty
     const difficulty = this.allows(id, requested) ? requested : 'regular'
     const data = { id, digest, round: randomUUID(), attempt: attempt + 1, version: this.multiplayer, views: this.views, difficulty }
+    if ([...this.catalog.values()].some(m => m.hub)) data.won = this.saved.won ?? []
     if (this.store.values) data.values = validateValues(this.saved.values)
     if (resume) data.resume = resume
     this.sendSnapshot('offer', { ...data, check: this.test.check })
     return this.prepare(data)
   }
 
-  async prepare({ id, round, attempt, difficulty, values, resume }) {
+  async prepare({ id, round, attempt, difficulty, values, resume, won }) {
+    if ([...this.catalog.values()].some(m => m.hub)) {
+      ensure(Array.isArray(won) && won.length <= this.catalog.size &&
+        won.every((v, i) => this.catalog.has(v) && (!i || won[i - 1] < v)), 'Invalid hub progress')
+      if (this.round) ensure(won.join() === this.hubProgress, 'The completed missions changed between rounds.')
+      this.won = won
+      this.hubProgress = won.join()
+    } else ensure(won === undefined, 'Unexpected hub progress')
     if (resume !== undefined) {
       ensure(this.store.values && resume && Number.isInteger(resume.frame) && resume.frame >= 0 &&
         resume.frame <= 0xffffffff && Object.keys(resume).length === 2, 'Invalid autosave')
@@ -469,9 +478,11 @@ export class Session {
     this.loaded = await this.variant(difficulty)
     if (this.closed) return
     this.phase = 'briefing'
+    const mission = this.catalog.get(id)
+    const brief = mission.hub ? { ...this.loaded.brief, objectives: hubObjectives(this.catalog, id, this.won) } : this.loaded.brief
     this.emit('briefing', { id, attempt, role: this.role, slots: roles(id, this.catalog), round, difficulty,
       resumed: !!resume, easyAvailable: this.allows(id, 'easy'),
-      title: this.catalog.get(id).title, brief: this.loaded.brief, folder: this.loaded.voices, views: this.loaded.views })
+      title: mission.title, brief, folder: this.loaded.voices, views: this.loaded.views })
   }
 
   async variant(difficulty) {
@@ -513,7 +524,7 @@ export class Session {
       if (this.phase !== 'briefing' || round !== this.round || this.isReady) return
       this.isReady = true
       this.send('ready', { brief: this.loaded.briefHash, map: this.loaded.digest, slots: roles(this.id, this.catalog),
-        difficulty: this.difficulty, valuesHash: this.valuesHash, resumeHash: this.resumeHash })
+        difficulty: this.difficulty, valuesHash: this.valuesHash, resumeHash: this.resumeHash, progress: this.hubProgress })
       return this.maybeStart()
     })
   }
@@ -707,7 +718,7 @@ export class Session {
   reconcile() {
     if (!this.reports.every(Boolean)) return
     this.decision = consensus(this.id, this.attempt, this.reports,
-      this.desktop ? this.store.agree.bind(this.store) : this.planner, this.values)
+      this.desktop ? this.store.agree.bind(this.store) : this.planner, this.values, this.won)
     const { kind, next } = this.decision
     this.confirmHash = this.store.values && (kind === 'NEXT' || kind === 'END')
       ? valuesHash(this.reports[0].proposal.values) : this.valuesHash
@@ -716,6 +727,9 @@ export class Session {
 
   complete() {
     this.phase = 'complete'
+    if (this.won && this.decision.kind === 'NEXT') {
+      this.hubProgress = [...new Set([...this.won, this.id])].sort().join()
+    }
     this.release()
     this.next = this.decision.kind === 'END' ? undefined : this.decision.next ?? this.id
     const { proposal, ...report } = this.reports[this.role]

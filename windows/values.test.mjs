@@ -377,3 +377,106 @@ test('native history compaction preserves early evidence and final verification'
   assert.equal(result.trace, 'win')
   assert.notEqual(result.digest, mission(2).digest)
 })
+
+function hubMaps(solo = false) {
+  const maps = new Map(['C01', 'C02', 'C03', 'C04'].map((id, i) => [id, {
+    id, title: id, next: i === 0 ? 'branch' : i === 3 ? 'end' : 'C01', targets: new Map(),
+    regular: { slots: solo ? [3] : [1, 2], races: solo ? ['T'] : ['T', 'P'] },
+    easy: i === 0 ? {} : null, map_sha256: String(i).repeat(64),
+  }]))
+  maps.get('C01').hub = { requires: ['C02', 'C03'], then: 'C04' }
+  maps.get('C01').targets = new Map([[2, 'C02'], [3, 'C03']])
+  return maps
+}
+
+for (const solo of [false, true]) {
+  test((solo ? 'solo' : 'co-op') + ' hub returns, retries, reopens after update and exits once', { skip: !desktop }, t => {
+    const dir = database(t)
+    const maps = hubMaps(solo)
+    const source = 'b'.repeat(64)
+    const family = 'd'.repeat(64)
+    const old = new NativeStore(desktop, join(dir, source), maps, true)
+    old.bind({ family, from: [] })
+    assert.throws(() => old.create('C02'))
+    let store = old
+    let saved = store.create('C01')
+    const guest = solo ? 'solo' : 'guest'
+    function run(kind, record, level = 'regular') {
+      const active = store.start(saved, guest, level)
+      const proposal = { values: stock, from: valuesHash(saved.values) }
+      if (solo) {
+        const evidence = { result: kind === 'RETRY' ? 2 : 3, records: record ? [record] : [], proposal }
+        if (kind === 'HOLD') evidence.records = [2, 3]
+        const result = store.soloResult(active, evidence)
+        assert.equal(result.decision.kind, kind)
+        saved = result.next
+      } else {
+        assert.throws(() => store.soloResult(active, { result: 3, records: [], proposal }))
+        const report = { ...win(stock, saved.values), trace: kind === 'RETRY' ? 'loss' : 'win' }
+        if (record) Object.assign(report, { trace: 'win,record:' + record, record, destination: 'C0' + record })
+        const reports = same(report)
+        if (kind === 'HOLD') reports[1].digest = 'a'.repeat(64)
+        const decision = store.agree(active.mission, active.attempt, reports, active.won)
+        assert.equal(decision.kind, kind)
+        if (kind === 'NEXT' && active.mission === 'C02' && !active.won.includes('C03')) {
+          assert.throws(() => store.settle({ ...active, won: ['C03'] }, { kind: 'NEXT', next: 'C04' }, report, reports))
+        }
+        saved = store.settle(active, decision, report, reports)
+      }
+    }
+    run('HOLD', 2)
+    assert.deepEqual(saved.won, [])
+    assert.equal(saved.values, '{}')
+    run('RETRY')
+    run('NEXT', 2, 'easy')
+    assert.equal(saved.difficulty, 'regular')
+    assert.equal(saved.mission, 'C02')
+    run('NEXT')
+    assert.equal(saved.mission, 'C01')
+    assert.equal(saved.values, stock)
+    run('NEXT', 2)
+    run('NEXT')
+    assert.deepEqual(saved.won, ['C01', 'C02'])
+    const updated = structuredClone(maps)
+    updated.get('C01').map_sha256 = 'a'.repeat(64)
+    updated.get('C01').easy = null
+    const incompatible = new NativeStore(desktop, join(dir, 'e'.repeat(64)), updated, true)
+    incompatible.bind({ family: 'c'.repeat(64), from: [source] })
+    assert.match(incompatible.previews()[0].error, /schema/)
+    assert.deepEqual(incompatible.list(), [])
+    const target = join(dir, 'f'.repeat(64))
+    const upgrade = new NativeStore(desktop, target, updated, true)
+    upgrade.bind({ family, from: [source] })
+    const [before] = upgrade.previews()
+    const interrupted = old.start(saved, guest, 'easy')
+    assert.match(upgrade.previews()[0].error, /interrupted/)
+    assert.throws(() => upgrade.importSave(source, before.id, before.revision))
+    const original = old.settle(interrupted, { kind: 'HOLD' })
+    assert.equal(original.difficulty, 'easy')
+    const [preview] = upgrade.previews()
+    assert.equal(preview.mission, 'C01')
+    assert.equal(preview.difficulty, 'regular')
+    assert.notEqual(preview.revision, before.revision)
+    assert.throws(() => upgrade.importSave(source, before.id, before.revision))
+    assert.deepEqual(upgrade.list(), [])
+    const copy = upgrade.importSave(source, preview.id, preview.revision)
+    assert.throws(() => upgrade.importSave(source, preview.id, preview.revision))
+    assert.equal(upgrade.list().length, 1)
+    store = new NativeStore(desktop, target, updated, true)
+    saved = store.current(copy.id)
+    assert.notEqual(copy.id, original.id)
+    assert.equal(saved.difficulty, 'regular')
+    assert.equal(saved.values, stock)
+    assert.equal(saved.guest, guest)
+    assert.equal(saved.digest, 'a'.repeat(64))
+    assert.deepEqual(saved.won, original.won)
+    run('NEXT', 3)
+    assert.equal(saved.mission, 'C03')
+    run('NEXT')
+    assert.equal(saved.mission, 'C04')
+    run('END')
+    assert.equal(saved, null)
+    assert.deepEqual(store.list(), [])
+    assert.deepEqual(old.current(original.id), original)
+  })
+}

@@ -137,6 +137,13 @@ writeFileSync(fork, JSON.stringify({ format: 1, title: 'Fork', missions: [
 const forkZip = join(work, 'fork.zip')
 assert.deepEqual(run(true, 'pack', fork, forkZip).missions[0].branches, { 2: 'C02', 3: 'C03' })
 
+const hub = file('hub.json')
+writeFileSync(hub, JSON.stringify({ format: 1, title: 'Return to Relay', missions: [
+  { file: 'Fork.scx', next: 'branch', hub: { requires: ['left.scx', 'right.scx'], then: 'end' } },
+  { file: 'left.scx', next: 'Fork.scx' }, { file: 'right.scx', next: 'Fork.scx' }] }))
+const hubZip = join(work, 'hub.zip')
+assert.deepEqual(run(true, 'pack', hub, hubZip).missions[0].hub, { requires: ['C02', 'C03'], then: 'end' })
+
 const pilot = file('Pilot.scx')
 const inspection = run(true, 'inspect', pilot, '--solo').maps[0]
 assert.deepEqual(inspection.humans.map(p => p.slot), [3])
@@ -164,6 +171,15 @@ assert.notEqual(starter.campaignSha256, prepared.campaignSha256)
 assert.notEqual(prepared.missions[0].variants[0].stagedSha256, prepared.missions[0].variants[0].sha256)
 assert.deepEqual(run(true, 'verify', soloZip).missions, prepared.missions)
 assert.deepEqual(readFileSync(pilot), readFileSync(join(solo, 'Pilot.scx')))
+
+const story = join(work, 'Solo campaign')
+mkdirSync(story)
+for (const name of ['Pilot.scx', 'Pilot easy.scx', 'Solo return.scx']) copyFileSync(file(name), join(story, name))
+writeFileSync(join(story, 'mod.json'), JSON.stringify({ ...starter.mod, entry: 'campaign.json' }))
+writeFileSync(join(story, 'campaign.json'), JSON.stringify({ format: 1, missions: [
+  { file: 'Pilot.scx', easy: 'Pilot easy.scx' }, { file: 'Solo return.scx' }] }))
+const storyPack = run(true, 'pack', story, join(work, 'story.zip'))
+assert.deepEqual(storyPack.missions.map(m => m.variants.map(v => v.players)), [[[3], [3]], [[1]]])
 for (const name of readdirSync(fixture).filter(f => f.endsWith('.zip'))) run(false, 'verify', file(name))
 
 const mod = join(work, 'Project')
@@ -218,6 +234,18 @@ assert.equal(report.opened, 1)
 assert.deepEqual(report.requested, ['rez/badnames.json'])
 assert.deepEqual(report.unobserved, [])
 assert.doesNotMatch(JSON.stringify(report), /private|unrelated/)
+const scoped = join(work, 'Scoped assets')
+run(true, 'init', assetZip, scoped)
+const scopedStory = join(scoped, 'campaign.json')
+const missions = JSON.parse(readFileSync(scopedStory))
+missions.missions[1].assets = { 'rez/badnames.json': 'variants/home.json' }
+writeFileSync(scopedStory, JSON.stringify(missions))
+mkdirSync(join(scoped, 'assets', 'variants'))
+writeFileSync(join(scoped, 'assets', 'variants', 'home.json'), '[]\n')
+writeFileSync(join(scoped, 'assets', 'rez', 'badnames.json'), '{}\n')
+assert.equal(run(true, 'assets', scoped, log, '--mission', 'C02').assetSha256, bundled.assets.sha256)
+run(false, 'assets', scoped, log, '--mission', 'C01')
+run(false, 'assets', scoped, log, '--mission', 'C99')
 for (const contents of [read, marker + '\n' + read + '0', marker.replace(bundled.assets.sha256, '0'.repeat(64))]) {
   writeFileSync(log, contents)
   run(false, 'assets', assetZip, log)
@@ -589,6 +617,10 @@ await pair([modZip, modZip], [{ id: 'C01', kind: 'NEXT' }, { id: 'C02', kind: 'E
 await pair([adapted, converted], [{ id: 'C01', kind: 'END' }])
 await pair([source, out], [{ id: 'C01', kind: 'RETRY', initial: 'easy', switchTo: 'regular' },
   { id: 'C01', kind: 'NEXT', initial: 'regular', switchTo: 'easy', level: 'easy' }, { id: 'C02', kind: 'END' }])
+await pair([hub, hubZip], [{ id: 'C01', markers: [0], kind: 'NEXT' },
+  { id: 'C02', kind: 'RETRY' }, { id: 'C02', kind: 'NEXT' },
+  { id: 'C01', markers: [1], kind: 'NEXT' }, { id: 'C03', kind: 'END' }])
+console.log('PASS playable hub, return after retry, both required missions and shared completion')
 await pair([fork, forkZip], [{ id: 'C01', markers: [1], draw: true, kind: 'HOLD' },
   { id: 'C01', kind: 'HOLD' }, { id: 'C01', markers: [0, 1], kind: 'HOLD' },
   { id: 'C01', markers: [1], kind: 'NEXT' }, { id: 'C03', kind: 'END' }])

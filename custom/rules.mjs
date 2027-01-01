@@ -47,6 +47,18 @@ export function readRules(input) {
   return { units, weapons, resourceBonus }
 }
 
+export function missionRules(shared, input) {
+  if (input === undefined) return shared
+  const local = readRules(input)
+  if (!shared) return local
+  const merge = key => {
+    const rows = new Map(shared[key].map(row => [row.id, row]))
+    for (const row of local[key]) rows.set(row.id, { ...rows.get(row.id), ...row })
+    return [...rows.values()].sort((a, b) => a.id - b.id)
+  }
+  return { units: merge('units'), weapons: merge('weapons'), resourceBonus: local.resourceBonus ?? shared.resourceBonus }
+}
+
 function settings(data, count, { units, weapons }) {
   // UNIS and UNIx store columns for 228 units followed by two weapon arrays.
   if (data.length !== 3648 + count * 4) throw Error('Unexpected unit settings size.')

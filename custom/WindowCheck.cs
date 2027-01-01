@@ -145,6 +145,18 @@ static class CustomWindowCheck {
                     throw new Exception("Missing mod rules");
                 button("Back to setup").PerformClick();
                 if (button("Play solo") == null) throw new Exception("Lost solo setup");
+                select.Invoke(window, new object[] { Path.Combine(exercise, "story.zip") });
+                until("solo campaign", () => button("Play solo") != null &&
+                    Children(window).OfType<ComboBox>().Any(m => m.AccessibleName == "Starting mission"));
+                if (button("Join a friend") != null || button("Host campaign") != null || sharing() != null ||
+                    menu("Starting mission").Items.Count != 2 || !menu("Starting difficulty").Enabled)
+                    throw new Exception("Wrong solo campaign controls");
+                menu("Starting difficulty").SelectedIndex = 1;
+                menu("Starting mission").SelectedIndex = 1;
+                if (menu("Starting difficulty").Enabled || menu("Starting difficulty").Text != "Regular" ||
+                    !Children(window).OfType<Label>().Any(c => c.Text.Contains("P1")))
+                    throw new Exception("Solo campaign kept the previous slot or difficulty");
+                Console.WriteLine("PASS solo campaign selection, P3 to P1 and Easy fallback without room controls");
                 var script = Path.Combine(exercise, "lua.zip");
                 if (File.Exists(script)) {
                     select.Invoke(window, new object[] { script });

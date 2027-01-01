@@ -22,9 +22,10 @@ The desktop requires the Rust backend. The JavaScript store and room implementat
 
 ## Solo and co-op progress
 
-- **Solo** starts one human with the map's computer opponents. It skips room setup and co-op checkpoints.
+- **Solo** starts one human with the map's computer opponents. Standalone scenarios skip persistence. A mod whose entry is `campaign.json` uses a local store under `Solo/<pack digest>`. The [launcher](../runtime/launcher.mjs) submits one result with the observed branch records and optional script proposal. The SQLite transaction validates that attempt independently of the co-op protocol.
 - **Co-op** keeps the two identities across retries and derives their slots anew on each mission. Changing difficulty clears both votes. The host's [checkpoint store](../native/src/store.rs) records the difficulty actually played. A disconnect, inconsistent result or uncertain branch leaves the mission available.
-- **Custom campaigns** use a separate database per pack. [Custom route checks](../custom/player.mjs) and [Rust campaign verification](../native/src/campaign.rs) check both reports and the observed branch before advancement.
+- **Custom campaigns** use a separate database per pack. For co-op, [custom route checks](../custom/player.mjs) and [Rust campaign verification](../native/src/campaign.rs) check both reports and the observed branch before advancement. A hub tracks unique victories in `campaign_wins`. Both players confirm the set at Ready. The last required victory takes the hub exit in the same transaction.
+- **Compatible updates** retain the pack digest for room matching. An author can [declare older versions](../custom/AGENTS.md#compatible-updates) with the same save schema and route. The [migration code](../native/src/migration.rs) reads the old database in a read-only transaction, checks the preview again and copies the checkpoint into a new campaign. It leaves history and mid-mission autosaves with the original. Compatible co-op versions share the same local player identity.
 - **Reference campaigns** use the [Rust planner](../route/) and community pack scripts. The launcher stages compatibility fixes for P07, P10, BP02, BT06, BT08 and BZ02. Five maps offer extra story cameras. Both players must opt in. See the [campaign comparison](SINGLE-PLAYER.md) and [balance review](BALANCE.md) before changing objectives.
 
 ## Lua and native clients
