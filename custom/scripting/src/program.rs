@@ -5,7 +5,17 @@ use mlua::{Error, Function, Lua, Result, Scope, Table, Value, chunk::ChunkMode};
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub const CAPABILITIES: &str = "SCMOD_CAPS/1 diagnostics helpers modules soft-edits info hud world targeting orders appearance selection damage animations commands sound save stun-control partial-animations switches locations nearby barracks-vulture routing;";
+// Keep exactly one marker in the binary. The launcher and checker inspect
+// the same record before offering an installed Lua client to either player.
+macro_rules! capabilities {
+    ($extra:literal) => {
+        concat!("SCMOD_CAPS/1 diagnostics helpers modules soft-edits info hud world targeting orders appearance selection damage animations commands sound save stun-control partial-animations switches locations nearby barracks-vulture routing", $extra, ";")
+    };
+}
+#[cfg(feature = "engine")]
+pub const CAPABILITIES: &str = capabilities!(" engine-routes engine-pools");
+#[cfg(not(feature = "engine"))]
+pub const CAPABILITIES: &str = capabilities!("");
 pub const MAX_PROGRAM: usize = 256 * 1024;
 pub const MAX_FILE: usize = 128 * 1024;
 pub const DATA_PREFIX: &str = "scmod/data/";

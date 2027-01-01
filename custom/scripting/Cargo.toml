@@ -4,6 +4,10 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
+[features]
+# Only the separately built experimental client and matching checker.
+engine = []
+
 [dependencies]
 egui = "=0.36.2"
 mlua = { version = "=0.12.3", features = ["lua54", "vendored", "send"] }

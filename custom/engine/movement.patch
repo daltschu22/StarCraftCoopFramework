@@ -1,0 +1,55 @@
+diff --git a/game/src/bw_scr/game.rs b/game/src/bw_scr/game.rs
+--- a/game/src/bw_scr/game.rs
++++ b/game/src/bw_scr/game.rs
+@@ -11,6 +11,8 @@
+ use crate::replay::LogicFix;
+
+ use super::BwScr;
++
++pub(super) mod movement;
+
+ /// Change order allocation limits to be better what SC:R does.
+ pub unsafe fn prepare_issue_order(
+@@ -70,6 +72,9 @@
+                     (**unit).highlight_order_count = (**unit).highlight_order_count.wrapping_add(1);
+                 }
+                 bw.allocated_order_count.write(allocated_order_count + 1);
++                if order == order::MOVE && clear_queue && target.is_none() {
++                    movement::plan(bw, unit, queue, new_order);
++                }
+             }
+             _ => {
+                 warn!("Unable to allocate order");
+diff --git a/game/src/bw_scr/patching.rs b/game/src/bw_scr/patching.rs
+--- a/game/src/bw_scr/patching.rs
++++ b/game/src/bw_scr/patching.rs
+@@ -317,6 +317,7 @@
+                     // There should be no way this is called recursively, but even still
+                     // handle that case by keeping track of was_processing.
+                     let was_processing = self.is_processing_game_commands.load(Ordering::Relaxed);
++                    let _routes = game::movement::begin_batch(was_processing);
+                     self.is_processing_game_commands
+                         .store(true, Ordering::Relaxed);
+                     orig(slice.as_ptr(), slice.len(), are_recorded_replay_commands);
+diff --git a/game/src/extension/author/mod.rs b/game/src/extension/author/mod.rs
+--- a/game/src/extension/author/mod.rs
++++ b/game/src/extension/author/mod.rs
+@@ -13,6 +13,8 @@
+ mod output;
+ mod pictures;
+ mod roster;
++mod settings;
++pub(crate) use settings::{engine_pools, routes_for};
+ pub(crate) use impacts::Impact;
+
+ struct Mission {
+@@ -94,6 +96,9 @@
+             }
+             if script.needs("damage") && !crate::bw::get_bw().script_damage() {
+                 error!("SCMOD_SCRIPT detail Weapon rules unavailable on this game build");
++                return false;
++            }
++            if !settings::prepare(setup, &script) {
+                 return false;
+             }
+             pictures::prepare(images);

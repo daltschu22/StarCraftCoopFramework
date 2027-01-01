@@ -1,0 +1,85 @@
+diff --git a/game/scr-analysis/src/lib.rs b/game/scr-analysis/src/lib.rs
+--- a/game/scr-analysis/src/lib.rs
++++ b/game/scr-analysis/src/lib.rs
+@@ -40,6 +40,16 @@
+ pub use scarf::VirtualAddress64 as VirtualAddress;
+
+ pub type Patch = samase_scarf::Patch<VirtualAddress>;
++
++#[cfg(target_arch = "x86_64")]
++mod unit_coverage;
++
++#[cfg(target_arch = "x86_64")]
++impl Analysis<'_> {
++    pub fn scenario_unit_coverage(&mut self) -> Vec<String> {
++        unit_coverage::measure(&mut self.0)
++    }
++}
+
+ pub struct Analysis<'e>(
+     samase_scarf::Analysis<'e, ExecutionState<'e>>,
+diff --git a/game/src/bw_scr/init.rs b/game/src/bw_scr/init.rs
+--- a/game/src/bw_scr/init.rs
++++ b/game/src/bw_scr/init.rs
+@@ -728,7 +728,17 @@
+         // fallback at the launch level).
+         let netcode_v2 = NetcodeV2Bw::analyze(&mut analysis, ctx)?;
+
+-        init_bw_dat(&mut analysis)?;
++        let unit_probe = cfg!(target_arch = "x86_64")
++            && exe_build == 13515
++            && std::env::var_os("SB_COOP_UNIT_PROBE").as_deref() == Some(std::ffi::OsStr::new("1"));
++        init_bw_dat(&mut analysis, unit_probe)?;
++
++        #[cfg(target_arch = "x86_64")]
++        if unit_probe {
++            for line in analysis.scenario_unit_coverage() {
++                info!("SCMOD_UNITS loaded {line}");
++            }
++        }
+
+         if std::env::var_os("SB_COOP_PROBE").as_deref() == Some(std::ffi::OsStr::new("1")) {
+             let bits = usize::BITS;
+@@ -1119,7 +1129,7 @@
+     }
+ }
+
+-fn init_bw_dat(analysis: &mut scr_analysis::Analysis<'_>) -> Result<(), &'static str> {
++fn init_bw_dat(analysis: &mut scr_analysis::Analysis<'_>, unit_probe: bool) -> Result<(), &'static str> {
+     unsafe fn copy_dat_table(
+         table: &scr_analysis::DatTablePtr<'_>,
+         out: &mut Vec<bw::DatTable>,
+@@ -1155,6 +1165,10 @@
+     let mut out = Vec::with_capacity(0x36 + 0x18 + 0xc + 0xb + 0x13 + 0xe + 0x6);
+     unsafe {
+         copy_dat_table(&units, &mut out, 0x36);
++        if unit_probe {
++            #[cfg(target_arch = "x86_64")]
++            super::unit_preview::remember(&out);
++        }
+         copy_dat_table(&weapons, &mut out, 0x18);
+         copy_dat_table(&upgrades, &mut out, 0xc);
+         copy_dat_table(&techdata, &mut out, 0xb);
+diff --git a/game/src/bw_scr.rs b/game/src/bw_scr.rs
+--- a/game/src/bw_scr.rs
++++ b/game/src/bw_scr.rs
+@@ -89,6 +89,8 @@
+ mod game_stats;
+ mod hotkey_presses;
+ mod init;
++#[cfg(target_arch = "x86_64")]
++mod unit_preview;
+ mod large_maps;
+ mod load_pump;
+ mod monitors;
+@@ -7170,6 +7172,10 @@
+         if !game.is_null() && !crate::rollback_live::logs_confirmed_sync_probes() {
+             let frame = (*game).frame_count;
+             if !game_thread::is_replay() {
++                #[cfg(target_arch = "x86_64")]
++                if frame == 1 {
++                    unit_preview::on_frame_one(bw_dat::Game::from_ptr(game));
++                }
+                 crate::extension::step(game, bw.unit_array(), bw.active_units());
+             }
+             static LAST_PROBE_FRAME: AtomicU32 = AtomicU32::new(u32::MAX);

@@ -1,8 +1,11 @@
 # Build a standalone map kit, or a kit and a preview from an extracted launcher.
 [CmdletBinding()]
-param([string]$Base = "$PSScriptRoot\..\local\base", [switch]$KitOnly, [switch]$Scripts, [switch]$ReleaseKit)
+param([string]$Base = "$PSScriptRoot\..\local\base", [switch]$KitOnly, [switch]$Scripts, [switch]$ReleaseKit, [switch]$Engine)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+if ($Engine -and (!$KitOnly -or !$Scripts -or $ReleaseKit)) {
+    throw 'Use -Engine only with -KitOnly -Scripts for a separate developer kit.'
+}
 if ($ReleaseKit) {
     if (!$KitOnly -or !$PSBoundParameters.ContainsKey('Base')) { throw 'Use -ReleaseKit with -KitOnly and the release player -Base.' }
     $Scripts = $true
@@ -95,7 +98,7 @@ if ($Scripts) {
     } else {
         $tools = "$stage\tools"
         Push-Location -LiteralPath $scriptRoot
-        try { & "$PSScriptRoot\build-script-code.ps1" -Tools $tools }
+        try { & "$PSScriptRoot\build-script-code.ps1" -Tools $tools -Engine:$Engine }
         finally { Pop-Location }
     }
     Copy-Item -LiteralPath "$tools\scmod-script.exe" -Destination $kit

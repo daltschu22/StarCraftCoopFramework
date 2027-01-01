@@ -1,0 +1,6 @@
+{
+  "units": [
+    { "id": 261, "from": 0, "hitPoints256": 30720, "armor": 3 },
+    { "id": 262, "from": 0, "hitPoints256": 23040, "armor": 5 }
+  ]
+}

@@ -2,6 +2,8 @@
 # No module or source path is ever read from a map, ZIP or mod manifest.
 [CmdletBinding()]
 param(
+    [Parameter(ParameterSetName='Lua')]
+    [Parameter(ParameterSetName='Prepare')][switch]$Engine,
     [Parameter(Mandatory,ParameterSetName='Rust')][string]$Source,
     [Parameter(Mandatory,ParameterSetName='Lua')]
     [Parameter(Mandatory,ParameterSetName='Prepare')][switch]$Lua,
@@ -67,6 +69,22 @@ try {
         $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dest)
         Copy-Item -LiteralPath $file.FullName -Destination $dest
     }
+    if ($Engine) {
+        $expansion = Join-Path $coopRoot 'custom\engine'
+        foreach ($patch in 'movement.patch', 'pools\pools.patch', 'units\probe.patch') {
+            & git.exe apply --no-index --whitespace=error (Join-Path $expansion $patch)
+            if ($LASTEXITCODE) { throw "Could not apply engine patch $patch" }
+        }
+        $movement = New-Item -ItemType Directory -Force -Path "$game\src\bw_scr\game\movement"
+        Copy-Item -LiteralPath "$expansion\movement.rs" -Destination "$game\src\bw_scr\game"
+        Copy-Item -LiteralPath "$expansion\paths" -Recurse -Destination $movement.FullName
+        Copy-Item -LiteralPath "$expansion\pools\engine_pools.rs","$expansion\pools\pool_profile.rs" -Destination "$game\src\bw_scr"
+        Copy-Item -LiteralPath "$expansion\settings.rs" -Destination $author.FullName
+        Copy-Item -LiteralPath "$expansion\units\coverage.rs" -Destination "$game\scr-analysis\src\unit_coverage.rs"
+        $preview = New-Item -ItemType Directory -Force -Path "$game\src\bw_scr\unit_preview"
+        Copy-Item -LiteralPath "$expansion\units\live.rs" -Destination "$game\src\bw_scr\unit_preview.rs"
+        Copy-Item -LiteralPath "$expansion\units\tables.rs","$expansion\units\tests.rs" -Destination $preview.FullName
+    }
 } finally {
     Pop-Location
 }
@@ -109,7 +127,7 @@ if ($Lua) {
 Push-Location -LiteralPath $game
 try {
     if ($Lua) {
-        & "$PSScriptRoot\build-script-code.ps1" -ClientTarget $target
+        & "$PSScriptRoot\build-script-code.ps1" -ClientTarget $target -Engine:$Engine
     } else {
         & cargo.exe build --locked --lib --release --target x86_64-pc-windows-msvc --target-dir $target
         if ($LASTEXITCODE) { throw 'Client build failed.' }

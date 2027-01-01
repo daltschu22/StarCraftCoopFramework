@@ -104,7 +104,41 @@ export function scriptReport(log) {
       if (report.recentActions.length > 8) report.recentActions.shift()
     }
   }
+  const engine = engineReport(log)
+  if (engine) report.engine = engine
   return report
+}
+
+// Only retain known numeric observations. No author text, addresses or raw
+// game log lines are part of the playtest report or the sync comparison.
+function engineReport(log) {
+  const result = {}
+  for (const [, line] of log.matchAll(/\[INFO\] SCMOD_(POOLS [^\r\n]{1,160}|ROUTE [^\r\n]{1,100}|UNITS preview [^\r\n]{1,160})(?=\r?\n|$)/g)) {
+    const pools = /^POOLS ready sprites=5760 images=11520 bullets=800 free=(\d{1,3}) active=(\d{1,3}) privateSprites=2400 privateImages=4480$/.exec(line)
+    if (pools && Number(pools[1]) + Number(pools[2]) === 800) {
+      result.limits = { sprites: 5760, images: 11520, bullets: 800 }
+    }
+    if (line === 'POOLS control sprites=5000 images=10000 bullets=400') {
+      result.limits = { sprites: 5000, images: 10000, bullets: 400 }
+    }
+    const bullets = /^POOLS (?:above_standard activeBullets|sampledPeakBullets)=(\d{1,3})$/.exec(line)
+    if (bullets && Number(bullets[1]) <= result.limits?.bullets) {
+      result.observedBullets = Math.max(result.observedBullets ?? 0, Number(bullets[1]))
+    }
+    const sprites = /^POOLS (?:above_standard sharedSprites|sampledPeakSharedSprites)=(\d{1,4}) frame=\d{1,10}(?: spriteSamples=\d{1,10})?$/.exec(line)
+    if (sprites && Number(sprites[1]) <= result.limits?.sprites) {
+      result.observedSprites = Math.max(result.observedSprites ?? 0, Number(sprites[1]))
+    }
+    const route = /^ROUTE inserted=([1-5]) first=\d{1,5},\d{1,5} retained=\d{1,5},\d{1,5}$/.exec(line)
+    if (route && (result.moves ?? 0) < 48) {
+      result.moves = (result.moves ?? 0) + 1
+      result.waypoints = (result.waypoints ?? 0) + Number(route[1])
+    }
+    if (line === 'UNITS preview frame=1 ok=1 source=live columns=54 bytes=19876 rows=263 independent=261,262 stock_unchanged=1 side=live5+synthetic4 published=0') {
+      result.unitTableCopy = { verified: true, published: false }
+    }
+  }
+  return Object.keys(result).length ? result : undefined
 }
 
 // Offline logs contain observations, not the live session's sync stamps.
