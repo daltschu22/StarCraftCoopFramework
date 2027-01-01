@@ -1,0 +1,8 @@
+{
+  "units": [
+    { "from": "marine",  "hitPoints": 85,  "armor": 2, "sightTiles": 8 },
+    { "from": "ghost",   "hitPoints": 70,  "armor": 1, "sightTiles": 11 },
+    { "from": "firebat", "hitPoints": 165, "armor": 4, "sightTiles": 7 },
+    { "from": "zealot",  "hitPoints": 135, "armor": 3, "sightTiles": 9 }
+  ]
+}

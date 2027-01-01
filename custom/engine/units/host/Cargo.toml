@@ -1,0 +1,12 @@
+[package]
+name = "scmod-roster"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+samase_plugin = { git = "https://github.com/neivv/samase_plugin.git", rev = "c01a88f00b1aaf6286f96940b0f04498cea6c7b7" }
+bw_dat = { git = "https://github.com/neivv/aise.git", rev = "da4fed681dc09bda7a21c0051f60cdad98cc7226", features = ["scr-only"] }

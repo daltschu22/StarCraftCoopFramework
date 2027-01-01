@@ -1,7 +1,8 @@
 # Build the Lua client or author tool in the current trusted source tree.
 # Use stable diagnostic roots instead of embedding the builder's home path.
 [CmdletBinding(DefaultParameterSetName='Author')]
-param([Parameter(ParameterSetName='Client',Mandatory)][string]$ClientTarget,
+param([switch]$Engine,
+      [Parameter(ParameterSetName='Client',Mandatory)][string]$ClientTarget,
       [Parameter(ParameterSetName='Author')][string]$Tools)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath "$PSScriptRoot\..").Path
@@ -21,6 +22,10 @@ if ($previous) {
 $flags += "--remap-path-prefix=$root=/framework", "--remap-path-prefix=$registry=/cargo"
 $build = if ($ClientTarget) { @('--lib', '--target-dir', $ClientTarget) }
          else { @('--bin', 'scmod-script', '--example', 'portrait') }
+if ($Engine) {
+    $feature = if ($ClientTarget) { 'scmod-script/engine' } else { 'engine' }
+    $build += '--features', $feature
+}
 try {
     $env:CARGO_ENCODED_RUSTFLAGS = $flags -join $separator
     # On a fresh runner, fetch the locked dependency graph for the offline

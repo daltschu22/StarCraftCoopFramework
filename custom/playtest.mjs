@@ -104,7 +104,75 @@ export function scriptReport(log) {
       if (report.recentActions.length > 8) report.recentActions.shift()
     }
   }
+  const engine = engineReport(log)
+  if (engine) report.engine = engine
   return report
+}
+
+// Only retain known numeric observations. No author text, addresses or raw
+// game log lines are part of the playtest report or the sync comparison.
+function engineReport(log) {
+  const result = {}
+  // A preview only proves that a private copy was built. Report native
+  // units separately, after creation and a later active-list observation.
+  let initialHp
+  for (const [, frame, moved, hp] of log.matchAll(/\[INFO\] SCMOD_ROSTER verified frame=(2|3|24|120|168|240|480|960) ids=0,261,262 hp256=10240,30720,23040 completed=1,1,1 aliases=0,0 moved=([01]) depotHp256=(\d{1,8})(?=\r?\n|$)/g)) {
+    if (frame === '2' && moved === '0' && Number(hp) > 0) initialHp = Number(hp)
+    if (!initialHp || Number(frame) < 24 || Number(frame) <= (result.nativeRoster?.frame ?? 0)) continue
+    result.nativeRoster = {
+      frame: Number(frame), ids: [0, 261, 262], hp: [40, 120, 90], completed: [1, 1, 1],
+      aliases: [0, 0], moved: moved === '1', depotHp256: Number(hp), initialDepotHp256: initialHp,
+    }
+  }
+  // The current client emits one bounded record only after matching the
+  // pool, completion flags, total/completed counters and low-byte aliases.
+  let initialSquad
+  for (const [, frame, raw, moved, hp] of log.matchAll(/\[INFO\] SCMOD_ROSTER squad frame=(2|3|24|120|168|240|480|960) members=([\d,|]{1,240}) moved=([01]) depotHp256=(\d{1,8})(?=\r?\n|$)/g)) {
+    const members = raw.split('|')
+    if (members.length < 2 || members.length > 9 || members[0] !== '0,0,40,0,7,1,0') continue
+    const rows = members.map(member => member.split(',').map(Number))
+    if (!rows.every(([id, from, health, armor, sight, completed, alias], i) =>
+      members[i] === [id, from, health, armor, sight, completed, alias].join(',') &&
+      completed === 1 && alias === 0 && id === (i === 0 ? 0 : 260 + i) && [0, 1, 32, 65].includes(from) &&
+      health >= 1 && health <= 9999 && armor >= 0 && armor <= 255 && sight >= 1 && sight <= 11)) continue
+    if (frame === '2' && moved === '0' && Number(hp) > 0) {
+      initialSquad = { raw, hp: Number(hp) }
+    }
+    if (initialSquad?.raw !== raw || Number(frame) < 24 || Number(frame) <= (result.nativeRoster?.frame ?? 0)) continue
+    result.nativeRoster = {
+      frame: Number(frame), ids: rows.map(row => row[0]), templates: rows.map(row => row[1]),
+      hp: rows.map(row => row[2]), armor: rows.map(row => row[3]), sight: rows.map(row => row[4]),
+      completed: rows.map(row => row[5]), aliases: rows.slice(1).map(row => row[6]),
+      moved: moved === '1', depotHp256: Number(hp), initialDepotHp256: initialSquad.hp,
+    }
+  }
+  if (/\[ERROR\] SCMOD_ROSTER /i.test(log)) delete result.nativeRoster
+  for (const [, line] of log.matchAll(/\[INFO\] SCMOD_(POOLS [^\r\n]{1,160}|ROUTE [^\r\n]{1,100}|UNITS preview [^\r\n]{1,160})(?=\r?\n|$)/g)) {
+    const pools = /^POOLS ready sprites=5760 images=11520 bullets=800 free=(\d{1,3}) active=(\d{1,3}) privateSprites=2400 privateImages=4480$/.exec(line)
+    if (pools && Number(pools[1]) + Number(pools[2]) === 800) {
+      result.limits = { sprites: 5760, images: 11520, bullets: 800 }
+    }
+    if (line === 'POOLS control sprites=5000 images=10000 bullets=400') {
+      result.limits = { sprites: 5000, images: 10000, bullets: 400 }
+    }
+    const bullets = /^POOLS (?:above_standard activeBullets|sampledPeakBullets)=(\d{1,3})$/.exec(line)
+    if (bullets && Number(bullets[1]) <= result.limits?.bullets) {
+      result.observedBullets = Math.max(result.observedBullets ?? 0, Number(bullets[1]))
+    }
+    const sprites = /^POOLS (?:above_standard sharedSprites|sampledPeakSharedSprites)=(\d{1,4}) frame=\d{1,10}(?: spriteSamples=\d{1,10})?$/.exec(line)
+    if (sprites && Number(sprites[1]) <= result.limits?.sprites) {
+      result.observedSprites = Math.max(result.observedSprites ?? 0, Number(sprites[1]))
+    }
+    const route = /^ROUTE inserted=([1-5]) first=\d{1,5},\d{1,5} retained=\d{1,5},\d{1,5}$/.exec(line)
+    if (route && (result.moves ?? 0) < 48) {
+      result.moves = (result.moves ?? 0) + 1
+      result.waypoints = (result.waypoints ?? 0) + Number(route[1])
+    }
+    if (line === 'UNITS preview frame=1 ok=1 source=live columns=54 bytes=19876 rows=263 independent=261,262 stock_unchanged=1 side=live5+synthetic4 published=0') {
+      result.unitTableCopy = { verified: true, published: false }
+    }
+  }
+  return Object.keys(result).length ? result : undefined
 }
 
 // Offline logs contain observations, not the live session's sync stamps.

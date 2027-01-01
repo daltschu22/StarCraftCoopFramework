@@ -283,8 +283,116 @@ fn image_files(path: &Path) -> Result<Vec<String>, Box<dyn std::error::Error>> {
     Ok(names)
 }
 
+// Used by the kit's offline map-copy tool. Compile only the selected
+// briefing. The regular checker still validates the revised briefing,
+// availability, actual DAT bounds and the rest of the bundle together.
+#[cfg(feature = "engine")]
+fn placements(dir: &Path, width: &str, height: &str) -> Result<(), Box<dyn std::error::Error>> {
+    use scmod_script::dat_runtime::mission::{Action, Limits, parse};
+    use std::fmt::Write as _;
+    #[derive(serde::Deserialize)]
+    struct Selection {
+        choices: Vec<(i32, u16)>,
+    }
+    if !dir.symlink_metadata()?.is_dir() {
+        return Err("Expected the staged data folder".into());
+    }
+    let config: Selection = serde_json::from_slice(&config::read(&dir.join("engine.json"), 8192)?)?;
+    let briefing = config::read(&dir.join("briefing.bin"), 65536)?;
+    let mission = parse(Some(&briefing), None)?;
+    let limits = Limits {
+        width: width.parse()?,
+        height: height.parse()?,
+        units: u16::MAX,
+        upgrades: u16::MAX,
+        techs: u16::MAX,
+    };
+    let plan = mission.plan(&config.choices, limits)?;
+    let mut rows = vec![];
+    let mut rest = String::from("[control:-700 choice:1]\nname = Fixed starting forces\n");
+    for &action in plan.actions() {
+        match action {
+            Action::Spawn { player, unit, x, y } => {
+                // The Queen and these ordinary structures can be placed by
+                // the map loader. Do not widen the live creation API.
+                let map_only = matches!(
+                    unit,
+                    45 | 106 | 109 | 111..=113 | 122..=124 | 131..=132 | 135 | 139
+                        | 141..=144 | 146 | 154 | 156 | 160
+                );
+                if player >= 8 || !(scmod_script::creatable(unit) || map_only) {
+                    return Err(format!(
+                        "Unsupported starting placement for P{} unit {unit}",
+                        player + 1
+                    )
+                    .into());
+                }
+                rows.push(json!({"type":unit,"x":x,"y":y,"slot":player+1}));
+            }
+            Action::Deaths {
+                player,
+                unit,
+                count,
+            } => writeln!(rest, "deaths {unit} {} = {count}", player + 1)?,
+            Action::Unit {
+                player,
+                unit,
+                available,
+            } => writeln!(
+                rest,
+                "unit_availability {unit} [{}] = {}",
+                player + 1,
+                u8::from(available)
+            )?,
+            Action::Tech {
+                player,
+                tech,
+                researched,
+                available,
+            } => writeln!(
+                rest,
+                "tech_availability {tech} [{}] = {},{}",
+                player + 1,
+                u8::from(researched),
+                u8::from(available)
+            )?,
+            Action::Upgrade {
+                player,
+                upgrade,
+                level,
+                max,
+            } => writeln!(
+                rest,
+                "upgrade_availability {upgrade} [{}] = {level},{max}",
+                player + 1
+            )?,
+        }
+    }
+    if !(1..=64).contains(&rows.len()) || rest.len() > 65536 {
+        return Err(
+            "Preplacement needs 1–64 starting units and a remaining briefing up to 64 KiB".into(),
+        );
+    }
+    let checked = parse(Some(rest.as_bytes()), None)?.plan(&[(-700, 1)], limits)?;
+    if !checked.actions().iter().eq(plan
+        .actions()
+        .iter()
+        .filter(|a| !matches!(a, Action::Spawn { .. })))
+    {
+        return Err("Selected briefing effects changed during placement".into());
+    }
+    println!("{}", json!({"units":rows,"briefing":rest}));
+    Ok(())
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    #[cfg(feature = "engine")]
+    if let [cmd, dir, width, height] = args.as_slice()
+        && cmd == "placements"
+    {
+        return placements(Path::new(dir), width, height);
+    }
     let mut args = args.as_slice();
     let (mut fixture, mut folder) = (None, None);
     let (mut config, mut data) = (None, None);
@@ -380,7 +488,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         } else if let Some(name) = key.strip_prefix(scmod_script::SOUND_PREFIX) {
             (sounds?, name, scmod_script::MAX_SOUND_BYTES)
         } else {
-            (data?, key.strip_prefix(DATA_PREFIX)?, MAX_FILE)
+            let name = key.strip_prefix(DATA_PREFIX)?;
+            let limit = if cfg!(feature = "engine") && name.ends_with(".dat") {
+                8 * 1024 * 1024
+            } else {
+                MAX_FILE
+            };
+            (data?, name, limit)
         };
         if !base.symlink_metadata().ok()?.is_dir() {
             return None;

@@ -1,0 +1,63 @@
+diff --git a/game/scr-analysis/src/lib.rs b/game/scr-analysis/src/lib.rs
+--- a/game/scr-analysis/src/lib.rs
++++ b/game/scr-analysis/src/lib.rs
+@@ -43,9 +43,15 @@
+
+ #[cfg(target_arch = "x86_64")]
+ mod unit_coverage;
++#[cfg(target_arch = "x86_64")]
++pub mod unit_plan;
+
+ #[cfg(target_arch = "x86_64")]
+ impl Analysis<'_> {
++    pub fn scenario_roster(&mut self, widths: &[usize; 54]) -> Option<unit_plan::Plan> {
++        unit_plan::analyze(&mut self.0, widths)
++    }
++
+     pub fn scenario_unit_coverage(&mut self) -> Vec<String> {
+         unit_coverage::measure(&mut self.0)
+     }
+diff --git a/game/src/bw_scr.rs b/game/src/bw_scr.rs
+--- a/game/src/bw_scr.rs
++++ b/game/src/bw_scr.rs
+@@ -91,6 +91,8 @@
+ mod init;
+ #[cfg(target_arch = "x86_64")]
+ mod unit_preview;
++#[cfg(target_arch = "x86_64")]
++pub(crate) mod roster_native;
+ mod large_maps;
+ mod load_pump;
+ mod monitors;
+@@ -7178,6 +7180,8 @@
+                 if frame == 1 {
+                     unit_preview::on_frame_one(bw_dat::Game::from_ptr(game));
+                 }
++                #[cfg(target_arch = "x86_64")]
++                roster_native::step(bw, game, frame);
+                 crate::extension::step(game, bw.unit_array(), bw.active_units());
+             }
+             static LAST_PROBE_FRAME: AtomicU32 = AtomicU32::new(u32::MAX);
+diff --git a/game/src/bw_scr/init.rs b/game/src/bw_scr/init.rs
+--- a/game/src/bw_scr/init.rs
++++ b/game/src/bw_scr/init.rs
+@@ -735,6 +735,7 @@
+
+         #[cfg(target_arch = "x86_64")]
+         if unit_probe {
++            super::roster_native::prepare(&mut analysis);
+             for line in analysis.scenario_unit_coverage() {
+                 info!("SCMOD_UNITS loaded {line}");
+             }
+diff --git a/game/src/bw_scr/patching.rs b/game/src/bw_scr/patching.rs
+--- a/game/src/bw_scr/patching.rs
++++ b/game/src/bw_scr/patching.rs
+@@ -42,6 +42,8 @@
+             let mut active_patcher = crate::PATCHER.lock();
+             let mut exe = active_patcher.patch_memory(image as *mut _, base, 0);
+             let base = base as usize;
++            #[cfg(target_arch = "x86_64")]
++            super::roster_native::remember_image(base, image);
+             #[cfg(debug_assertions)]
+             {
+                 crate::rollback_probe::set_writable_image(image);

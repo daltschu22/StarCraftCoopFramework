@@ -1,5 +1,5 @@
 import { lstatSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { MiB, check, local, loggedActions, object, read, reserved } from './files.mjs'
 
 const limit = 48 * MiB
@@ -20,6 +20,27 @@ const params = {
 const isText = name => /\.(lua|json)$/.test(name)
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 
+// Engine data is a separate, opt-in input to the checker. Keep the public
+// module data list limited to JSON and never read arbitrary manifest paths.
+const engineFile = 'data/engine.json'
+const engineTables = new Set(['units', 'weapons', 'flingy', 'sprites', 'images', 'upgrades',
+  'techdata', 'orders', 'buttons', 'portdata', 'mapdata'])
+const needsEngine = config => Array.isArray(config?.requires) && config.requires.includes('engine-dat')
+
+function engineInputs(text) {
+  check(typeof text === 'string' && Buffer.byteLength(text) <= 8192, 'Expected engine.json up to 8192 bytes.')
+  const config = JSON.parse(text)
+  const tables = config?.tables
+  check(Array.isArray(tables) && tables.length <= engineTables.size && tables.includes('units') &&
+    new Set(tables).size === tables.length && tables.every(name => engineTables.has(name)), 'Invalid engine.json tables.')
+  const inputs = new Map([[engineFile, 8192]])
+  for (const name of tables) inputs.set('data/' + name + '.dat', 8 * MiB)
+  for (const key of ['briefing', 'availability']) {
+    if (config[key] === true) inputs.set('data/' + key + '.bin', 65536)
+  }
+  return inputs
+}
+
 function maximum(key) {
   if (Object.hasOwn(individual, key)) return individual[key]
   const [folder, name, ...tail] = key.split('/')
@@ -31,8 +52,7 @@ function maximum(key) {
 export function capture(input, options) {
   const files = Object.create(null)
   let remaining = limit
-  function add(name, path) {
-    const size = maximum(name)
+  function add(name, path, size = maximum(name)) {
     if (Object.hasOwn(files, name)) return
     const data = read(path, Math.min(size, remaining))
     remaining -= data.length
@@ -43,6 +63,12 @@ export function capture(input, options) {
 
   const config = JSON.parse(files['config/script.json'] ?? '{}')
   check(object(config), 'Expected a script configuration object.')
+  if (needsEngine(config)) {
+    const folder = options['--data'] && local(options['--data'])
+    check(folder && lstatSync(folder).isDirectory(), 'Supply the --data folder for engine-dat.')
+    add(engineFile, join(folder, 'engine.json'), 8192)
+    for (const [key, max] of engineInputs(files[engineFile])) add(key, join(folder, basename(key)), max)
+  }
   const sources = config.sources ?? {}
   check(object(sources), 'Expected named Lua modules.')
   for (const [group, names] of [
@@ -88,11 +114,15 @@ export function recover(files, checkpoint, fixture) {
 }
 
 export function materialize(dir, files) {
-  check(object(files) && typeof files['main.lua'] === 'string' && Object.keys(files).length <= 328,
-    'Invalid rehearsal input list.')
+  check(object(files) && typeof files['main.lua'] === 'string', 'Invalid rehearsal input list.')
+  const config = files['config/script.json'] ?? '{}'
+  check(typeof config === 'string' && Buffer.byteLength(config) <= individual['config/script.json'], 'Invalid recorded config.')
+  const engine = needsEngine(JSON.parse(config)) ? engineInputs(files[engineFile]) : new Map()
+  check(Object.keys(files).length <= 328 + engine.size &&
+    [...engine.keys()].every(key => Object.hasOwn(files, key)), 'Invalid rehearsal input list.')
   let remaining = limit
   for (const [name, value] of Object.entries(files)) {
-    const max = maximum(name)
+    const max = engine.get(name) ?? maximum(name)
     check(typeof value === 'string', 'Invalid recorded file.')
     const text = isText(name)
     const bytes = Buffer.from(value, text ? 'utf8' : 'base64')

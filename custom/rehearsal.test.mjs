@@ -85,6 +85,54 @@ test('a recorded filename cannot leave the scratch folder or select executable i
   assert.throws(() => capture(example + '.lua', { '--config': bad }), /lowercase names/)
 })
 
+test('engine-dat rehearses only declared tables and mission data alongside public JSON', t => {
+  const src = dir(t), out = dir(t)
+  const config = json(join(src, 'script.json'), { requires: ['engine-dat', 'modules'], data: ['cards.json'] })
+  const opts = { '--config': config, '--data': src }
+  json(join(src, 'cards.json'), { card: 1 })
+  json(join(src, 'engine.json'), { tables: ['units', 'weapons'], briefing: true, availability: true })
+  const names = ['units.dat', 'weapons.dat', 'briefing.bin', 'availability.bin']
+  for (const name of [...names, 'images.dat']) {
+    writeFileSync(join(src, name), Buffer.alloc(name === 'units.dat' ? 200 * 1024 : 32, 255))
+  }
+  const { files } = capture(example + '.lua', opts)
+  assert.equal(files['data/images.dat'], undefined)
+  assert.deepEqual(materialize(out, files), ['--config', join(out, 'config/script.json'), '--data', join(out, 'data')])
+  for (const name of [...names, 'cards.json', 'engine.json']) {
+    assert.deepEqual(readFileSync(join(out, 'data', name)), readFileSync(join(src, name)))
+  }
+  const replay = patch => materialize(dir(t), { ...files, ...patch })
+  assert.throws(() => replay({ 'config/script.json': '{}' }), /Unexpected file/)
+  assert.throws(() => replay({ 'data/images.dat': '' }), /Unexpected file/)
+  assert.throws(() => replay({ 'data/briefing.bin': Buffer.alloc(65537).toString('base64') }), /size limit/)
+  assert.throws(() => replay({ 'data/engine.json': '{"tables":["units","../bad"]}' }), /Invalid engine/)
+  delete files['data/units.dat']
+  assert.throws(() => replay({}), /input list/)
+})
+
+test('engine input limits and privileges stay separate from ordinary Lua data', t => {
+  const src = dir(t), config = join(src, 'config.json')
+  const record = () => capture(example + '.lua', { '--config': config, '--data': src })
+  const manifest = join(src, 'engine.json'), units = join(src, 'units.dat')
+  json(manifest, { tables: ['units'] })
+  writeFileSync(units, 'table')
+  json(config, { requires: ['modules'], data: ['engine.json'] })
+  assert.equal(record().files['data/units.dat'], undefined)
+  writeFileSync(manifest, ' '.repeat(128 * 1024 + 1))
+  assert.throws(record, /size limit/)
+  json(config, { requires: ['engine-dat'] })
+  assert.throws(() => capture(example + '.lua', { '--config': config }), /--data/)
+  for (const tables of [['units', 'units'], ['units', '../outside'], ['units', 'evil.dll'], ['orders']]) {
+    json(manifest, { tables })
+    assert.throws(record, /Invalid engine/)
+  }
+  json(manifest, { tables: ['units'] })
+  writeFileSync(units, Buffer.alloc(8 * 1024 * 1024 + 1))
+  assert.throws(record, /size limit/)
+  json(config, { requires: ['modules'], data: ['units.dat'] })
+  assert.throws(record, /lowercase names/)
+})
+
 checkerTest('record embeds the real modules, verifies the full report before seeking and draws a PNG', t => {
   const out = dir(t), kit = tool(t)
   const src = join(import.meta.dirname, 'scripting/examples')

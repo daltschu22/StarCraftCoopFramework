@@ -13,6 +13,7 @@ import { luaCapabilities } from './lua.mjs'
 import { checkProjectFiles } from './repair.mjs'
 import { exportPack, fileDigest, initMod, loadPack, openPack } from './pack.mjs'
 import { scriptStageHash } from './playtest.mjs'
+import { actions, sections } from './scenario.mjs'
 
 function local(file) {
   if (!file || !/^[a-z]:\\/i.test(resolve(file)) || resolve(file).slice(2).includes(':')) {
@@ -63,11 +64,44 @@ export function defaultClient(kit) {
 
 // Older launchers supply the hash of the staged map, including its normalized
 // extension. Use the same staging step so rule edits and Easy are accounted for.
-function variants(pack, work) {
+// The script has extended data and counters. CHK records still run in
+// StarCraft's stock unit engine. Check enabled references in every variant.
+const unitConditions = new Set([2, 3, 5, 6, 7, 8, 15, 16, 17, 18])
+const unitActions = new Set([7, 11, 17, 18, 20, 22, 23, 24, 25, 29, 33, 34, 36,
+  38, 39, 42, 43, 44, 45, 46, 48, 49, 50, 51, 52, 53])
+
+export function checkDatMap(data, label) {
+  const { parts, triggers } = sections(data)
+  const units = parts.get('UNIT') ?? Buffer.alloc(0)
+  if (units.length % 36) throw Error(label + ' has incomplete unit placements.')
+  function reject(id, where) {
+    throw Error(label + ' ' + where + ' uses unit ' + id +
+      '. The engine-dat client cannot run native extended unit IDs in maps.')
+  }
+  for (let p = 0; p < units.length; p += 36) {
+    const id = units.readUInt16LE(p + 8)
+    if (id >= 228) reject(id, 'placement ' + (p / 36 + 1))
+  }
+  for (const [i, record] of triggers.entries()) {
+    for (let p = 0; p < 320 && record[p + 15]; p += 20) {
+      if ((record[p + 17] & 2) || !unitConditions.has(record[p + 15])) continue
+      const id = record.readUInt16LE(p + 12)
+      if (id >= 261) reject(id, 'trigger ' + (i + 1))
+    }
+    for (const { kind, position } of actions(record)) {
+      if (!unitActions.has(kind)) continue
+      const id = record.readUInt16LE(320 + (position - 1) * 32 + 24)
+      if (id >= 261) reject(id, 'trigger ' + (i + 1))
+    }
+  }
+}
+
+function variants(pack, work, check) {
   const result = []
   for (const map of pack.maps.values()) {
     for (const difficulty of ['regular', 'easy']) {
       if (!map[difficulty]) continue
+      check?.(map, difficulty)
       const hash = scriptStageHash(map, difficulty, work)
       if (result.some(row => row.mission === map.id && row.hash === hash)) {
         throw Error('Easy and regular stage the same mission. Use distinct variants.')
@@ -175,9 +209,13 @@ function rehearse(tool, source, project, options, pack, supported, reader, helpe
   if (r.skippedAnimations?.length && !supported.has('partial-animations')) {
     throw Error('This Lua client requires standard animation tables throughout. Rebuild the skipped entries or use a matching newer client.')
   }
-  if (r.requires.includes('info')) {
+  const engineDat = r.requires.includes('engine-dat')
+  if (engineDat || r.requires.includes('info')) {
     const doc = JSON.parse(readFileSync(entry, 'utf8'))
-    doc.variants = variants(pack, dirname(project))
+    doc.variants = variants(pack, dirname(project), engineDat ? (map, level) => {
+      const bytes = map.id === mission && level === difficulty ? scenario : stagedScenario(map, level, reader, helper)
+      checkDatMap(bytes, map.id + ' ' + level)
+    } : undefined)
     writeFileSync(entry, JSON.stringify(doc))
   }
   return { api: r.api, requires: r.requires, info: r.info, notes: r.notes.slice(-8),

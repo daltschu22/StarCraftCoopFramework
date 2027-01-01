@@ -4,6 +4,66 @@ import { addUnits, mapLocations, triggerReport } from './author.mjs'
 import { sections } from './scenario.mjs'
 import { observations, compareObservations, scriptReport, playtestLimit, clientPermission } from './playtest.mjs'
 
+test('native infantry requires an unchanged mixed roster with valid template and contiguous IDs', () => {
+  const members = '0,0,40,0,7,1,0|261,32,175,3,8,1,0|262,1,70,1,11,1,0|263,65,135,4,9,1,0'
+  const sample = (frame, rows) => '[INFO] SCMOD_ROSTER squad frame=' + frame + ' members=' +
+    rows + ' moved=' + Number(frame >= 120) + ' depotHp256=' + (frame >= 240 ? 80000 : 128000) + '\n'
+  const both = rows => sample(2, rows) + sample(240, rows)
+  assert.deepEqual(scriptReport(both(members)).engine.nativeRoster, {
+    frame: 240, ids: [0, 261, 262, 263], templates: [0, 32, 1, 65], hp: [40, 175, 70, 135],
+    armor: [0, 3, 1, 4], sight: [7, 8, 11, 9], aliases: [0, 0, 0], completed: [1, 1, 1, 1],
+    moved: true, depotHp256: 80000, initialDepotHp256: 128000,
+  })
+  for (const invalid of [
+    sample(240, members), sample(2, members) + sample(240, members.replace('175', '150')),
+    both(members.replace('261', '5')), both(members.replace('262', '261')),
+    both(members.replace(',11,', ',12,')), both(members.replace('32,', '17,')),
+    both(members.replace('8,1,0|', '8,0,0|')), both(members.replace('8,1,0|', '8,1,1|')),
+    both(members.replace('175', '0')), both(members + '|264,0,82,3,7,4'),
+    both(members) + '[ERROR] SCMOD_ROSTER stopped frame=480 aliased stock count\n',
+  ]) assert.equal(scriptReport(invalid).engine, undefined)
+})
+
+test('native Roster requires exact post-creation and sustained observations', () => {
+  const sample = (frame, moved, hp) => '[INFO] SCMOD_ROSTER verified frame=' + frame +
+    ' ids=0,261,262 hp256=10240,30720,23040 completed=1,1,1 aliases=0,0 moved=' + moved + ' depotHp256=' + hp + '\r\n'
+  const initial = sample(2, 0, 128000)
+  const alive = sample(240, 1, 120320)
+  const result = scriptReport(initial + alive).engine.nativeRoster
+  assert.deepEqual(result, {
+    frame: 240, ids: [0, 261, 262], hp: [40, 120, 90], completed: [1, 1, 1],
+    aliases: [0, 0], moved: true, depotHp256: 120320, initialDepotHp256: 128000,
+  })
+  for (const invalid of [alive, initial, initial + sample(3, 0, 128000),
+    initial + alive.replace('261', '5'), initial + alive.replace('aliases=0', 'aliases=1'),
+    initial + alive.replace('30720', '10240'), initial + alive.replace('INFO', 'NOTE'),
+    initial + alive + '[ERROR] SCMOD_ROSTER stopped frame=480 live roster']) {
+    assert.equal(scriptReport(invalid).engine, undefined)
+  }
+})
+
+test('engine reports keep bounded counts and distinguish private unit copies', () => {
+  const log = [
+    'POOLS ready sprites=5760 images=11520 bullets=800 free=800 active=0 privateSprites=2400 privateImages=4480',
+    'POOLS above_standard activeBullets=640',
+    'POOLS sampledPeakBullets=801',
+    'POOLS above_standard sharedSprites=5201 frame=24',
+    'POOLS sampledPeakSharedSprites=7000 frame=24 spriteSamples=1',
+    'ROUTE inserted=2 first=468,1099 retained=637,1018',
+    'ROUTE inserted=6 first=468,1099 retained=637,1018',
+    'UNITS preview frame=1 ok=1 source=live columns=54 bytes=19876 rows=263 independent=261,262 stock_unchanged=1 side=live5+synthetic4 published=0',
+  ].map(line => '[INFO] SCMOD_' + line).join('\r\n')
+  assert.deepEqual(scriptReport(log).engine, {
+    limits: { sprites: 5760, images: 11520, bullets: 800 },
+    observedBullets: 640, observedSprites: 5201, moves: 1, waypoints: 2,
+    unitTableCopy: { verified: true, published: false },
+  })
+  assert.equal(scriptReport('[INFO] SCMOD_POOLS above_standard activeBullets=640').engine, undefined)
+  assert.equal(scriptReport('[INFO] SCMOD_ROUTE inserted=2 first=1,2 retained=3,4 private note').engine, undefined)
+  const control = scriptReport('[INFO] SCMOD_POOLS control sprites=5000 images=10000 bullets=400\n[INFO] SCMOD_POOLS sampledPeakBullets=400')
+  assert.equal(control.engine.observedBullets, 400)
+})
+
 test('campaign tests bound consecutive missions without changing the per-game timeout', () => {
   for (const n of ['1', '2', '99']) {
     assert.deepEqual(playtestLimit([2, 3], { '--missions': n, '--frames': '480' }), { requestedFrames: 480 })

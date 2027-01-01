@@ -1,0 +1,224 @@
+diff --git a/game/scr-analysis/src/lib.rs b/game/scr-analysis/src/lib.rs
+--- a/game/scr-analysis/src/lib.rs
++++ b/game/scr-analysis/src/lib.rs
+@@ -1571,6 +1571,11 @@
+     // pointer for the heap blocks). Callers have to know which of the two a given result is;
+     // the doc comment on each says so where it isn't obvious from the name.
+ 
++    /// Game-loop initializer for the seven object counts described by pool_vectors.
++    pub fn object_limit_initializer(&mut self) -> Option<VirtualAddress> {
++        self.0.limits().set_limits
++    }
++
+     /// The object pools' `vector` structs (data pointer, length, capacity), one list per pool:
+     /// index 0 images, 1 sprites, 2 lone sprites, 3 units, 4 bullets, 5 orders, 6 fow sprites.
+     /// One of a pool's entries holds the objects themselves and the rest are auxiliary per-object
+diff --git a/game/src/bw_scr.rs b/game/src/bw_scr.rs
+--- a/game/src/bw_scr.rs
++++ b/game/src/bw_scr.rs
+@@ -5200,6 +5200,7 @@
+                 }
+                 self.is_replay_seeking.store(false, Ordering::Relaxed);
+             }
++            self.report_engine_pools();
+             self.finish_client_sprite_pool_game();
+         }
+     }
+@@ -6956,6 +6957,7 @@
+     // element count (a dword on the stack on 32-bit, which the caller removes); the sprite pool's
+     // init and the two pylon power field passes take nothing.
+     whack_hooks!(0, // cdecl
++        !0 => SetObjectLimits(*const u32);
+         !0 => ResizeSpritePool(u32);
+         !0 => ResizeImagePool(u32);
+         !0 => SpritePoolInit();
+diff --git a/game/src/bw_scr/client_sprite_pool.rs b/game/src/bw_scr/client_sprite_pool.rs
+--- a/game/src/bw_scr/client_sprite_pool.rs
++++ b/game/src/bw_scr/client_sprite_pool.rs
+@@ -35,6 +35,9 @@
+ use crate::replay::LogicFix;
+ use crate::rollback::ranges::CAPACITY_MASK;
+ 
++#[path = "engine_pools.rs"]
++mod engine_pools;
++
+ /// Where the private sprite records start in the sprite pool vector: its extended limit, the largest
+ /// length SC:R gives it.
+ const SPRITE_TAIL_START: usize = 5000;
+@@ -71,13 +74,13 @@
+ /// Whether `index` is a sprite pool index in the private tail, past every index a shared record
+ /// can have.
+ pub(super) fn is_private_sprite_index(index: usize) -> bool {
+-    (SPRITE_TAIL_START + 1..SPRITE_POOL_CAPACITY).contains(&index)
++    (engine_pools::sprite_head() + 1..engine_pools::sprite_capacity()).contains(&index)
+ }
+ 
+ /// Whether `index` is an image pool index in the private tail, past every index a shared record
+ /// can have.
+ pub(super) fn is_private_image_index(index: usize) -> bool {
+-    (IMAGE_TAIL_START + 1..IMAGE_POOL_CAPACITY).contains(&index)
++    (engine_pools::image_head() + 1..IMAGE_POOL_CAPACITY).contains(&index)
+ }
+ 
+ /// What the reserved first record of a private tail holds: the private free list's ends.
+@@ -609,6 +612,7 @@
+ /// What the pool hooks and reads, each `None` where the analysis did not find it, which leaves the
+ /// pool unavailable.
+ pub(super) struct ClientSpritePoolAnalysis {
++    engine: Option<engine_pools::Pools>,
+     sprites: Option<Value<*mut scr::BwVector>>,
+     images: Option<Value<*mut scr::BwVector>>,
+     first_pylon: Option<Value<*mut bw::Unit>>,
+@@ -628,6 +632,7 @@
+         ctx: scarf::OperandCtx<'static>,
+     ) -> ClientSpritePoolAnalysis {
+         ClientSpritePoolAnalysis {
++            engine: engine_pools::Pools::analyze(analysis, ctx),
+             sprites: analysis.sprites().map(|op| Value::new(ctx, op)),
+             images: analysis.images().map(|op| Value::new(ctx, op)),
+             first_pylon: analysis.first_pylon().map(|op| Value::new(ctx, op)),
+@@ -863,23 +868,25 @@
+                     )),
+                 }
+             };
+-            if let Err(e) = room(sprites, SPRITE_TAIL_START, SPRITE_POOL_CAPACITY) {
++            let sprite_head = engine_pools::sprite_head();
++            let image_head = engine_pools::image_head();
++            if let Err(e) = room(sprites, sprite_head, engine_pools::sprite_capacity()) {
+                 return PoolDecision::Unavailable(format!("the sprite pool has {e}"));
+             }
+-            if let Err(e) = room(images, IMAGE_TAIL_START, IMAGE_POOL_CAPACITY) {
++            if let Err(e) = room(images, image_head, IMAGE_POOL_CAPACITY) {
+                 return PoolDecision::Unavailable(format!("the image pool has {e}"));
+             }
+             let (sprite_count, image_count) = private_record_counts();
+             PoolDecision::Active(PrivatePools {
+                 sprites: PrivateRecords::at(
+                     (*sprites).data as *mut scr::Sprite,
+-                    SPRITE_TAIL_START,
++                    sprite_head,
+                     sprite_count,
+                 ),
+                 images: PrivateRecords::at(
+                     (*images).data as *mut bw::Image,
+-                    IMAGE_TAIL_START,
+-                    image_count,
++                    image_head,
++                    image_count.min(IMAGE_POOL_CAPACITY - 1 - image_head),
+                 ),
+             })
+         }
+@@ -894,12 +901,13 @@
+                 return;
+             };
+             // Any shared record is as the init left it, which has just run.
++            let sprite_head = engine_pools::sprite_head();
+             let template = ptr::read((*sprites.resolve()).data as *const scr::Sprite);
+             pools.sprites.rebuild(|sprite, i| {
+                 ptr::write(
+                     sprite,
+                     scr::Sprite {
+-                        index: (SPRITE_TAIL_START + 1 + i) as u16,
++                        index: (sprite_head + 1 + i) as u16,
+                         ..ptr::read(&template)
+                     },
+                 );
+@@ -1057,6 +1065,7 @@
+             }
+             let offset = |address: VirtualAddress| address.0 as usize - base;
+ 
++            self.install_engine_pools(exe, base);
+             if let (Some(address), Some(vector)) = (analysis.resize_sprite_pool, &analysis.sprites)
+             {
+                 static FIRST_CALL: AtomicBool = AtomicBool::new(false);
+@@ -1066,9 +1075,9 @@
+                         self.resize_pool_vector(
+                             vector,
+                             "Sprite",
+-                            SPRITE_POOL_CAPACITY,
++                            engine_pools::sprite_capacity(),
+                             &FIRST_CALL,
+-                            count,
++                            engine_pools::sprite_length(count),
+                             orig,
+                         )
+                     },
+@@ -1085,7 +1094,7 @@
+                             "Image",
+                             IMAGE_POOL_CAPACITY,
+                             &FIRST_CALL,
+-                            count,
++                            engine_pools::image_length(count),
+                             orig,
+                         )
+                     },
+@@ -1307,6 +1316,7 @@
+         };
+         let lists = globals.lists();
+         let pool = ClientSpritePool::new(ClientSpritePoolAnalysis {
++            engine: None,
+             sprites: None,
+             images: None,
+             first_pylon: None,
+diff --git a/game/src/bw_scr/bw_vector.rs b/game/src/bw_scr/bw_vector.rs
+--- a/game/src/bw_scr/bw_vector.rs
++++ b/game/src/bw_scr/bw_vector.rs
+@@ -21,6 +21,15 @@
+ /// NOTE: Call only if `T` has no copy / move operators.
+ #[cold]
+ pub unsafe fn bw_vector_reserve<T>(vec: *mut scr::BwVector, new_capacity: usize) {
++    assert!(unsafe { try_bw_vector_reserve::<T>(vec, new_capacity) });
++}
++
++/// Same ownership and move requirements as bw_vector_reserve. A failed
++/// allocation leaves the original vector and allocator ownership untouched.
++pub(super) unsafe fn try_bw_vector_reserve<T>(
++    vec: *mut scr::BwVector,
++    new_capacity: usize,
++) -> bool {
+     unsafe {
+         assert!(
+             new_capacity > 0,
+@@ -28,13 +37,17 @@
+         );
+ 
+         if (*vec).capacity >= new_capacity {
+-            return;
++            return true;
+         }
+         let old_ptr = (*vec).data as *mut T;
+         let new_ptr = bw_malloc(mem::size_of::<T>() * new_capacity) as *mut T;
++        if new_ptr.is_null() {
++            return false;
++        }
+         ptr::copy_nonoverlapping(old_ptr, new_ptr, (*vec).length);
+         bw_free(old_ptr as *mut u8);
+         (*vec).data = new_ptr as *mut c_void;
+         (*vec).capacity = new_capacity;
++        true
+     }
+ }
+diff --git a/game/src/bw_scr/patching.rs b/game/src/bw_scr/patching.rs
+--- a/game/src/bw_scr/patching.rs
++++ b/game/src/bw_scr/patching.rs
+@@ -536,6 +536,7 @@
+                         self.local_unique_player_id.write(local);
+                         self.unique_command_user.write(command_user);
+                     }
++                    self.sample_engine_pools();
+                     self.sample_game_stats();
+                     game_thread::after_step_game();
+                     self.update_team_colors_from_alliances();
+@@ -856,6 +857,12 @@
+                     }
+                     if ok == 0 {
+                         error!("init_game_data failed");
++                        return 0;
++                    }
++                    if !self.engine_pools_ready() {
++                        send_game_msg_to_async(GameThreadMessage::Campaign(
++                            "SCRIPT_ERROR", "ENGINE_POOLS".to_owned(),
++                        ));
+                         return 0;
+                     }
+                     crate::archive_reads::game_loaded();

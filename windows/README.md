@@ -45,6 +45,8 @@ The Lua client uses ThinLTO and 16 code generation units. Each build compares a 
 
 #### Optional standalone development build
 
+For private x64 tests of native Move orders, shared object pools and unit table layouts, follow the [engine experiment guide](../custom/engine/README.md). These experiments require a separate client and development kit built with `-Engine`.
+
 Use `windows\get-runtime.ps1` to prepare the pinned notice generator before sharing an optional client. `build-client.ps1 -Lua` includes `DEPENDENCIES.txt` when the generator is installed. Keep it with the framework, ShieldBattery and Lua notices. The [system exercises](check-script-systems.ps1) cover unit orders, damage, poses, command cards, audio and targeted orders in the [API guide](../custom/scripting/README.md#check-gameplay-and-presentation-together).
 
 For a standalone [Lua development kit](../custom/scripting/README.md), install the Rust and C++ build tools listed below. Use PowerShell 7.3 or later. The build includes a standalone rehearsal tool, scripts, a sample portrait and notices. It leaves the normal Map Kit and launcher unchanged. The offline check uses Node 24 and Python 3 to drive the extracted kit. The kit itself provides its own runtime. Select a Lua DLL built with `build-client.ps1 -Lua`. This check reads the DLL without starting it. The scripting builds remap Rust source paths. The check also flags Windows user profile paths embedded in the client or script checker.

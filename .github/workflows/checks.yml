@@ -23,6 +23,11 @@ jobs:
         run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --no-self-update
       - name: Run locked tests
         run: cargo test --locked --manifest-path ${{ matrix.crate }}/Cargo.toml
+      - name: Check extended tables and native roster definitions
+        if: matrix.crate == 'custom/scripting'
+        run: |
+          .\custom\engine\units\check.ps1
+          cargo test --locked --manifest-path custom/scripting/Cargo.toml --features engine
       - name: Check Rust and JavaScript checkpoint compatibility
         if: matrix.crate == 'native'
         run: |
@@ -49,5 +54,6 @@ jobs:
         run: node --check custom/scripts.mjs
       - name: Run source tests without a game installation
         run: >
-          node --test custom/*.test.mjs windows/bundled.test.mjs windows/diagnostics.test.mjs
+          node --test custom/*.test.mjs custom/engine/units/author/units.test.mjs
+          custom/engine/units/author/stage.test.mjs windows/bundled.test.mjs windows/diagnostics.test.mjs
           windows/room-launch.test.mjs windows/sharing.test.mjs windows/large-maps.test.mjs windows/reports.test.mjs
