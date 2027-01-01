@@ -5,7 +5,7 @@
 use bw_dat::{DatTable, UnitId};
 use std::sync::{Once, OnceLock};
 
-mod tables;
+pub(super) mod tables;
 use tables::{STOCK, WIDTHS, stock_range};
 
 struct Layout {

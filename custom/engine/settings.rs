@@ -35,6 +35,13 @@ pub(super) fn prepare(setup: &GameSetupInfo, script: &scmod_script::Script) -> b
     if players == 0 {
         return false;
     }
+    #[cfg(target_arch = "x86_64")]
+    if dat && !routes && !pools && players == 1
+        && setup.slots.iter().filter(|s| s.is_human()).count() == 1
+        && let crate::app_messages::MapInfo::Game(map) = &setup.map
+    {
+        crate::bw_scr::roster_native::authorize(&map.hash);
+    }
     POOLS.store(pools, Ordering::Release);
     ROUTE_PLAYERS.store(if routes { players } else { 0 }, Ordering::Release);
     info!("SCMOD_ENGINE routes={routes} pools={pools} humans={players} dat={dat}");

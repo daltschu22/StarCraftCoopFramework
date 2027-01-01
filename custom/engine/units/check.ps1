@@ -11,7 +11,7 @@ if ($Install) {
     }
 }
 New-Item -ItemType Directory -Path "$work\src" | Out-Null
-& rustc --edition 2024 -Dwarnings --test "$PSScriptRoot\tables.rs" -o "$work\tables.exe"
+& rustc --edition 2024 -Dwarnings --test "$PSScriptRoot\native\check.rs" -o "$work\tables.exe"
 if ($LASTEXITCODE) { throw 'Could not compile the standalone table tests.' }
 & "$work\tables.exe"
 if ($LASTEXITCODE) { throw 'Unit table tests failed.' }

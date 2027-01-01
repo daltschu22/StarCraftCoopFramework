@@ -7,7 +7,7 @@ Use private UMS missions on Windows x64 build 13515. The separate client runs na
 | [Move orders](movement.rs) | `engine-routes` plans a ground route in the synchronized native order handler. |
 | [Shared objects](pools/README.md) | `engine-pools` requests 5,760 shared sprites, 11,520 shared images and 800 bullets. A mismatched layout stops startup. |
 | [Dat+ and mission settings](units/runtime/README.md) | `engine-dat` reads eleven table families, handles preselected briefing choices and applies classic player rules in private UMS games. Extended IDs are available as data and script counters. |
-| [Extra unit types](units/README.md) | The co-op client still uses stock IDs. The [solo trial](units/host/README.md) builds a Dat+ table and a separate Samase plugin for IDs 261 and 262. |
+| [Extra unit types](units/native/README.md) | The private Roster test spawns IDs 261 and 262 in the framework's experimental x64 client and checks movement and combat. Co-op still uses stock IDs. |
 
 ## Build and check
 

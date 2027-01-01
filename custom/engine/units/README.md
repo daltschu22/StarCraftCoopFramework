@@ -1,10 +1,12 @@
 # Extra unit IDs on x64 build 13515
 
-The independent [Dat+ runtime](runtime/README.md) reads extended data in the experimental Script Kit and co-op client. The [staging command](author/stage.mjs) imports source tables and one mission's settings without loading a Samase plugin. Scripts can use extended death counters and table values. Classic player settings and supported stock spawns are applied in the game. Native creation and training above ID 227 remain unsupported.
+The [native Roster test](native/README.md) spawns units 261 and 262 beside a stock Marine in our experimental x64 client. It verifies their raw IDs, HP, counts and completion in a private solo game. It can also order both units to move and attack. This path uses the framework's own launcher and game client.
+
+The [Dat+ runtime](runtime/README.md) reads extended data in the experimental Script Kit and co-op client. The [staging command](author/stage.mjs) imports source tables and one mission's settings without loading a Samase plugin. Scripts can use extended death counters and table values. Classic player settings and supported stock spawns are applied in the game. General map placement, scripted creation, training and co-op play remain limited to units 0–227.
 
 The [solo Roster trial](host/README.md) builds an x64 Samase plugin, an [extended unit table](author/README.md) and a [controlled map](scenario/README.md) from local inputs. It asks a compatible host to create IDs 261 and 262 through its native API. Live creation still needs verification. No custom training buttons are installed.
 
-The framework's ShieldBattery client still uses playable IDs 0–227. Its separate, read-only diagnostic is described below. The solo plugin cannot be used as the launcher's game client.
+The read-only diagnostic below runs independently of the native test. The standalone plugin cannot be used as the launcher's game client.
 
 ## Check the layout and the installed build
 
@@ -69,7 +71,7 @@ Four private tests used the same compiled x64 experimental client on one PC, the
 
 These tests used the framework's fixture, without the original campaign maps or third-party plugins. Separate-PC play and the campaign itself remain untested.
 
-## Remaining work for a genuine new unit
+## Remaining work for general unit support
 
 The inspected pins are ShieldBattery a8fc361d, samase_scarf 30120b9d and bw_dat da4fed68. Relevant upstream paths below are relative to each dependency.
 

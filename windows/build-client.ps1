@@ -75,7 +75,7 @@ try {
         foreach ($module in 'mod', 'dat', 'mission', 'side', 'tests', 'mission_tests') {
             Copy-Item -LiteralPath "$expansion\units\runtime\$module.rs" -Destination $runtime.FullName
         }
-        foreach ($patch in 'movement.patch', 'pools\pools.patch', 'units\probe.patch') {
+        foreach ($patch in 'movement.patch', 'pools\pools.patch', 'units\probe.patch', 'units\native\roster.patch') {
             & git.exe apply --no-index --whitespace=error (Join-Path $expansion $patch)
             if ($LASTEXITCODE) { throw "Could not apply engine patch $patch" }
         }
@@ -88,6 +88,10 @@ try {
         $preview = New-Item -ItemType Directory -Force -Path "$game\src\bw_scr\unit_preview"
         Copy-Item -LiteralPath "$expansion\units\live.rs" -Destination "$game\src\bw_scr\unit_preview.rs"
         Copy-Item -LiteralPath "$expansion\units\tables.rs","$expansion\units\tests.rs" -Destination $preview.FullName
+        $roster = New-Item -ItemType Directory -Force -Path "$game\src\bw_scr\roster_native"
+        Copy-Item -LiteralPath "$expansion\units\native\plan.rs" -Destination "$game\scr-analysis\src\unit_plan.rs"
+        Copy-Item -LiteralPath "$expansion\units\native\roster.rs" -Destination "$game\src\bw_scr\roster_native.rs"
+        Copy-Item -LiteralPath "$expansion\units\native\columns.rs","$expansion\units\host\src\verify.rs" -Destination $roster.FullName
     }
 } finally {
     Pop-Location

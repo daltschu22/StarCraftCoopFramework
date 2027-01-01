@@ -2,7 +2,7 @@
 
 The experimental x64 client and matching Script Kit share an independent Dat+ reader and mission interpreter. Both require build 13515, a private non-EUD Use Map Settings game and the `engine-dat` capability. Authoring and offline checks can run without starting StarCraft. The regular client declines this capability.
 
-**Playable units still use StarCraft IDs 0–227.** Scripts can read additional rows and use independent counters for IDs 261 and higher. The importer does not change the game's unit definitions, replace stock units, install native plugins or run AISE, MTL or AICE scripts. The kit checks placements and enabled trigger references for unsupported IDs. It cannot establish that an entire mod will play correctly.
+**Imported gameplay still uses StarCraft IDs 0–227.** Scripts can read additional rows and use independent counters for IDs 261 and higher. The importer does not change the game's unit definitions, replace stock units, install native plugins or run AISE, MTL or AICE scripts. The kit checks placements and enabled trigger references for unsupported IDs. The [native Roster test](../native/README.md) enables two specific new types on a separate solo map.
 
 ## Try the two-player example
 

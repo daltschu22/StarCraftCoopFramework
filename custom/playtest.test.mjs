@@ -4,6 +4,24 @@ import { addUnits, mapLocations, triggerReport } from './author.mjs'
 import { sections } from './scenario.mjs'
 import { observations, compareObservations, scriptReport, playtestLimit, clientPermission } from './playtest.mjs'
 
+test('native Roster requires exact post-creation and sustained observations', () => {
+  const sample = (frame, moved, hp) => '[INFO] SCMOD_ROSTER verified frame=' + frame +
+    ' ids=0,261,262 hp256=10240,30720,23040 completed=1,1,1 aliases=0,0 moved=' + moved + ' depotHp256=' + hp + '\r\n'
+  const initial = sample(2, 0, 128000)
+  const alive = sample(240, 1, 120320)
+  const result = scriptReport(initial + alive).engine.nativeRoster
+  assert.deepEqual(result, {
+    frame: 240, ids: [0, 261, 262], hp: [40, 120, 90], completed: [1, 1, 1],
+    aliases: [0, 0], moved: true, depotHp256: 120320, initialDepotHp256: 128000,
+  })
+  for (const invalid of [alive, initial, initial + sample(3, 0, 128000),
+    initial + alive.replace('261', '5'), initial + alive.replace('aliases=0', 'aliases=1'),
+    initial + alive.replace('30720', '10240'), initial + alive.replace('INFO', 'NOTE'),
+    initial + alive + '[ERROR] SCMOD_ROSTER stopped frame=480 live roster']) {
+    assert.equal(scriptReport(invalid).engine, undefined)
+  }
+})
+
 test('engine reports keep bounded counts and distinguish private unit copies', () => {
   const log = [
     'POOLS ready sprites=5760 images=11520 bullets=800 free=800 active=0 privateSprites=2400 privateImages=4480',

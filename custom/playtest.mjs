@@ -113,6 +113,18 @@ export function scriptReport(log) {
 // game log lines are part of the playtest report or the sync comparison.
 function engineReport(log) {
   const result = {}
+  // A preview only proves that a private copy was built. Report native
+  // units separately, after creation and a later active-list observation.
+  let initialHp
+  for (const [, frame, moved, hp] of log.matchAll(/\[INFO\] SCMOD_ROSTER verified frame=(2|3|24|120|168|240|480|960) ids=0,261,262 hp256=10240,30720,23040 completed=1,1,1 aliases=0,0 moved=([01]) depotHp256=(\d{1,8})(?=\r?\n|$)/g)) {
+    if (frame === '2' && moved === '0' && Number(hp) > 0) initialHp = Number(hp)
+    if (!initialHp || Number(frame) < 24 || Number(frame) <= (result.nativeRoster?.frame ?? 0)) continue
+    result.nativeRoster = {
+      frame: Number(frame), ids: [0, 261, 262], hp: [40, 120, 90], completed: [1, 1, 1],
+      aliases: [0, 0], moved: moved === '1', depotHp256: Number(hp), initialDepotHp256: initialHp,
+    }
+  }
+  if (/\[ERROR\] SCMOD_ROSTER /i.test(log)) delete result.nativeRoster
   for (const [, line] of log.matchAll(/\[INFO\] SCMOD_(POOLS [^\r\n]{1,160}|ROUTE [^\r\n]{1,100}|UNITS preview [^\r\n]{1,160})(?=\r?\n|$)/g)) {
     const pools = /^POOLS ready sprites=5760 images=11520 bullets=800 free=(\d{1,3}) active=(\d{1,3}) privateSprites=2400 privateImages=4480$/.exec(line)
     if (pools && Number(pools[1]) + Number(pools[2]) === 800) {

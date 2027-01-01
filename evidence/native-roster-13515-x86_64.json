@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "build": 13515,
+  "platform": "x86_64",
+  "mission": "C01",
+  "difficulty": "regular",
+  "slot": 1,
+  "mode": "solo",
+  "clientSha256": "5652519bf9ed8555cf8bb879674511d5117d636b233dbd37548ea82842f8a691",
+  "zipSha256": "6861e6aca55cc7eea00e94388083f50f9a724f56bc43a44aecc595b4b8d533ba",
+  "testPack": "7b4c66e865bbe6608dd6cbe940b0a2b174e29bce7b5d310e10a4c20128fe94cd",
+  "enabled": {
+    "requestedSeconds": 79,
+    "stop": "time-limit",
+    "snapshotConfirmed": true,
+    "engine": {
+      "nativeRoster": {
+        "frame": 960,
+        "ids": [
+          0,
+          261,
+          262
+        ],
+        "hp": [
+          40,
+          120,
+          90
+        ],
+        "completed": [
+          1,
+          1,
+          1
+        ],
+        "aliases": [
+          0,
+          0
+        ],
+        "moved": true,
+        "depotHp256": 0,
+        "initialDepotHp256": 128000
+      },
+      "unitTableCopy": {
+        "verified": true,
+        "published": false
+      }
+    }
+  },
+  "control": {
+    "requestedSeconds": 46,
+    "stop": "time-limit",
+    "snapshotConfirmed": true,
+    "engine": {
+      "unitTableCopy": {
+        "verified": true,
+        "published": false
+      }
+    }
+  }
+}
