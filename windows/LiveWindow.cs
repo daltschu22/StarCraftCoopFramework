@@ -52,6 +52,15 @@ static partial class WindowAudit {
             button("Join private room").PerformClick();
         }
         until("briefing", () => button("Ready to play") != null, 120);
+        if (button("Pause").Enabled) {
+            button("Pause").PerformClick();
+            if (((Timer)get("timing")).Enabled) throw new Exception("Briefing timer did not pause");
+            button("Resume").PerformClick();
+        }
+        button("Ready to play").PerformClick();
+        button("Cancel ready  ·  3").PerformClick();
+        if (get("readyTimer") != null || !button("Ready to play").Enabled)
+            throw new Exception("Ready vote was not cancelled");
         if (level().Enabled != host || level().SelectedItem.ToString() != (setupDifficulty ? "Easy" : "Regular") ||
             !level().Items.Cast<string>().SequenceEqual(new[] { "Regular", "Easy" }))
             throw new Exception("Wrong initial difficulty choices or role");

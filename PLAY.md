@@ -5,7 +5,7 @@ On **Home**, use **Custom maps & mods** for your own games or **Open story campa
 ## Start on both PCs
 
 1. Install **StarCraft** through the [Battle.net desktop app](https://us.forums.blizzard.com/en/starcraft/t/sc-and-sc-r-installation-guide/27) on 64-bit Windows. The [free edition](https://shieldbattery.net/faq) works. Close the game.
-2. Run the same version of `StarCraftCoopLauncher-<version>.exe` on both PCs. You only need one launcher download. See [updating the launcher](#updating-and-removing-the-launcher) for later releases. If the previous pack reopens, click **Home** to choose another game or join a friend.
+2. Run the same version of `StarCraftCoopLauncher-<version>.exe` on both PCs. You only need one launcher download. See [updating the launcher](#updating-and-removing-the-launcher) for later releases.
 3. Connect both PCs to the same private network or VPN with IPv4 support.
 
 ## If a download is blocked
@@ -13,6 +13,13 @@ On **Home**, use **Custom maps & mods** for your own games or **Open story campa
 If Chrome says **Virus detected**, leave the file blocked. Open **Windows Security → Virus & threat protection → [Protection history](https://support.microsoft.com/en-us/windows/security/windows-security/protection-history-in-the-windows-security-app)** or the alert history in your antivirus. Report the detection name, filename and [release version](https://github.com/daltschu22/StarCraftModFramework/releases) without sharing personal paths. Keep your antivirus and firewall on.
 
 The Windows EXE has no Authenticode signature. The release’s `Checksums-<version>.txt` can confirm that a file matches the download. A matching hash alone can’t tell you whether a file is safe.
+
+## Find a game
+
+- **Resume campaign** opens the most recently played host or solo campaign save in setup. Check the mission, difficulty and network, then open a private room for the same guest. Opening an unused room leaves your last played save in place.
+- **Library** lists story saves and your ten most recent custom games. Select a game to see its details. For other saves on the same pack, use the **Campaign** list in setup. Keep older versions in separate folders to resume their saves. **Remove from list** keeps the game files and saves.
+- **Join a friend** is on Home. Paste the invitation there. If you already have a custom pack, open it first and choose **Join a friend** in setup.
+- **Home** returns to the game picker. **Esc** backs out of menus or cancels changes to settings. Use **Leave room** to disconnect.
 
 ## Choose your maps
 
@@ -67,13 +74,13 @@ Use the same launcher build on both PCs. A private invitation admits one guest. 
 3. Check the title, size and pack code with the host. Only accept a trusted project. **Download and join** receives a verified copy over the private room. The guest can cancel at any time. A partial transfer is discarded.
 4. The offer tells you if the pack includes Lua scripts. If you enabled the prompt, choose **Allow scripts** after the download to continue. The room never sends or approves a native client. The launcher checks both packs, maps and slots before play. Both players still have to ready up.
 
-The pack includes all its missions, rules and declared assets, which can include Lua source. The launcher keeps the ZIP in its profile under `Downloads` and reopens the selected copy on later launches. The host's save, game client, unrelated project files, the StarCraft installation and the reference campaign are never offered. If the host updates the pack, the guest gets another prompt. A new download keeps the old copy. If you decline or the connection closes, open a new room to try again.
+The pack includes all its missions, rules and declared assets, which can include Lua source. The launcher keeps the ZIP in its profile under `Downloads`. Reopen it from **Library**. The host's save, game client, unrelated project files, the StarCraft installation and the reference campaign are never offered. If the host updates the pack, the guest gets another prompt. A new download keeps the old copy. If you decline or the connection closes, open a new room to try again.
 
 ### StarCraft and Brood War co-op campaigns
 
 For these six campaigns, both players need [StarCraft Cooperative Campaign v1.2.3 (Bug Fix Update) from ModDB](https://www.moddb.com/mods/starcraft-coop-campaign/downloads/coopcampaign-v1-2-3-bug-fix-update). **Do not extract** `CoopCampaign_v1.2.3.35.zip`. The launcher applies the mission fixes and offers Regular and Easy from this one pack. You can skip the separate difficulty add-ons.
 
-1. Choose **Open story campaigns** under **StarCraft & Brood War campaigns**. If a mod is open, click **Home** first.
+1. Choose **Open story campaigns** on **Home**.
 2. Click **Choose map ZIP…** and select the downloaded file. If the ZIP is beside the launcher, click **Find maps**. You can also drop the original `CoopCampaign_v1.2.3.35.zip` on **Custom maps & mods** to go straight to story setup.
 3. Click **Check files**. Once both PCs show **StarCraft and all 78 maps verified**, one player can [host](#host) and the other can [join](#guest).
 
@@ -93,9 +100,13 @@ Each mission starts at 100%. Scroll down to zoom out in steps of 10 percentage p
 
 In **Game settings**, **Move the camera to story scenes** is on by default for the six community campaigns. If either player clears it before connecting, the room uses the co-op pack's camera behavior. When both leave it on, the briefing shows **Story cameras** on Z04, P01, P10, BP01 and BP04. It restores selected views of the scene without pausing combat. Either player can move their view again immediately. Other missions keep their existing camera cues.
 
+**Game settings** also lets you limit the game window size and frame rate, turn menu sounds on and turn the Home animation off. Enable **3 seconds to cancel Ready in co-op** for a short delay before sending your vote. Click the countdown to cancel it.
+
 ## Host
 
-Choose **Host campaign**, then select a starting mission or resume your saved campaign. Community campaigns also have an episode picker. Choose **Difficulty** before opening the room. Select the network you share with your friend. Use **Open private room**, then **Copy invitation**. Send the code privately to your friend. Keep the waiting room open. **Show invitation** reveals the code if you need to copy it manually.
+Choose **Host campaign**, then select a starting mission or resume your saved campaign. Community campaigns also have an episode picker. Choose **Difficulty**. **Map preview** shows the objectives, player slots and a terrain sketch when available.
+
+Select the network you share with your friend. The launcher remembers the network after a successful briefing. **Open private room** checks your files before you can **Copy invitation**. Send the code privately to your friend. Keep the waiting room open. **Show invitation** reveals the code if you need to copy it manually.
 
 ## Guest
 
@@ -111,7 +122,7 @@ Both players see the same setting. Changing it clears both ready checks, so each
 
 ## Playing and saving
 
-- When your friend joins, both players see the mission briefing. **StarCraft starts automatically after both players click Ready to play.** Keep the launcher open. Alt+Tab shows current objectives, the last simulation check and both commanders' resources and unit counts.
+- When your friend joins, both PCs check the connection and files. In the briefing, use **Pause**, **Resume**, **Replay** or **Skip** at your own pace. Check your player number each mission. **StarCraft starts automatically after both players confirm Ready to play.** Keep the launcher open. Alt+Tab shows current objectives, the last simulation check and both commanders' resources and unit counts.
 - When the mission ends, finish StarCraft's result screen or use **Return to room** in the launcher. Wait for both games to close. The host can continue or retry without sending another invitation.
 - The host saves the next mission after both results agree. A disconnect or conflicting result leaves the current mission available. Use the same host and guest Windows profiles.
 - **Mods with mid-mission autosaves** can rebuild a battle after a disconnect or defeat. Reopen the same pack, select the host's saved campaign and rejoin the room. **Continue from autosave** uses the saved difficulty. **Restart mission** clears that autosave when the new attempt starts. The map reloads and the mod restores what it recorded. Other campaigns restart the current mission from its beginning.

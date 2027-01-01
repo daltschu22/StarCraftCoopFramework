@@ -106,7 +106,7 @@ export function summarize(id, rows, result, samples, custom, desktop, teamRole) 
 
 function configure(send, role, setup, credentials, folder, preferences, assets) {
   const { muted = false, width = 1280, height = 800, x = 40, y = 40 } = preferences
-  const fpsLimit = 90
+  const fpsLimit = preferences.fps ?? 90
   const hd = preferences.testHd ?? (assets?.directory ? preferences.hd : preferences.hd || undefined)
   const settingsFilePath = join(folder, 'settings.json')
   writeFileSync(settingsFilePath, JSON.stringify({

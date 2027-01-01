@@ -14,11 +14,12 @@ import { install } from './probe.mjs'
 const root = resolve(import.meta.dirname, '..')
 const local = join(root, 'local')
 const mode = process.env.COOP_PACKAGE ?? 'release'
-const { host } = JSON.parse(readFileSync(join(local, mode + '-package.json')))
+const build = JSON.parse(readFileSync(join(local, mode === 'preview' ? 'custom.json' : mode + '-package.json')))
+const host = mode === 'preview' ? build.app : build.host
 const protocol = createRequire(import.meta.url)(join(host, 'lib', 'ws'))
 const hash = 'a'.repeat(64)
 
-async function exercise(t, type, muted = true, extendedZoom) {
+async function exercise(t, type, muted = true, extendedZoom, fps) {
   const large = type.startsWith('large')
   const campaign = type === 'large-branch'
   const custom = campaign ? { soloCampaign: true, catalog: new Map([['C01', { next: 'branch' }]]),
@@ -98,7 +99,7 @@ async function exercise(t, type, muted = true, extendedZoom) {
     waitForExit() { return exit.promise },
   }
   const game = play({ protocol, setup, replayInfo, custom, folder, client, install, solo: true, role: 0, signal: cancel.signal,
-    preferences: { muted, hd: true, extendedZoom }, assets: { path: join(folder, 'assets.pack'), sha256: hash },
+    preferences: { muted, hd: true, extendedZoom, fps }, assets: { path: join(folder, 'assets.pack'), sha256: hash },
     notify(event, fields, data) {
       if (event === 'soloResult') evidence = data
       observed.push(event)
@@ -135,7 +136,7 @@ async function exercise(t, type, muted = true, extendedZoom) {
     assert.equal(scr.musicOn, !muted)
     assert.equal(scr.soundOn, !muted)
     assert.equal(scr.fpsLimitOn, true)
-    assert.equal(scr.fpsLimit, 90)
+    assert.equal(scr.fpsLimit, fps ?? 90)
     const settings = JSON.parse(readFileSync(join(folder, 'settings.json')))
     assert.equal(settings.HDPreferences, true)
     assert.equal(settings.MusicEnabled, !muted)
@@ -156,6 +157,7 @@ async function exercise(t, type, muted = true, extendedZoom) {
 
 test('solo game bridge - unmuted', { timeout: 20000 }, t => exercise(t, 'success', false))
 test('solo game bridge - extended zoom stays local', { timeout: 20000 }, t => exercise(t, 'success', true, true))
+test('solo game bridge - selected frame limit', { timeout: 20000 }, t => exercise(t, 'success', true, undefined, 120))
 
 for (const type of ['large', 'large-branch', 'large-failure', 'large-regions', 'large-init', 'success', 'cancel', 'failure', 'relay', 'changed', 'missing', 'rejected', 'proposal']) {
   test('solo game bridge - ' + type, { timeout: 20000 }, t => exercise(t, type))

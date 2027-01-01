@@ -5,12 +5,17 @@ using System.Drawing.Drawing2D;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
+using Message = System.Collections.Generic.Dictionary<string,object>;
 
 internal sealed partial class CampaignWindow {
     void StartOver() {
         startPage = true;
         guest = false;
         typedInvite = "";
+        selectedCampaign = requestedSave = null;
+        selectedMission = "T01";
+        startDifficulty = "regular";
+        offerPack = false;
         if (Custom) SelectSource(""); else Home();
     }
 
@@ -29,15 +34,43 @@ internal sealed partial class CampaignWindow {
     }
 
     void StartPage() {
-        var play = Box(body, 0, 0, 525, 255, Surface);
-        play.Paint += PaintOrbit;
-        Caption(play, "SOLO  /  CO-OP", 27, 20, 283, 29, 15, Accent, true, true);
-        Caption(play, "Custom maps & mods", 25, 49, 365, 48, 29, Title, true);
-        Caption(play, "Drop a map, mod or campaign here.", 28, 97, 375, 35, 17, Dim);
-        Caption(play, "Single map or ZIP", 30, 146, 227, 30, 15, Dim, true).TextAlign = ContentAlignment.MiddleCenter;
-        Caption(play, "Unpacked mod or campaign", 268, 146, 227, 30, 15, Dim, true).TextAlign = ContentAlignment.MiddleCenter;
-        var open = ActionButton(play, "Open file…", 30, 181, 227, 48, true, OpenCustom);
-        var folder = ActionButton(play, "Open folder…", 268, 181, 227, 48, false, OpenFolder);
+        var latest = Played().FirstOrDefault();
+        Message recent = null;
+        foreach (var entry in Recents()) {
+            var saved = ObjectField(entry,"saved");
+            if (saved != null && (latest == null || Convert.ToInt64(saved["updated"]) > Convert.ToInt64(latest["updated"]))) {
+                recent = entry;
+                latest = saved;
+            }
+        }
+        bool resume = latest != null;
+        var campaigns = Box(body, 0, 0, 525, 223, Surface);
+        campaigns.Paint += PaintOrbit;
+        if (menuMotion) {
+            var orbit = new Timer { Interval = 85 };
+            orbit.Tick += delegate { if (Visible && WindowState != FormWindowState.Minimized) campaigns.Invalidate(new Rectangle(Px(390),0,Px(135),Px(152))); };
+            campaigns.Disposed += delegate { orbit.Dispose(); };
+            orbit.Start();
+        }
+        Caption(campaigns,resume ? (Yes(recent,"solo") ? "CONTINUE  /  SOLO" : "CONTINUE  /  HOST SAVE") : "STORY  /  2-PLAYER CO-OP",24,17,391,26,15,Accent,true,true);
+        string title = resume ? (recent == null ? MissionName(Str(latest,"mission")) :
+            Str(recent,"name") + "   ·   " + Str(latest,"mission") + "  " + Str(latest,"title")) : "StarCraft & Brood War";
+        var heading = Caption(campaigns,title,22,47,375,63,25,Title,true);
+        tips.SetToolTip(heading,title);
+        string detail = resume ? Level(latest) + "   ·   " + PlayedOn(latest) + "   ·   This PC" : "6 campaigns   ·   78 missions   ·   Community maps";
+        Caption(campaigns,detail,25,109,465,32,16,Dim);
+        if (resume) ActionButton(campaigns,"Resume campaign",25,156,220,45,true,() => OpenEntry(recent,latest));
+        ActionButton(campaigns,"Open story campaigns",resume ? 257 : 25,156,243,45,!resume,StoryCampaigns);
+        if (!resume) Caption(campaigns,"Both players need the pack.",277,154,235,49,15,Dim);
+
+        var play = Box(body, 0, 241, 525, 240, Surface);
+        Caption(play, "PLAY SOLO OR HOST", 24, 17, 435, 25, 15, Accent, true, true);
+        Caption(play, "Custom maps & mods", 22, 43, 468, 43, 25, Title, true);
+        Caption(play, "Drop a map, ZIP or project folder here.", 25, 86, 470, 34, 17, Dim);
+        Caption(play, "Map, ZIP or manifest", 25, 129, 229, 30, 15, Dim, true).TextAlign = ContentAlignment.MiddleCenter;
+        Caption(play, "Unpacked project", 267, 129, 233, 30, 15, Dim, true).TextAlign = ContentAlignment.MiddleCenter;
+        var open = ActionButton(play, "Open file…", 25, 169, 229, 47, false, OpenCustom);
+        var folder = ActionButton(play, "Open folder…", 267, 169, 233, 47, false, OpenFolder);
         open.AccessibleDescription = "Choose a ZIP, SCM, SCX, campaign.json or mod.json. Leave ZIPs compressed.";
         folder.AccessibleDescription = "Choose the whole unpacked mod, campaign or folder of maps.";
         tips.SetToolTip(open, open.AccessibleDescription);
@@ -61,20 +94,14 @@ internal sealed partial class CampaignWindow {
             if (path != null && startPage && screen == "home" && body.Enabled) SelectSource(path);
         };
 
-        var campaigns = Box(body, 0, 275, 525, 206, Surface);
-        Caption(campaigns, "2-PLAYER CO-OP  /  78 MISSIONS", 27, 18, 470, 29, 15, Accent, true, true);
-        Caption(campaigns, "StarCraft & Brood War campaigns", 25, 47, 470, 44, 26, Title, true);
-        Caption(campaigns, "Both players need the community map pack.", 28, 91, 469, 32, 17, Dim);
-        ActionButton(campaigns, "Open story campaigns", 30, 136, 227, 44, false, StoryCampaigns);
-        var saves = Items(context, "campaigns").Count();
-        Caption(campaigns, saves == 0 ? "6 campaigns" : CountLabel(saves, "saved campaign"),
-            274, 137, 222, 42, 15, saves == 0 ? Dim : Accent, true);
-
         var join = Box(body, 545, 0, 371, 481, Surface);
         Caption(join, "PRIVATE ROOM", 25, 20, 317, 29, 15, Accent, true, true);
         Caption(join, "Join a friend", 23, 49, 320, 48, 29, Title, true);
         Caption(join, "Paste your invitation. Your friend can share a missing mod when you join.",
             26, 91, 318, 72, 17, Dim);
+        if (!LocalFiles.GameFound(install))
+            ActionButton(join,"Find StarCraft",27,163,317,36,false,Settings);
+        else Caption(join, "Use the same LAN or private VPN.",26,163,318,33,15,Accent);
         roomForm = Box(join, 27, 209, 317, 247, Surface);
         Invitation(roomForm, true);
     }
@@ -87,7 +114,7 @@ internal sealed partial class CampaignWindow {
         g.ScaleTransform(scale, scale);
         g.TranslateTransform(463, 54);
         g.ScaleTransform(.76f, .76f);
-        g.RotateTransform(-32);
+        g.RotateTransform(-32 + (menuMotion ? (float)Math.Sin(Environment.TickCount / 4000.0) * 7 : 0));
         using (var ring = new Pen(Color.FromArgb(55, Accent), 1))
         using (var glow = new Pen(Color.FromArgb(36, Accent), 5))
         using (var dot = new SolidBrush(Gold))

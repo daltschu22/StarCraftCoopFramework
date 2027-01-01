@@ -230,6 +230,20 @@ static class CustomWindowCheck {
                 if (hasNetwork && sharing().Checked) throw new Exception("Sharing persisted across projects");
                 button("Home").PerformClick();
                 until("back to home", () => button("Open story campaigns") != null);
+                button("Library").PerformClick();
+                if (Children(window).OfType<ListBox>().Single().Items.Count < 3 || button("Open game") == null)
+                    throw new Exception("Missing recent games");
+                button("Open game").PerformClick();
+                until("reopen recent co-op mod", () => button("Mod details") != null);
+                if (hasNetwork && sharing().Checked) throw new Exception("Recent game restored sharing");
+                button("Home").PerformClick();
+                until("library home", () => button("Open story campaigns") != null);
+                button("Library").PerformClick();
+                int before = Children(window).OfType<ListBox>().Single().Items.Count;
+                button("Remove from list").PerformClick();
+                until("remove recent game", () => Children(window).OfType<ListBox>().Any(l => l.Items.Count == before - 1));
+                if (!File.Exists(Path.Combine(exercise, "scenario.zip"))) throw new Exception("Removed source game");
+                button("Back to Home").PerformClick();
                 button("Open story campaigns").PerformClick();
                 int count = 0;
                 for (int i = 0; i < 6; ++i) {
@@ -248,6 +262,39 @@ static class CustomWindowCheck {
                 if (Children(window).OfType<ProgressBar>().Single().Value != 96 || button("Cancel") == null)
                     throw new Exception("Missing transfer progress or cancellation.");
                 Console.WriteLine("PASS transfer prompt, explicit consent, progress and cancellation");
+                // Controlled messages exercise the transition from a settled
+                // mission to the other player leaving, with no game launched.
+                for (int role = 0; role < 2; ++role) {
+                    show(@"{""type"":""briefing"",""id"":""T02"",""slots"":[1,2],""difficulty"":""regular"",
+                        ""brief"":{""objectives"":""Test"",""cues"":[]},""role"":" + role + "}");
+                    show(@"{""type"":""starting"",""id"":""T02"",""difficulty"":""regular"",""slots"":[1,2]}");
+                    show(@"{""type"":""playing""}");
+                    show(@"{""type"":""synced"",""frame"":240}");
+                    show(@"{""type"":""result"",""trace"":""win"",""frame"":245}");
+                    show(@"{""type"":""complete"",""id"":""T02"",""kind"":""NEXT"",""next"":""T03"",
+                        ""nextTitle"":""Desperate Alliance"",""report"":{""frame"":245,""samples"":1,""events"":0}}");
+                    var next = role == 0 ? "You  P2" : "You  P3";
+                    if (!Children(window).OfType<Label>().Any(c => c.Text.Contains("Next mission") && c.Text.Contains(next)) ||
+                        (button("Continue to T03") != null) != (role == 0)) throw new Exception("Wrong next mission or role");
+                    show(@"{""type"":""departed""}");
+                    if (button("Continue to T03") != null || button(role == 0 ? "Set up a new room" : "Enter new invitation") == null)
+                        throw new Exception("Stale room controls after departure");
+                    var report = type.GetField("matchReport", flags).GetValue(window).ToString();
+                    if (!report.Contains("T02\t245\tNEXT\t") || report.Contains("Test"))
+                        throw new Exception("Match report was lost or included briefing text");
+                }
+                Console.WriteLine("PASS both role changes, room closure and retained match reports");
+                // A fresh win should return to the exact host save, even with
+                // a newer unused room or a different save on the same mission.
+                show(@"{""type"":""home"",""missions"":[{""id"":""T01"",""title"":""Wasteland""},
+                    {""id"":""T03"",""title"":""Desperate Alliance"",""easyAvailable"":true}],""interfaces"":[],""returnedSave"":""won"",
+                    ""campaigns"":[{""id"":""empty"",""mission"":""T01"",""attempt"":0,""updated"":300},
+                    {""id"":""other"",""mission"":""T03"",""attempt"":3,""updated"":200,""difficulty"":""regular""},
+                    {""id"":""won"",""mission"":""T03"",""attempt"":1,""updated"":100,""difficulty"":""easy""}]}");
+                if (menu("Campaign").Items.Count != 3 || menu("Campaign").SelectedIndex != 2 ||
+                    menu("Starting difficulty").Text != "Easy" || !menu("Starting mission").Text.StartsWith("T03"))
+                    throw new Exception("Wrong checkpoint after returning from a win");
+                Console.WriteLine("PASS recent game reopening, removal, and exact host checkpoint selection");
                 var process = (Process)type.GetField("worker", flags).GetValue(window);
                 using (var child = Process.GetProcessById(process.Id)) {
                     window.Close();

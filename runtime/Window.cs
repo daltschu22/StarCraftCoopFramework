@@ -52,7 +52,7 @@ internal sealed partial class CampaignWindow : Form {
     readonly Dictionary<string,Font> type = new Dictionary<string,Font>();
     readonly Panel body;
     readonly Label status, edition, subtitle;
-    readonly Button homeButton, settingsButton, logsButton, updateButton;
+    readonly Button homeButton, settingsButton, logsButton, libraryButton, updateButton;
     readonly ContextMenuStrip logsMenu = new ContextMenuStrip();
     readonly Label installation;
     Process worker;
@@ -92,12 +92,13 @@ internal sealed partial class CampaignWindow : Form {
         updateButton = ActionButton(banner, "Updates", 433, 25, 152, 38, false, ShowUpdates);
         updateButton.Font = Face(14, true);
         homeButton = ActionButton(banner, "Home", 595, 25, 88, 38, false, StartOver);
+        libraryButton = ActionButton(banner, "Library", 595, 25, 88, 38, false, Library);
         settingsButton = ActionButton(banner, "Game settings", 693, 25, 147, 38, false, Settings);
         logsMenu.Items.Add("Game logs", null, delegate { OpenGameLogs(); });
         logsMenu.Items.Add("Open latest log", null, delegate { OpenConnectionLog(); });
         logsButton = ActionButton(banner, "Logs  ▾", 850, 25, 102, 38, false, () =>
             logsMenu.Show(logsButton, new Point(logsButton.Width, logsButton.Height), ToolStripDropDownDirection.BelowLeft));
-        foreach (var item in new[] { updateButton, homeButton, settingsButton, logsButton }) {
+        foreach (var item in new[] { updateButton, libraryButton, homeButton, settingsButton, logsButton }) {
             item.BackColor = Navy;
             item.ForeColor = Dim;
             item.FlatAppearance.BorderColor = Hairline;
@@ -108,7 +109,7 @@ internal sealed partial class CampaignWindow : Form {
         Box(canvas, 36, 87, 916, 1, Hairline);
         body = Box(canvas, 36, 109, 916, 481, Navy);
         body.TabIndex = 0;
-        body.EnabledChanged += delegate { updateButton.Enabled = settingsButton.Enabled = homeButton.Enabled = body.Enabled; };
+        body.EnabledChanged += delegate { updateButton.Enabled = libraryButton.Enabled = settingsButton.Enabled = homeButton.Enabled = body.Enabled; };
         Box(canvas, 36, 611, 916, 1, Hairline);
         installation = Caption(canvas, "Private LAN or VPN games", 36, 614, 350, 25, 13, Dim);
         saveReport = ActionButton(canvas, "Save match report…", 396, 615, 196, 26, false, SaveReport);
@@ -119,6 +120,7 @@ internal sealed partial class CampaignWindow : Form {
         FormClosing += ClosingWindow;
         FormClosed += delegate {
             closing = true;
+            CancelReady();
             StopVoice();
             if (commands != null) {
                 try { commands.Close(); } catch (IOException) {}
@@ -185,7 +187,10 @@ internal sealed partial class CampaignWindow : Form {
         control.FlatAppearance.BorderSize = 0;
         control.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(143, 245, 218) : Hairline;
         control.FlatAppearance.MouseDownBackColor = primary ? Color.FromArgb(76, 201, 177) : Field;
-        control.Click += delegate { click(); };
+        control.Click += delegate {
+            if (menuSounds && !mute && screen != "briefing") System.Media.SystemSounds.Asterisk.Play();
+            click();
+        };
         return control;
     }
 
@@ -201,6 +206,7 @@ internal sealed partial class CampaignWindow : Form {
                 TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl);
             input.ScrollBars = bounds.Height > input.Height || (!readOnly && bounds.Width > input.Width) ?
                 ScrollBars.Vertical : ScrollBars.None;
+            input.TabStop = !readOnly || input.ScrollBars != ScrollBars.None;
         };
         resize();
         input.TextChanged += delegate { resize(); };
@@ -213,28 +219,33 @@ internal sealed partial class CampaignWindow : Form {
         return m != null && m.TryGetValue(key, out value) ? Convert.ToString(value) : "";
     }
     static int Num(Message m, string key) { return Convert.ToInt32(m[key]); }
-    static bool Yes(Message m, string key) { return m.ContainsKey(key) && Convert.ToBoolean(m[key]); }
+    static bool Yes(Message m, string key) { return m != null && m.ContainsKey(key) && Convert.ToBoolean(m[key]); }
     static IEnumerable<Message> Items(Message m, string key) { return ((object[])m[key]).Cast<Message>(); }
 
     void Page(string name, string badge) {
+        CancelReady();
         StopVoice();
+        back = null;
         screen = name;
         status.Text = badge;
         status.ForeColor = name == "failure" ? Danger : Accent;
         AcceptButton = null;
         tips.RemoveAll();
         homeButton.Visible = name == "home" && !startPage;
+        libraryButton.Visible = name == "home" && startPage;
         settingsButton.Visible = name == "home";
         updateButton.Visible = name == "home" && context != null && Yes(context, "updates");
         RefreshUpdateButton();
         status.Visible = name != "home";
         logsButton.Visible = context != null && name != "failure";
+        tips.SetToolTip(edition, "Compare CO-OP codes with your friend. APP identifies the entire download.");
+        tips.SetToolTip(libraryButton, "Saved campaigns and recent custom games.");
         tips.SetToolTip(logsButton, "Open this PC’s connection history or its private game logs.");
         tips.SetToolTip(homeButton, "Choose a different game or join with an invitation.");
         tips.SetToolTip(settingsButton, "StarCraft location, game audio, camera and Lua script settings.");
         if (context != null && name == "home") {
             bool found = LocalFiles.GameFound(install);
-            installation.Text = found ? "StarCraft found    ·    Private LAN or VPN" : "Locate StarCraft in Game settings";
+            installation.Text = found ? (Solo ? "StarCraft found    ·    Solo" : "StarCraft found    ·    Private LAN or VPN") : "Locate StarCraft in Game settings";
             installation.ForeColor = found ? Dim : Gold;
             tips.SetToolTip(installation, found ? install : "Select the StarCraft folder in Game settings.");
         }
@@ -290,7 +301,8 @@ internal sealed partial class CampaignWindow : Form {
         bool canReturn = context != null && commands != null && worker != null && !worker.HasExited;
         Caption(panel, canReturn ? "Unable to continue" : "Launcher unavailable", 44, 56, 820, 58, 32, Title, true);
         CopyText(panel, detail, 48, 135, 820, 146, Dim, 18);
-        Caption(panel, "Existing campaigns can resume from the host’s saved mission.", 46, 299, 820, 46, 16, Gold);
+        if (inRoom) Caption(panel, guest ? "Your host keeps the campaign save." : "Reopen the last confirmed checkpoint to continue.",
+            46, 299, 820, 46, 16, Gold);
         AcceptButton = ActionButton(panel, canReturn ? "Back to setup" : "Close", 48, 375, 208, 50, true,
             () => { if (canReturn) LeaveRoom(); else Close(); });
         if (context != null && File.Exists(ConnectionLogPath()))
@@ -304,7 +316,7 @@ internal sealed partial class CampaignWindow : Form {
             var root = AppDomain.CurrentDomain.BaseDirectory;
             var start = new ProcessStartInfo {
                 FileName = Path.Combine(root, "bin", "node.exe"),
-                Arguments = "--no-warnings runtime/launcher.mjs",
+                Arguments = "--no-warnings runtime/launcher.mjs --home",
                 WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
                 StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
@@ -364,7 +376,10 @@ internal sealed partial class CampaignWindow : Form {
     }
 
     void LeaveRoom() {
+        CancelReady();
         if (!ConfirmLeave()) return;
+        body.Enabled = false;
+        AcceptButton = null;
         StopVoice();
         Send(new { action = "leave" });
         status.Text = Solo ? "CLOSING GAME" : "CLOSING ROOM";
@@ -383,42 +398,8 @@ internal sealed partial class CampaignWindow : Form {
                 UpdateEvent(m);
                 break;
             case "downloaded":
-            case "home":
-                bool newSelection = context == null || Yes(m, "changed");
-                if (newSelection) {
-                    startPage = !Yes(m, "custom");
-                    guest = Str(m, "type") == "downloaded";
-                    offerPack = false;
-                    typedInvite = "";
-                    startDifficulty = "regular";
-                    selectedCampaign = null;
-                    mute = Yes(m, "muted");
-                    selectedMission = Yes(m, "custom") ? "C01" : "T01";
-                }
-                if (Str(m, "selected") != "") {
-                    selectedCampaign = Str(m, "selected");
-                    var checkpoint = Items(m, "campaigns").FirstOrDefault(row => Str(row, "id") == selectedCampaign);
-                    if (checkpoint != null) startDifficulty = Str(checkpoint, "difficulty");
-                }
-                context = m;
-                var release = Str(m, "release");
-                Text = string.IsNullOrEmpty(release) ? "StarCraft Mod Framework" : "StarCraft Mod Framework " + release;
-                subtitle.Text = string.IsNullOrEmpty(release) ? "STARCRAFT   /   BROOD WAR" : "STARCRAFT   /   BROOD WAR   /   " + release;
-                edition.Text = (Solo ? "SOLO " + Str(m, "packCode") : "CO-OP " + Str(m, "multiplayer")) + "   /   APP " + Str(m, "version");
-                if (Str(m, "type") == "home") {
-                    // A refresh after revocation or a failed check must not grant access again.
-                    if (newSelection && AutoAllowLua) {
-                        AllowScripts(false);
-                        break;
-                    }
-                    Home();
-                    if (!startupChecked && Yes(context, "updates")) {
-                        startupChecked = true;
-                        if (Yes(context, "autoUpdates")) CheckUpdates();
-                    }
-                }
-                else Busy("Pack verified", "Joining the room with the downloaded maps.");
-                break;
+            case "home": ReadHome(m); break;
+            case "preview": ShowPreview(m); break;
             case "packPreparing": Busy("Preparing a pack", "The host is checking the custom maps and assets."); break;
             case "packWaiting": Busy("Waiting for your guest", "Your guest can accept the " + TransferSize(Num(m, "size")) + " download or leave the room."); break;
             case "packOffer": PackOffer(m); break;
@@ -427,18 +408,38 @@ internal sealed partial class CampaignWindow : Form {
                 if (AutoAllowLua) AllowScripts(true);
                 else DownloadedClient();
                 break;
-            case "checking": Busy("Checking local files", "Reading the selected game and map files."); break;
+            case "checking":
+                if (inRoom) RoomProgress("Checking local files","Each player verifies the game and selected maps on their own PC.");
+                else Busy("Checking local files", "Reading the selected game and map files.");
+                break;
+            case "localVerified":
+                checkedLocal = true;
+                RoomProgress("Local files verified","Waiting for the room to confirm both copies.");
+                break;
             case "checked": Home(Mod ? "StarCraft and the selected mod verified." :
                 Custom ? "StarCraft and the selected campaign verified." : "StarCraft and all 78 maps verified."); break;
             case "hosting": Hosting(Str(m, "invite")); break;
             case "connecting":
-                Busy(Yes(m, "guest") ? "Joining your friend" : "Opening your room",
-                    "Connecting on your private network. StarCraft is still closed.");
+                ResetRoom();
+                inRoom = true;
+                guest = Yes(m,"guest");
+                RoomProgress(guest ? "Joining your friend" : "Opening your room","Connecting on your private network.");
+                break;
+            case "connected":
+                connected = true;
+                RoomProgress("Friend connected","Comparing launcher compatibility and campaign packs.");
                 break;
             case "network":
-                Busy(Yes(m, "start") ? "Rechecking the game connection" : "Checking the game connection",
-                    Yes(m, "room") ? "Testing the game through your private room. No network settings need to change." :
-                    "Both PCs are testing the game relay. If direct UDP is unavailable, we’ll try the private room.");
+                connected = true;
+                tested = false;
+                RoomProgress(Yes(m,"start") ? "Rechecking the game connection" : "Checking the game connection",
+                    Yes(m,"room") ? "Testing through the private room." :
+                    "Testing the connection. If direct UDP fails, the launcher will try the private room.", Yes(m,"start"));
+                break;
+            case "verified":
+                tested = true;
+                RoomProgress("Connection verified",Yes(m,"room") ? "Connected through the private room." :
+                    "Both PCs passed the connection check.", Yes(m,"start"));
                 break;
             case "recovery": Recovery(m); break;
             case "checkpointSaved":
@@ -451,7 +452,8 @@ internal sealed partial class CampaignWindow : Form {
                 break;
             case "loading":
                 role = Num(m, "role");
-                Busy("Preparing " + Str(m, "id"), "Checking the mission and reading its local briefing.");
+                checkedBoth = true;
+                RoomProgress("Preparing " + Str(m,"id"), "Both copies are verified. Reading the mission and briefing.");
                 break;
             case "briefing":
                 round = Str(m, "round");
@@ -512,11 +514,9 @@ internal sealed partial class CampaignWindow : Form {
                 Complete(m);
                 break;
             case "departed":
-                status.Text = "FRIEND LEFT";
-                if (AcceptButton != null) ((Button)AcceptButton).Enabled = false;
-                AcceptButton = null;
+                if (screen == "complete" && resultSummary != null) DrawSummary(true);
                 break;
-            case "failure": Failure(Str(m, "message")); break;
+            case "failure": ConnectionFailure(m); break;
         }
     }
 }
