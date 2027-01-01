@@ -6,6 +6,7 @@ Use private UMS missions on Windows x64 build 13515. The separate client runs na
 | --- | --- |
 | [Move orders](movement.rs) | `engine-routes` plans a ground route in the synchronized native order handler. |
 | [Shared objects](pools/README.md) | `engine-pools` requests 5,760 shared sprites, 11,520 shared images and 800 bullets. A mismatched layout stops startup. |
+| [Dat+ and mission settings](units/runtime/README.md) | `engine-dat` reads eleven table families, handles preselected briefing choices and applies classic player rules in private UMS games. Extended IDs are available as data and script counters. |
 | [Extra unit types](units/README.md) | The co-op client still uses stock IDs. The [solo trial](units/host/README.md) builds a Dat+ table and a separate Samase plugin for IDs 261 and 262. |
 
 ## Build and check
@@ -22,7 +23,7 @@ $client = (Resolve-Path local\engine-client\shieldbattery_64.dll).Path
 Get-FileHash -Algorithm SHA256 $client
 ```
 
-The checks cover the router, pool layout, unit table model, Dat+ writer, solo plugin with a simulated host, and script loader with and without the engine feature. The optional timing benchmark is ignored. The build applies the engine patches to a disposable client source tree. A pack can request a named capability, never supply a client or authorize one. Use the [separate client procedure](../MODS.md#require-a-separate-game-client) on each player.
+The checks cover the router, pool layout, unit table model, Dat+ reader and writer, mission interpreter, solo plugin with a simulated host, and script loader with and without the engine feature. The optional timing benchmark and tests requiring private data are ignored by default. The build applies the engine patches to a disposable client source tree. A pack can request a named capability, never supply a client or authorize one. Use the [separate client procedure](../MODS.md#require-a-separate-game-client) on each player.
 
 ## Run the fixtures
 

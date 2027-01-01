@@ -93,6 +93,12 @@ export function scanAssets(root, write = () => {}, index) {
     }
   }
   visit(root, '')
+  // Raw game overrides and the separately decoded Dat+ bundle would give
+  // the game and scripts different tables. Check SD overrides as well.
+  if (seen.has('scmod/data/engine.json') && seen.has('scmod/data/units.dat')) {
+    const raw = files.find(f => /^(?:sd\/)?arr\/[^/]+\.dat$/.test(f.key))
+    if (raw) throw Error('Remove the raw table override ' + raw.name + ' when using scmod/data/engine.json.')
+  }
   if (index !== undefined) {
     if (!index || typeof index !== 'object' || Array.isArray(index)) throw Error('Invalid assets.json file list.')
     const actual = new Set(files.map(f => 'assets/' + f.name))

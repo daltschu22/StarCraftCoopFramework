@@ -53,3 +53,39 @@ diff --git a/game/src/extension/author/mod.rs b/game/src/extension/author/mod.rs
                  return false;
              }
              pictures::prepare(images);
+@@ -269,7 +274,7 @@
+                 }
+             }
+         }
+-        roster.commit(&batch)?;
++        roster.commit(&batch, || settings::apply_dat(game, &batch.dat_setup))?;
+         if mission.script.needs("damage") {
+             impacts::publish(roster.rules(mission.script.damage()));
+         }
+diff --git a/game/src/extension/author/roster.rs b/game/src/extension/author/roster.rs
+--- a/game/src/extension/author/roster.rs
++++ b/game/src/extension/author/roster.rs
+@@ -145,13 +145,14 @@
+             p.x + 1 >= r.left && p.x <= r.right && p.y + 1 >= r.top && p.y <= r.bottom
+         })
+     }
+-    pub(super) fn commit(&self, batch: &Effects) -> Option<()> {
++    pub(super) fn commit(&self, batch: &Effects, setup: impl FnOnce()) -> Option<()> {
+         let edits = &batch.unit_writes;
+         let engine = !batch.orders.is_empty()
+             || !batch.moves.is_empty()
+             || !batch.endings.is_empty()
+             || !batch.spawns.is_empty();
+         if edits.is_empty() && !engine {
++            setup();
+             return Some(());
+         }
+         let array = self.array?;
+@@ -191,6 +192,7 @@
+                 resolve(*self.tags.get(id)?)?;
+             }
+         }
++        setup();
+         for (id, edit) in edits {
+             let u = self.live[id];
+             // SAFETY: The units were revalidated above. No engine call,

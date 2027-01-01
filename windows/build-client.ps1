@@ -71,6 +71,10 @@ try {
     }
     if ($Engine) {
         $expansion = Join-Path $coopRoot 'custom\engine'
+        $runtime = New-Item -ItemType Directory -Force -Path "$stage\engine\units\runtime"
+        foreach ($module in 'mod', 'dat', 'mission', 'side', 'tests', 'mission_tests') {
+            Copy-Item -LiteralPath "$expansion\units\runtime\$module.rs" -Destination $runtime.FullName
+        }
         foreach ($patch in 'movement.patch', 'pools\pools.patch', 'units\probe.patch') {
             & git.exe apply --no-index --whitespace=error (Join-Path $expansion $patch)
             if ($LASTEXITCODE) { throw "Could not apply engine patch $patch" }

@@ -108,6 +108,13 @@ if ($Scripts) {
     Copy-Item -LiteralPath "$scriptRoot\RTS.md" -Destination "$kit\RTS.md"
     Copy-CoopPart $root 'custom/scripts.mjs' $kit
     Copy-CoopPart $root 'custom/lua.mjs' $kit
+    if ($Engine) {
+        foreach ($part in 'author/stage.mjs', 'author/place.mjs', 'author/units.mjs', 'author/example.json',
+            'runtime/README.md', 'runtime/example/config.json', 'runtime/example/roster.lua',
+            'runtime/example/staredit/briefing.ini', 'runtime/example/staredit/availability.ini') {
+            Copy-CoopPart $root "custom/engine/units/$part" $kit
+        }
+    }
     $digest = (Get-FileHash -LiteralPath "$kit\scmod-script.exe").Hash.ToLowerInvariant()
     [IO.File]::WriteAllText("$kit\custom\script.sha256", $digest, $encoding)
     $examples = New-Item -ItemType Directory -Path "$kit\examples"

@@ -13,7 +13,7 @@ macro_rules! capabilities {
     };
 }
 #[cfg(feature = "engine")]
-pub const CAPABILITIES: &str = capabilities!(" engine-routes engine-pools");
+pub const CAPABILITIES: &str = capabilities!(" engine-routes engine-pools engine-dat");
 #[cfg(not(feature = "engine"))]
 pub const CAPABILITIES: &str = capabilities!("");
 pub const MAX_PROGRAM: usize = 256 * 1024;

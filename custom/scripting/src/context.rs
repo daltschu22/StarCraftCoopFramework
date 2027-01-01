@@ -192,6 +192,10 @@ impl Script {
                 "Missing difficulty. Rebuild with the Script Kit or use a compatible launcher",
             ));
         }
+        #[cfg(feature = "engine")]
+        if let Some(tables) = &mut self.extended {
+            tables.prepare(&info, self.requires.iter().any(|name| name == "orders"))?;
+        }
         self.info = info;
         Ok(())
     }

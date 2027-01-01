@@ -11,7 +11,7 @@ foreach ($source in 'paths\mod.rs', 'pools\pool_profile.rs') {
     if ($LASTEXITCODE) { throw "Tests failed for $source" }
 }
 & "$PSScriptRoot\units\check.ps1"
-& node --test "$PSScriptRoot\units\author\units.test.mjs"
+& node --test "$PSScriptRoot\units\author\units.test.mjs" "$PSScriptRoot\units\author\stage.test.mjs"
 if ($LASTEXITCODE) { throw 'Extended unit writer checks failed.' }
 & cargo test --locked --manifest-path "$PSScriptRoot\units\host\Cargo.toml" --target-dir "$root\local\unit-host-target"
 if ($LASTEXITCODE) { throw 'Solo host adapter checks failed.' }

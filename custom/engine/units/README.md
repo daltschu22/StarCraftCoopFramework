@@ -1,5 +1,7 @@
 # Extra unit IDs on x64 build 13515
 
+The independent [Dat+ runtime](runtime/README.md) reads extended data in the experimental Script Kit and co-op client. The [staging command](author/stage.mjs) imports source tables and one mission's settings without loading a Samase plugin. Scripts can use extended death counters and table values. Classic player settings and supported stock spawns are applied in the game. Native creation and training above ID 227 remain unsupported.
+
 The [solo Roster trial](host/README.md) builds an x64 Samase plugin, an [extended unit table](author/README.md) and a [controlled map](scenario/README.md) from local inputs. It asks a compatible host to create IDs 261 and 262 through its native API. Live creation still needs verification. No custom training buttons are installed.
 
 The framework's ShieldBattery client still uses playable IDs 0–227. Its separate, read-only diagnostic is described below. The solo plugin cannot be used as the launcher's game client.
@@ -41,6 +43,31 @@ With the same opt-in flag, setup checks metadata on the 54 unit descriptors alre
 Both local clients in the controlled C01 Regular run (P1 and P2, checkpoint stop) reported SCMOD_UNITS preview on frame 1 with 54 live columns, 19,876 bytes, 263 private rows, independent IDs 261 and 262, stock_unchanged=1, side=synthetic and published=0. That run used synthetic side tables.
 
 Both players in the Pressure and Pressure Control C01 Regular runs reported `side=live5+synthetic4` on frame 1 and reached the frame 240 checkpoint. This diagnostic checks live availability, total units, completed units, kills and deaths for all 228 stock IDs and 12 players using typed bw_dat getters. All 13,680 values matched both the expanded private copy and a second read on the same frame. Strength, AI limits and both trigger caches use private synthetic baselines. A metadata mismatch skips reading the payload. This check cannot establish a working native spawn or synchronized gameplay with expanded IDs.
+
+## Dat+ compatibility checks
+
+The [campaign test](author/campaign.test.mjs) uses a local UEDAIP x64 source snapshot at revision `1f57b2449f2b588b4125c1191e136fed519bbac1`. It reads the 28 loose CHK files and checks the Rust interpreter with the kit built from this checkout. Set the two paths before running it.
+
+~~~powershell
+$env:SCMOD_KIT = (Get-Content -Raw local/script-kit.json | ConvertFrom-Json).kit
+$env:SCMOD_MISSION_CAMPAIGN = 'C:\Lab\UEDAIP\campaign'
+node --test custom/engine/units/author/campaign.test.mjs
+~~~
+
+Of 47 mission and choice combinations, 39 passed the direct settings check. Six more passed after moving selected stock spawns into initial CHK placements. Zerg 3 choice 2 calls for native unit 262. Zerg 8 choice 2 requests upgrade 78 from a 77-row table. Both cases stop. Ten maps contain high IDs in placements or enabled trigger references. Of the 45 accepted settings, 34 also passed that map check. Most other game behavior, including AI and campaign progression, is outside this test.
+
+### Controlled local pairs
+
+Four private tests used the same compiled x64 experimental client on one PC, the Crossing Pair fixture, C01 Regular, P1 and P2. Host and guest each reported the observations below and synchronized through frame 240. The rule difference counts at frame 1 compare the two players' native unit availability, technology availability and upgrade limits, in that order.
+
+| Test | Both clients observed |
+| --- | --- |
+| [Roster](runtime/example/roster.lua), choice 1 | Rule differences 1/2/2. Two mobile units each, minerals 120/90 and gas 8/10 at frame 240. |
+| Roster, choice 2 | Rule differences 0/2/2. One mobile unit each, minerals and gas 0/0. |
+| Terran 4 data on Crossing Pair | 14/14 assets opened. The test read HP for rows 261 and 264 into minerals (160/700) and upgrade 74 into gas (4/4) after checking P7 tech 19. These numbers are scripted observations. No high-ID unit was created. |
+| [Starting forces](author/place.mjs) | A copied map contained 12 Hydralisks for P1 and one Supply Depot for P2. The test copied the live counts into minerals (12/1) after checking the retained unit rule and death counter. |
+
+These tests used the framework's fixture, without the original campaign maps or third-party plugins. Separate-PC play and the campaign itself remain untested.
 
 ## Remaining work for a genuine new unit
 

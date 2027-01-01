@@ -18,7 +18,7 @@ use std::sync::{
 };
 
 mod cards;
-pub use cards::{Card, Cards, vulture_slot, stock_vulture};
+pub use cards::{Card, Cards, stock_vulture, vulture_slot};
 mod actions;
 mod animations;
 pub use animations::{Animations, ISCRIPT, ISCRIPT_SD, Pose};
@@ -46,6 +46,9 @@ mod routing;
 pub use mixer::{MIX_RATE, Mixer};
 mod sound;
 pub use sound::{Clip, Cue, MAX_SOUND_BYTES, SOUND_PREFIX, Sounds};
+#[cfg(feature = "engine")]
+#[path = "../../engine/units/runtime/mod.rs"]
+pub mod dat_runtime;
 mod units;
 pub use events::{Hit, HitOverflow, Inputs, MAX_HITS};
 pub use orders::{Battlefield, Command, Ending, Order, Spawn, creatable};
@@ -169,6 +172,8 @@ pub enum Draw {
 
 #[derive(Default, Debug, PartialEq)]
 pub struct Effects {
+    #[cfg(feature = "engine")]
+    pub dat_setup: Vec<dat_runtime::mission::Action>,
     pub switches: BTreeMap<u8, bool>,
     pub cues: Vec<Cue>,
     damage: DamageRules,
@@ -241,6 +246,8 @@ impl Effects {
 }
 
 pub struct Script {
+    #[cfg(feature = "engine")]
+    extended: Option<dat_runtime::Runtime>,
     campaign: Option<saving::Campaign>,
     pub sounds: Sounds,
     pub commands: Cards,
@@ -280,6 +287,12 @@ impl Script {
         }
         let doc: Document = serde_json::from_slice(bytes).map_err(Error::external)?;
         doc.validate(bytes.len())?;
+        #[cfg(feature = "engine")]
+        let extended = if doc.needs("engine-dat") {
+            Some(dat_runtime::Runtime::load(&mut lookup)?)
+        } else {
+            None
+        };
         let animations = if doc.needs("animations") {
             let hd = lookup(ISCRIPT);
             let sd = lookup(ISCRIPT_SD);
@@ -340,6 +353,8 @@ impl Script {
             .eval()?;
         Ok((
             Self {
+                #[cfg(feature = "engine")]
+                extended,
                 campaign: None,
                 damage: DamageRules::default(),
                 animations,
@@ -420,13 +435,25 @@ impl Script {
             ..Default::default()
         });
         let read = RefCell::new(read);
+        #[cfg(feature = "engine")]
+        if let Some(tables) = &self.extended {
+            tables.start(&mut effects.borrow_mut(), self.last.is_none())?;
+        }
         let get = |k| {
-            effects
-                .borrow()
-                .writes
-                .get(&k)
-                .copied()
-                .unwrap_or_else(|| read.borrow_mut()(k))
+            effects.borrow().writes.get(&k).copied().unwrap_or_else(|| {
+                #[cfg(feature = "engine")]
+                if let Some(count) = self.extended.as_ref().and_then(|d| d.counter(k)) {
+                    return count;
+                }
+                read.borrow_mut()(k)
+            })
+        };
+        let deaths = |p: Value, u: Value| -> Result<Counter> {
+            #[cfg(feature = "engine")]
+            if let Some(tables) = &self.extended {
+                return tables.deaths(p, u);
+            }
+            Ok(Counter::Deaths(slot(p)?, number(u, 0, 227, "unit")? as u16))
         };
         let callback = self.lua.scope(|scope| {
             let game = self.lua.create_table()?;
@@ -504,8 +531,9 @@ impl Script {
                     })?,
                 )?;
             }
-            fn deaths(p: Value, u: Value) -> Result<Counter> {
-                Ok(Counter::Deaths(slot(p)?, number(u, 0, 227, "unit")? as u16))
+            #[cfg(feature = "engine")]
+            if let Some(tables) = &self.extended {
+                tables.bind(scope, &game)?;
             }
             game.set(
                 "deaths",
@@ -590,6 +618,10 @@ impl Script {
         self.damage.commit(&result.damage, inputs.units)?;
         if let Some(values) = &mut self.campaign {
             result.checkpoint = values.commit(changes.into_inner(), frame)?;
+        }
+        #[cfg(feature = "engine")]
+        if let Some(tables) = &mut self.extended {
+            tables.commit(&mut result)?;
         }
         self.last = Some(frame);
         self.failed = false;

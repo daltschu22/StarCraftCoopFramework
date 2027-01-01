@@ -8,6 +8,34 @@ import { readMod, scanAssets, snapshotAssets, stageDirectory, missionAssets, sta
 import { applyRules, readRules, missionRules } from './rules.mjs'
 import { validateRoutes } from './pack.mjs'
 import { sections } from './scenario.mjs'
+import { checkDatMap } from './scripts.mjs'
+
+test('engine-dat checks native map IDs before packaging and preserves trigger groups', () => {
+  const data = Buffer.alloc(8 + 36 + 8 + 2400)
+  data.write('UNIT')
+  data.writeUInt32LE(36, 4)
+  data.write('TRIG', 44)
+  data.writeUInt32LE(2400, 48)
+  const t = data.subarray(52)
+  const check = () => checkDatMap(data, 'C01 regular')
+  data.writeUInt16LE(262, 16)
+  assert.throws(check, /placement 1 uses unit 262/)
+  data.writeUInt16LE(0, 16)
+  t[15] = 3 // Bring
+  t.writeUInt16LE(229, 12) // Any unit
+  check()
+  t.writeUInt16LE(264, 12)
+  assert.throws(check, /trigger 1 uses unit 264/)
+  t[17] = 2
+  t[320 + 26] = 44 // Create Unit
+  t.writeUInt16LE(261, 320 + 24)
+  assert.throws(check, /trigger 1 uses unit 261/)
+  t[320 + 28] = 2
+  check()
+  t[320 + 28] = 0
+  t[320 + 26] = 9 // Display Text ignores the unit field
+  check()
+})
 
 test('side missions return to their own hub and can reach the finale', () => {
   const hub = { id: 'C01', next: 'branch', targets: new Map([[2, 'C02'], [3, 'C03']]),
@@ -220,6 +248,30 @@ test('snapshot is canonical across Windows path case, detects edits and cleans u
   snapshot.dispose()
   assert.ok(!existsSync(snapshot.path))
   assert.deepEqual(readdirSync(dir).sort(), ['a', 'b'])
+})
+
+test('engine bundles snapshot large tables and reject conflicting raw game overrides', t => {
+  const base = sandbox(t), root = join(base, 'assets'), data = join(root, 'scmod/data')
+  mkdirSync(data, { recursive: true })
+  writeFileSync(join(data, 'engine.json'), '{"tables":["units"],"availability":true}')
+  writeFileSync(join(data, 'availability.bin'), 'test')
+  const units = join(data, 'units.dat')
+  const large = Buffer.alloc(256 * 1024, 37)
+  writeFileSync(units, large)
+  const snapshot = snapshotAssets(scanAssets(root), base)
+  assert.ok(readFileSync(snapshot.path).includes(large))
+  snapshot.dispose()
+  for (const folder of ['ARR', 'sD/Arr']) {
+    mkdirSync(join(root, folder), { recursive: true })
+    const raw = join(root, folder, 'Weapons.DAT')
+    writeFileSync(raw, 'classic')
+    assert.throws(() => scanAssets(root), /raw table override/)
+    rmSync(raw)
+  }
+  // A normal module may already be using an unrelated engine.json.
+  rmSync(units)
+  writeFileSync(join(root, 'ARR', 'units.dat'), 'classic')
+  assert.equal(scanAssets(root).files.length, 3)
 })
 
 test('missing and unlisted assets are named even with equal counts or an empty directory', t => {
