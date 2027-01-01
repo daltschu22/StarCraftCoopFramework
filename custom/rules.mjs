@@ -106,7 +106,7 @@ export function readRules(input) {
 }
 
 // The same id can have different permissions for each physical map slot.
-// Normalize the result again so equivalent overrides have one pack identity.
+// Normalize new settings after combining campaign and mission overrides.
 export function missionRules(shared, input) {
   if (input === undefined) return shared
   const local = readRules(input)
@@ -121,7 +121,13 @@ export function missionRules(shared, input) {
     }
     if (rows.size) merged[key] = [...rows.values()]
   }
-  return readRules(merged)
+  const rules = readRules(merged)
+  // Existing campaigns hash unit and weapon rows with shared fields first,
+  // followed by any fields introduced by the mission. Keep that order.
+  for (const key of ['units', 'weapons']) {
+    if (merged[key]) rules[key] = merged[key].sort((a, b) => a.id - b.id)
+  }
+  return rules
 }
 
 function settings(data, count, { units, weapons }) {

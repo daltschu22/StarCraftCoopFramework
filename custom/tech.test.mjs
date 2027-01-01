@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { applyRules, missionRules, readRules } from './rules.mjs'
+import { readMod } from './mod.mjs'
 
 function chunk(name, bytes) {
   const header = Buffer.alloc(8)
@@ -30,6 +31,33 @@ test('tech rules normalize by physical slot then id without changing previous pa
     '{"units":[],"weapons":[],"resourceBonus":{"minerals":0,"gas":50}}')
   assert.equal(JSON.stringify(readRules({ weapons: [{ damage: 10, id: 2 }] })),
     '{"units":[],"weapons":[{"id":2,"damage":10}]}')
+})
+
+test('existing campaigns retain the serialized mission rules used for their pack and save identity', () => {
+  const mod = readMod({
+    format: 1, id: 'legacy', version: '1.0.0', gameBuild: 13515, mode: 'coop', players: 2,
+    title: 'Legacy', entry: 'campaign.json',
+    rules: {
+      units: [{ id: 8, gas: 20 }, { id: 0, gas: 123 }, { id: 5, minerals: 60 }],
+      weapons: [{ id: 12, damage: 5 }, { id: 2, bonus: 3 }], resourceBonus: { gas: 25 },
+    },
+  })
+  const spec = { missions: [{ file: 'Mission.scx', rules: {
+    units: [{ id: 5, minerals: 55, hitPoints: 40 }, { id: 3, armor: 2 }, { id: 0, armor: 1 }],
+    weapons: [{ id: 9, bonus: 4 }, { id: 2, damage: 15 }],
+  } }] }
+  // pack.mjs hashes JSON.stringify of these merged rows. Deep equality
+  // alone misses a field that moved ahead of another property.
+  const expected = JSON.stringify({
+    units: [{ id: 0, gas: 123, armor: 1 }, { id: 3, armor: 2 }, { id: 5, minerals: 55, hitPoints: 40 }, { id: 8, gas: 20 }],
+    weapons: [{ id: 2, bonus: 3, damage: 15 }, { id: 9, bonus: 4 }, { id: 12, damage: 5 }],
+    resourceBonus: { minerals: 0, gas: 25 },
+  })
+  assert.equal(JSON.stringify(missionRules(mod.rules, spec.missions[0].rules)), expected)
+  // An archive stores the normalized mod and the original mission declarations separately.
+  const archived = readMod(JSON.parse(JSON.stringify(mod)))
+  const campaign = JSON.parse(JSON.stringify(spec))
+  assert.equal(JSON.stringify(missionRules(archived.rules, campaign.missions[0].rules)), expected)
 })
 
 test('reject ambiguous, out-of-range and incomplete RTS settings', () => {
