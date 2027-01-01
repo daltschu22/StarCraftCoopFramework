@@ -176,7 +176,7 @@ export function triggerChange(id, value, custom) {
     record: Number(change.row.record), cursor: change.action }
 }
 
-export async function play({ client, protocol, dllPath, install, arch, folder, role, setup, separateClient = false,
+export async function play({ client, protocol, dllPath, install, arch, folder, role, setup, replayInfo, separateClient = false,
   credentials, signal, returnSignal, custom, opening, preferences = {}, notify = () => {}, desktop, assets, solo = false }) {
   signal.throwIfAborted()
   const id = setup.map.id
@@ -244,16 +244,18 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
     } else if (command === '/game/start') {
       started = true
       notify('gameStart', {})
-    } else if (command === '/game/replaySaved' && started && assetsReady) {
+    } else if (command === '/game/replaySaved' && started && assetsReady && replayInfo) {
       // The path comes from the game. Never open it, send it to the room or
       // use it as an output path. A missing replay must not affect a save.
       const path = payload?.path
       if (typeof path === 'string' && path.length <= 32767 &&
           /^[a-z]:[\\/][^:*?"<>|\x00-\x1f]+\.rep$/i.test(path) && !path.split(/[\\/]/).includes('..')) {
         try {
-          const replay = { format: 1, path, mission: id, difficulty: setup.scenarioDifficulty ?? 'regular',
-            mode: solo ? 'solo' : 'coop', slots: expected, mapSha256: setup.map.hash,
-            campaignSha256: custom?.packDigest, clientSha256: custom?.clientDigest,
+          // The game protocol hash also covers the filename extension.
+          // For local comparisons use the verified digest of the staged file.
+          const replay = { format: 1, path, mission: id, difficulty: replayInfo.difficulty,
+            mode: solo ? 'solo' : 'coop', slots: expected, mapSha256: replayInfo.mapSha256,
+            campaignSha256: replayInfo.campaignSha256, clientSha256: replayInfo.clientSha256,
             snapshotSha256: assets?.directory ? undefined : assets?.sha256, largeMap: !!largeMap }
           writeFileSync(join(folder, 'replay.json'), JSON.stringify(replay, null, 2) + '\n', { flag: 'wx' })
         } catch { /* Best effort local metadata. */ }

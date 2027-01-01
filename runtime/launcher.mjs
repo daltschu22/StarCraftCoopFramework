@@ -142,7 +142,8 @@ export function sessionOptions(runtime, { install, archive, preferences, multipl
     launch({ id, loaded, game, seed, ...args }) {
       if (loaded.digest !== playableDigest(id, loaded.views, loaded.difficulty)) throw Error('Mission changed before launch')
       const config = setup(desktop, id, loaded, game, seed)
-      return play({ ...args, client, protocol, dllPath, install, preferences, setup: config, desktop })
+      return play({ ...args, client, protocol, dllPath, install, preferences, setup: config, desktop,
+        replayInfo: { difficulty: loaded.difficulty, mapSha256: loaded.digest } })
     },
   }
 }
