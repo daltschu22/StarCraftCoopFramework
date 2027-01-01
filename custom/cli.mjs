@@ -9,6 +9,9 @@ import { inspect, readScenario } from './scenario.mjs'
 import { adapt, compareWith, details } from './author.mjs'
 import { inspectClient } from './client.mjs'
 import { inspectArt } from './art.mjs'
+import { arsenal } from './arsenal.mjs'
+import { formations } from './formations.mjs'
+import { terrain } from './terrain.mjs'
 import { repair } from './repair.mjs'
 import { compareLogs, scriptReport, testProject } from './playtest.mjs'
 
@@ -23,7 +26,11 @@ const usage = [
   ...(scriptKit ? ['coop-pack script <map-or-project-or-zip> [new.zip] --lua FILE ' + scriptClientArg + ' [--dev WORKSPACE] [--config FILE] [--frames 480] [--units FIXTURE] [--mission C01] [--difficulty regular|easy] [--saved VALUES.json] [--resumed true|false]'] : []),
   'coop-pack inspect <map-or-folder> [--solo] [--details] [--before original-map]',
   'coop-pack adapt <map> <edits.json> [new-map]',
+  'coop-pack formations <map> <recipe.json> [new-map]',
+  'coop-pack terrain <map> <recipe.json> [tileset-folder]',
+  'coop-pack reskin <mod-or-zip> [new.zip] --edits recipe.json',
   'coop-pack init <map-or-campaign-or-zip> <new-folder>',
+  'coop-pack arsenal <mod-or-zip> [new.zip] [--edits recipe.json]',
   'coop-pack client <trusted-build/bin/shieldbattery_64.dll>',
   'coop-pack repair <mod-or-zip> [new.zip] [--sd-from mod-or-zip] [--client file | --data-only]',
   'coop-pack triggers <map-or-project> [--mission C01] [--difficulty regular|easy] [--record number]',
@@ -37,17 +44,28 @@ const usage = [
 ]
 
 function describe(pack) {
+  // Standalone selections may intentionally sit outside the main route.
+  const reachable = new Set(['C01'])
+  for (const id of reachable) {
+    const m = pack.maps.get(id)
+    for (const next of [m.next, m.hub?.then, ...m.targets.values()]) {
+      if (pack.maps.has(next)) reachable.add(next)
+    }
+  }
+  const routeWarnings = [...pack.maps.keys()].filter(id => !reachable.has(id))
+    .map(id => id + ' cannot be reached by playing from C01.')
   const missions = [...pack.maps.values()].map(m => ({
     id: m.id, title: m.title, next: m.next, hub: m.hub, rules: m.regular.rules, assets: pack.spec.missions[Number(m.id.slice(1)) - 1].assets, branches: Object.fromEntries(m.targets),
     variants: [m.regular, m.easy].filter(Boolean).map(v => ({
       difficulty: v === m.regular ? 'regular' : 'easy', file: v.name, sha256: v.hash, players: v.slots,
       stagedSha256: v.rules ? v.playHash : undefined,
+      widthTiles: v.width / 32, heightTiles: v.height / 32,
       races: v.races, force: v.team + 1, triggers: v.triggerCount, cameras: v.cameras, warnings: v.warnings,
     })),
   }))
   const needsEndings = [...pack.all.values()].some(v => v.warnings.some(w => w.includes('no active')))
   const assets = pack.assets && { count: pack.assets.files.length, bytes: pack.assets.bytes, sha256: pack.assets.sha256 }
-  return { title: pack.title, campaignSha256: pack.digest, missions, needsEndings, mod: pack.mod, assets }
+  return { title: pack.title, campaignSha256: pack.digest, missions, needsEndings, routeWarnings, mod: pack.mod, assets }
 }
 
 // Only report paths already present in this pack. Never echo the game log
@@ -119,6 +137,8 @@ async function main(args) {
   const pos = [], options = {}
   const valueOptions = {
     assets: ['--mission'],
+    arsenal: ['--edits'],
+    reskin: ['--edits'],
     script: ['--lua', '--client', '--dev', '--units', '--frames', '--config', '--mission', '--difficulty', '--saved', '--resumed'],
     repair: ['--client', '--sd-from'],
     triggers: ['--mission', '--difficulty', '--record'],
@@ -139,10 +159,14 @@ async function main(args) {
       options[a] = args[++i]
     } else throw Error('Invalid option ' + a)
   }
-  if (cmd === 'adapt' && [2, 3].includes(pos.length)) {
-    return { ok: true, ...adapt(resolve(pos[0]), resolve(pos[1]), pos[2] && resolve(pos[2]), reader, helper) }
+  if (cmd === 'terrain' && [2, 3].includes(pos.length)) {
+    return { ok: true, ...terrain(resolve(pos[0]), resolve(pos[1]), pos[2] && resolve(pos[2]), reader, helper) }
   }
-  const counts = { inspect: [1], check: [1], verify: [1], pack: [2], init: [2], assets: [2], client: [1],
+  if (['adapt', 'formations'].includes(cmd) && [2, 3].includes(pos.length)) {
+    const edit = cmd === 'adapt' ? adapt : formations
+    return { ok: true, ...edit(resolve(pos[0]), resolve(pos[1]), pos[2] && resolve(pos[2]), reader, helper) }
+  }
+  const counts = { inspect: [1], check: [1], verify: [1], pack: [2], init: [2], arsenal: [1, 2], reskin: [1, 2], assets: [2], client: [1],
     script: scriptKit ? [1, 2] : [], repair: [1, 2], triggers: [1], playtest: [1], 'compare-logs': [2] }
   if (!Object.hasOwn(counts, cmd) || !counts[cmd].includes(pos.length) || pos.some(p => !p)) {
     throw Error('Unexpected command or number of paths.')
@@ -165,6 +189,14 @@ async function main(args) {
   if (options['--sha256'] !== undefined && options['--sha256'].toLowerCase() !== sha) throw Error('ZIP checksum mismatch.')
   const pack = openPack(input, reader, helper, options['--title'])
   try {
+    if (cmd === 'arsenal' || cmd === 'reskin') {
+      const recipe = options['--edits'] && resolve(options['--edits'])
+      if (recipe && (!/^[a-z]:\\/i.test(recipe) || recipe.slice(2).includes(':'))) throw Error('Use a local recipe.')
+      if (cmd === 'reskin' && !recipe) throw Error('Supply --edits with a replacement recipe.')
+      const transform = cmd === 'arsenal' ? arsenal : (await import('./reskin.mjs')).reskin
+      const result = await transform(pack, recipe, output, reader, helper)
+      return { ...result, archiveSha256: output ? await fileDigest(output) : undefined }
+    }
     if (cmd === 'playtest' || cmd === 'triggers') return await testProject(cmd, pack, options, reader, helper, assetReport)
     if (cmd === 'script') {
       const { scriptPack } = await import('./scripts.mjs')

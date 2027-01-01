@@ -14,7 +14,7 @@ internal sealed partial class CampaignWindow {
     readonly Label[,] statistics = new Label[2, 6];
     readonly int[] commanderSlots = new int[2];
     Label gameTime;
-    string reportMission, reportDifficulty;
+    string reportMission, reportDifficulty, reportKey;
     Message latestSample;
     int lastSync;
 
@@ -24,11 +24,15 @@ internal sealed partial class CampaignWindow {
         latestSample = null;
         reportMission = Str(data, "id");
         reportDifficulty = Str(data, "difficulty") == "easy" ? "easy" : "regular";
+        reportKey = Str(data, "reportKey");
+        if (!Regex.IsMatch(reportKey, @"\A[0-9a-f]{16}\z")) reportKey = "";
         if (!Regex.IsMatch(reportMission, @"\A[A-Z][A-Za-z0-9]{1,11}\z")) reportMission = "Mission";
         var slots = (object[])data["slots"];
         for (int i = 0; i < 2; ++i) commanderSlots[i] = Convert.ToInt32(slots[i]);
         matchReport.Clear();
-        matchReport.AppendLine("mission\tframe\tevent\tslot\trecord\tcursor\tseconds\ttimer\tobjective\tworkers\tbases\tmobile\tdefenses\tminerals\tgas\tdifficulty");
+        matchReport.Append("mission\tframe\tevent\tslot\trecord\tcursor\tseconds\ttimer\tobjective\tworkers\tbases\tmobile\tdefenses\tminerals\tgas\tdifficulty");
+        if (reportKey.Length != 0) matchReport.Append("\tattempt\tfirst_slot\tsecond_slot");
+        matchReport.AppendLine();
     }
 
     void ReportEvent(int frame, string kind, int? slot = null, int? record = null, int? cursor = null,
@@ -39,7 +43,10 @@ internal sealed partial class CampaignWindow {
             matchReport.Append('\t');
             if (counts != null) matchReport.Append(counts[i]);
         }
-        matchReport.Append('\t').AppendLine(reportDifficulty);
+        matchReport.Append('\t').Append(reportDifficulty);
+        if (reportKey.Length != 0) matchReport.Append('\t').Append(reportKey)
+            .Append('\t').Append(commanderSlots[0]).Append('\t').Append(commanderSlots[1]);
+        matchReport.AppendLine();
         saveReport.Visible = true;
     }
 
@@ -124,7 +131,7 @@ internal sealed partial class CampaignWindow {
         string snapshot = matchReport.ToString();
         using (var file = new SaveFileDialog {
             Title = "Save local match report",
-            FileName = "Coop-" + reportMission + ".tsv", DefaultExt = "tsv",
+            FileName = "Coop-" + reportMission + (String.IsNullOrEmpty(reportKey) ? "" : "-" + reportKey) + ".tsv", DefaultExt = "tsv",
             Filter = "Tab-separated values (*.tsv)|*.tsv", RestoreDirectory = true
         }) {
             if (file.ShowDialog(this) != DialogResult.OK) return;

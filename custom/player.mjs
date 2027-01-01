@@ -148,6 +148,8 @@ export function customOptions(runtime, { install, preferences, multiplayer, stor
       const bundledLua = pack.mod?.client?.api === 'snapshot-v1' &&
         pack.mod.client.sha256 === runtime.manifest['bin/lua/shieldbattery_64.dll']
       return play({ ...args, opening: values, client, protocol, dllPath, install, setup: config, custom, desktop, assets, solo,
+        replayInfo: { difficulty: loaded.difficulty, mapSha256: loaded.digest,
+          campaignSha256: pack.digest, clientSha256: pack.mod?.client?.sha256 },
         separateClient: !!pack.mod?.client && !bundledLua,
         preferences: { ...preferences, hd: pack.mod?.hd } })
     },

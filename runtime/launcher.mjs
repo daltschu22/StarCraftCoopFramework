@@ -142,7 +142,8 @@ export function sessionOptions(runtime, { install, archive, preferences, multipl
     launch({ id, loaded, game, seed, ...args }) {
       if (loaded.digest !== playableDigest(id, loaded.views, loaded.difficulty)) throw Error('Mission changed before launch')
       const config = setup(desktop, id, loaded, game, seed)
-      return play({ ...args, client, protocol, dllPath, install, preferences, setup: config, desktop })
+      return play({ ...args, client, protocol, dllPath, install, preferences, setup: config, desktop,
+        replayInfo: { difficulty: loaded.difficulty, mapSha256: loaded.digest } })
     },
   }
 }
@@ -499,7 +500,10 @@ async function main() {
         custom = next
         chosen = undefined
         requested.custom = next.pack.input
-        Object.assign(requested, preferences(input))
+        // The Join form describes the previously selected project. Keep
+        // the incoming pack's own mute setting, even when it is false.
+        prefs.muted = Boolean((next.pack.mod && settings.modAudio?.[next.pack.digest]) ?? settings.muted)
+        Object.assign(requested, preferences({ ...input, muted: prefs.muted }))
         home(true, 'downloaded')
       },
       activate(offer, grant) {

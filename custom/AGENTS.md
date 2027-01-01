@@ -8,6 +8,8 @@ Default to the included Lua client for new gameplay, dialogue, abilities and ove
 
 For a solo scenario, gameplay edits or custom assets, start with [Build a scenario mod](MODS.md). Use `coop-pack.exe inspect MyMap.scx --solo` for a one-human map. For a [live solo test](MODS.md#test-a-solo-scenario) use a kit with `playtest --solo`. Report the human slot and distinguish a time limit from a verified ending. Use `coop-pack.exe init MyMap.scx MyProject` to make an editable project. Always open the enclosing mod when verifying its rules and assets.
 
+For RTS balance, army placement, terrain checks, art or weapon changes, use the [RTS tools](MODS.md#rts-tools). Check `routeWarnings` for missions outside the main campaign. Confirm intended starting slots, tech access and the effect on both difficulty variants in a disposable project.
+
 ## Share an existing mod folder
 
 For custom graphics or an older standalone project, start with [Check and repair Classic art](MODS.md#check-and-repair-classic-art). Use a Map Kit whose `coop-pack.exe --help` lists `repair`, `triggers` and `playtest`. The original v0.3.0 Map Kit predates these commands. Its launcher cannot load packs that use saved script choices.

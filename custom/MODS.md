@@ -61,9 +61,24 @@ Open the new `mod.json` in a text editor. Keep the entry the kit selected. For e
 
 Omit `rules` to keep the map's settings. For a one-human map, use `"mode": "solo"` and `"players": 1`. Solo can include computer opponents. For a solo or co-op campaign, put `campaign.json` beside `mod.json` and use `"entry": "campaign.json"`. Shared rules and assets apply to Regular and Easy. See [playable hubs](AGENTS.md#playable-hubs) for a return path and [compatible updates](AGENTS.md#compatible-updates) for copying saves. Relative paths use forward slashes. Keep maps outside `assets/`.
 
+## RTS tools
+
+Open [editor/index.html](editor/index.html) from the extracted Map Kit. Choose **Open mod.json**, edit a copy and choose **Download copy**. Save the download as `mod.json` in a duplicate project. Run `.\coop-pack.exe check .\MyProject` there. Review the slots, staged hashes and warnings for each variant. The editor runs locally and the kit checks the actual maps.
+
+| Goal | Where to start |
+| --- | --- |
+| Change build options, upgrade limits, starting tech, research prices or resource fields | [Balance production and research](TECH.md) and [Infantry and armor presets](DOCTRINES.md) |
+| Change a weapon, movement, supply or a building's appearance in existing classic data | [Arsenal](ARSENAL.md) |
+| Replace art, voices and effects supplied by the author | [Reskin](RESKIN.md) |
+| Place two armies or plan which ground units fit through a pass | [Formations](FORMATIONS.md) and [Terrain](TERRAIN.md) |
+| Add a paid ability, computer raids or a timed production choice | Open `RTS.md` in the Lua kit alongside `examples/rts.lua` and `examples/rts-production.lua` |
+| Compare two commanders' workers, armies, resources and events after a match | Save both match reports from the launcher and open [review/index.html](review/index.html) locally |
+
+The kit uses existing StarCraft unit, race and technology slots. Keep native training, prerequisites and orders where possible. Test scripted changes and the final army size in game. A placement budget or grid search cannot guarantee that every unit will spawn or take the predicted route.
+
 ## Mission overrides
 
-A mission in `campaign.json` can override individual unit and weapon fields by ID. A local resource bonus replaces the whole shared bonus. The same overrides apply to both difficulty variants.
+A mission in `campaign.json` can override individual unit, weapon and cost fields by ID. Player rules match by slot and ID. A local deposit amount affects that resource and a local resource bonus replaces the whole shared bonus. The same overrides apply to both difficulty variants. Check `routeWarnings` for missions that a player starting at C01 cannot reach.
 
 ```json
 {
@@ -241,6 +256,7 @@ Keep the recipe outside the mod. The hash pins it to the selected map and diffic
 
 - Use `--frames` in steps of 240 from 240 to 14400. A `checkpoint` means both clients synchronized through that frame. An earlier `result` reports the agreed decision. Check `ok`, `stop`, `frame` and the two `players` entries. A short run cannot establish balance or victory.
 - Compare `lastSynced`, `lastState` and the most recent 40 trigger changes per side. Trigger roles 0 and 1 refer to host and guest. Use `slots` to find their map players. If the launcher detects a simulation mismatch, look for `divergedAt`. Snapshot clients list opened assets. A legacy directory report only confirms the asset directory.
+- For an army placement test, check each co-op client's `firstState` if available. Its frame and two sets of counts come from the earliest state in the first MiB of the local game log. `differentLimits` counts the unit, technology and upgrade permissions that differ between commanders. Compare these with the intended starting roles. Early triggers, reinforcements and losses can affect the count.
 - Test clicks, graphics, the final objective and real networking separately on both PCs.
 
 For an existing game, choose **Logs → Game logs** on each PC. Copy the two corresponding `logs\coop.0.log` files to distinct folders and run the offline comparison locally.

@@ -1,6 +1,7 @@
 // Local authoring only. Use the trusted launcher's normal room protocol
 // with separate disposable profiles. Never start a program from a map.
 import { spawn } from 'node:child_process'
+import { closeSync, openSync, readSync } from 'node:fs'
 import { once } from 'node:events'
 import { rm } from 'node:fs/promises'
 import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -356,7 +357,39 @@ async function single(side, config, slots, seconds) {
   } finally { clearTimeout(limit) }
 }
 
+// A battle can finish before the first ordinary 240-frame army sample.
+// Retain only numeric observations from the first client-side snapshot.
+export function openingState(log) {
+  const row = /\[INFO\] SC1_COOP_STATE (\{[^\r\n]{1,4096}\})(?=\r?\n|$)/.exec(log)?.[1]
+  if (!row) return
+  let data
+  try { data = JSON.parse(row) } catch { return }
+  const { frame, players, differentLimits } = data
+  const unsigned = v => Number.isInteger(v) && v >= 0 && v <= 0xffffffff
+  if (!unsigned(frame) || !Array.isArray(players) || players.length !== 2 ||
+      !players.every(p => p && [p.bases, p.workers, p.mobile, p.defenses].every(unsigned))) return
+  const counts = players.map(({ bases, workers, mobile, defenses }) => ({ bases, workers, mobile, defenses }))
+  const state = { frame, players: counts }
+  if (Array.isArray(differentLimits) && differentLimits.length === 3 && differentLimits.every(unsigned)) {
+    state.differentLimits = differentLimits
+  }
+  return state
+}
+
 function readEvidence(side, staged, assetReport, mission) {
+  if (side.stats.role !== 'solo') {
+    try {
+      const file = side.assetLog()
+      if (lstatSync(file).isFile()) {
+        const fd = openSync(file, 'r')
+        try {
+          const prefix = Buffer.alloc(1024 * 1024)
+          const bytes = readSync(fd, prefix)
+          side.stats.firstState = openingState(prefix.toString('utf8', 0, bytes))
+        } finally { closeSync(fd) }
+      }
+    } catch { /* Optional on older clients or an incomplete startup. */ }
+  }
   if (!staged.assets || staged.mod.client?.api === 'directory-v1') return
   requireTest(side.stats.snapshotConfirmed, 'Missing asset receipt.')
   const { opened, total, requested, script } = assetReport(staged, side.assetLog(), mission)

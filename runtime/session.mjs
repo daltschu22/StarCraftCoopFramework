@@ -4,7 +4,7 @@ import { randomInt, randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { decide, maps } from '../windows/results.mjs'
-import { hubObjectives, roles } from './mission.mjs'
+import { hubObjectives, roles, sha256 } from './mission.mjs'
 import { credential, hostRoom, invitation, joinRoom, relayAddress, startRelay } from './room.mjs'
 import { NativeRoom } from './native.mjs'
 import { probeRelay, roomRoute } from './network.mjs'
@@ -626,7 +626,11 @@ export class Session {
     this.lastCandidate = [-720, -720]
     this.cancelGame = new AbortController()
     this.exitGame = new AbortController()
-    this.emit('starting', { id: this.id, role: this.role, slots: roles(this.id, this.catalog), difficulty: this.difficulty })
+    // Short, per-attempt correlation only. Do not export the game UUID,
+    // player IDs, invitation, or the room's persistent identity.
+    const reportKey = sha256(JSON.stringify(['match-report-1', game, this.loaded.digest])).slice(0, 16)
+    this.emit('starting', { id: this.id, role: this.role, slots: roles(this.id, this.catalog),
+      difficulty: this.difficulty, reportKey })
     const notify = (type, data) => {
       if (this.closed) return
       if (type === 'checkpoint') {

@@ -87,8 +87,12 @@ for (const native of [false, true]) {
         const events = [], sent = []
         const session = new Session({ store: db, multiplayer: '1'.repeat(64),
           planner: () => ({ kind: 'NEXT', next: 'C02' }),
-          launch: async () => win(stock), emit: type => events.push(type) })
+          launch: async () => win(stock), emit: (type, data) => {
+            if (type === 'starting') assert.match(data.reportKey, /^[a-f0-9]{16}$/)
+            events.push(type)
+          } })
         Object.assign(session, { active: true, saved, id: 'C01', role: 0, round: 'round',
+          loaded: { digest: '3'.repeat(64) },
           attempt: saved.attempt, values: '{}', valuesHash: valuesHash('{}'), reports: [null, null] })
         session.send = (type, data) => sent.push({ type, round: session.round, ...data })
         session.run(saved.active, 1, {})

@@ -27,6 +27,8 @@ async function exercise(t, type, muted = true, extendedZoom) {
   const width = large ? 512 : 128
   const map = { id: 'C01', hash, mapData: { width, height: width, isEud: false } }
   const setup = { map, users: users.slice(0, 1), host: { playerId: 2, userId: users[0].id } }
+  const replayInfo = { difficulty: campaign ? 'regular' : 'easy', mapSha256: 'b'.repeat(64) }
+  if (campaign) Object.assign(replayInfo, { campaignSha256: 'c'.repeat(64), clientSha256: 'd'.repeat(64) })
   if (campaign) setup.scenarioSaved = '{}'
   const folder = mkdtempSync(join(tmpdir(), 'game-solo-'))
   const priorSolo = process.env.SB_SOLO_SLOT
@@ -78,6 +80,9 @@ async function exercise(t, type, muted = true, extendedZoom) {
         if (type !== 'missing') send('coop', ['ASSETS', type === 'changed' ? '0'.repeat(64) : hash])
         send('networkStatus', { transport: type === 'relay' ? 'netcodeV2' : 'native' })
         send('start')
+        send('replaySaved', { path: '../bad.rep' })
+        send('replaySaved', { path: 'D:\\Replays\\Last Replay.rep' })
+        send('replaySaved', { path: 'D:\\Replays\\Later.rep' })
         if (type === 'large-regions') return send('coop', ['LARGE_MAP_ERROR', 'REGIONS'])
         if (type === 'large-init') return send('coop', ['LARGE_MAP_ERROR', 'INIT'])
         if (campaign) {
@@ -92,7 +97,7 @@ async function exercise(t, type, muted = true, extendedZoom) {
     },
     waitForExit() { return exit.promise },
   }
-  const game = play({ protocol, setup, custom, folder, client, install, solo: true, role: 0, signal: cancel.signal,
+  const game = play({ protocol, setup, replayInfo, custom, folder, client, install, solo: true, role: 0, signal: cancel.signal,
     preferences: { muted, hd: true, extendedZoom }, assets: { path: join(folder, 'assets.pack'), sha256: hash },
     notify(event, fields, data) {
       if (event === 'soloResult') evidence = data
@@ -115,6 +120,12 @@ async function exercise(t, type, muted = true, extendedZoom) {
       assert.deepEqual(evidence.records, [7])
     }
     assert.ok(commands.has('cleanup_and_quit'))
+    assert.deepEqual(JSON.parse(readFileSync(join(folder, 'replay.json'))), {
+      format: 1, path: 'D:\\Replays\\Last Replay.rep', mission: 'C01', ...replayInfo,
+      mode: 'solo', slots: [3], snapshotSha256: hash, largeMap: large,
+    })
+    assert.equal(commands.get('setupGame').map.hash, hash)
+    for (const key of ['replayInfo', ...Object.keys(replayInfo)]) assert.ok(!(key in commands.get('setupGame')))
     assert.ok(observed.includes('playing') && !observed.includes('sample'))
     assert.equal(commands.get('settings').local.scenarioAssets.sha256, hash)
     assert.equal(commands.get('settings').local.extendedZoom, extendedZoom === true)

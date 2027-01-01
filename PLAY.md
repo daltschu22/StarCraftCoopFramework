@@ -131,7 +131,9 @@ Both players see the same setting. Changing it clears both ready checks, so each
 
 Use **Save match report…** in the launcher while playing or after the mission ends. Save it before starting another mission or closing the launcher. Each player can do this independently. The tab-separated file contains the mission ID, difficulty, in-game frames, original trigger numbers, objective IDs, sample counts for both armies and any confirmed outcome. It excludes player names, network addresses, invitations and paths. Nothing is uploaded.
 
-The report tracks progress through mission scripts. It cannot restore a game. When comparing two reports, match the mission and frame numbers. The last **In sync** frame indicates how far the two games agreed.
+New co-op reports include the map slots and a short code for this attempt. Open `review/index.html` from the extracted Map Kit and load one report to inspect your economy and army over time. Load the other player's report from the same attempt to compare events. Reports cover recorded samples and cannot restore a game.
+
+When the game reports a saved replay, look for `replay.json` in that attempt’s **Game logs** folder. It records the local replay path and the map and mod hashes. Keep it private. The game controls replay creation and the launcher does not copy the replay. Playback with scripts, large maps or replacement data may differ or fail. Use the campaign save to resume progress.
 
 ## If a connection fails
 

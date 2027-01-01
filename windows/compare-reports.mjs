@@ -16,18 +16,26 @@ export function readReport(text) {
   const [head, ...lines] = text.replace(/^\uFEFF/, '').replace(/\r?\n$/, '').split(/\r?\n/)
   const base = header.replaceAll(' ', '\t')
   const legacy = head === base
-  check((legacy || head === base + '\tdifficulty') && lines.length, 'Expected a Windows match report')
-  const id = lines[0].split('\t')[0]
+  const tagged = head === base + '\tdifficulty\tattempt\tfirst_slot\tsecond_slot'
+  check((legacy || tagged || head === base + '\tdifficulty') && lines.length, 'Expected a Windows match report')
+  const first = lines[0].split('\t')
+  const id = first[0]
+  const attempt = tagged ? first[16] : undefined
+  if (tagged) check(/^[a-f0-9]{16}$/.test(attempt), 'Invalid attempt code')
   // Before the selector shipped every attempt used the regular campaign.
-  const difficulty = legacy ? 'regular' : lines[0].split('\t').at(-1)
+  const difficulty = legacy ? 'regular' : first[15]
   check(['regular', 'easy'].includes(difficulty), 'Unknown mission difficulty')
   const map = maps.get(id)
-  check(map, 'Unknown mission')
-  const slots = [map.first_slot, map.second_slot]
+  const custom = tagged && /^C(?:0[1-9]|[1-9][0-9])$/.test(id)
+  check(map || custom, 'Unknown mission')
+  const slots = custom ? first.slice(17) : [map.first_slot, map.second_slot]
+  check(slots.length === 2 && slots[0] !== slots[1] && slots.every(s => /^[1-8]$/.test(s)), 'Invalid player slots')
   const sample = [], trigger = []
   let sync = -240, result, decision
   for (const [i, raw] of lines.entries()) {
     const cells = raw.split('\t')
+    if (tagged) check(cells.length === 19 && cells.splice(16).join('/') === [attempt, ...slots].join('/'),
+      'Different attempt or players in the same report')
     if (!legacy) check(cells.pop() === difficulty, 'Difficulty changed during the mission')
     const line = cells.join('\t')
     const [mission, at, kind, slot, record, cursor] = cells
@@ -42,7 +50,8 @@ export function readReport(text) {
     }).filter(Boolean).join(',')
     if (kind === 'trigger') {
       check(filled === '3,4,5' && Number(cursor) <= 64 && frame >= (trigger.at(-1)?.frame ?? 0) &&
-        records.get(id + '/' + record)?.includes(String(slots.indexOf(slot) + 1)), bad)
+        (custom ? slots.includes(slot) && Number(record) > 0 :
+          records.get(id + '/' + record)?.includes(String(slots.indexOf(slot) + 1))), bad)
       trigger.push({ frame, line })
     } else if (kind === 'sample') {
       const expected = 240 * (1 + Math.floor(sample.length / 2))
@@ -64,12 +73,14 @@ export function readReport(text) {
     }
   }
   check(sample.length % 2 === 0, 'Incomplete army sample')
-  return { id, difficulty, sync, sample, trigger, result, decision }
+  return { id, difficulty, sync, sample, trigger, result, decision, attempt, slots }
 }
 
 export function compareReports(first, second) {
   const [a, b] = [first, second].map(readReport)
   check(a.id === b.id, 'Different missions')
+  check(a.attempt === b.attempt, 'Different attempts. Export both reports from the same game.')
+  check(String(a.slots) === String(b.slots), 'Different player slots')
   check(a.difficulty === b.difficulty, 'Different mission difficulties')
   for (const key of ['result', 'decision']) {
     if (a[key] && b[key]) check(a[key].kind === b[key].kind && a[key].frame === b[key].frame,
@@ -82,6 +93,7 @@ export function compareReports(first, second) {
   check(through >= 240 && sync >= Math.floor(through / 240) * 240, 'Missing shared sync evidence')
   const summary = { mission: a.id, difficulty: a.difficulty, through, sync, result: verdict?.kind,
     decision: decision?.kind }
+  if (a.attempt) summary.attempt = a.attempt
   for (const key of ['sample', 'trigger']) {
     const [x, y] = [a, b].map(r => r[key].filter(row => row.frame <= through))
     for (let i = 0; i < Math.max(x.length, y.length); ++i) {

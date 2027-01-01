@@ -83,7 +83,10 @@ if ($KitDirectory) {
     $compiled = @('bin/coop-inspect.exe','bin/coop-edit-copy.exe','coop-pack.exe')
     $expected = $compiled + @('AGENTS.md','MAP-READINESS.md','MODS.md','bin/node.exe','bin/StormLib.dll',
         'custom/cli.mjs','custom/pack.mjs','custom/scenario.mjs','custom/mod.mjs','custom/client.mjs','custom/rules.mjs','custom/author.mjs',
-        'custom/art.mjs','custom/repair.mjs','custom/playtest.mjs',
+        'custom/art.mjs','custom/repair.mjs','custom/playtest.mjs','custom/arsenal.mjs','custom/formations.mjs','custom/reskin.mjs','custom/terrain.mjs',
+        'TERRAIN.md','DOCTRINES.md','doctrines/infantry-first.json','doctrines/armor-first.json',
+        'review/index.html','review/review.js','review/review.css',
+        'TECH.md','ARSENAL.md','FORMATIONS.md','RESKIN.md','editor/index.html','editor/editor.css','editor/editor.js','editor/rules.js',
         'licenses/Node.txt','licenses/STORMLIB-NOTICES.txt')
     foreach ($part in 'LICENSE-APACHE','LICENSE-MIT','package.json','node-entry.js','pkg/broodmap_wasm.js','pkg/broodmap_wasm_bg.wasm') {
         $expected += "lib/broodmap/$part"
@@ -92,7 +95,7 @@ if ($KitDirectory) {
     if ($lua) {
         $compiled += 'scmod-script.exe','custom/script.sha256','custom/lua.json','LUA-API.md','examples/ui/operator.png','licenses/SCRIPT-NOTICES.txt'
         $expected += 'scmod-script.exe','custom/script.sha256','custom/lua.json','LUA-API.md','examples/ui/operator.png','licenses/SCRIPT-NOTICES.txt',
-            'SCRIPTING.md','custom/scripts.mjs','custom/lua.mjs','licenses/Lua-NOTICES.txt'
+            'SCRIPTING.md','RTS.md','custom/scripts.mjs','custom/lua.mjs','licenses/Lua-NOTICES.txt'
         foreach ($example in (& "$PSScriptRoot\script-examples.ps1")) { $expected += "examples/$example" }
     }
     $actual = @(Get-ChildItem -LiteralPath $kit -Recurse -File -Force | ForEach-Object {
@@ -103,6 +106,8 @@ if ($KitDirectory) {
         if ($compiled -contains $name) { continue }
         $source = if ($name.StartsWith('custom/')) { Join-Path $root $name }
             elseif ($name -eq 'SCRIPTING.md') { Join-Path $root 'custom\scripting\QUICKSTART.md' }
+            elseif ($name -eq 'RTS.md') { Join-Path $root 'custom\scripting\RTS.md' }
+            elseif ($name -match '^(editor|review|doctrines)/') { Join-Path "$root\custom" $name }
             elseif ($name.StartsWith('examples/')) { Join-Path "$root\custom\scripting" $name }
             elseif ($name.EndsWith('.md')) { Join-Path "$root\custom" $name }
             else { Join-Path $left $name }
