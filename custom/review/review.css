@@ -1,0 +1,33 @@
+:root { color-scheme: dark; --ink: #edf5fc; --muted: #acbfd5; --line: #32455a; --accent: #71ebd5 }
+* { box-sizing: border-box }
+body { width: min(1080px, 93%); margin: 4vh auto; font: 15px/1.45 "Segoe UI", sans-serif; background: #09111c; color: var(--ink) }
+header { margin-bottom: 1.6rem }
+b { font: bold .82rem Consolas, monospace; letter-spacing: .12em; color: var(--accent) }
+h1, h2, h3 { margin: .35rem 0; font-weight: 600 }
+h1 { font-size: 2.35rem; letter-spacing: -.04em }
+h3 { font-size: 1rem; margin-top: 1.3rem }
+p, footer { margin: .4rem 0; color: var(--muted) }
+section { background: #111e2d; border: 1px solid var(--line); border-radius: 10px; padding: 1.4rem }
+#files, .bar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap }
+#files { align-items: flex-end }
+label { flex: 1; min-width: min(100%,250px); font-weight: 600 }
+button, select, ::file-selector-button { font: inherit; padding: .55rem .95rem; background: #193042; border: 1px solid #39546d; border-radius: 6px; color: var(--ink); cursor: pointer }
+button:hover, select:hover, ::file-selector-button:hover { background: #284865 }
+::file-selector-button { margin-right: .72rem; color: var(--accent); background: #123639; font-weight: 600 }
+input { display: block; margin-top: .5rem; width: 100%; font: inherit; font-weight: 400; color: var(--muted); accent-color: var(--accent) }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px }
+#status { margin: 1.25rem 0; color: var(--accent) }
+#status.warn { color: #ffbf92 }
+#timeline { border-block: 1px solid var(--line); margin-top: 1.35rem; padding: 1rem 0 }
+#stamp, #records, table { font: .95rem/1.6 Consolas, monospace }
+canvas { display: block; height: 196px; width: 100%; margin-top: 1rem; cursor: crosshair }
+.scroll { overflow-x: auto }
+table { width: 100%; border-collapse: collapse; margin-top: 1.25rem; white-space: nowrap; text-align: right }
+th, td { padding: .35rem .8rem; font-weight: 400 }
+th { color: var(--muted); font: .89rem "Segoe UI", sans-serif }
+th:first-child, td:first-child { text-align: left; padding-left: 0 }
+tbody tr:first-child { color: var(--accent) }
+tbody tr:last-child { color: #ffbf75 }
+#records { white-space: pre-wrap }
+footer { margin-top: 1.2rem; font-size: .92rem }
+@media (max-width: 540px) { section { padding: 1rem } #files { flex-direction: column; align-items: stretch } }

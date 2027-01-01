@@ -499,7 +499,10 @@ async function main() {
         custom = next
         chosen = undefined
         requested.custom = next.pack.input
-        Object.assign(requested, preferences(input))
+        // The Join form describes the previously selected project. Keep
+        // the incoming pack's own mute setting, even when it is false.
+        prefs.muted = Boolean((next.pack.mod && settings.modAudio?.[next.pack.digest]) ?? settings.muted)
+        Object.assign(requested, preferences({ ...input, muted: prefs.muted }))
         home(true, 'downloaded')
       },
       activate(offer, grant) {

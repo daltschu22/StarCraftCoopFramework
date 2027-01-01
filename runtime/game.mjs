@@ -5,7 +5,7 @@ import { once } from 'node:events'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
-import { observed, outcome } from '../windows/results.mjs'
+import { observed, outcome, parseTrigger } from '../windows/results.mjs'
 import { roles, sha256, users } from './mission.mjs'
 import { problem, setupFailure } from './diagnostics.mjs'
 import { summary } from './native.mjs'
@@ -171,7 +171,7 @@ async function launchGame(client, args, slots, background, directory, largeMap) 
 }
 
 export function triggerChange(id, value, custom) {
-  const [change] = observed(id, [['TRIG', value]], custom).triggers
+  const change = parseTrigger(id, value, custom)
   if (change.row) return { frame: change.frame, role: change.role,
     record: Number(change.row.record), cursor: change.action }
 }
@@ -244,6 +244,20 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
     } else if (command === '/game/start') {
       started = true
       notify('gameStart', {})
+    } else if (command === '/game/replaySaved' && started && assetsReady) {
+      // The path comes from the game. Never open it, send it to the room or
+      // use it as an output path. A missing replay must not affect a save.
+      const path = payload?.path
+      if (typeof path === 'string' && path.length <= 32767 &&
+          /^[a-z]:[\\/][^:*?"<>|\x00-\x1f]+\.rep$/i.test(path) && !path.split(/[\\/]/).includes('..')) {
+        try {
+          const replay = { format: 1, path, mission: id, difficulty: setup.scenarioDifficulty ?? 'regular',
+            mode: solo ? 'solo' : 'coop', slots: expected, mapSha256: setup.map.hash,
+            campaignSha256: custom?.packDigest, clientSha256: custom?.clientDigest,
+            snapshotSha256: assets?.directory ? undefined : assets?.sha256, largeMap: !!largeMap }
+          writeFileSync(join(folder, 'replay.json'), JSON.stringify(replay, null, 2) + '\n', { flag: 'wx' })
+        } catch { /* Best effort local metadata. */ }
+      }
     } else if (command === '/game/coop') {
       const [kind, value] = payload
       if (kind === 'ASSETS') {
@@ -264,7 +278,7 @@ export async function play({ client, protocol, dllPath, install, arch, folder, r
         proposal = { from, values: validateValues(value) }
       } else if (solo) {
         if (soloBranch && kind === 'TRIG' && !result) {
-          const [event] = observed(id, [[kind, value]], custom).triggers
+          const event = parseTrigger(id, value, custom)
           if (event.role !== 0) throw Error('Unexpected solo trigger owner.')
           if (event.crossed) records.add(Number(event.row.record))
         }

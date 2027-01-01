@@ -29,9 +29,44 @@ function table(list = [], max, schema) {
   }).sort((a, b) => a.id - b.id)
 }
 
+// Column order matches the CHK (maximum level comes before starting level).
+// A hybrid map can contain both the classic and expansion versions.
+const playerTables = {
+  availability: { layouts: { PUNI: 228 }, columns: ['enabled'] },
+  research: { layouts: { PTEC: 24, PTEx: 44 }, columns: ['available', 'researched'] },
+  upgradeLevels: { layouts: { UPGR: 46, PUPx: 61 }, columns: ['max', 'start'] },
+}
+const costTables = {
+  techCosts: { layouts: { TECS: 24, TECx: 44 }, columns: ['minerals', 'gas', 'time', 'energy'] },
+  upgradeCosts: { layouts: { UPGS: 46, UPGx: 61 }, columns: ['minerals', 'mineralFactor', 'gas', 'gasFactor', 'time', 'timeFactor'] },
+}
+
+function playerRows(rows, count, columns) {
+  if (!Array.isArray(rows) || rows.length > 8 * count) throw Error('Invalid list of player rules.')
+  const seen = new Set()
+  return rows.map(row => {
+    fields(row, ['slot', 'id', ...columns])
+    const slot = number(row.slot, 'slot', 8, 1)
+    const id = number(row.id, 'id', count - 1)
+    const key = slot * count + id
+    if (seen.has(key)) throw Error('Duplicate rule for P' + slot + ', id ' + id)
+    seen.add(key)
+    const item = { slot, id }
+    for (const key of columns) {
+      if (key === 'start' || key === 'max') item[key] = number(row[key], key, 255)
+      else {
+        if (typeof row[key] !== 'boolean') throw Error('Set ' + key + ' to true or false.')
+        item[key] = row[key]
+      }
+    }
+    if (item.start !== undefined && item.start > item.max) throw Error('Starting level exceeds maximum level for upgrade ' + id)
+    return item
+  }).sort((a, b) => a.slot - b.slot || a.id - b.id)
+}
+
 export function readRules(input) {
   if (input === undefined) return
-  fields(input, ['units', 'weapons', 'resourceBonus'])
+  fields(input, ['units', 'weapons', 'resourceBonus', ...Object.keys(playerTables), ...Object.keys(costTables), 'deposits'])
   const units = table(input.units, 227, { hitPoints: [8388607, 1], shields: [65535], armor: [255],
     buildTime: [65535, 1], minerals: [65535], gas: [65535] })
   const weapons = table(input.weapons, 129, { damage: [65535], bonus: [65535] })
@@ -43,20 +78,50 @@ export function readRules(input) {
     resourceBonus = { minerals: number(minerals, 'minerals', 1000000), gas: number(gas, 'gas', 1000000) }
     if (!minerals && !gas) throw Error('Add a nonzero resource bonus.')
   }
-  if (!units.length && !weapons.length && !resourceBonus) throw Error('Add gameplay rules or omit rules.')
-  return { units, weapons, resourceBonus }
+  // Absent settings must not change the identity of existing packs.
+  const rules = {}
+  for (const [name, { layouts, columns }] of Object.entries(playerTables)) {
+    if (input[name] === undefined) continue
+    const rows = playerRows(input[name], Math.max(...Object.values(layouts)), columns)
+    if (rows.length) rules[name] = rows
+  }
+  for (const [name, { layouts, columns }] of Object.entries(costTables)) {
+    if (input[name] === undefined) continue
+    const schema = Object.fromEntries(columns.map(key => [key, [65535]]))
+    const rows = table(input[name], Math.max(...Object.values(layouts)) - 1, schema)
+    if (rows.length) rules[name] = rows
+  }
+  if (input.deposits !== undefined) {
+    fields(input.deposits, ['minerals', 'gas'])
+    rules.deposits = {}
+    for (const key of ['minerals', 'gas']) {
+      if (Object.hasOwn(input.deposits, key)) rules.deposits[key] = number(input.deposits[key], key, 65535, 1)
+    }
+    if (!Object.keys(rules.deposits).length) throw Error('Specify a mineral or gas deposit amount.')
+  }
+  if (!units.length && !weapons.length && !resourceBonus && !Object.keys(rules).length) {
+    throw Error('Add gameplay rules or omit rules.')
+  }
+  return { units, weapons, resourceBonus, ...rules }
 }
 
+// The same id can have different permissions for each physical map slot.
+// Normalize the result again so equivalent overrides have one pack identity.
 export function missionRules(shared, input) {
   if (input === undefined) return shared
   const local = readRules(input)
   if (!shared) return local
-  const merge = key => {
-    const rows = new Map(shared[key].map(row => [row.id, row]))
-    for (const row of local[key]) rows.set(row.id, { ...rows.get(row.id), ...row })
-    return [...rows.values()].sort((a, b) => a.id - b.id)
+  const merged = { resourceBonus: local.resourceBonus ?? shared.resourceBonus }
+  if (shared.deposits || local.deposits) merged.deposits = { ...shared.deposits, ...local.deposits }
+  for (const key of ['units', 'weapons', ...Object.keys(playerTables), ...Object.keys(costTables)]) {
+    const rows = new Map()
+    for (const row of [...(shared[key] ?? []), ...(local[key] ?? [])]) {
+      const id = row.slot === undefined ? row.id : row.slot + '/' + row.id
+      rows.set(id, { ...rows.get(id), ...row })
+    }
+    if (rows.size) merged[key] = [...rows.values()]
   }
-  return { units: merge('units'), weapons: merge('weapons'), resourceBonus: local.resourceBonus ?? shared.resourceBonus }
+  return readRules(merged)
 }
 
 function settings(data, count, { units, weapons }) {
@@ -83,10 +148,79 @@ function settings(data, count, { units, weapons }) {
   }
 }
 
+function playerSettings(bytes, name, count, columns, rows) {
+  // Twelve players per column, one global default per column, then
+  // twelve players' default selectors. Preserve every global default.
+  const selectors = 13 * columns.length * count
+  if (bytes.length !== selectors + 12 * count) throw Error('Unexpected ' + name + ' size.')
+  for (const row of rows) {
+    if (row.id >= count) continue
+    const cell = (row.slot - 1) * count + row.id
+    if (bytes[selectors + cell] > 1) throw Error('Invalid ' + name + ' default selector.')
+    bytes[selectors + cell] = 0
+    for (const [i, key] of columns.entries()) bytes[i * 12 * count + cell] = Number(row[key])
+  }
+}
+
+function costSettings(bytes, name, count, columns, rows) {
+  const base = count + (name === 'UPGx' ? 1 : 0) // One padding byte after the 61 flags.
+  if (bytes.length !== base + 2 * count * columns.length) throw Error('Unexpected ' + name + ' size.')
+  for (const row of rows) {
+    if (row.id >= count) continue
+    if (bytes[row.id] > 1) throw Error('Invalid ' + name + ' default selector.')
+    if (bytes[row.id] && columns.some(key => row[key] === undefined)) {
+      throw Error(name + ' id ' + row.id + ' uses game defaults. Supply all cost fields or export custom settings.')
+    }
+    bytes[row.id] = 0
+    for (const [i, key] of columns.entries()) {
+      if (row[key] !== undefined) bytes.writeUInt16LE(row[key], base + 2 * (i * count + row.id))
+    }
+  }
+}
+
+function editTables(tables, version, { layouts, columns }, rows, edit) {
+  const [classic, expansion] = Object.keys(layouts)
+  const extended = expansion && rows.some(row => row.id >= layouts[classic])
+  if (extended && (version === 59 || !tables.has(expansion))) throw Error('This id needs Brood War ' + expansion + ' settings.')
+  if (!tables.has(classic) && !tables.has(expansion)) throw Error('Export ' + Object.keys(layouts).join(' or ') + ' settings first.')
+  if (expansion && (version === 205 || version === 206) && !tables.has(expansion)) {
+    throw Error('Export ' + expansion + ' settings for this Brood War map.')
+  }
+  if (version === 59 && !tables.has(classic)) throw Error('Export ' + classic + ' settings for this classic map.')
+  for (const [name, count] of Object.entries(layouts)) {
+    if (tables.has(name)) edit(tables.get(name), name, count, columns, rows)
+  }
+}
+
+function deposits(units, amounts) {
+  if (!units || units.length % 36) throw Error('Export complete UNIT placements for resource deposits.')
+  const missing = new Set(Object.keys(amounts))
+  for (let pos = 0; pos < units.length; pos += 36) {
+    const id = units.readUInt16LE(pos + 8)
+    const key = id === 188 ? 'gas' : id >= 176 && id <= 178 ? 'minerals' : undefined
+    if (key && amounts[key] !== undefined) {
+      units[pos + 14] |= 16 // Resource amount is a valid property.
+      units.writeUInt32LE(amounts[key], pos + 20)
+      missing.delete(key)
+    }
+  }
+  if (missing.size) throw Error('No matching deposits for ' + [...missing].join(' and ') + '.')
+}
+
 export function applyRules(input, rules) {
   const data = Buffer.from(input)
   const found = new Set()
+  const tables = new Map()
+  const requested = new Set()
+  for (const [name, group] of Object.entries({ ...playerTables, ...costTables })) {
+    if (rules[name]) for (const tag of Object.keys(group.layouts)) requested.add(tag)
+  }
+  if (requested.size) requested.add('VER ')
   const { parts } = sections(data, (name, bytes) => {
+    if (requested.has(name)) {
+      if (tables.has(name)) throw Error('Duplicate map section ' + name)
+      tables.set(name, bytes)
+    }
     if (name !== 'UNIx' && name !== 'UNIS') return
     if (found.has(name)) throw Error('Duplicate unit settings.')
     found.add(name)
@@ -94,6 +228,19 @@ export function applyRules(input, rules) {
   })
   if (!found.size && (rules.units.length || rules.weapons.length)) throw Error('Export unit settings in the map editor first.')
   if (!found.has('UNIx') && rules.weapons.some(w => w.id >= 100)) throw Error('This weapon needs Brood War unit settings.')
+  let version
+  if (tables.has('VER ')) {
+    const header = tables.get('VER ')
+    if (header.length !== 2 || ![59, 63, 64, 205, 206].includes(header.readUInt16LE())) throw Error('Invalid map version.')
+    version = header.readUInt16LE()
+  }
+  for (const [name, group] of Object.entries(playerTables)) {
+    if (rules[name]) editTables(tables, version, group, rules[name], playerSettings)
+  }
+  for (const [name, group] of Object.entries(costTables)) {
+    if (rules[name]) editTables(tables, version, group, rules[name], costSettings)
+  }
+  if (rules.deposits) deposits(parts.get('UNIT'), rules.deposits)
   const bonus = rules.resourceBonus
   if (!bonus) return data
   const owners = parts.get('OWNR')

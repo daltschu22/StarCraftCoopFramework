@@ -136,6 +136,13 @@ writeFileSync(fork, JSON.stringify({ format: 1, title: 'Fork', missions: [
   { file: 'Fork.scx', next: 'branch' }, { file: 'left.scx', next: 'end' }, { file: 'right.scx' }] }))
 const forkZip = join(work, 'fork.zip')
 assert.deepEqual(run(true, 'pack', fork, forkZip).missions[0].branches, { 2: 'C02', 3: 'C03' })
+assert.deepEqual(run(true, 'verify', forkZip).routeWarnings, [])
+const islands = file('separate.json')
+writeFileSync(islands, JSON.stringify({ format: 1, title: 'Separate', missions: [
+  { file: 'Signal.scx', next: 'end' }, { file: 'left.scx' }, { file: 'right.scx' }] }))
+const independent = run(true, 'check', islands)
+assert.deepEqual(independent.routeWarnings.map(w => w.slice(0, 3)), ['C02', 'C03'])
+assert.ok(independent.missions[0].variants[0].widthTiles > 0)
 
 const hub = file('hub.json')
 writeFileSync(hub, JSON.stringify({ format: 1, title: 'Return to Relay', missions: [

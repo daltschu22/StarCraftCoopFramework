@@ -1,0 +1,27 @@
+{
+  "switches": [250],
+  "resources": [
+    {"slot":1, "minerals":150, "gas":50},
+    {"slot":2, "minerals":150, "gas":50}
+  ],
+  "units": [
+    {"slot":1, "kind":106, "x":448, "y":1552, "hp":1500, "max_hp":1500, "building":true},
+    {"slot":2, "kind":106, "x":1600, "y":1552, "hp":1500, "max_hp":1500, "building":true},
+    {"slot":6, "kind":111, "x":1024, "y":272, "hp":1000, "max_hp":1000, "building":true},
+    {"slot":1, "kind":7, "x":480, "y":1400, "hp":60, "max_hp":60},
+    {"slot":1, "kind":0, "x":520, "y":1320, "hp":12, "max_hp":40},
+    {"slot":2, "kind":7, "x":1600, "y":1400, "hp":60, "max_hp":60},
+    {"slot":2, "kind":0, "x":1580, "y":1320, "hp":32, "max_hp":40},
+    {"slot":6, "kind":0, "x":980, "y":364, "hp":40, "max_hp":40},
+    {"slot":6, "kind":0, "x":1012, "y":364, "hp":40, "max_hp":40},
+    {"slot":6, "kind":0, "x":1044, "y":364, "hp":40, "max_hp":40},
+    {"slot":6, "kind":0, "x":1076, "y":364, "hp":40, "max_hp":40}
+  ],
+  "actions": [
+    {"slot":1, "id":402, "x":1580, "y":1320, "issued":4, "frame":8},
+    {"slot":2, "id":402, "x":1580, "y":1320, "issued":12, "frame":16},
+    {"slot":1, "id":401, "x":520, "y":1320, "issued":12, "frame":16},
+    {"slot":1, "id":401, "x":520, "y":1320, "issued":14, "frame":20}
+  ],
+  "changes": [{"id":3, "frame":1480, "hp":0}]
+}

@@ -1,0 +1,7 @@
+{
+  "requires": [
+    "info", "helpers", "modules", "hud", "world", "orders", "nearby",
+    "switches", "soft-edits", "targeting", "diagnostics"
+  ],
+  "sources": {"rts": "rts-kit.lua"}
+}

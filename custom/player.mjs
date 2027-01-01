@@ -142,7 +142,8 @@ export function customOptions(runtime, { install, preferences, multiplayer, stor
         config.scenarioSaved = resume?.values ?? values
         config.scenarioResumed = !!resume
       }
-      const custom = { catalog, records: variant.records, soloCampaign: solo && !!store }
+      const custom = { catalog, records: variant.records, soloCampaign: solo && !!store,
+        packDigest: pack.digest, clientDigest: pack.mod?.client?.sha256 }
       if (directory && scanAssets(assets.directory).sha256 !== assets.sha256) throw Error('Staged client assets changed.')
       const dllPath = stageClient(runtime, pack, approval, mission)
       const bundledLua = pack.mod?.client?.api === 'snapshot-v1' &&

@@ -47,6 +47,8 @@ Get `StarCraftCoopMapKit-<version>.zip` from the same [release](https://github.c
 
 **[Build your first Lua mod →](custom/scripting/QUICKSTART.md#turn-an-existing-map-into-a-scripted-zip)** Add a script to an existing map, test it offline and package it with your artwork.
 
+To change how a match plays, start with the [RTS tools](custom/MODS.md#rts-tools). The offline balance editor changes unit stats, production, research and resources. [Crosswind Basin](custom/scripting/RTS.md) shows how to script a computer opponent, a targeted ability and a new production option. The [two Terran presets](custom/DOCTRINES.md) give one player infantry and the other armor.
+
 - **Maps and campaigns** · [Adapt a map](custom/MAP-READINESS.md) · [Link two missions](custom/AGENTS.md#build-a-custom-campaign) · [Branch the story](custom/AGENTS.md#branching-routes)
 - **Art and gameplay** · [Replace art and sounds](custom/MODS.md#art-audio-and-other-game-data) · [Edit stats](custom/MODS.md#rules) · [Script units and abilities](custom/scripting/README.md#work-with-units)
 - **Testing** · [Check Classic art](custom/MODS.md#check-and-repair-classic-art) · [Test an encounter](custom/MODS.md#test-a-two-player-encounter) · [Verify a pack](custom/MODS.md#test-and-share)

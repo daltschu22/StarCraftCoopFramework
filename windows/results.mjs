@@ -57,22 +57,28 @@ for (const row of table('views')) {
   records.set(key, source)
 }
 
+// Live notifications need a single record. Keep marker semantics identical
+// to the end-of-game pass without allocating a one-element history per tick.
+export function parseTrigger(id, value, custom) {
+  const fields = value.split(' ')
+  const signature = fields[3]
+  if (fields.length !== 8 || !/^[0-9a-f]{8}$/.test(signature)) throw Error('Invalid live trigger')
+  const frame = Number(fields[0]), role = Number(fields[1]), index = Number(fields[2])
+  const prior = Number(fields[4]), from = Number(fields[5]), flags = Number(fields[6]), action = Number(fields[7])
+  const row = custom ? custom.records.get(signature) : records.get(id + '/' + signature)
+  if (row && !row.roles.includes(String(1 + role))) throw Error('Trigger ran for the wrong role')
+  // A waiting cursor is zero-based. At or beyond the one-based marker
+  // position it has crossed that marker. Finished one-shot records end at 64.
+  const crossed = Boolean(row?.destination && !(prior & 8) && (flags & 1) && action >= row.position)
+  return { frame, role, index, signature, prior, from, flags, action, row, crossed }
+}
+
 export function observed(id, observations, custom) {
   const triggers = [], states = [], dialogs = []
   for (const [kind, value] of observations) {
     if (kind === 'DIALOG') dialogs.push(value)
     if (kind === 'STATE') states.push(JSON.parse(value))
-    if (kind !== 'TRIG') continue
-    const fields = value.split(' ')
-    if (fields.length !== 8 || !/^[0-9a-f]{8}$/.test(fields[3])) throw Error('Invalid live trigger')
-    const [frame, role, index, , prior, from, flags, action] = fields.map(Number)
-    const row = custom ? custom.records.get(fields[3]) : records.get(id + '/' + fields[3])
-    if (row && !row.roles.includes(String(1 + role))) throw Error('Trigger ran for the wrong role')
-    // At a Wait or Transmission the cursor is the zero-based action being
-    // waited on. A cursor at or beyond the one-based marker position has
-    // already passed that marker. Finished non-preserved records end at 64.
-    const crossed = Boolean(row?.destination && !(prior & 8) && (flags & 1) && action >= row.position)
-    triggers.push({ frame, role, index, signature: fields[3], prior, from, flags, action, row, crossed })
+    if (kind === 'TRIG') triggers.push(parseTrigger(id, value, custom))
   }
   return { states, triggers, dialogs }
 }

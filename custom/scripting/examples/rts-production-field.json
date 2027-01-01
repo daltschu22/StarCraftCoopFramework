@@ -1,0 +1,23 @@
+{
+  "resources": [
+    {"slot":1, "minerals":175, "gas":75},
+    {"slot":2, "minerals":100, "gas":50}
+  ],
+  "units": [
+    {"slot":1, "kind":111, "x":320, "y":320, "hp":1000, "max_hp":1000, "building":true},
+    {"slot":1, "kind":112, "x":544, "y":320, "hp":600, "max_hp":600, "building":true},
+    {"slot":1, "kind":109, "x":768, "y":320, "hp":500, "max_hp":500, "building":true},
+    {"slot":2, "kind":111, "x":1344, "y":960, "hp":1000, "max_hp":1000, "building":true},
+    {"slot":2, "kind":112, "x":1568, "y":960, "hp":600, "max_hp":600, "building":true},
+    {"slot":2, "kind":109, "x":1792, "y":960, "hp":500, "max_hp":500, "building":true},
+    {"slot":6, "kind":2, "x":1856, "y":1600, "hp":80, "max_hp":80}
+  ],
+  "selected": {"1":[1], "2":[4]},
+  "actions": [
+    {"slot":2, "id":511, "x":800, "y":700, "issued":1, "frame":4},
+    {"slot":1, "id":511, "x":800, "y":700, "issued":3, "frame":8},
+    {"slot":2, "id":512, "x":640, "y":800, "issued":3, "frame":8},
+    {"slot":2, "id":522, "issued":19, "frame":24},
+    {"slot":1, "id":511, "x":800, "y":700, "issued":250, "frame":254}
+  ]
+}

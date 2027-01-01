@@ -78,6 +78,9 @@ async function exercise(t, type, muted = true, extendedZoom) {
         if (type !== 'missing') send('coop', ['ASSETS', type === 'changed' ? '0'.repeat(64) : hash])
         send('networkStatus', { transport: type === 'relay' ? 'netcodeV2' : 'native' })
         send('start')
+        send('replaySaved', { path: '../bad.rep' })
+        send('replaySaved', { path: 'D:\\Replays\\Last Replay.rep' })
+        send('replaySaved', { path: 'D:\\Replays\\Later.rep' })
         if (type === 'large-regions') return send('coop', ['LARGE_MAP_ERROR', 'REGIONS'])
         if (type === 'large-init') return send('coop', ['LARGE_MAP_ERROR', 'INIT'])
         if (campaign) {
@@ -115,6 +118,10 @@ async function exercise(t, type, muted = true, extendedZoom) {
       assert.deepEqual(evidence.records, [7])
     }
     assert.ok(commands.has('cleanup_and_quit'))
+    assert.deepEqual(JSON.parse(readFileSync(join(folder, 'replay.json'))), {
+      format: 1, path: 'D:\\Replays\\Last Replay.rep', mission: 'C01', difficulty: 'regular',
+      mode: 'solo', slots: [3], mapSha256: hash, snapshotSha256: hash, largeMap: large,
+    })
     assert.ok(observed.includes('playing') && !observed.includes('sample'))
     assert.equal(commands.get('settings').local.scenarioAssets.sha256, hash)
     assert.equal(commands.get('settings').local.extendedZoom, extendedZoom === true)

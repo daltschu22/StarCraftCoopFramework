@@ -51,7 +51,7 @@ function Export-CoopDirectory([string]$Source,[string]$Name) {
     $info["$Name-SHA256"] = (Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant()
 }
 $toolFiles = @('custom/cli.mjs','custom/pack.mjs','custom/scenario.mjs','custom/mod.mjs','custom/client.mjs','custom/rules.mjs','custom/author.mjs',
-    'custom/art.mjs','custom/repair.mjs','custom/playtest.mjs')
+    'custom/art.mjs','custom/repair.mjs','custom/playtest.mjs','custom/arsenal.mjs','custom/formations.mjs','custom/reskin.mjs','custom/terrain.mjs')
 if ($standalone) {
     foreach ($dir in @('bin','licenses','lib\broodmap\pkg')) {
         $null = New-Item -ItemType Directory -Force -Path "$kit\$dir"
@@ -71,6 +71,11 @@ if ($standalone) {
     }
 }
 foreach ($name in $toolFiles) { Copy-CoopPart $root $name $kit }
+foreach ($name in 'TECH.md','ARSENAL.md','FORMATIONS.md','RESKIN.md','TERRAIN.md','DOCTRINES.md',
+    'doctrines/infantry-first.json','doctrines/armor-first.json','review/index.html','review/review.js','review/review.css',
+    'editor/index.html','editor/editor.css','editor/editor.js','editor/rules.js') {
+    Copy-CoopPart "$root\custom" $name $kit
+}
 Copy-Item -LiteralPath "$root\custom\AGENTS.md" -Destination "$kit\AGENTS.md"
 Copy-Item -LiteralPath "$root\custom\MODS.md" -Destination "$kit\MODS.md"
 Copy-Item -LiteralPath "$root\custom\MAP-READINESS.md" -Destination "$kit\MAP-READINESS.md"
@@ -93,6 +98,7 @@ if ($Scripts) {
     Copy-Item -LiteralPath "$tools\SCRIPT-NOTICES.txt" -Destination "$kit\licenses"
     Copy-Item -LiteralPath "$scriptRoot\NOTICES.txt" -Destination "$kit\licenses\Lua-NOTICES.txt"
     Copy-Item -LiteralPath "$scriptRoot\QUICKSTART.md" -Destination "$kit\SCRIPTING.md"
+    Copy-Item -LiteralPath "$scriptRoot\RTS.md" -Destination "$kit\RTS.md"
     Copy-CoopPart $root 'custom/scripts.mjs' $kit
     Copy-CoopPart $root 'custom/lua.mjs' $kit
     $digest = (Get-FileHash -LiteralPath "$kit\scmod-script.exe").Hash.ToLowerInvariant()
