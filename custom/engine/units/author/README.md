@@ -10,6 +10,8 @@ For [the controlled solo map](../native/README.md), the authoring kit accepts on
 node custom/engine/units/author/units.mjs local/author/units.dat custom/engine/units/author/infantry.json local/output/infantry.dat --roster
 ```
 
+The [Barracks trial](../native/README.md#train-units-at-the-barracks) accepts a [production recipe](barracks.json) for one or two Marine variants. It writes prices, supply and build times to the new rows. The experimental client supplies the queue integration separately.
+
 ## Add two unit IDs
 
 Run from the repository root. Put the source table in local/author/ and create local/output/ first.

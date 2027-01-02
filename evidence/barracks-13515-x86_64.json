@@ -1,0 +1,98 @@
+{
+  "schema": 1,
+  "build": 13515,
+  "platform": "x86_64",
+  "mode": "solo",
+  "slot": 1,
+  "mission": "C01",
+  "difficulty": "regular",
+  "recipe": "custom/engine/units/author/barracks.json",
+  "clientSha256": "48ceb659f2fcf2d97d971d3db777b51e646d97cf804feb7b44f271b60065e255",
+  "sourcePack": "eb13b506a98db0a661e744452886196ee5a0c84645eeb0dc80f0e293ebcbea81",
+  "tableSha256": "6aa85fc5be9d6acf52f42e3ae057fb2d3d4750e63d42457ae5ba5d15630107cf",
+  "zipSha256": "f3f5c9265ade75c05d7e8dbf3f34307f5b0d80f6353bacf07fac3bce1f2be9f1",
+  "automatic": {
+    "seconds": 85,
+    "stop": "time-limit",
+    "graphics": "hd",
+    "clicks": [],
+    "nativeTraining": {
+      "frame": 724,
+      "progress": [
+        {
+          "id": 261,
+          "start": 25,
+          "first": 143,
+          "frame": 26,
+          "left": 142
+        },
+        {
+          "id": 262,
+          "start": 170,
+          "first": 191,
+          "frame": 171,
+          "left": 190
+        },
+        {
+          "id": 0,
+          "start": 363,
+          "first": 360,
+          "frame": 364,
+          "left": 359
+        }
+      ],
+      "active": [
+        2,
+        1,
+        1
+      ],
+      "minerals": 1755,
+      "gas": 1935,
+      "supplyHalf": 14
+    }
+  },
+  "manual": {
+    "seconds": 103,
+    "stop": "time-limit",
+    "graphics": "hd",
+    "clicks": [
+      {
+        "slot": 1,
+        "id": 261,
+        "issued": 302,
+        "frame": 305
+      },
+      {
+        "slot": 1,
+        "id": 262,
+        "issued": 400,
+        "frame": 403
+      },
+      {
+        "slot": 1,
+        "id": 261,
+        "issued": 590,
+        "frame": 593
+      }
+    ],
+    "nativeTraining": {
+      "manual": true,
+      "frame": 2400,
+      "active": [
+        2,
+        1,
+        1
+      ]
+    }
+  },
+  "control": {
+    "seconds": 45,
+    "stop": "time-limit",
+    "graphics": "hd",
+    "clicks": [],
+    "unitTableCopy": {
+      "verified": true,
+      "published": false
+    }
+  }
+}

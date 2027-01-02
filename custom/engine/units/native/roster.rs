@@ -12,20 +12,30 @@ use winapi::um::memoryapi::VirtualAlloc;
 use winapi::um::winnt::{MEM_COMMIT, MEM_RESERVE, PAGE_READWRITE};
 
 mod columns;
+pub(super) mod display;
+mod queue;
+mod training;
 use columns::{Definition, FIRST, MAX_ROWS, STOCK, id, start};
 use tables::{WIDTHS, stock_range};
 
 static PLAN: OnceLock<Plan> = OnceLock::new();
 static IMAGE: OnceLock<usize> = OnceLock::new();
 static ACTIVE: AtomicBool = AtomicBool::new(false);
+static TRAIN: AtomicBool = AtomicBool::new(false);
 static BOUND: OnceLock<Live> = OnceLock::new();
 static LAST_FRAME: AtomicU32 = AtomicU32::new(0);
 
-pub(super) fn prepare(analysis: &mut scr_analysis::Analysis<'_>) {
+pub(super) fn prepare(
+    analysis: &mut scr_analysis::Analysis<'_>,
+    ctx: scr_analysis::scarf::OperandCtx<'static>,
+) {
     if std::env::var_os("SB_COOP_ROSTER").as_deref() != Some(std::ffi::OsStr::new("1")) {
         return;
     }
-    if let Some(plan) = analysis.scenario_roster(&WIDTHS) {
+    if let Some(plan) = analysis.scenario_roster(&WIDTHS)
+        && let Some(group) = analysis.scenario_group_wire()
+    {
+        let _ = display::GROUP.set(super::Value::new(ctx, group));
         info!(
             "SCMOD_ROSTER layout columns={} stats={}",
             plan.refs.len(),
@@ -61,6 +71,12 @@ pub(crate) fn authorize(map: &str) {
     // callers without the extra flag still require the original two-row file.
     const DEFAULT: &str = "d0b3528febfbcc8c09d577c8c5bdd75ec5e7f15f86cc4352020893d21883ab22";
     let pin = std::env::var("SB_COOP_ROSTER_DAT_SHA256").unwrap_or_else(|_| DEFAULT.into());
+    let train = std::env::var("SB_COOP_ROSTER_TRAIN").as_deref() == Ok("1");
+    let script = if train {
+        "4384408818eea5c6cee9069a273bf7c51714e2304b8c10f44114519cc9892e89"
+    } else {
+        "3b324f7740d7f2f1444f03f65086329d9b8f8f0b4773972b542681965b92f164"
+    };
     let ok = map
         .eq_ignore_ascii_case("08d80628c3972c51c08e0f802251104b5c7153ef19c2ac2a1067b8f6b40b7bbb")
         && matches(b"scmod/data/units.dat", &pin)
@@ -68,14 +84,12 @@ pub(crate) fn authorize(map: &str) {
             b"scmod/data/engine.json",
             "d387a147994d06f5b83c25242977aaed1dda377444890313b399addd4086cc29",
         )
-        && matches(
-            b"scmod/script.json",
-            "3b324f7740d7f2f1444f03f65086329d9b8f8f0b4773972b542681965b92f164",
-        );
+        && matches(b"scmod/script.json", script);
     info!(
         "SCMOD_ROSTER authorized={ok} image={}",
         IMAGE.get().is_some()
     );
+    TRAIN.store(ok && train, Ordering::Release);
     ACTIVE.store(ok, Ordering::Release);
 }
 
@@ -114,6 +128,7 @@ struct Live {
     game: usize,
     stats: usize,
     units: Vec<Definition>,
+    trial: Option<std::sync::Mutex<training::Trial>>,
 }
 impl Live {
     fn expected(&self) -> impl Iterator<Item = Definition> + '_ {
@@ -174,13 +189,26 @@ unsafe fn bind(plan: &Plan, game: *mut bw::Game) -> Check<Live> {
         return Err("wrong Dat+ length");
     }
     let mut units = Vec::new();
+    let train = TRAIN.load(Ordering::Acquire);
     for index in FIRST..rows {
         let read = |field| data.value(field, index).ok_or("missing roster field");
         let template = read(0x42)?;
         if read(0x43)? != template || read(0x41)? != 0 {
             return Err("unsupported UI donor");
         }
-        units.push(Definition::new(template, read(8)?, read(27)?, read(24)?)?);
+        let mut unit = Definition::new(template, read(8)?, read(27)?, read(24)?)?;
+        if train {
+            if template != 0 || rows > FIRST + 2 {
+                return Err("expected one or two Marine variants");
+            }
+            unit.production = Some(columns::Production::new(
+                read(40)?,
+                read(41)?,
+                read(42)?,
+                read(46)?,
+            )?);
+        }
+        units.push(unit);
     }
     let mut edits = Vec::new();
     let mut bases = Vec::new();
@@ -278,7 +306,13 @@ unsafe fn bind(plan: &Plan, game: *mut bw::Game) -> Check<Live> {
             i32::try_from(new).map_err(|_| "stat distance")? as u32,
         ));
     }
-    let live = Live { game, stats, units };
+    let trial = train.then(|| std::sync::Mutex::new(training::Trial::new()));
+    let live = Live {
+        game,
+        stats,
+        units,
+        trial,
+    };
     unsafe {
         live.check_counts(0)?;
     }
@@ -327,6 +361,7 @@ unsafe fn bind(plan: &Plan, game: *mut bw::Game) -> Check<Live> {
             unit.hitpoints() != def.hp as i32 * 256
                 || unit.armor() != def.armor as u32
                 || unit.sight_range() != def.sight
+                || def.production.is_some_and(|p| p != training::price(unit))
         })
     {
         return Err("typed row readback");
@@ -518,6 +553,10 @@ unsafe fn run(bw: &'static BwScr, game: *mut bw::Game, frame: u32) -> Check<()> 
     let live = BOUND.get().ok_or("no binding")?;
     if game as usize != live.game {
         return Err("changed game");
+    }
+    if let Some(trial) = &live.trial {
+        let mut trial = trial.lock().map_err(|_| "training state")?;
+        return unsafe { trial.tick(bw, game, frame, live) };
     }
     if frame == 2 {
         unsafe {

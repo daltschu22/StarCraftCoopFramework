@@ -4,6 +4,49 @@
 
 See the [release history](https://github.com/daltschu22/StarCraftModFramework/releases) for shipped changes and the [gameplay audit](AUDIT.md) for completed checks.
 
+## Playable custom units
+
+**Next milestone** Train a new infantry type from the normal Barracks command card, rally it, select it alongside stock Marines and fight with the squad. Prove this in a private solo scenario before repeating it with a friend.
+
+Keep the open-source framework focused on StarCraft's economy, production and combat. Put reusable definitions in the pack, use synchronized Lua for mission behavior and extend the native client where the game owns the rules. Support existing mod formats when they help an author bring a real project over. Samase plugin compatibility is outside this plan.
+
+### What works today
+
+- [The experimental roster in PR #34](https://github.com/daltschu22/StarCraftModFramework/pull/34) accepts [one to eight infantry definitions](../custom/engine/units/native/README.md) with IDs 261–268. They inherit weapons and art. The separate x64 client creates them on frame 2 of a private solo scenario on build 13515.
+- The [recorded C01 Regular run](../evidence/infantry-13515-x86_64.json) demonstrated movement and combat against a depot. The timer stopped the run at frame 960 before a mission result.
+- The [Barracks experiment](../custom/engine/units/native/README.md#train-units-at-the-barracks) uses a Lua panel to submit two Marine variants to StarCraft's production queue. Both units and a normal Marine completed in the same queue with correct costs and supply. In the [manual trial](AUDIT.md#barracks-production-in-the-experimental-client), the mixed squad rallied, moved together and destroyed an enemy depot. Only the controlled solo map supports this path.
+
+### Next three changes
+
+1. **Finish the production UI.** Add native card slots, hotkeys and prerequisites to the [production recipe](../custom/engine/units/author/barracks.json). Reject occupied slots and missing requirements. Verify icons, names, health and actions in single and mixed selections.
+2. **Exercise the full lifecycle.** Extend the manual rally and queued refund checks to cancellation during training, blocked exits and producer destruction. Each completed order must create exactly one unit. Repeat the checks for accidental ID truncation to stock types 5 and 6 and run with the feature off.
+3. **Train 261 and 262 in co-op.** Package the recipe with the map. Require independent client approval and compare pack, generated table and client hashes before launch. Change one player's recipe to verify that a mismatch blocks launch. With matching copies, train, kill and replace both types, then retry the mission. Compare orders, ownership, counts and outcomes at matching frames on a local pair and then on two PCs.
+
+### From one unit to a playable faction
+
+| Order | What the author can build | In-game test |
+| --- | --- | --- |
+| 1 | **A custom squad on an author’s map.** Support initial placement, trigger creation, Lua queries and orders, ownership changes and death counts. | Place one squad, train another and spawn reinforcements. Transfer a survivor and replace a casualty. Verify the objective counts each death once and an old unit handle cannot command its replacement. |
+| 2 | **A distinct combat role.** Give a unit its own name, icon, wireframe, animations, weapon and projectile. | Fight beside the template unit in Classic and HD. Compare range, hit timing, damage and visuals. The template keeps its original attack. |
+| 3 | **A tech tree.** Add research, upgrades, production requirements and an ability with a cost and cooldown. | Deny early training, unlock the unit, then upgrade it for one player. Check existing and newly trained troops, button states and the other player's unchanged stats. |
+| 4 | **An AI opponent.** Build a faction within an existing race. Give the computer an economy, build order and attack plan using the new types. | Scout the enemy base, interrupt production and watch it recover. Verify that the AI pays for its army and can win or lose through normal objectives. |
+| 5 | **A shareable two-mission showcase.** Extend the [visual editor](../custom/map-editor/README.md) as each definition stabilizes. Package the missions, rules and art together. | A second author changes a unit without rebuilding the client. Two players receive the pack, finish a defense, then use the new tech in a counterattack. Verify defeat, retry, host restart and the final result. |
+
+### Release checks for custom units
+
+- [ ] Repeat each milestone solo, with a local pair and on separate PCs before calling it co-op ready. Record the build, pack digest, mission, difficulty, roles, key frames and result in the [audit](AUDIT.md).
+- [ ] Run the showcase through the packaged launcher on two PCs. Verify pack transfer, local permissions, both difficulties and recovery after a disconnect. Keep the [experimental client](../custom/engine/README.md) separate from the pack. Check an ordinary mission with all extensions off.
+- [ ] Complete a full reference campaign on two PCs. Verify both players' results and the host's saved route after each mission. Track this playthrough separately from the showcase.
+
+### Parallel engine work
+
+- **Shared capacity.** Stress the [larger sprite, image and bullet pools](../custom/engine/pools/README.md) during sustained combat. Measure active objects above the stock limits, reuse after cleanup and missing local effects on both PCs. A new projectile type and more simultaneous projectiles need separate tests.
+- **Pathfinding.** Compare the [ground Move experiment](../custom/engine/README.md#movement-behavior) with stock movement on open terrain, chokepoints and changing blockers. Measure stuck units and frame time before extending routing to attack orders or AI.
+- **Full battle saves.** [Mission summaries](../custom/scripting/README.md#resume-a-mission-from-a-summary) restart the map. Save during a firefight with an active production queue. Restore units, orders, queues, timers, random state and Lua state. Compare state hashes and the final result with an uninterrupted run.
+- **Scripted playback.** Begin recording repeatable fights during production work. Extend [replay archiving](../custom/rehearsal/README.md#preserve-a-native-replay) to reproduce native commands and scripted decisions on the same build and pack. Compare state hashes at fixed frames and report the first divergence.
+
+**Later research** Revisit native race IDs after the faction works within an existing race. Prove race selection, starting workers, supply, UI, AI and victory rules with a distinct race ID before exposing it to authors.
+
 ## Reliability follow-up
 
 The [development checks](AUDIT.md#reliability-checks-in-development) cover impact overflow, result confirmation, frame rate settings and room recovery. The [client tests](AUDIT.md#unit-identity-and-audio-buffers) cover linked units and Windows playback.

@@ -2,6 +2,8 @@
 
 The [native Roster test](native/README.md) spawns up to eight recipe-defined infantry types (261–268) beside a stock Marine in our experimental x64 client. It verifies their raw IDs, HP, counts and completion in a private solo game. It can also order the squad to move and attack. This path uses the framework's own launcher and game client.
 
+The [Barracks test](native/README.md#train-units-at-the-barracks) instead queues one or two new Marine variants alongside normal Marines. Authors set mineral and gas prices, supply and training time in the recipe. Players request new types through a Lua panel on the same private map.
+
 The [Dat+ runtime](runtime/README.md) reads extended data in the experimental Script Kit and co-op client. The [staging command](author/stage.mjs) imports source tables and one mission's settings without loading a Samase plugin. Scripts can use extended death counters and table values. Classic player settings and supported stock spawns are applied in the game. General map placement, scripted creation, training and co-op play remain limited to units 0–227.
 
 The [solo Roster trial](host/README.md) builds an x64 Samase plugin, an [extended unit table](author/README.md) and a [controlled map](scenario/README.md) from local inputs. It asks a compatible host to create IDs 261 and 262 through its native API. Live creation still needs verification. No custom training buttons are installed.

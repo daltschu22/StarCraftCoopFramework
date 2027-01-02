@@ -109,6 +109,46 @@ export function scriptReport(log) {
   return report
 }
 
+// An order alone cannot establish production. Require a falling build timer
+// on every queued type, then the client's active-list and counter checks.
+function trainingReport(log) {
+  const lines = log.matchAll(/\[INFO\] SCMOD_TRAIN ([^\r\n]{1,128})(?=\r?\n|$)/g)
+  let queued, manual, next
+  const progress = []
+  for (const [, line] of lines) {
+    const panel = /^manual frame=(\d{1,6}) active=(\d{1,3}),(\d{1,3}),(\d{1,3})$/.exec(line)
+    if (panel) {
+      manual = { manual: true, frame: Number(panel[1]), active: panel.slice(2).map(Number) }
+      continue
+    }
+    const order = /^queued frame=24 ids=0,261(,262)? minerals=(\d{1,4}) gas=(\d{1,4}) used=2$/.exec(line)
+    if (order) {
+      if (queued || manual) return
+      queued = { ids: order[1] ? [261, 262, 0] : [261, 0], minerals: +order[2], gas: +order[3] }
+      next = 24
+      continue
+    }
+    if (!queued) continue
+    const tick = /^progress id=(0|261|262) start=(\d{1,6}) first=(\d{1,4}) frame=(\d{1,6}) left=(\d{1,4})$/.exec(line)
+    if (tick) {
+      const [id, start, first, frame, left] = tick.slice(1).map(Number)
+      if (id !== queued.ids[progress.length] || start <= next || frame <= start || first <= left || first > 1200) return
+      progress.push({ id, start, first, frame, left })
+      next = frame
+      continue
+    }
+    const done = /^verified frame=(\d{1,6}) active=2,1,([01]) minerals=(\d{1,4}) gas=(\d{1,4}) used=(\d{1,3})$/.exec(line)
+    if (done) {
+      const [frame, last, minerals, gas, supplyHalf] = done.slice(1).map(Number)
+      if (manual || frame <= next || progress.length !== queued.ids.length || last + 2 !== progress.length ||
+          minerals !== queued.minerals || gas !== queued.gas || minerals > 2000 || gas > 2000 ||
+          supplyHalf < 6 || supplyHalf > 36 || supplyHalf % 2) return
+      return { frame, progress, active: [2, 1, last], minerals, gas, supplyHalf }
+    }
+  }
+  if (!queued) return manual
+}
+
 // Only retain known numeric observations. No author text, addresses or raw
 // game log lines are part of the playtest report or the sync comparison.
 function engineReport(log) {
@@ -146,7 +186,12 @@ function engineReport(log) {
       moved: moved === '1', depotHp256: Number(hp), initialDepotHp256: initialSquad.hp,
     }
   }
-  if (/\[ERROR\] SCMOD_ROSTER /i.test(log)) delete result.nativeRoster
+  if (/\[ERROR\] SCMOD_ROSTER /i.test(log)) {
+    delete result.nativeRoster
+  } else if (!result.nativeRoster && log.includes('SCMOD_TRAIN ')) {
+    const training = trainingReport(log)
+    if (training) result.nativeTraining = training
+  }
   for (const [, line] of log.matchAll(/\[INFO\] SCMOD_(POOLS [^\r\n]{1,160}|ROUTE [^\r\n]{1,100}|UNITS preview [^\r\n]{1,160})(?=\r?\n|$)/g)) {
     const pools = /^POOLS ready sprites=5760 images=11520 bullets=800 free=(\d{1,3}) active=(\d{1,3}) privateSprites=2400 privateImages=4480$/.exec(line)
     if (pools && Number(pools[1]) + Number(pools[2]) === 800) {

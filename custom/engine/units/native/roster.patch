@@ -1,7 +1,7 @@
 diff --git a/game/scr-analysis/src/lib.rs b/game/scr-analysis/src/lib.rs
 --- a/game/scr-analysis/src/lib.rs
 +++ b/game/scr-analysis/src/lib.rs
-@@ -43,9 +43,15 @@
+@@ -43,9 +43,19 @@
 
  #[cfg(target_arch = "x86_64")]
  mod unit_coverage;
@@ -9,7 +9,12 @@ diff --git a/game/scr-analysis/src/lib.rs b/game/scr-analysis/src/lib.rs
 +pub mod unit_plan;
 
  #[cfg(target_arch = "x86_64")]
- impl Analysis<'_> {
+-impl Analysis<'_> {
++impl<'e> Analysis<'e> {
++    pub fn scenario_group_wire(&mut self) -> Option<Operand<'e>> {
++        self.0.grpwire_ddsgrp()
++    }
++
 +    pub fn scenario_roster(&mut self, widths: &[usize; 54]) -> Option<unit_plan::Plan> {
 +        unit_plan::analyze(&mut self.0, widths)
 +    }
@@ -45,7 +50,7 @@ diff --git a/game/src/bw_scr/init.rs b/game/src/bw_scr/init.rs
 
          #[cfg(target_arch = "x86_64")]
          if unit_probe {
-+            super::roster_native::prepare(&mut analysis);
++            super::roster_native::prepare(&mut analysis, ctx);
              for line in analysis.scenario_unit_coverage() {
                  info!("SCMOD_UNITS loaded {line}");
              }
@@ -61,3 +66,29 @@ diff --git a/game/src/bw_scr/patching.rs b/game/src/bw_scr/patching.rs
              #[cfg(debug_assertions)]
              {
                  crate::rollback_probe::set_writable_image(image);
+diff --git a/game/src/bw_scr/rendering.rs b/game/src/bw_scr/rendering.rs
+--- a/game/src/bw_scr/rendering.rs
++++ b/game/src/bw_scr/rendering.rs
+@@ -196,7 +196,11 @@
+                     self.show_followed_unit_overlays();
++                    #[cfg(target_arch = "x86_64")]
++                    let roster_view = super::roster_native::display::borrow(self);
+                     orig(
+                         callbacks.as_ptr() as *mut c_void,
+                         callbacks.len(),
+                         second_draw,
+                     );
++                    #[cfg(target_arch = "x86_64")]
++                    drop(roster_view);
+                     self.hide_followed_unit_overlays();
+diff --git a/game/src/bw_scr.rs b/game/src/bw_scr.rs
+--- a/game/src/bw_scr.rs
++++ b/game/src/bw_scr.rs
+@@ -5779,5 +5779,7 @@
+     unsafe fn call_original_status_screen_fn(&self, unit_id: UnitId, dialog: *mut bw::Dialog) {
+         unsafe {
++            #[cfg(target_arch = "x86_64")]
++            let unit_id = roster_native::display::template(unit_id);
+             if let Some(&func) = self.original_status_screen_update.get(unit_id.0 as usize) {
+                 func(dialog);
+             }

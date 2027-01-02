@@ -28,6 +28,43 @@ test('native infantry definitions use separate IDs and preserve the original exa
   assert.equal(eight.units.at(-1).id, 268)
 })
 
+test('Barracks recipes price each new type without editing the stock Marine', () => {
+  const demo = JSON.parse(readFileSync(new URL('./barracks.json', import.meta.url)))
+  const classic = stock()
+  const out = inspect(expandUnits(classic, rosterRecipe(demo)))
+  for (const [field, first, second] of [[40, 75, 120], [41, 25, 40], [42, 144, 192], [46, 4, 6]]) {
+    assert.equal(out.value(field, 261), first)
+    assert.equal(out.value(field, 262), second)
+    assert.equal(out.value(field, 0), classic.readUIntLE(offsets[field], field === 46 ? 1 : 2))
+  }
+  const one = demo.units[0]
+  const dir = mkdtempSync(join(tmpdir(), 'barracks-'))
+  try {
+    const src = join(dir, 'stock.dat'), input = join(dir, 'one.json'), dest = join(dir, 'output.dat')
+    writeFileSync(src, classic)
+    writeFileSync(input, JSON.stringify({ units: [one] }))
+    const summary = writeUnits(src, input, dest, undefined, true)
+    assert.equal(summary.entries, 262)
+    assert.deepEqual(summary.roster[0].production, one.production)
+    assert.equal(inspect(readFileSync(dest)).value(46, 261), 4)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('Barracks trial requires all rows to use supported producers and integer costs', () => {
+  const [row] = JSON.parse(readFileSync(new URL('./barracks.json', import.meta.url))).units
+  for (const bad of [{ producer: 'factory' }, { supply: 0 }, { supply: 1.5 }, { supply: 9 },
+    { minerals: 2001 }, { minerals: 0 }, { gas: -1 }, { gas: '0' }, { buildTime: 47 },
+    { buildTime: 1201 }, { slot: 1 }, { hotkey: 'm' }]) {
+    assert.throws(() => rosterRecipe({ units: [{ ...row, production: { ...row.production, ...bad } }] }))
+  }
+  for (const units of [[row, row, row], [{ ...row, from: 'ghost' }], [row, { from: 0 }],
+    [{ ...row, production: null }], [{ ...row, production: {} }], [{ ...row, id: 228 }]]) {
+    assert.throws(() => rosterRecipe({ units }))
+  }
+})
+
 test('native recipe rejects arbitrary references, missing IDs, partial HP and invalid counts', () => {
   const base = { from: 'marine' }
   for (const row of [

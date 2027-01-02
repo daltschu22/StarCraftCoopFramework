@@ -294,6 +294,8 @@ export function rosterRecipe(recipe) {
   const templates = { marine: 0, ghost: 1, firebat: 32, zealot: 65 }
   check(object(recipe) && Object.keys(recipe).length === 1 && Array.isArray(recipe.units) &&
     valid(recipe.units.length, 1, 8), 'Roster needs 1 to 8 units.')
+  const training = recipe.units.some(row => object(row) && Object.hasOwn(row, 'production'))
+  if (training) check(recipe.units.length <= 2, 'The Barracks trial supports one or two production rows.')
   const units = recipe.units.map((row, index) => {
     const id = FIRST + index
     check(object(row) && (!Object.hasOwn(row, 'id') || row.id === id), 'Expected unit ' + id + '.')
@@ -301,8 +303,20 @@ export function rosterRecipe(recipe) {
       ? templates[row.from] : row.from
     check(Object.values(templates).includes(from), 'Choose marine, ghost, firebat or zealot for unit ' + id + '.')
     const result = { id, from }
+    if (training) {
+      const p = row.production
+      check(from === 0 && object(p) && Object.keys(p).length === 5 && p.producer === 'barracks',
+        'Each trainable unit needs a Marine template and a Barracks production definition.')
+      check(valid(p.minerals, 1, 2000) && valid(p.gas, 0, 2000) &&
+        valid(p.supply, 1, 8) && valid(p.buildTime, 48, 1200),
+        'Invalid production costs, supply or buildTime for unit ' + id + '.')
+      result.minerals = p.minerals
+      result.gas = p.gas
+      result.supplyRequiredHalf = p.supply * 2
+      result.buildTime = p.buildTime
+    }
     for (const [key, value] of Object.entries(row)) {
-      if (key === 'from' || key === 'id') continue
+      if (key === 'from' || key === 'id' || key === 'production') continue
       if (key === 'hitPoints' || key === 'hitPoints256') {
         check(!Object.hasOwn(result, 'hitPoints256') && Number.isInteger(value),
           'Supply one integer HP value for unit ' + id + '.')
@@ -334,6 +348,7 @@ export function writeUnits(basePath, recipePath, outputPath, classicPath, roster
     summary.roster = summary.units.map((row, i) => ({
       id: row.id, from: recipe.units[i].from, hp: row.hitPoints256 / 256,
       armor: row.armor, sight: get(sight, row.id),
+      ...(json.units[i].production && { production: json.units[i].production }),
     }))
   }
   writeFileSync(outputPath, output, { flag: 'wx' })

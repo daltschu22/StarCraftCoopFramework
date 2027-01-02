@@ -13,7 +13,40 @@ pub const STOCK: Definition = Definition {
     hp: 40,
     armor: 0,
     sight: 7,
+    production: None,
 };
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Production {
+    pub minerals: u32,
+    pub gas: u32,
+    pub frames: u32,
+    pub supply_half: u32,
+}
+
+impl Production {
+    pub fn new(
+        minerals: u32,
+        gas: u32,
+        frames: u32,
+        supply_half: u32,
+    ) -> Result<Self, &'static str> {
+        if !(1..=2000).contains(&minerals)
+            || gas > 2000
+            || !(48..=1200).contains(&frames)
+            || !(2..=16).contains(&supply_half)
+            || !supply_half.is_multiple_of(2)
+        {
+            return Err("invalid Barracks costs or duration");
+        }
+        Ok(Self {
+            minerals,
+            gas,
+            frames,
+            supply_half,
+        })
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Definition {
@@ -21,6 +54,7 @@ pub struct Definition {
     pub hp: u32,
     pub armor: u8,
     pub sight: u8,
+    pub production: Option<Production>,
 }
 
 impl Definition {
@@ -38,6 +72,7 @@ impl Definition {
             hp: hp256 / 256,
             armor: armor as u8,
             sight: sight as u8,
+            production: None,
         })
     }
 }
@@ -55,8 +90,8 @@ pub fn id(slot: usize) -> usize {
     if slot == 0 { 0 } else { FIRST + slot - 1 }
 }
 
-/// The only authored changes are HP, sight and base armor. The rest must
-/// match the selected live infantry type, even if a pack bypassed the writer.
+/// All fields outside the validated definition must match the live template,
+/// even if a pack bypassed the writer.
 pub fn from_dat(
     field: usize,
     stock: &[u8],
@@ -126,6 +161,16 @@ fn expand(field: usize, stock: &[u8], units: &[Definition]) -> Result<Vec<u8>, &
             8 => out[start..start + width].copy_from_slice(&(unit.hp * 256).to_le_bytes()),
             24 => out[start] = unit.sight,
             27 => out[start] = unit.armor,
+            40..=42 | 46 if unit.production.is_some() => {
+                let p = unit.production.unwrap();
+                let value = match field {
+                    40 => p.minerals,
+                    41 => p.gas,
+                    42 => p.frames,
+                    _ => p.supply_half,
+                };
+                out[start..start + width].copy_from_slice(&value.to_le_bytes()[..width]);
+            }
             // No creation program buffer accompanies a classic column.
             43 => {}
             _ => out.copy_within(unit.template * width..(unit.template + 1) * width, start),
@@ -151,6 +196,36 @@ mod tests {
             ..STOCK
         },
     ];
+
+    #[test]
+    fn prices_are_bounded_and_apply_only_to_trainable_rows() {
+        let mut defs = DEMO;
+        defs[0].production = Some(Production::new(300, 25, 600, 4).unwrap());
+        for (m, g, f, s) in [
+            (0, 0, 48, 2),
+            (1, 2001, 48, 2),
+            (1, 0, 47, 2),
+            (1, 0, 1201, 2),
+            (1, 0, 80, 3),
+            (1, 0, 80, 18),
+        ] {
+            assert!(Production::new(m, g, f, s).is_err());
+        }
+        for (field, value) in [(40, 300u16), (41, 25), (42, 600), (46, 4)] {
+            let width = WIDTHS[field];
+            let src = vec![0; 228 * width];
+            let mut data = expand(field, &src, &defs).unwrap();
+            assert_eq!(
+                &data[261 * width..262 * width],
+                &value.to_le_bytes()[..width]
+            );
+            assert_eq!(&data[262 * width..], &vec![0; width]);
+            assert!(from_dat(field, &src, width, &data, &defs).is_ok());
+            assert!(from_dat(field, &src, width, &data, &DEMO).is_err());
+            data[261 * width] ^= 1;
+            assert!(from_dat(field, &src, width, &data, &defs).is_err());
+        }
+    }
 
     #[test]
     fn recipe_limits_and_ids() {

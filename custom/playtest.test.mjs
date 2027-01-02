@@ -4,6 +4,32 @@ import { addUnits, mapLocations, triggerReport } from './author.mjs'
 import { sections } from './scenario.mjs'
 import { observations, compareObservations, scriptReport, playtestLimit, clientPermission } from './playtest.mjs'
 
+test('Barracks reports require a falling timer for every ID and verified final resources', () => {
+  const rows = [
+    'queued frame=24 ids=0,261,262 minerals=1755 gas=1935 used=2',
+    'progress id=261 start=25 first=144 frame=26 left=143',
+    'progress id=262 start=170 first=192 frame=171 left=191',
+    'progress id=0 start=363 first=360 frame=364 left=359',
+    'verified frame=723 active=2,1,1 minerals=1755 gas=1935 used=14',
+  ]
+  const log = rows.map(row => '[INFO] SCMOD_TRAIN ' + row + '\n').join('')
+  const report = input => scriptReport(input).engine?.nativeTraining
+  const proof = report(log)
+  assert.deepEqual(proof.progress.map(p => p.id), [261, 262, 0])
+  assert.deepEqual(proof.active, [2, 1, 1])
+  assert.equal(proof.supplyHalf, 14)
+  const single = log.replace('0,261,262', '0,261').replace('[INFO] SCMOD_TRAIN ' + rows[2] + '\n', '')
+    .replace('active=2,1,1', 'active=2,1,0').replace('used=14', 'used=8')
+  assert.equal(report(single).progress.length, 2)
+  for (const wrong of [log.replace('first=144', 'first=143'), log.replace('frame=723', 'frame=360'),
+    log.replace('id=261', 'id=5'), log.replace('start=170', 'start=25'), log.replace('queued', 'bad'),
+    log.replace('id=262', 'id=261'), log.replace('1755', '1700'), log.replace('used=14', 'used=11'),
+    log.replace('active=2,1,1', 'active=2,1,0'), log.replace('verified', 'missing'),
+    log + '[ERROR] SCMOD_ROSTER stopped frame=724 wrong counts\n']) assert.equal(report(wrong), undefined)
+  assert.deepEqual(report('[INFO] SCMOD_TRAIN manual frame=240 active=1,2,0\n'),
+    { manual: true, frame: 240, active: [1, 2, 0] })
+})
+
 test('native infantry requires an unchanged mixed roster with valid template and contiguous IDs', () => {
   const members = '0,0,40,0,7,1,0|261,32,175,3,8,1,0|262,1,70,1,11,1,0|263,65,135,4,9,1,0'
   const sample = (frame, rows) => '[INFO] SCMOD_ROSTER squad frame=' + frame + ' members=' +

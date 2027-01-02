@@ -1,0 +1,12 @@
+{
+  "units": [
+    {
+      "from": "marine", "hitPoints": 85, "armor": 2, "sightTiles": 8,
+      "production": { "producer": "barracks", "minerals": 75, "gas": 25, "supply": 2, "buildTime": 144 }
+    },
+    {
+      "from": "marine", "hitPoints": 125, "armor": 3, "sightTiles": 9,
+      "production": { "producer": "barracks", "minerals": 120, "gas": 40, "supply": 3, "buildTime": 192 }
+    }
+  ]
+}

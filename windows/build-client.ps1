@@ -91,7 +91,9 @@ try {
         $roster = New-Item -ItemType Directory -Force -Path "$game\src\bw_scr\roster_native"
         Copy-Item -LiteralPath "$expansion\units\native\plan.rs" -Destination "$game\scr-analysis\src\unit_plan.rs"
         Copy-Item -LiteralPath "$expansion\units\native\roster.rs" -Destination "$game\src\bw_scr\roster_native.rs"
-        Copy-Item -LiteralPath "$expansion\units\native\columns.rs" -Destination $roster.FullName
+        foreach ($file in 'columns.rs', 'display.rs', 'queue.rs', 'training.rs') {
+            Copy-Item -LiteralPath "$expansion\units\native\$file" -Destination $roster.FullName
+        }
     }
 } finally {
     Pop-Location

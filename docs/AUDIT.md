@@ -189,6 +189,14 @@ Two local Windows clients ran [the relay encounter](../custom/scripting/examples
 
 All event times are simulation frames. The recovery delay changed from 13 to 17 frames. These runs used two profiles on one PC.
 
+### Barracks production in the experimental client
+
+The [Barracks reports](../evidence/barracks-13515-x86_64.json) cover solo P1 on C01 Regular, x64 build 13515 in HD. The [recipe](../custom/engine/units/author/barracks.json) defines IDs 261 and 262. In the automatic run, both variants and a stock Marine completed in sequence by frame 724. The starting Marine remained alive. The game charged 245 minerals and 65 gas in total and used 7 supply including the starting Marine.
+
+In a separate manual run, both variants rallied to the chosen spot. Individual selections showed 85/85 and 125/125 HP. Canceling an extra 261 in the second queue slot behind a Marine raised the balance from 1,680/1,910 to 1,755/1,935 minerals/gas. A box selection showed all four wireframes. The squad moved east and attacked the enemy supply depot. Its health fell through 405, 320, 230 and 80 HP before it exploded. The health, refund, selection and attack were observed on screen. The report records panel actions and final counts.
+
+All four soldiers were still active at frame 2,400. With the same ZIP and the roster disabled, only the read-only table preview was reported. All three runs ended at their time limits. They cover one private test map on one PC. Campaign results and co-op remain unverified. New units still require the Lua panel. See [the trial instructions](../custom/engine/units/native/README.md#train-units-at-the-barracks) for the controls and known display issues.
+
 ### Dustline play checks
 
 Two local v0.4.5 launchers in the [Dustline exercise](../custom/scripting/README.md#build-dustline-outpost) on game build 13515 ran C01 Regular with pack `0e18192b49`. A test helper clicked each board in its own game window. The two players recorded the same frames.

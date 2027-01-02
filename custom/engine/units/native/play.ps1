@@ -5,6 +5,7 @@ param(
     [Parameter(Mandatory)][string]$Install,
     [Parameter(Mandatory)][string]$Template,
     [string]$Recipe = "$PSScriptRoot\..\author\example.json",
+    [switch]$Train,
     [Parameter(Mandatory)][string]$Kit,
     [Parameter(Mandatory)][string]$Launcher,
     [Parameter(Mandatory)][string]$Client,
@@ -14,6 +15,9 @@ param(
     [ValidateRange(45,300)][int]$Seconds = 75
 )
 $ErrorActionPreference = 'Stop'
+if ($Train -and !$PSBoundParameters.ContainsKey('Recipe')) {
+    $Recipe = "$PSScriptRoot\..\author\barracks.json"
+}
 $units = Split-Path -Parent $PSScriptRoot
 $root = [IO.Path]::GetFullPath("$units\..\..\..")
 $exe = (Resolve-Path -LiteralPath "$Kit\coop-pack.exe").Path
@@ -38,6 +42,21 @@ $null = New-Item -ItemType Directory -Path $assets
 $description = & node "$units\author\units.mjs" $source $Recipe "$assets\units.dat" --roster
 if ($LASTEXITCODE) { throw 'Invalid infantry recipe.' }
 $table = $description | ConvertFrom-Json
+if ([bool]$table.roster[0].production -ne [bool]$Train) {
+    throw 'Use -Train with a Barracks production recipe only.'
+}
+if ($Train -and !$Manual -and !$Control) {
+    # One of each new type plus a normal Marine.
+    $minerals = 1950
+    $gas = 2000
+    $supplyHalf = 4
+    foreach ($row in $table.roster) {
+        $minerals -= $row.production.minerals
+        $gas -= $row.production.gas
+        $supplyHalf += 2 * $row.production.supply
+    }
+    if ($minerals -lt 0 -or $gas -lt 0) { throw 'The automatic queue exceeds the 2000/2000 starting budget.' }
+}
 if ((Get-FileHash -LiteralPath "$map\Roster.scx").Hash -ne '9a906935a55e2866bba6810340fdc892abbc3f6be59bf6f7650bd22a6aa77abd' -or
     (Get-FileHash -LiteralPath "$assets\units.dat").Hash -ne $table.sha256) {
     throw 'Expected the reviewed Roster map and the freshly authored table.'
@@ -45,12 +64,17 @@ if ((Get-FileHash -LiteralPath "$map\Roster.scx").Hash -ne '9a906935a55e2866bba6
 $description | Set-Content -LiteralPath "$work\definitions.json" -Encoding utf8
 # The client checks exact script and engine file identities, including newlines.
 $manifest = '{"format":1,"id":"native-roster","version":"1.0.0","title":"Native Roster","mode":"solo","gameBuild":13515,"players":1,"assets":true,"entry":"Roster.scx"}'
-$config = '{"requires":["info","diagnostics","orders","engine-dat"]}'
-$observer = 'return function(f,g) if f==1 or f==24 or f==240 then g.log("Roster rows "..g.dat_count("units").." marines "..#g.units(1,0)) end end'
+if ($Train) {
+    $config = '{"requires":["info","hud","switches","engine-dat"]}'
+    $script = [IO.File]::ReadAllText("$PSScriptRoot\barracks.lua").Replace("`r`n", "`n")
+} else {
+    $config = '{"requires":["info","diagnostics","orders","engine-dat"]}'
+    $script = 'return function(f,g) if f==1 or f==24 or f==240 then g.log("Roster rows "..g.dat_count("units").." marines "..#g.units(1,0)) end end' + "`r`n"
+}
 [IO.File]::WriteAllText("$map\mod.json", $manifest)
 [IO.File]::WriteAllText("$assets\engine.json", '{"tables":["units"],"briefing":false,"availability":false,"choices":[]}' + [char]10)
 [IO.File]::WriteAllText("$work\config.json", $config)
-[IO.File]::WriteAllText("$work\observe.lua", $observer + [char]13 + [char]10)
+[IO.File]::WriteAllText("$work\observe.lua", $script)
 & $exe script $map $zip --config "$work\config.json" --lua "$work\observe.lua" --client $clientFile --frames 240 | Out-Null
 if ($LASTEXITCODE) { throw 'Failed to pack the Roster observer.' }
 & $exe verify $zip --sha256 (Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant() | Out-Null
@@ -59,7 +83,9 @@ $probe = $env:SB_COOP_UNIT_PROBE
 $roster = $env:SB_COOP_ROSTER
 $orders = $env:SB_COOP_ROSTER_ORDERS
 $previousPin = $env:SB_COOP_ROSTER_DAT_SHA256
+$previousTrain = $env:SB_COOP_ROSTER_TRAIN
 try {
+    $env:SB_COOP_ROSTER_TRAIN = if ($Train -and !$Control) { '1' } else { '0' }
     $env:SB_COOP_ROSTER_DAT_SHA256 = $table.sha256
     $env:SB_COOP_UNIT_PROBE = '1'
     $env:SB_COOP_ROSTER = if ($Control) { '0' } else { '1' }
@@ -75,7 +101,25 @@ try {
     $engine = $result.players[0].script.engine
     $proof = $engine.nativeRoster
     if ($Control) {
-        if ($proof -or !$engine.unitTableCopy.verified) { throw 'Unexpected control result.' }
+        if ($proof -or $engine.nativeTraining -or !$engine.unitTableCopy.verified) { throw 'Unexpected control result.' }
+    } elseif ($Train) {
+        $trainProof = $engine.nativeTraining
+        if ($proof -or !$trainProof -or $result.players[0].script.stopped) {
+            throw 'Missing Barracks report or unexpected instant spawn. Check the client, kit and time limit.'
+        }
+        if ($Manual) {
+            if (!$trainProof.manual -or $trainProof.frame -lt 240) { throw 'Missing live panel observation.' }
+        } else {
+            if ($trainProof.progress.Count -ne $table.roster.Count + 1 -or
+                $trainProof.minerals -ne $minerals -or $trainProof.gas -ne $gas -or
+                $trainProof.supplyHalf -ne $supplyHalf) { throw 'Unexpected training counts, cost or supply.' }
+            foreach ($row in $table.roster) {
+                $tick = $trainProof.progress[$row.id - 261]
+                if ($tick.id -ne $row.id -or [Math]::Abs($tick.first - $row.production.buildTime) -gt 1) {
+                    throw "Wrong training time or order for $($row.id)."
+                }
+            }
+        }
     } elseif (!$proof -or $proof.frame -lt 240) {
         throw 'All native IDs must survive through frame 240. Check the client, kit and time limit.'
     } else {
@@ -98,4 +142,5 @@ try {
     $env:SB_COOP_ROSTER = $roster
     $env:SB_COOP_ROSTER_ORDERS = $orders
     $env:SB_COOP_ROSTER_DAT_SHA256 = $previousPin
+    $env:SB_COOP_ROSTER_TRAIN = $previousTrain
 }
